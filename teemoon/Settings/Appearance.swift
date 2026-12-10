@@ -86,7 +86,7 @@ enum PlatformColors {
 
     /// Sheet chrome (the where sheet's reasoning bar): halfway between a grouped sheet's ground and its card fill,
     /// one step off each, solid so rows scrolling under it don't tint it. Android's sheetBand, the same values.
-    static let sheetBand: Color = dynamic(light: (249 / 255, 249 / 255, 251 / 255),
+    static let sheetBand: Color = dynamic(light: (250 / 255, 250 / 255, 249 / 255),
                                           dark: (36 / 255, 36 / 255, 38 / 255))
 
     /// A colour that resolves against the live appearance, light or dark.
@@ -128,12 +128,9 @@ enum PlatformColors {
 // to the other tokens, and resolves on every platform; the iOS-only SHEETS stay
 // iOS-only. Same values as before, light and dark both.
 
-/// The verification green (≈ #30d158): a proof ran and held. Everything that is
-/// not verified stays gray — this colour is never decorative.
-let teeVerified = PlatformColors.dynamic(
-    light: (0.22, 0.56, 0.38),
-    dark:  (0.36, 0.78, 0.55)
-)
+/// The verification green, the theme's `ok` (#147A3A / #5CC78C; pm 2026-11-29 pick 8, android 13282cae): a proof ran
+/// and held. Everything that is not verified stays gray — this colour is never decorative, and never the green tint.
+let teeVerified = ThemeTokens.default.dynamic(\.ok)
 
 /// The same signal as a background wash rather than a foreground: capsule fills
 /// and section tints behind `teeVerified` text.
@@ -142,54 +139,29 @@ let teeVerifiedSoft = PlatformColors.dynamic(
     dark:  (0.10, 0.20, 0.14)
 )
 
+/// The 1.1.x tints, retired in 1.2.0: the theme cards replace them. Kept only to read a saved tint once and place it on
+/// its nearest theme (ThemeMigration).
 enum AppTintColor: String, CaseIterable {
     case monochrome, blue, brown, gray, green, indigo, mint, orange, pink, purple, red, teal, yellow
+}
 
-    func getColor() -> Color {
+/// Settings → appearance → mode. `automatic` follows the phone.
+enum AppColorScheme: String, CaseIterable {
+    case automatic, dark, light
+
+    #if os(iOS)
+    var interfaceStyle: UIUserInterfaceStyle {
         switch self {
-        case .monochrome:
-            .primary
-        case .blue:
-            .blue
-        case .red:
-            .red
-        case .green:
-            .green
-        case .yellow:
-            .yellow
-        case .brown:
-            .brown
-        case .gray:
-            .gray
-        case .indigo:
-            .indigo
-        case .mint:
-            .mint
-        case .orange:
-            // teemoon's own orange, NOT SwiftUI's.
-            //
-            // `Color.orange` is #FF9F0A; `ML.accent` is #FF7A1A. Close enough
-            // that showing both reads as a mistake rather than a system — and
-            // both WOULD show, since ML.accent is used by the trust ladder and
-            // by the Where chip's unconfigured state. One orange in the
-            // product, defined once.
-            ML.accent
-        case .pink:
-            .pink
-        case .purple:
-            .purple
-        case .teal:
-            .teal
+        case .automatic: .unspecified
+        case .dark: .dark
+        case .light: .light
         }
     }
 
-    #if os(iOS)
-    /// UIKit-drawn controls (menu pickers, edit menus, alerts) take the window's tint, not
-    /// SwiftUI's `.tint`; left alone that is the orange AccentColor asset whatever was picked.
+    /// Window-level, so UIKit-drawn parts (the transcript, alerts, menus) follow as well as SwiftUI.
     @MainActor func applyToWindows() {
-        let color = self == .monochrome ? UIColor.label : UIColor(getColor())
         for window in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows) {
-            window.tintColor = color
+            window.overrideUserInterfaceStyle = interfaceStyle
         }
     }
     #endif

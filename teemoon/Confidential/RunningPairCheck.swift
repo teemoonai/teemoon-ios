@@ -56,7 +56,7 @@ actor RunningPairCheck {
     }
 
     nonisolated static func url(for source: ActionLogReading.Source) -> URL? {
-        URL(string: "https://raw.githubusercontent.com/\(repo)/\(source.commit)/\(source.file)")
+        ActionLogReading.rawGitHubURL(repo: repo, commit: source.commit, file: source.file)
     }
 
     func check(_ source: ActionLogReading.Source, budget: Budget = Budget()) async -> Outcome {

@@ -27,6 +27,20 @@ struct ImportBehaviorTests {
         #expect(ChatImportWriter.maxImagesPerMessage == 10)
     }
 
+    /// Audit 1.1.1 B3: an imported source's url is file text; a row opens http(s) to a host, nothing else.
+    @Test func aSourceRowOpensWebLinksOnly() throws {
+        let hostile = ["javascript:alert(1)", "JavaScript:alert(1)", "file:///etc/passwd", "tel:+15555550100",
+                       "sms:5555550100", "teemoon://x", "shortcuts://run-shortcut?name=x", "data:text/html,<b>x</b>",
+                       "mailto:a@b.c", "ftp://example.com/x", "http:///nohost", "//example.com/x", "example.com"]
+        let ok = ["https://example.com/a?b=1", "http://example.com", "HTTPS://Example.com/x"]
+        let json = try #require(ChatImportWriter.sourcesJSON((hostile + ok).map { .init(url: $0, title: nil) }))
+        let decoded = try JSONDecoder().decode([GroundingSource].self, from: Data(json.utf8))
+        for s in decoded where hostile.contains(s.url) {
+            #expect(s.openableURL == nil, "\(s.url) must not open")
+        }
+        #expect(decoded.filter { ok.contains($0.url) }.map { $0.openableURL?.absoluteString } == ok)
+    }
+
     @Test func theFixturesAreTheOnesTheSpecPins() throws {
         guard TestFixture.sourceTreeAvailable() else { return }
         #expect(Self.sha(try Data(contentsOf: Self.full))

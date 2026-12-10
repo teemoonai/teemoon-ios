@@ -85,14 +85,14 @@ extension WhereSheetView {
             HStack(spacing: 12) {
                 Image(systemName: glyph)
                     .font(.body)
-                    .foregroundStyle(.tint)
+                    .foregroundStyle(.primary)
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .foregroundStyle(.primary)
                     Text(subtitle)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.color(\.ink2))
                         // One line, always: the cloud list of six names is a
                         // few points too wide at phone width, so it shrinks a
                         // little instead of wrapping "brave" onto its own line.
@@ -119,14 +119,14 @@ extension WhereSheetView {
         return VStack(alignment: .leading, spacing: 0) {
             Text("free · runs offline on \(DeviceNoun.boundary)")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.green)
+                .foregroundStyle(theme.color(\.ink2))
                 .textCase(.lowercase)
             Text(model.displayName.lowercased())
                 .font(.title3.weight(.bold))
                 .padding(.top, 8)
             Text(model.blurb.lowercased())
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.color(\.ink2))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
 
@@ -140,24 +140,24 @@ extension WhereSheetView {
             // (an emptied provider list, or a reinstall over an existing
             // container) must be offered the model, not offered to fetch it
             // again. `startAndSelect` equips first and the download is a no-op.
-            // The where chip's rule, one tap back: the fixed onboarding orange
-            // with a white label. Not the user's tint with a label that
-            // inverts — that gave black on orange in dark mode, on the button
-            // the chip had just pointed at in white.
+            // The primary pill, the where chip's pair one tap back (the maintainer 2026-11-29 on q10, "shouldnt this be part of
+            // the theme? tint color?"; android 561ecc7b): accent.fill under its on-accent ink, never a fixed orange.
             Button {
                 startAndSelect(model)
             } label: {
-                Label(alreadyHere
-                      ? "use \(model.displayName.lowercased())"
-                      : "download · \(model.sizeMB / 1000).\((model.sizeMB % 1000) / 100) gb",
-                      systemImage: alreadyHere ? "checkmark.circle" : "arrow.down.circle")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .frame(minHeight: 46)
-                    .textCase(.lowercase)
-                    .background(Capsule(style: .continuous).fill(ML.accent))
+                ThemeReader { _, theme, dark in
+                    Label(alreadyHere
+                          ? "use \(model.displayName.lowercased())"
+                          : "download · \(model.sizeMB / 1000).\((model.sizeMB % 1000) / 100) gb",
+                          systemImage: alreadyHere ? "checkmark.circle" : "arrow.down.circle")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(theme.onAccent(dark: dark).color)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .frame(minHeight: 46)
+                        .textCase(.lowercase)
+                        .background(Capsule(style: .continuous).fill(theme.accentFill(dark: dark).color))
+                }
             }
             .buttonStyle(.plain)
             .padding(.top, 16)
@@ -165,7 +165,7 @@ extension WhereSheetView {
 
             Text(alreadyHere ? "already downloaded · runs offline" : downloadEstimate(model))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.color(\.ink2))
                 .frame(maxWidth: .infinity)
                 .padding(.top, 10)
                 .textCase(.lowercase)
@@ -284,7 +284,6 @@ extension WhereSheetView {
         return Button { pendingAlert = .phoneCantDoImages(row) } label: {
             WhereRow(
                 glyph: WhereProviderPresentation.systemImage(for: provider),
-                glyphTint: .secondary,
                 title: name,
                 titleTint: .secondary,
                 caption: PhoneImageMemory.permanentLine(model: name.lowercased()),
@@ -345,7 +344,6 @@ extension WhereSheetView {
                 // information from action — but settings is the sheet next
                 // door, and a user moving between them reads the difference as
                 // inconsistency long before they read it as a system.
-                glyphTint: Color.accentColor,
                 title: WhereProviderPresentation.modelLabel(for: provider),
                 // "downloading 24%", not a bare "24%". The bar occupies the
                 // caption's slot, so if the word isn't on the title line it
@@ -535,7 +533,7 @@ extension WhereSheetView {
 
     func captionColor(for provider: Provider, missing: Bool, pullFailed: Bool) -> Color {
         switch getPolicy.captionTone(for: provider, missingWeights: missing, pullFailed: pullFailed) {
-        case .muted: .secondary
+        case .muted: theme.color(\.ink2)
         case .attention: .orange
         }
     }

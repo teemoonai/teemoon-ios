@@ -94,7 +94,7 @@ struct ReplyEndTransportTests {
     }
 }
 
-private final class CannedReplyProtocol: URLProtocol {
+final class CannedReplyProtocol: URLProtocol {
     nonisolated(unsafe) static var body = ""
     nonisolated(unsafe) static var contentType = "text/event-stream"
     override class func canInit(with request: URLRequest) -> Bool { true }

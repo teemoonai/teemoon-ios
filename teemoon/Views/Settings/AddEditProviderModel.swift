@@ -118,6 +118,8 @@ final class AddEditProviderModel {
     // MARK: Network seams (production defaults; tests inject)
 
     @ObservationIgnored var probeCatalog: EndpointProbe.Catalog = .live
+    /// The save's key check: the app's HTTP client, the same session and ATS rules as chat.
+    @ObservationIgnored var keyCheckHTTP: any HTTPClient = URLSessionHTTP()
     /// Server-side Ollama delete. A seam so `performDelete`'s failure path is
     /// testable offline — see AddEditProviderModelTests.
     @ObservationIgnored var deleteModelFromServer: (String, URL) async throws -> Void = {
@@ -166,6 +168,10 @@ final class AddEditProviderModel {
     /// left a reappearing row with no explanation. Same surfacing as
     /// `keySaveError`.
     var modelDeleteError: String?
+    /// Set when `saveChecked` saved a key it couldn't check: the screen says so once, then dismisses.
+    var keyUncheckedNotice: String?
+    /// The save's key check is out: the save button waits.
+    var checkingKeyForSave = false
     // Saved "none" state — restored when the user returns to the none preset.
     var savedNoneName = ""
     var savedNoneEndpoint = ""
@@ -727,6 +733,50 @@ final class AddEditProviderModel {
         return trimmedModel == loadedModel ? editingProvider?.modelCapabilities : nil
     }
 
+    typealias SaveKeyCheck = SaveKeyProbe.Verdict
+
+    /// `save()` behind one check of the key with this provider (1.1.2): a rejected key is not stored.
+    /// Offline, a timeout, a 5xx or a 429 say nothing about the key: it saves, and `keyUncheckedNotice` says so.
+    /// A key or endpoint edited while the check was out saves nothing on the stale answer.
+    func saveChecked() async -> Bool {
+        keyUncheckedNotice = nil
+        guard isValid, !missingRequiredKey, let base = probeBaseURL, fixedModelID == nil, localKind == .unknown,
+              let request = SaveKeyProbe.request(host: fullEndpointURL?.host, base: base, model: model, key: apiKey,
+                                                 authHeaderName: authHeaderName) else { return save() }
+        let askedKey = apiKey, askedEndpoint = fullEndpoint, before = conn
+        checkingKeyForSave = true
+        onAnimatedChange { self.conn = .testing }
+        let verdict: SaveKeyCheck = await SaveKeyProbe.check(request, http: keyCheckHTTP)
+        checkingKeyForSave = false
+        guard apiKey == askedKey, fullEndpoint == askedEndpoint else {
+            if conn == .testing { conn = before }
+            return false
+        }
+        switch verdict {
+        case .rejected:
+            onAnimatedChange {
+                self.authRequirement = .needed
+                self.conn = .failed(.unauthorized)
+                self.keyFieldError = self.failureMessage(.unauthorized)
+                self.keyFocusRequest += 1
+            }
+            return false
+        case .unchecked:
+            conn = before
+        case .accepted:
+            conn = .connected
+        }
+        guard save() else { return false }
+        if verdict == .unchecked { keyUncheckedNotice = KeySaveCopy.unchecked }
+        return true
+    }
+
+    /// The save check's words. Final wording (the maintainer, typed in ios 2026-11-26): change only with his go.
+    enum KeySaveCopy {
+        static let uncheckedTitle = "key saved, not checked"
+        static let unchecked = "teemoon couldn't check this key with the provider, so it was saved as typed. if a message fails, check the key here."
+    }
+
     /// True when everything saved and the screen should dismiss. False keeps the
     /// screen up — the keychain refused the key and `keySaveError` says why.
     func save() -> Bool {
@@ -761,6 +811,7 @@ final class AddEditProviderModel {
         // configured folds into that record rather than minting a second one, so
         // the key must be written where the store put it — otherwise rotating a
         // key writes the new secret into a slot nothing reads.
+        let keyChanged = editingProvider.map { providerStore.credential(for: $0) != apiKey.trimmingCharacters(in: .whitespaces) } ?? false
         let savedID: UUID
         if editingProviderID != nil {
             providerStore.updateProvider(provider)
@@ -779,6 +830,10 @@ final class AddEditProviderModel {
             // with the reason rather than dismissing into a broken provider.
             keySaveError = error.localizedDescription
             return false
+        }
+        // updateProvider's re-attest read the old key: the active setup asks again with the one just stored.
+        if keyChanged, savedID.uuidString == providerStore.currentProviderID {
+            providerStore.onActiveProviderChanged?(providerStore.activeProvider)
         }
         // Settings is another door onto the same list — but only once the key
         // is SAVED. Recording from the probe wrote under whatever key was in

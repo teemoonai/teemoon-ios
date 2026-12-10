@@ -1,0 +1,174 @@
+{
+  "fixtureClass" : "exposurescope",
+  "kitVersion" : "0.2.0",
+  "sourceOfTruth" : "teemoon-ios",
+  "vectors" : {
+    "cases" : [
+      {
+        "expected" : {
+          "counted" : false
+        },
+        "imagePage" : {
+          "digest" : "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45",
+          "image" : "docker.io/nearaidev/sglang",
+          "scope_kind" : "image",
+          "scoped_by" : "recipe",
+          "verdictClass" : "leaks"
+        },
+        "name" : "qwen-engine-off-the-leak",
+        "note" : "the over-warning seen live: a Qwen engine on the FLUX image, its recipe page names FLUX only",
+        "number" : 1,
+        "revision" : {
+          "commit" : "2a23eb9c0503d730cb87bf65628a08e0ee8f74b0",
+          "file" : "prod/pack-small-models.yaml",
+          "fileSHA256" : "f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4",
+          "page" : {
+            "services" : [
+              "model-sg-flux2-klein-4b-tp1"
+            ],
+            "verdictClass" : "leaks"
+          }
+        },
+        "service" : "model-sg-qwen36-35b-a3b-fp8-tp1-r1"
+      },
+      {
+        "expected" : {
+          "counted" : true
+        },
+        "imagePage" : {
+          "digest" : "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45",
+          "image" : "docker.io/nearaidev/sglang",
+          "scope_kind" : "image",
+          "scoped_by" : "recipe",
+          "verdictClass" : "leaks"
+        },
+        "name" : "flux-engine-on-the-leak",
+        "note" : "the recipe page names this service: the image's leak is on the path",
+        "number" : 2,
+        "revision" : {
+          "commit" : "2a23eb9c0503d730cb87bf65628a08e0ee8f74b0",
+          "file" : "prod/pack-small-models.yaml",
+          "fileSHA256" : "f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4",
+          "page" : {
+            "services" : [
+              "model-sg-flux2-klein-4b-tp1"
+            ],
+            "verdictClass" : "leaks"
+          }
+        },
+        "service" : "model-sg-flux2-klein-4b-tp1"
+      },
+      {
+        "expected" : {
+          "counted" : true
+        },
+        "imagePage" : {
+          "digest" : "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45",
+          "image" : "docker.io/nearaidev/sglang",
+          "scope_kind" : "image",
+          "scoped_by" : "recipe",
+          "verdictClass" : "leaks"
+        },
+        "name" : "revision-without-a-page",
+        "note" : "the same service from a revision the audits never read: fail toward warning",
+        "number" : 3,
+        "revision" : {
+          "commit" : "df023e50e85f7b7024e6d2c77e23e5f64636f4c2",
+          "file" : "prod/pack-small-models.yaml",
+          "fileSHA256" : "4456a75dc3d8a0f44bec6507ce2994612aa46fe19cc0adf8a9f4f6cffc8e57ea",
+          "page" : null
+        },
+        "service" : "model-sg-qwen36-35b-a3b-fp8-tp1-r1"
+      },
+      {
+        "expected" : {
+          "counted" : true
+        },
+        "imagePage" : {
+          "digest" : "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45",
+          "image" : "docker.io/nearaidev/sglang",
+          "scope_kind" : "image",
+          "verdictClass" : "leaks"
+        },
+        "name" : "no-scoped-by",
+        "note" : "an image page that did not opt in: the leak is wherever the image runs, as before",
+        "number" : 4,
+        "revision" : {
+          "commit" : "2a23eb9c0503d730cb87bf65628a08e0ee8f74b0",
+          "file" : "prod/pack-small-models.yaml",
+          "fileSHA256" : "f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4",
+          "page" : {
+            "services" : [
+              "model-sg-flux2-klein-4b-tp1"
+            ],
+            "verdictClass" : "leaks"
+          }
+        },
+        "service" : "model-sg-qwen36-35b-a3b-fp8-tp1-r1"
+      },
+      {
+        "expected" : {
+          "counted" : false
+        },
+        "imagePage" : {
+          "digest" : "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45",
+          "image" : "docker.io/nearaidev/sglang",
+          "scope_kind" : "image",
+          "scoped_by" : "recipe",
+          "verdictClass" : "leaks"
+        },
+        "name" : "image-off-the-path",
+        "note" : "the host runs the FLUX image, but the chat's only hop runs vLLM: the page came in through the enclave's image rows and judges nothing on this path",
+        "number" : 5,
+        "pathImage" : {
+          "digest" : "abababababababababababababababababababababababababababababababab",
+          "image" : "docker.io/vllm/vllm-openai"
+        },
+        "revision" : {
+          "commit" : "2a23eb9c0503d730cb87bf65628a08e0ee8f74b0",
+          "file" : "prod/pack-small-models.yaml",
+          "fileSHA256" : "f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4",
+          "page" : {
+            "services" : [
+              "model-sg-flux2-klein-4b-tp1"
+            ],
+            "verdictClass" : "leaks"
+          }
+        },
+        "service" : "model-vllm-glm53-pd"
+      },
+      {
+        "expected" : {
+          "counted" : true
+        },
+        "imagePage" : {
+          "digest" : "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45",
+          "image" : "docker.io/nearaidev/sglang",
+          "scope_kind" : "image",
+          "scoped_by" : "recipe",
+          "verdictClass" : "leaks"
+        },
+        "name" : "image-behind-the-router",
+        "namedImage" : {
+          "digest" : "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45",
+          "image" : "docker.io/nearaidev/sglang"
+        },
+        "note" : "the chat's last hop is a prefill/decode router that names an engine on the image on its command line: the walk doesn't follow it, so the page stays",
+        "number" : 6,
+        "pathImage" : {
+          "digest" : "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "image" : "docker.io/lmsysorg/sglang-router"
+        },
+        "revision" : {
+          "commit" : "df023e50e85f7b7024e6d2c77e23e5f64636f4c2",
+          "file" : "prod/pack-small-models.yaml",
+          "fileSHA256" : "4456a75dc3d8a0f44bec6507ce2994612aa46fe19cc0adf8a9f4f6cffc8e57ea",
+          "page" : null
+        },
+        "service" : "pd-router-glm53-a"
+      }
+    ],
+    "harness" : "Build an index with: the image page (images/<image>/sha256-<digest>.md) listed under images, with imagePage's verdictClass and exposure {scope_kind, scoped_by when present}; and, when revision.page is not null, the recipe page (manifests/nearai/cvm-compose-files/<file without .yaml>/sha256-<fileSHA256>.md) listed under manifests, with its verdictClass and exposure {scope_kind \"recipe\", services}. The chat path is one hop: service on revision, running image@digest. counted is whether the image page is among the pages that judge the chat; it must equal expected.counted. The image page is also one of the enclave's own pages (it came in through the enclave's image rows), and the hop runs pathImage when given, else the page's image; namedImage, when given, is the image of an off-path service the hop names (a router's engine on its command line).",
+    "rule" : "An image page's LEAKS exposure (scope_kind \"image\") with scoped_by \"recipe\", and a chat-path service S that runs that image: the image page judges the chat only when the gated page of the recipe revision that created S (the action log's up or whole-file up entry that attributes S: its file and file_sha256) has verdictClass \"leaks\" AND its exposure lists S in services. When that revision has no gated page, the image page judges the chat (fail toward warning). Several path services on the image: it judges the chat if any one of them makes it. Without scoped_by, the image page judges the chat whenever a path service runs the image (unchanged). A resolved path on which no service runs the image, and no service names an off-path service that runs it (a router's engines are named on its command line), drops the recipe-scoped image page (maintainer 2026-12-09); an ambiguous or unknown path still counts it."
+  }
+}

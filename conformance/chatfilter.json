@@ -1,0 +1,529 @@
+{
+  "fixtureClass" : "chatfilter",
+  "kitVersion" : "0.2.0",
+  "sourceOfTruth" : "teemoon-ios",
+  "vectors" : {
+    "cases" : [
+      {
+        "activeId" : "exposed",
+        "expected" : {
+          "deleteOffered" : true,
+          "emptyResult" : false,
+          "link" : {
+            "label" : "what happened",
+            "url" : "https://github.com/teemoonai/audits/blob/main/incidents/2026-11-06-nearai-sglang.md"
+          },
+          "listed" : [
+            "t1"
+          ],
+          "qualifier" : "encrypted near.ai messages sent during the 6–8 november incident. teemoon can't tell which unencrypted near.ai messages were sent then, so other chats may also have been seen.",
+          "resolvedActiveId" : "exposed",
+          "rowShown" : true,
+          "shownIds" : [
+            "exposed"
+          ]
+        },
+        "filters" : [
+          {
+            "count" : 1,
+            "id" : "exposed",
+            "keeps" : [
+              "t1"
+            ],
+            "label" : "may have been exposed",
+            "link" : {
+              "label" : "what happened",
+              "url" : "https://github.com/teemoonai/audits/blob/main/incidents/2026-11-06-nearai-sglang.md"
+            },
+            "offersDeleteAll" : true,
+            "qualifier" : "encrypted near.ai messages sent during the 6–8 november incident. teemoon can't tell which unencrypted near.ai messages were sent then, so other chats may also have been seen.",
+            "shownWhen" : {
+              "active" : true,
+              "inactive" : true
+            },
+            "warn" : true
+          }
+        ],
+        "name" : "exposed-marked-active",
+        "note" : "one chat marked; opened filtered: the list keeps it, the dated qualifier shows, delete is offered",
+        "number" : 1,
+        "threads" : [
+          "t1",
+          "t2",
+          "t3"
+        ]
+      },
+      {
+        "activeId" : null,
+        "expected" : {
+          "deleteOffered" : false,
+          "emptyResult" : false,
+          "link" : null,
+          "listed" : [
+            "t1",
+            "t2",
+            "t3"
+          ],
+          "qualifier" : null,
+          "resolvedActiveId" : null,
+          "rowShown" : false,
+          "shownIds" : [
+
+          ]
+        },
+        "filters" : [
+          {
+            "count" : 0,
+            "id" : "exposed",
+            "keeps" : [
+
+            ],
+            "label" : "may have been exposed",
+            "link" : {
+              "label" : "what happened",
+              "url" : "https://github.com/teemoonai/audits/blob/main/incidents/2026-11-06-nearai-sglang.md"
+            },
+            "offersDeleteAll" : true,
+            "qualifier" : "teemoon found no encrypted near.ai messages from 6–8 nov. that doesn't mean nothing else was seen.",
+            "shownWhen" : {
+              "active" : true,
+              "inactive" : false
+            },
+            "warn" : true
+          }
+        ],
+        "name" : "exposed-not-nearai-user",
+        "note" : "not a near.ai user (the maintainer, pm 2026-12-06): the filter is not offered and the row is hidden",
+        "number" : 2,
+        "threads" : [
+          "t1",
+          "t2",
+          "t3"
+        ]
+      },
+      {
+        "activeId" : "exposed",
+        "expected" : {
+          "deleteOffered" : false,
+          "emptyResult" : true,
+          "link" : {
+            "label" : "what happened",
+            "url" : "https://github.com/teemoonai/audits/blob/main/incidents/2026-11-06-nearai-sglang.md"
+          },
+          "listed" : [
+
+          ],
+          "qualifier" : "teemoon found no encrypted near.ai messages from 6–8 nov. that doesn't mean nothing else was seen.",
+          "resolvedActiveId" : "exposed",
+          "rowShown" : true,
+          "shownIds" : [
+            "exposed"
+          ]
+        },
+        "filters" : [
+          {
+            "count" : 0,
+            "id" : "exposed",
+            "keeps" : [
+
+            ],
+            "label" : "may have been exposed",
+            "link" : {
+              "label" : "what happened",
+              "url" : "https://github.com/teemoonai/audits/blob/main/incidents/2026-11-06-nearai-sglang.md"
+            },
+            "offersDeleteAll" : true,
+            "qualifier" : "teemoon found no encrypted near.ai messages from 6–8 nov. that doesn't mean nothing else was seen.",
+            "shownWhen" : {
+              "active" : true,
+              "inactive" : false
+            },
+            "warn" : true
+          }
+        ],
+        "name" : "exposed-none-marked-active",
+        "note" : "opened from the expert row with nothing marked: the qualified empty state, never a plain 'none' (audit condition 3)",
+        "number" : 3,
+        "threads" : [
+          "t1",
+          "t2",
+          "t3"
+        ]
+      },
+      {
+        "activeId" : "gone",
+        "expected" : {
+          "deleteOffered" : false,
+          "emptyResult" : false,
+          "link" : null,
+          "listed" : [
+            "t1",
+            "t2",
+            "t3"
+          ],
+          "qualifier" : null,
+          "resolvedActiveId" : null,
+          "rowShown" : true,
+          "shownIds" : [
+            "exposed"
+          ]
+        },
+        "filters" : [
+          {
+            "count" : 1,
+            "id" : "exposed",
+            "keeps" : [
+              "t1"
+            ],
+            "label" : "may have been exposed",
+            "link" : {
+              "label" : "what happened",
+              "url" : "https://github.com/teemoonai/audits/blob/main/incidents/2026-11-06-nearai-sglang.md"
+            },
+            "offersDeleteAll" : true,
+            "qualifier" : "encrypted near.ai messages sent during the 6–8 november incident. teemoon can't tell which unencrypted near.ai messages were sent then, so other chats may also have been seen.",
+            "shownWhen" : {
+              "active" : true,
+              "inactive" : true
+            },
+            "warn" : true
+          }
+        ],
+        "name" : "active-id-disappeared",
+        "note" : "the active id is not in the list: none, the whole list",
+        "number" : 4,
+        "threads" : [
+          "t1",
+          "t2",
+          "t3"
+        ]
+      },
+      {
+        "activeId" : "fixture-b",
+        "expected" : {
+          "deleteOffered" : false,
+          "emptyResult" : false,
+          "link" : null,
+          "listed" : [
+            "t2",
+            "t3"
+          ],
+          "qualifier" : null,
+          "resolvedActiveId" : "fixture-b",
+          "rowShown" : true,
+          "shownIds" : [
+            "exposed",
+            "fixture-b"
+          ]
+        },
+        "filters" : [
+          {
+            "count" : 1,
+            "id" : "exposed",
+            "keeps" : [
+              "t1"
+            ],
+            "label" : "may have been exposed",
+            "link" : {
+              "label" : "what happened",
+              "url" : "https://github.com/teemoonai/audits/blob/main/incidents/2026-11-06-nearai-sglang.md"
+            },
+            "offersDeleteAll" : true,
+            "qualifier" : "encrypted near.ai messages sent during the 6–8 november incident. teemoon can't tell which unencrypted near.ai messages were sent then, so other chats may also have been seen.",
+            "shownWhen" : {
+              "active" : true,
+              "inactive" : true
+            },
+            "warn" : true
+          },
+          {
+            "count" : 2,
+            "id" : "fixture-b",
+            "keeps" : [
+              "t2",
+              "t3"
+            ],
+            "label" : "fixture-b",
+            "link" : null,
+            "offersDeleteAll" : false,
+            "qualifier" : null,
+            "shownWhen" : {
+              "active" : true,
+              "inactive" : true
+            },
+            "warn" : false
+          }
+        ],
+        "name" : "two-filters-fixture-active",
+        "note" : "two filters coexist, in the order given; the active one without a qualifier or delete draws neither (fixture label, not wording)",
+        "number" : 5,
+        "threads" : [
+          "t1",
+          "t2",
+          "t3"
+        ]
+      },
+      {
+        "activeId" : null,
+        "expected" : {
+          "deleteOffered" : false,
+          "emptyResult" : false,
+          "link" : null,
+          "listed" : [
+            "t1",
+            "t2",
+            "t3"
+          ],
+          "qualifier" : null,
+          "resolvedActiveId" : null,
+          "rowShown" : true,
+          "shownIds" : [
+            "exposed"
+          ]
+        },
+        "filters" : [
+          {
+            "count" : 0,
+            "id" : "exposed",
+            "keeps" : [
+
+            ],
+            "label" : "may have been exposed",
+            "link" : {
+              "label" : "what happened",
+              "url" : "https://github.com/teemoonai/audits/blob/main/incidents/2026-11-06-nearai-sglang.md"
+            },
+            "offersDeleteAll" : true,
+            "qualifier" : "teemoon found no encrypted near.ai messages from 6–8 nov. that doesn't mean nothing else was seen.",
+            "shownWhen" : {
+              "active" : true,
+              "inactive" : true
+            },
+            "warn" : true
+          }
+        ],
+        "name" : "exposed-nearai-user-none-marked-inactive",
+        "note" : "a near.ai user with nothing marked: the filter is offered, so they can ask whether a chat was exposed (pm 2026-12-06)",
+        "number" : 6,
+        "threads" : [
+          "t1",
+          "t2",
+          "t3"
+        ]
+      },
+      {
+        "activeId" : "exposed",
+        "expected" : {
+          "deleteOffered" : false,
+          "emptyResult" : true,
+          "link" : {
+            "label" : "what happened",
+            "url" : "https://github.com/teemoonai/audits/blob/main/incidents/2026-11-06-nearai-sglang.md"
+          },
+          "listed" : [
+
+          ],
+          "qualifier" : "teemoon found no encrypted near.ai messages from 6–8 nov. that doesn't mean nothing else was seen.",
+          "resolvedActiveId" : "exposed",
+          "rowShown" : true,
+          "shownIds" : [
+            "exposed"
+          ]
+        },
+        "filters" : [
+          {
+            "count" : 0,
+            "id" : "exposed",
+            "keeps" : [
+
+            ],
+            "label" : "may have been exposed",
+            "link" : {
+              "label" : "what happened",
+              "url" : "https://github.com/teemoonai/audits/blob/main/incidents/2026-11-06-nearai-sglang.md"
+            },
+            "offersDeleteAll" : true,
+            "qualifier" : "teemoon found no encrypted near.ai messages from 6–8 nov. that doesn't mean nothing else was seen.",
+            "shownWhen" : {
+              "active" : true,
+              "inactive" : true
+            },
+            "warn" : true
+          }
+        ],
+        "name" : "exposed-nearai-user-none-marked-active",
+        "note" : "the near.ai user picks it: no chat is kept, and the empty state with its link is the result",
+        "number" : 7,
+        "threads" : [
+          "t1",
+          "t2",
+          "t3"
+        ]
+      },
+      {
+        "activeId" : null,
+        "expected" : {
+          "deleteOffered" : false,
+          "emptyResult" : false,
+          "link" : null,
+          "listed" : [
+            "t1",
+            "t2",
+            "t3"
+          ],
+          "qualifier" : null,
+          "resolvedActiveId" : null,
+          "rowShown" : true,
+          "shownIds" : [
+            "exposed"
+          ]
+        },
+        "filters" : [
+          {
+            "count" : 1,
+            "id" : "exposed",
+            "keeps" : [
+              "t1"
+            ],
+            "label" : "may have been exposed",
+            "link" : {
+              "label" : "what happened",
+              "url" : "https://github.com/teemoonai/audits/blob/main/incidents/2026-11-06-nearai-sglang.md"
+            },
+            "offersDeleteAll" : true,
+            "qualifier" : "encrypted near.ai messages sent during the 6–8 november incident. teemoon can't tell which unencrypted near.ai messages were sent then, so other chats may also have been seen.",
+            "shownWhen" : {
+              "active" : true,
+              "inactive" : true
+            },
+            "warn" : true
+          }
+        ],
+        "name" : "exposed-marked-outside-everyday",
+        "note" : "the incident is past its everyday period: a near.ai user is still offered the filter (exposureShown 5)",
+        "number" : 8,
+        "threads" : [
+          "t1",
+          "t2",
+          "t3"
+        ]
+      }
+    ],
+    "exposureShown" : [
+      {
+        "everyday" : true,
+        "filtering" : false,
+        "importedHistory" : false,
+        "incidentPublished" : true,
+        "marked" : 0,
+        "name" : "configured-nothing-marked",
+        "nearaiConfigured" : true,
+        "note" : "a near.ai place or key, nothing marked",
+        "number" : 1,
+        "sealedHistory" : false,
+        "shown" : true
+      },
+      {
+        "everyday" : true,
+        "filtering" : false,
+        "importedHistory" : false,
+        "incidentPublished" : true,
+        "marked" : 1,
+        "name" : "sealed-history-only",
+        "nearaiConfigured" : false,
+        "note" : "near.ai removed; an encrypted message is stored",
+        "number" : 2,
+        "sealedHistory" : true,
+        "shown" : true
+      },
+      {
+        "everyday" : true,
+        "filtering" : false,
+        "importedHistory" : true,
+        "incidentPublished" : true,
+        "marked" : 0,
+        "name" : "imported-only",
+        "nearaiConfigured" : false,
+        "note" : "only imported near.ai chats",
+        "number" : 3,
+        "sealedHistory" : false,
+        "shown" : true
+      },
+      {
+        "everyday" : true,
+        "filtering" : false,
+        "importedHistory" : false,
+        "incidentPublished" : true,
+        "marked" : 0,
+        "name" : "not-a-nearai-user",
+        "nearaiConfigured" : false,
+        "note" : "no near.ai place, key, encrypted message or import",
+        "number" : 4,
+        "sealedHistory" : false,
+        "shown" : false
+      },
+      {
+        "everyday" : false,
+        "filtering" : false,
+        "importedHistory" : false,
+        "incidentPublished" : true,
+        "marked" : 1,
+        "name" : "outside-everyday-marked",
+        "nearaiConfigured" : false,
+        "note" : "past the everyday period, chats marked",
+        "number" : 5,
+        "sealedHistory" : true,
+        "shown" : true
+      },
+      {
+        "everyday" : false,
+        "filtering" : false,
+        "importedHistory" : false,
+        "incidentPublished" : true,
+        "marked" : 0,
+        "name" : "outside-everyday-nothing-marked",
+        "nearaiConfigured" : true,
+        "note" : "past the everyday period, nothing marked",
+        "number" : 6,
+        "sealedHistory" : false,
+        "shown" : true
+      },
+      {
+        "everyday" : false,
+        "filtering" : false,
+        "importedHistory" : false,
+        "incidentPublished" : false,
+        "marked" : 0,
+        "name" : "no-published-incident",
+        "nearaiConfigured" : true,
+        "note" : "no published near.ai incident",
+        "number" : 7,
+        "sealedHistory" : true,
+        "shown" : false
+      },
+      {
+        "everyday" : false,
+        "filtering" : true,
+        "importedHistory" : false,
+        "incidentPublished" : true,
+        "marked" : 0,
+        "name" : "asked-for",
+        "nearaiConfigured" : false,
+        "note" : "opened filtered from the expert row or the incident sheet",
+        "number" : 8,
+        "sealedHistory" : false,
+        "shown" : true
+      }
+    ],
+    "rules" : {
+      "apply" : "listed: the threads the resolved active filter keeps, in thread order; every thread with none. Search runs inside it.",
+      "deleteOffered" : "deleteOffered: the resolved active filter has offersDeleteAll and count > 0.",
+      "emptyResult" : "emptyResult: the resolved active filter has a qualifier and listed is empty. The list draws the qualifier and its link as the result, never a plain \"no results\".",
+      "exposureShown" : "exposureShown: the exposure filter's shownWhen[filtering] is (incidentPublished and (nearaiConfigured or sealedHistory or importedHistory)) or filtering. everyday and marked do not change it (the maintainer, pm 2026-12-06).",
+      "link" : "link: the resolved active filter's link when it has a qualifier, else null. The list draws it after the qualifier, at any count, word for word.",
+      "qualifier" : "qualifier: the resolved active filter's qualifier, else null. The list draws it word for word and composes nothing about the chats that do not match.",
+      "resolve" : "resolvedActiveId is activeId when a filter with that id is in filters, else null: an active filter that disappears resets the list to no filter.",
+      "shown" : "shownIds: the filters whose shownWhen[active] is true, where active means id == resolvedActiveId, in the order given. rowShown: shownIds is not empty (\"all\" is drawn first whenever any filter shows)."
+    }
+  }
+}

@@ -26,11 +26,12 @@ struct SystemPromptView: View {
                     .frame(minHeight: 240)
             }
             Section {
-                Button("reset to default") { settings.systemPrompt = AppSettings.defaultSystemPrompt }
+                Button("reset to default") { settings.resetSystemPrompt() }
                     .disabled(settings.systemPrompt == AppSettings.defaultSystemPrompt)
             }
         }
         .formStyle(.grouped)
+        .themePage()
         .navigationTitle("system prompt")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

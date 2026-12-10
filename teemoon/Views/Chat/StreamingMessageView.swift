@@ -17,6 +17,7 @@ import Textual
 /// `.defaultScrollAnchor(.bottom, for: .sizeChanges)` on the scroll view, which
 /// needs no telling when the content grows.
 struct StreamingMessageView: View {
+    @Environment(\.themeMotion) private var motion
     @Environment(ChatGeneration.self) var llm
     @State private var pacer = DisplayLinkPacer()
     @State private var collapsed = false
@@ -28,6 +29,15 @@ struct StreamingMessageView: View {
     @State private var stallTimer: Task<Void, Never>?
     @State private var isStalled = false
     @State private var stall = StallIndicator(at: .now)
+    /// The panel this reply lands on; ignored without a poster.
+    var replyIndex: Int = 0
+    @Environment(\.posterStyle) private var poster
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+    @State private var panelWidth: CGFloat = CanPanelWidth.last
+    /// The lead, decided once the first sentence completes and held to landing (`CanLead.Held`).
+    @State private var lead: CanLead.Held?
+
+    init(replyIndex: Int = 0) { self.replyIndex = replyIndex }
     #if DEBUG
     /// `-scrollTrace` only: samples the pipeline flags every 250ms so a stall
     /// window has state inside it, not just a gap. See `StreamTrace.record`.
@@ -53,11 +63,24 @@ struct StreamingMessageView: View {
         let (t, a) = ThinkingContentParser.parse(output)
         parsedThinking = t
         parsedAfterThink = a
+        settleLead()
         let stillThinking = ThinkingClock.isStillThinking(output)
         if stillThinking != isStillThinking {
             isStillThinking = stillThinking
             llm.isThinking = stillThinking
         }
+    }
+
+    /// The answer the row draws: the text after the reasoning, or all of it when there is none.
+    private var answer: String? { parsedAfterThink ?? (parsedThinking == nil ? pacer.text : nil) }
+
+    /// Decides the lead once (one measurement per reply, width and size), never per token.
+    private func settleLead() {
+        guard let poster, let answer else { return }
+        if let lead, lead.holds(answer) { return }
+        lead = nil
+        guard panelWidth > 0, CanLead.ready(answer) else { return }
+        lead = CanLead.Held(answer, split: PosterMeasure.lead(answer, font: poster.font, size: poster.leadSize(textScale), width: panelWidth))
     }
 
     private var fadingText: String? {
@@ -126,15 +149,13 @@ struct StreamingMessageView: View {
         hasText && (stalled || executingTools || awaitingModel)
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if pacer.text.isEmpty {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     chip(at: context.date)
                 }
-                .transition(Motion.grow(from: 0.95, anchor: .leading, reduceMotion: reduceMotion))
+                .transition(motion.arrival(growFrom: 0.95, anchor: .leading))
             }
 
             if !pacer.text.isEmpty {
@@ -167,6 +188,8 @@ struct StreamingMessageView: View {
                                     renderedText(thinking)
                                         .textual.textSelection(.enabled)
                                         .foregroundStyle(.secondary)
+                                        // the panel's big numbers are the answer's, not the thinking's
+                                        .environment(\.canPanel, nil)
                                 }
                                 // The Capsule takes any height offered; without this the text centres in it.
                                 .fixedSize(horizontal: false, vertical: true)
@@ -180,15 +203,25 @@ struct StreamingMessageView: View {
                         }
                     }
 
-                    if let afterThink = parsedAfterThink {
-                        renderedText(afterThink, fading: fadingText)
-                            .textual.textSelection(.enabled)
-                    } else if parsedThinking == nil {
-                        renderedText(pacer.text, fading: fadingText)
-                            .textual.textSelection(.enabled)
+                    if let answer {
+                        if let poster, let leadText = lead?.lead {
+                            CanLeadLine(text: leadText, size: poster.leadSize(textScale), panel: poster.panel(replyIndex), poster: poster)
+                            if let rest = ReplyMarkerWords.answerToDraw(lead?.rest(of: answer)) {
+                                renderedText(rest, fading: fadingText)
+                                    .textual.textSelection(.enabled)
+                            }
+                        } else {
+                            renderedText(answer, fading: fadingText)
+                                .textual.textSelection(.enabled)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                // the panel it lands on, from the first token; its clock reads the turn's start until it lands
+                .modifier(PosterReplySurface(poster: poster, index: replyIndex,
+                                             finePrint: CanFinePrint.of(generatingTime: nil, sources: llm.groundingSources.count,
+                                                                        arrivedAt: llm.startTime ?? .now),
+                                             width: $panelWidth))
                 // Identified on the CONTAINER so a UI test can tell whether the
                 // answer is still growing, from its HEIGHT — one query, one
                 // property, no enumeration.
@@ -221,7 +254,7 @@ struct StreamingMessageView: View {
                     chip(at: context.date)
                 }
                 .padding(.top, 4)
-                .transition(Motion.grow(from: 0.95, anchor: .leading, reduceMotion: reduceMotion))
+                .transition(motion.arrival(growFrom: 0.95, anchor: .leading))
             }
         }
         // The streaming view is hosted in a full-width box (UIKit trailing
@@ -267,6 +300,8 @@ struct StreamingMessageView: View {
         .transaction(value: showTrailingChip) { $0.animation = nil }
         .transaction(value: pacer.text.isEmpty) { $0.animation = nil }
         .onChange(of: pacer.text) { _, _ in updateThinkingParse() }
+        .onChange(of: panelWidth) { _, _ in lead = nil; settleLead() }
+        .onChange(of: textScale) { _, _ in lead = nil; settleLead() }
         // The stall rule measures from the last arrival, not from what the reveal has drawn.
         .onChange(of: pacer.arrivals) { _, _ in driveStall(textArrived: true) }
         .onChange(of: llm.isExecutingTools) { _, executing in

@@ -86,6 +86,8 @@ struct ImportCorpusTests {
     /// One stored thread against the manifest's `threadsDetail` entry.
     static func compare(_ t: ChatThread, _ e: [String: Any], case name: String, context: ModelContext) {
         #expect(t.title == e["title"] as? String, "\(name): title")
+        // An imported title is marked imported (V4), so a generated title never replaces it.
+        #expect(t.titleSource == (ChatTitleTrigger.hasText(t.title) ? .imported : nil), "\(name): title source")
         #expect(Int64((t.timestamp.timeIntervalSince1970 * 1000).rounded()) == (e["updatedMs"] as? NSNumber)?.int64Value,
                 "\(name): thread timestamp")
         let want = e["messages"] as? [[String: Any]] ?? []
@@ -121,7 +123,7 @@ struct ImportCorpusTests {
         guard TestFixture.sourceTreeAvailable() else { return }
         let data = try Data(contentsOf: Self.folder.appendingPathComponent("cases.json"))
         #expect(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-                == "3ccff1db629d1aaa8961119c8d7f08a553a51a2b18c5fb79cd7a2e6f2583ed62")
+                == "38022da54369439bac3a393de4b3deb3ffb80ebbde9bb39f74d47430dab8ddd7")
         #expect(Self.manifest.count == 37)
     }
 

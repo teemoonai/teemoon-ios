@@ -1,0 +1,1118 @@
+{
+  "fixtureClass": "e2ee-v3",
+  "kitVersion": "1.0.0",
+  "sourceOfTruth": "teemoon-ios",
+  "generator": "tools/conformance/gen_e2ee_v3.py (libsodium + pyca/cryptography, independent of the Swift code)",
+  "spec": "docs/E2EE_V3.md",
+  "rule": "1.2.0 (the maintainer, pm 2026-11-29: 'we should include e2ee v3'). Every sealed chat request carries X-Encryption-Version: 3; each protected request field is sealed with AAD = 'nearai-e2ee-request-v3' || suite byte || reply public key || 0x00 || field label. Replies use the v2 envelope with empty AAD and are strict: a protected container of the wrong type or a protected value that does not open refuses the reply. No downgrade: near.ai defines no 'v3 unsupported' signal, so v2 is never sent.",
+  "sdkFixture": {
+    "file": "conformance/e2ee-v3.sdk.json",
+    "source": "nearai/inference-sdk v0.3.0 (ff591054) test-fixtures/e2ee-v3.json, byte-identical; JSON vectors are data",
+    "sha256": "b7b85d93fbd2a7b33ddbb49ecc6f79c41f1ec3790ab334683d860ac111e72ef8",
+    "derived": [
+      {
+        "signing_algo": "ecdsa",
+        "aes256gcm_key": "07e0036525367dedd871020d509e31b8a6ba1dd389d00f2e12c235505c094736"
+      },
+      {
+        "signing_algo": "ed25519",
+        "model_x25519_public": "d85e07ec22b0ad881537c2f44d662d1a143cf830c57aca4305d85c7a90f6b62e"
+      }
+    ]
+  },
+  "headers": {
+    "X-Signing-Algo": "ed25519",
+    "X-Encryption-Version": "3",
+    "X-Encrypt-All-Fields": "true",
+    "X-No-Aliasing": "true"
+  },
+  "headerNames": [
+    "X-Signing-Algo",
+    "X-Client-Pub-Key",
+    "X-Model-Pub-Key",
+    "X-Encryption-Version",
+    "X-Encrypt-All-Fields",
+    "X-No-Aliasing"
+  ],
+  "fieldLabels": [
+    "messages[].content",
+    "messages[].reasoning_content",
+    "messages[].reasoning",
+    "messages[].name",
+    "messages[].refusal",
+    "messages[].audio.data",
+    "messages[].tool_calls[].function.name",
+    "messages[].tool_calls[].function.arguments",
+    "messages[].function_call.name",
+    "messages[].function_call.arguments",
+    "tools[].function.name",
+    "tools[].function.description",
+    "tools[].function.parameters",
+    "tool_choice.function.name",
+    "function_call.name"
+  ],
+  "requestTransform": [
+    {
+      "name": "every chat field the v3 table names, ed25519 suite",
+      "suite": 2,
+      "modelSeed": "6a2515edd73e0185b710d9d3c8c796b2c3200d447038531acc97ad7841458912",
+      "modelPublic": "2b731dfa39f0c5af92c3d75b149f68839a2bd5b7bfcf305bda4fb06d02500308",
+      "replySeed": "ab510d7024a8938f14ef6dd892dfe64de8bc7c6c222b7a43dffb1b017e0fe4e8",
+      "replyPublic": "6fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9",
+      "requestAADPrefix": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9",
+      "body": {
+        "model": "z-ai/glm-5.3-flash",
+        "stream": true,
+        "stream_options": {
+          "include_usage": true
+        },
+        "temperature": 0.5,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are helpful."
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "What is in this picture?"
+              },
+              {
+                "type": "image_url",
+                "image_url": {
+                  "url": "data:image/png;base64,iVBORw0KGgo="
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": "",
+            "reasoning_content": "Thinking about it.",
+            "reasoning": "Short thought.",
+            "refusal": "I can't help with that part.",
+            "name": "helper",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "web_search",
+                  "arguments": "{\"query\":\"weather today\"}"
+                }
+              }
+            ],
+            "function_call": {
+              "name": "legacy_fn",
+              "arguments": "{\"x\":1}"
+            },
+            "audio": {
+              "id": "audio_1",
+              "data": "UklGRg==",
+              "format": "wav"
+            }
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_1",
+            "content": "SOURCE weather.com | https://weather.com\nSunny, 22C"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "name": ""
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "web_search",
+              "description": "Search the web.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ]
+              }
+            }
+          }
+        ],
+        "tool_choice": {
+          "type": "function",
+          "function": {
+            "name": "web_search"
+          }
+        },
+        "function_call": {
+          "name": "legacy_fn"
+        }
+      },
+      "fields": [
+        {
+          "pointer": "/messages/0/content",
+          "label": "messages[].content",
+          "plaintext": "You are helpful.",
+          "ephemeralSecret": "83ae1db11886a36b800e51864e93363b7768ded5ef94f3ada59c654e9238406c",
+          "nonce": "62c4ab1df09659f1e2b482f206f05c3bd7d37b0306e2cf37",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e636f6e74656e74",
+          "ciphertext": "38278fd2910b330b9a8baa0f076b1fb807f713bea2dfc117c56adde117293a1f62c4ab1df09659f1e2b482f206f05c3bd7d37b0306e2cf3748718438828087018a09fee4fd02f157fd9be7d295a21e46a599a0e7c9aece91"
+        },
+        {
+          "pointer": "/messages/1/content",
+          "label": "messages[].content",
+          "plaintext": "[{\"text\":\"What is in this picture?\",\"type\":\"text\"},{\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgo=\"},\"type\":\"image_url\"}]",
+          "ephemeralSecret": "e7df52d6cda64261873f7b9006f9ad73e8fca2ef85c7b764b5dff3dc5098cfd6",
+          "nonce": "440fd43d07f030ce14e44f872ed305aa7f77e47e06193b5e",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e636f6e74656e74",
+          "ciphertext": "b3d4e5aa89490e21c79201fe5b26e079985f34ea40d37b5da7fb69f26d512c14440fd43d07f030ce14e44f872ed305aa7f77e47e06193b5e9172fdb66f829a9cc394ff3a13b503c430c37f2b1077dd4487da0ebdf8c2643ddb3c09ef0e1d7ec64286981fc7bc26ab7f86012ad362f466ea8ccb54de089c6c1cbe6dbf89af302e6413542b87575ee1a5094a94e643b5c43932852b8e3d1b960155a463251e8eeb17777582ecc2085f9c243b4d7e742bb9429081377d3afbc304f8790485749ea482d2b3b8a0f8a61e95"
+        },
+        {
+          "pointer": "/messages/2/reasoning_content",
+          "label": "messages[].reasoning_content",
+          "plaintext": "Thinking about it.",
+          "ephemeralSecret": "4895874899f9457440d99f7a922ebd418247cc8489411a173ccedba8a7594a8e",
+          "nonce": "5eff1c9d35525990f0816058d15d7c3ed93e51b16e955279",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e726561736f6e696e675f636f6e74656e74",
+          "ciphertext": "e97c13c2d0b86b362b7463570950016280ff5e998ad5af4cf1c9148791f5e7605eff1c9d35525990f0816058d15d7c3ed93e51b16e955279ca2c9d7fd9642a9cea720512043246c64729803ca742143f95c20af67fd429b51d30"
+        },
+        {
+          "pointer": "/messages/2/reasoning",
+          "label": "messages[].reasoning",
+          "plaintext": "Short thought.",
+          "ephemeralSecret": "d8c1448d94053d128f337abfc707249eb8e6953e7bda3e5e2bc68cae16030785",
+          "nonce": "c08737013c2c2467170434964aa358eeb69fee8b6c129dfa",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e726561736f6e696e67",
+          "ciphertext": "57dac42653855cd588b08b5fce14424c32eaa7898d34c30b2490abefa6dd2f3ec08737013c2c2467170434964aa358eeb69fee8b6c129dfa8d317ede50c829b52a9950357bbe269c60923d4bf78d945552d6daea66a6"
+        },
+        {
+          "pointer": "/messages/2/name",
+          "label": "messages[].name",
+          "plaintext": "helper",
+          "ephemeralSecret": "ffb44f8dfee198fad22e8c55bce9a7fc476cebbe6967a96b5d4fc0e1501b6999",
+          "nonce": "c8b8c78aa79de3ad21bcff4a2377233a3eddd9ab348965fb",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e6e616d65",
+          "ciphertext": "2145a59c6caa02e4f1b3ab0e51d8c4b84bd41dfcb5ffcad3e220186629077b3dc8b8c78aa79de3ad21bcff4a2377233a3eddd9ab348965fbaac682ec468f18f3108e16fe41e742d92234bdc9eca0"
+        },
+        {
+          "pointer": "/messages/2/refusal",
+          "label": "messages[].refusal",
+          "plaintext": "I can't help with that part.",
+          "ephemeralSecret": "1f3055f9659238026800b1e4c189d71f5fc33bbcf99c2c163f8f9f6491349733",
+          "nonce": "efce91298aa1e6b2b56d693c93cdc7c6ea58de392a845f53",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e7265667573616c",
+          "ciphertext": "2bafcb6ad054d205f9a685f271798f6fa08895727d56e9fec666d0d363a2526befce91298aa1e6b2b56d693c93cdc7c6ea58de392a845f5361263f86d71b05af16de8816fa5bbaa0f546593580172e2586d019135fdc0d9de90fa20c5e854378c3a71d9c"
+        },
+        {
+          "pointer": "/messages/2/audio/data",
+          "label": "messages[].audio.data",
+          "plaintext": "UklGRg==",
+          "ephemeralSecret": "4c0dfe813ce1386283f7de60ea59288ea05d795e35a2926f91e7d33edbb9b277",
+          "nonce": "12e4c8f6d583254dd9254bc26c6bce0955d0929fe8f69c04",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e617564696f2e64617461",
+          "ciphertext": "a0516ca2ebae072058253511ef81f9f1eb1864120c264351a86c12b7b355c76b12e4c8f6d583254dd9254bc26c6bce0955d0929fe8f69c04b1830f05371541478bb2c7df173741731c1357e726b699ce"
+        },
+        {
+          "pointer": "/messages/2/tool_calls/0/function/name",
+          "label": "messages[].tool_calls[].function.name",
+          "plaintext": "web_search",
+          "ephemeralSecret": "25f3ddb38036173461cb3fff807e7c0d5c7e8ed1e64207d53c9a2a745791d405",
+          "nonce": "b8f33c0f78a4c8432e100d68e984343cca41029f15935e0f",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e746f6f6c5f63616c6c735b5d2e66756e6374696f6e2e6e616d65",
+          "ciphertext": "8c47bdb42217afa64d171c328ebbe8e069e55aacd9e69f1670d145aa43eb083cb8f33c0f78a4c8432e100d68e984343cca41029f15935e0f502ccc2e478d14c7b82c450c945e169800b3aa05c8633297443b"
+        },
+        {
+          "pointer": "/messages/2/tool_calls/0/function/arguments",
+          "label": "messages[].tool_calls[].function.arguments",
+          "plaintext": "{\"query\":\"weather today\"}",
+          "ephemeralSecret": "411a9bd73bb95981e233566cdd49f66413820e697ace2bc5dc9f24a81c42aa36",
+          "nonce": "0f3b31e20e1c4551d61e4d3df628017ecff56c8ec02ac06e",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e746f6f6c5f63616c6c735b5d2e66756e6374696f6e2e617267756d656e7473",
+          "ciphertext": "240777213a972f7e65fccf0836f52290603986f1d2966984977bb449abd0c9550f3b31e20e1c4551d61e4d3df628017ecff56c8ec02ac06e4413957e55b14beba9757984fb967a95e2528fc61bdb6f218126e887f1b5ccc0bb6861af67b28a7b44"
+        },
+        {
+          "pointer": "/messages/2/function_call/name",
+          "label": "messages[].function_call.name",
+          "plaintext": "legacy_fn",
+          "ephemeralSecret": "84954fb17ede91f09b0b5b16bf85cd1534a2e2b58d0ee7f0d8e3a67aa3689efa",
+          "nonce": "89a229ac38364bdefa6565ef79af0c612b919bc1bc3be63e",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e66756e6374696f6e5f63616c6c2e6e616d65",
+          "ciphertext": "98b137bfa7d9a7c1bdd82f235d1458a2c760d187df62c60175ddaf5a0f58202a89a229ac38364bdefa6565ef79af0c612b919bc1bc3be63ec28022ffd8325d1988d635dd85644e54ce091b91e3620c534b"
+        },
+        {
+          "pointer": "/messages/2/function_call/arguments",
+          "label": "messages[].function_call.arguments",
+          "plaintext": "{\"x\":1}",
+          "ephemeralSecret": "1088bbca8274ca7270c539bbd3edc3500e92e81b0a1d2f6626c7ac78baae5dde",
+          "nonce": "8c46c1cbdbacc46b24d0227851bb7a41cf6a581ade28cf43",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e66756e6374696f6e5f63616c6c2e617267756d656e7473",
+          "ciphertext": "f30809d645814821408121106260f89124fb687ebbaecf75b6d14742b7ad58338c46c1cbdbacc46b24d0227851bb7a41cf6a581ade28cf431a16f1ea9f732bd799b3428329600c5f2edf43f5c7a7a3"
+        },
+        {
+          "pointer": "/messages/3/content",
+          "label": "messages[].content",
+          "plaintext": "SOURCE weather.com | https://weather.com\nSunny, 22C",
+          "ephemeralSecret": "866c8c42c9184cbb0a4fc52b5deaac881219ccff929914c2bbb93a7990894f64",
+          "nonce": "c13a86515ad6c0c0c657df51677ce01027d872e80ea3351f",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e636f6e74656e74",
+          "ciphertext": "5cd1b2b5d9ee768ddab0f49d1bede3ce3df571cc0e1640e153e27e9e9ec05f3dc13a86515ad6c0c0c657df51677ce01027d872e80ea3351fc7b668821081eccfc19588e7c689aab7254cd01bee21f05c458665e4a6bdaf3a8009fe910ea716c76e4d2fb041c2a7ad6c375b32eddca41be1714321974ad228847c02"
+        },
+        {
+          "pointer": "/tools/0/function/name",
+          "label": "tools[].function.name",
+          "plaintext": "web_search",
+          "ephemeralSecret": "42b3fc2e8c7de8c86fcdff38fbacf740029156ad8b89e8ffacd3fd04160f1dfe",
+          "nonce": "0e02ed2384e4f11c030fc396e2aaff921a87988b163e63ac",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d900746f6f6c735b5d2e66756e6374696f6e2e6e616d65",
+          "ciphertext": "635e5e3939a5d05ceca2f6469d00b8f1f8d57d1f40a07b89119ce25d325cd1480e02ed2384e4f11c030fc396e2aaff921a87988b163e63ac2e8d17df9561149895c8d7d771680455111423a5e1e0b50bf71e"
+        },
+        {
+          "pointer": "/tools/0/function/description",
+          "label": "tools[].function.description",
+          "plaintext": "Search the web.",
+          "ephemeralSecret": "281d39061bd6c6240574db166e99f44c32a6274d49ff26867f380a8c3cfcf1ab",
+          "nonce": "8834ee385cb711261cc26f5264273a12441a15e959301992",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d900746f6f6c735b5d2e66756e6374696f6e2e6465736372697074696f6e",
+          "ciphertext": "75e8f39f868cf2ec14d6755dab61fc5fae33d136c47bddc874b85195b16805338834ee385cb711261cc26f5264273a12441a15e959301992678933323f1d74d1a5c19ddd55d4a0ca00d159f2c442a0039cf56f84913579"
+        },
+        {
+          "pointer": "/tools/0/function/parameters",
+          "label": "tools[].function.parameters",
+          "plaintext": "{\"properties\":{\"query\":{\"type\":\"string\"}},\"required\":[\"query\"],\"type\":\"object\"}",
+          "ephemeralSecret": "074a781674bd90f479a82348617f2dad3ccfacf8c360a65fba15023a4cfe209f",
+          "nonce": "28a89d4c5ae6d63da2ff1cf9bf4c8e90415b0a98488f1875",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d900746f6f6c735b5d2e66756e6374696f6e2e706172616d6574657273",
+          "ciphertext": "9d712858e57beb4aac3d9c49adba10a1c8f4a919c2987a6e8a9bf13574734f2528a89d4c5ae6d63da2ff1cf9bf4c8e90415b0a98488f1875bcb85d1d301dc4af11d3b4727254585ce5361f7a053ed6240aeb2afe7bccd7de91e9ae5eb3b35981303ea4c674a5b04df19c5574304c683d8a48bb5e872ca4c56a2ca992434b990848214a0888acb095f6b9fa4fd201a38e4dc17feebad6b8"
+        },
+        {
+          "pointer": "/tool_choice/function/name",
+          "label": "tool_choice.function.name",
+          "plaintext": "web_search",
+          "ephemeralSecret": "5769686dad428d7a115d08ecca3c18315383dfda816a881f173784331db9001c",
+          "nonce": "b6d80a07ed50e1d7d99267d64e8ff9609bafad62c2c9ab1f",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d900746f6f6c5f63686f6963652e66756e6374696f6e2e6e616d65",
+          "ciphertext": "b247aa5cbd25969379faa8c55c613d87cc26ed43bb98c96959a9c388cb02f759b6d80a07ed50e1d7d99267d64e8ff9609bafad62c2c9ab1f0b8e400fe1666d227729df260bc71dd7a7f552b3ab9bafba1b18"
+        },
+        {
+          "pointer": "/function_call/name",
+          "label": "function_call.name",
+          "plaintext": "legacy_fn",
+          "ephemeralSecret": "a8f47ace2e86a1030ca44cfc0d928f78f039c0d0216289ed51a5cba6d64536f3",
+          "nonce": "db49a9310daa8aada774fb8ad0da96146343de5196ae055b",
+          "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d90066756e6374696f6e5f63616c6c2e6e616d65",
+          "ciphertext": "3478b859a1d2a46df720edd94037a4a99f1222f865618b07e913a99400b57127db49a9310daa8aada774fb8ad0da96146343de5196ae055b57413b0d176201c4618e4e0a4c6cc5551be7bf300ef7320add"
+        }
+      ],
+      "visiblePointers": [
+        "/model",
+        "/stream",
+        "/stream_options/include_usage",
+        "/temperature",
+        "/messages/0/role",
+        "/messages/1/role",
+        "/messages/2/role",
+        "/messages/2/content",
+        "/messages/2/tool_calls/0/id",
+        "/messages/2/tool_calls/0/type",
+        "/messages/2/audio/id",
+        "/messages/2/audio/format",
+        "/messages/3/role",
+        "/messages/3/tool_call_id",
+        "/messages/4/role",
+        "/messages/4/content",
+        "/messages/4/name",
+        "/tools/0/type",
+        "/tool_choice/type"
+      ],
+      "sealedBody": {
+        "model": "z-ai/glm-5.3-flash",
+        "stream": true,
+        "stream_options": {
+          "include_usage": true
+        },
+        "temperature": 0.5,
+        "messages": [
+          {
+            "role": "system",
+            "content": "38278fd2910b330b9a8baa0f076b1fb807f713bea2dfc117c56adde117293a1f62c4ab1df09659f1e2b482f206f05c3bd7d37b0306e2cf3748718438828087018a09fee4fd02f157fd9be7d295a21e46a599a0e7c9aece91"
+          },
+          {
+            "role": "user",
+            "content": "b3d4e5aa89490e21c79201fe5b26e079985f34ea40d37b5da7fb69f26d512c14440fd43d07f030ce14e44f872ed305aa7f77e47e06193b5e9172fdb66f829a9cc394ff3a13b503c430c37f2b1077dd4487da0ebdf8c2643ddb3c09ef0e1d7ec64286981fc7bc26ab7f86012ad362f466ea8ccb54de089c6c1cbe6dbf89af302e6413542b87575ee1a5094a94e643b5c43932852b8e3d1b960155a463251e8eeb17777582ecc2085f9c243b4d7e742bb9429081377d3afbc304f8790485749ea482d2b3b8a0f8a61e95"
+          },
+          {
+            "role": "assistant",
+            "content": "",
+            "reasoning_content": "e97c13c2d0b86b362b7463570950016280ff5e998ad5af4cf1c9148791f5e7605eff1c9d35525990f0816058d15d7c3ed93e51b16e955279ca2c9d7fd9642a9cea720512043246c64729803ca742143f95c20af67fd429b51d30",
+            "reasoning": "57dac42653855cd588b08b5fce14424c32eaa7898d34c30b2490abefa6dd2f3ec08737013c2c2467170434964aa358eeb69fee8b6c129dfa8d317ede50c829b52a9950357bbe269c60923d4bf78d945552d6daea66a6",
+            "refusal": "2bafcb6ad054d205f9a685f271798f6fa08895727d56e9fec666d0d363a2526befce91298aa1e6b2b56d693c93cdc7c6ea58de392a845f5361263f86d71b05af16de8816fa5bbaa0f546593580172e2586d019135fdc0d9de90fa20c5e854378c3a71d9c",
+            "name": "2145a59c6caa02e4f1b3ab0e51d8c4b84bd41dfcb5ffcad3e220186629077b3dc8b8c78aa79de3ad21bcff4a2377233a3eddd9ab348965fbaac682ec468f18f3108e16fe41e742d92234bdc9eca0",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "8c47bdb42217afa64d171c328ebbe8e069e55aacd9e69f1670d145aa43eb083cb8f33c0f78a4c8432e100d68e984343cca41029f15935e0f502ccc2e478d14c7b82c450c945e169800b3aa05c8633297443b",
+                  "arguments": "240777213a972f7e65fccf0836f52290603986f1d2966984977bb449abd0c9550f3b31e20e1c4551d61e4d3df628017ecff56c8ec02ac06e4413957e55b14beba9757984fb967a95e2528fc61bdb6f218126e887f1b5ccc0bb6861af67b28a7b44"
+                }
+              }
+            ],
+            "function_call": {
+              "name": "98b137bfa7d9a7c1bdd82f235d1458a2c760d187df62c60175ddaf5a0f58202a89a229ac38364bdefa6565ef79af0c612b919bc1bc3be63ec28022ffd8325d1988d635dd85644e54ce091b91e3620c534b",
+              "arguments": "f30809d645814821408121106260f89124fb687ebbaecf75b6d14742b7ad58338c46c1cbdbacc46b24d0227851bb7a41cf6a581ade28cf431a16f1ea9f732bd799b3428329600c5f2edf43f5c7a7a3"
+            },
+            "audio": {
+              "id": "audio_1",
+              "data": "a0516ca2ebae072058253511ef81f9f1eb1864120c264351a86c12b7b355c76b12e4c8f6d583254dd9254bc26c6bce0955d0929fe8f69c04b1830f05371541478bb2c7df173741731c1357e726b699ce",
+              "format": "wav"
+            }
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_1",
+            "content": "5cd1b2b5d9ee768ddab0f49d1bede3ce3df571cc0e1640e153e27e9e9ec05f3dc13a86515ad6c0c0c657df51677ce01027d872e80ea3351fc7b668821081eccfc19588e7c689aab7254cd01bee21f05c458665e4a6bdaf3a8009fe910ea716c76e4d2fb041c2a7ad6c375b32eddca41be1714321974ad228847c02"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "name": ""
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "635e5e3939a5d05ceca2f6469d00b8f1f8d57d1f40a07b89119ce25d325cd1480e02ed2384e4f11c030fc396e2aaff921a87988b163e63ac2e8d17df9561149895c8d7d771680455111423a5e1e0b50bf71e",
+              "description": "75e8f39f868cf2ec14d6755dab61fc5fae33d136c47bddc874b85195b16805338834ee385cb711261cc26f5264273a12441a15e959301992678933323f1d74d1a5c19ddd55d4a0ca00d159f2c442a0039cf56f84913579",
+              "parameters": "9d712858e57beb4aac3d9c49adba10a1c8f4a919c2987a6e8a9bf13574734f2528a89d4c5ae6d63da2ff1cf9bf4c8e90415b0a98488f1875bcb85d1d301dc4af11d3b4727254585ce5361f7a053ed6240aeb2afe7bccd7de91e9ae5eb3b35981303ea4c674a5b04df19c5574304c683d8a48bb5e872ca4c56a2ca992434b990848214a0888acb095f6b9fa4fd201a38e4dc17feebad6b8"
+            }
+          }
+        ],
+        "tool_choice": {
+          "type": "function",
+          "function": {
+            "name": "b247aa5cbd25969379faa8c55c613d87cc26ed43bb98c96959a9c388cb02f759b6d80a07ed50e1d7d99267d64e8ff9609bafad62c2c9ab1f0b8e400fe1666d227729df260bc71dd7a7f552b3ab9bafba1b18"
+          }
+        },
+        "function_call": {
+          "name": "3478b859a1d2a46df720edd94037a4a99f1222f865618b07e913a99400b57127db49a9310daa8aada774fb8ad0da96146343de5196ae055b57413b0d176201c4618e4e0a4c6cc5551be7bf300ef7320add"
+        }
+      }
+    }
+  ],
+  "responses": [
+    {
+      "name": "json: content, reasoning, tool call, logprobs with top alternatives",
+      "streaming": false,
+      "wire": {
+        "id": "chatcmpl-v3",
+        "object": "chat.completion",
+        "model": "z-ai/glm-5.3-flash",
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "tool_calls",
+            "message": {
+              "role": "assistant",
+              "content": "143e8704383432006626b43b3f701fa20fe0430bcd5a9e86fed41e0256922113cf7ea1938891f299817a5b8311fb8115baf05535c1d100b687c970e186124b17308846d1745a6d45d4ae44bef7de644a82640a",
+              "reasoning_content": "8289858f9432913b90934460602acbd7855ef33a242141e0332e517dfcfd1f02b942fad0d1c7718cedee0ed70e2e08aae9cb01dd3d2fcd82570b7e0bac67306f00e4622d0da67ad984cfab353ae62aebccd1f374e9",
+              "refusal": null,
+              "tool_calls": [
+                {
+                  "id": "call_9",
+                  "type": "function",
+                  "function": {
+                    "name": "cebb9540cbfffd882a8c48485e9e30ffaa4ba8d265e63be09370f112989b0d2fefdd1d4ddc857492ddb757bf6bd9b15d7eb974938d250c7b62ac0786d7b5363f33263e1a48a11dd3a9a50c14378cc90cc9ed",
+                    "arguments": "5bbdfb9360eaa75a32bae7970d1144406f6367ea5013195377eaf4d6d6b4091a30d400478e7cfae17d8c2a2ca357f501b6f05397ec18ecd3e78c0dfdc7881f25f3e47ac11a90342755ddc7c5df87f1616e1abe3076"
+                  }
+                }
+              ]
+            },
+            "logprobs": {
+              "content": [
+                {
+                  "token": "498eb8f83696be01670356af84d182cb2edf3ca7398e5b589a2a6aa92095be34d56d9040ca4a074e8747e54fd52e2b2ac9e251ae255a4662ca65997b2b49edffa9521914040c1ceb07112a65",
+                  "logprob": -0.1,
+                  "bytes": "dd60333093f6ef77298644e2481bed0fb9e5e1694b1ef6b938ad2599af6cab6c26cfea8811a30cf289a8849415491e9d9890ceea92ef26c1edc127c6cd989a6753e2d1460ff57b036efa6cf10ffeff76c9aa5b2f888adf11",
+                  "top_logprobs": [
+                    {
+                      "token": "ee65af660be2f3513a5fbf2dc7dc5ec2c238dab334b70e13d9bea1f74488f471fa4e629cba02f5f9633c2edf152deda264b20df07bcfdecce6ecc5ffc181724879080fe7b98b249b32202b6a3a",
+                      "logprob": -2.5,
+                      "bytes": "7bc5060efc28a6cbbef72f546398a20ac2cafa9f4c2f3e6ca7ced655f37f613d607cd7421f078f25376a751a1e819aeeffd1c8d5e3ddfceb4d7aaf556b3f460687ec3e2178fa2ccc72959ec8981b1d597db1960c93d699d52f6bab3b"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 7,
+          "total_tokens": 19
+        }
+      },
+      "expected": {
+        "id": "chatcmpl-v3",
+        "object": "chat.completion",
+        "model": "z-ai/glm-5.3-flash",
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "tool_calls",
+            "message": {
+              "role": "assistant",
+              "content": "Here it is.",
+              "reasoning_content": "Let me think.",
+              "refusal": null,
+              "tool_calls": [
+                {
+                  "id": "call_9",
+                  "type": "function",
+                  "function": {
+                    "name": "web_search",
+                    "arguments": "{\"query\":\"x\"}"
+                  }
+                }
+              ]
+            },
+            "logprobs": {
+              "content": [
+                {
+                  "token": "Here",
+                  "logprob": -0.1,
+                  "bytes": [
+                    72,
+                    101,
+                    114,
+                    101
+                  ],
+                  "top_logprobs": [
+                    {
+                      "token": "There",
+                      "logprob": -2.5,
+                      "bytes": [
+                        84,
+                        104,
+                        101,
+                        114,
+                        101
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 7,
+          "total_tokens": 19
+        }
+      }
+    },
+    {
+      "name": "sse: content, reasoning, partial tool-call deltas, tool result, logprobs, usage, error and [DONE] untouched",
+      "streaming": true,
+      "wireLines": [
+        ": keep-alive",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"76adf159e9f2a9ae23ea215396bb2f2f6db07ff927b830ee452c78b482a1086311538a44b0d2d20aa85e17b354aaf55297c1d49546253bfdb52da3dc02703efa5e5b2ac94c1bbccd625ef7b4\"},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"356cf2fa15653bd48773bf9e1ce15ce9f1caa60794c5bfec88191484a491d7672db9604b6d3666ddf45f11c137c63eb2d4d8555e792cd777b7b0af930bc387609eb2179cdf1b652f2154a4\"},\"finish_reason\":null,\"logprobs\":{\"content\":[{\"token\":\"db8956f1831c7af99c4064249a748dcbad4de30b3cf8db1a41242772af34d229ea38b32596307016afe561019ce65a13b6b90f9a3f68c5977a53c7de227f4fe3eb3dcc6bdfb347d33e244f\",\"logprob\":-0.2,\"bytes\":\"d8ad43296b009c1572a9c2dd80864b9f110b8e5ba03e66e897e9042b584fde255fb6a06fb2b0ba64950ec2c5a65016c1abe3189a80cf7538c02b59bd87ba7a1198f5706afbfdc035d5d553f43e5605daac29c656\",\"top_logprobs\":[]}]}}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"89ff587db755347085f20f3f6f46c34ac5c341af1efd2befa1087fb9e18cbb54141d081f267c99561917a866254b2ac2a7730cc33096c7030d685f4117d09564a2202c180cc127b1c20a\"},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_s\",\"type\":\"function\",\"function\":{\"name\":\"d4463a60ee6a3b50322a9210f0a1bccbb97522bd1da9313a47e6e6a68766912279ee84e518615a74afb09e4914d54b788f3eb29455cd5ed1a1bb8b3b3aa349daaee27ec0a8ada9020693128495ee513d1e73\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"b53b34aa99eb6667d933df18d353e3fe51462e314ecd7f4d74b04d4d0cf71d5e10a56a4d372cae1e6e495f8d1b4818482754f2c098658de72cf812bfc93b958d62091dab5802009ff7f7d483c9016d7d92\"}}]},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"ca050cf0842a6f2fe8a57595d1b36cbf84b7508feb14f3dd18fda166e7cec12b32eb744491c8535618f740ac54f91c5d9fd931e02e6a1a0c49741e03ceb5dea88169d088e8dd09521549171b\"}}]},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"nearai_tool_result\":{\"tool_call_id\":\"call_s\",\"output\":\"ddef0ca9f2fc5fb2049966b6a7a186af29e7c815ee4381db19050689f1b45b5a27a60e4f8375682d7daefb2f0ae5e232769fd970d71680b75430ded37dc76d673cb8d921cd5a360b252f81495318602b4a61bf\"}},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":9,\"total_tokens\":14}}",
+        "event: error",
+        "data: {\"error\":{\"message\":\"upstream error\",\"type\":\"upstream_error\"}}",
+        "data: [DONE]"
+      ],
+      "expectedLines": [
+        ": keep-alive",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"Hmm.\"},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hel\"},\"finish_reason\":null,\"logprobs\":{\"content\":[{\"token\":\"Hel\",\"logprob\":-0.2,\"bytes\":[72,101,108],\"top_logprobs\":[]}]}}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"lo\"},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_s\",\"type\":\"function\",\"function\":{\"name\":\"web_search\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"query\\\":\"}}]},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"x\\\"}\"}}]},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{\"nearai_tool_result\":{\"tool_call_id\":\"call_s\",\"output\":\"result text\"}},\"finish_reason\":null}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}",
+        "data: {\"id\":\"chatcmpl-v3s\",\"object\":\"chat.completion.chunk\",\"model\":\"z-ai/glm-5.3-flash\",\"choices\":[],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":9,\"total_tokens\":14}}",
+        "event: error",
+        "data: {\"error\":{\"message\":\"upstream error\",\"type\":\"upstream_error\"}}",
+        "data: [DONE]"
+      ]
+    }
+  ],
+  "negativeRequests": [
+    {
+      "name": "wrong label",
+      "ciphertext": "38278fd2910b330b9a8baa0f076b1fb807f713bea2dfc117c56adde117293a1f62c4ab1df09659f1e2b482f206f05c3bd7d37b0306e2cf3748718438828087018a09fee4fd02f157fd9be7d295a21e46a599a0e7c9aece91",
+      "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e6e616d65",
+      "expected": "fails to open"
+    },
+    {
+      "name": "wrong reply key",
+      "ciphertext": "38278fd2910b330b9a8baa0f076b1fb807f713bea2dfc117c56adde117293a1f62c4ab1df09659f1e2b482f206f05c3bd7d37b0306e2cf3748718438828087018a09fee4fd02f157fd9be7d295a21e46a599a0e7c9aece91",
+      "aad": "6e65617261692d653265652d726571756573742d7633026fc931c12cfbe9002fcf5a3359234337ac9fb03a73ee57e66c45d58374500b85006d657373616765735b5d2e636f6e74656e74",
+      "expected": "fails to open"
+    },
+    {
+      "name": "wrong suite",
+      "ciphertext": "38278fd2910b330b9a8baa0f076b1fb807f713bea2dfc117c56adde117293a1f62c4ab1df09659f1e2b482f206f05c3bd7d37b0306e2cf3748718438828087018a09fee4fd02f157fd9be7d295a21e46a599a0e7c9aece91",
+      "aad": "6e65617261692d653265652d726571756573742d7633016fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9006d657373616765735b5d2e636f6e74656e74",
+      "expected": "fails to open"
+    },
+    {
+      "name": "empty AAD (the legacy v2 path)",
+      "ciphertext": "38278fd2910b330b9a8baa0f076b1fb807f713bea2dfc117c56adde117293a1f62c4ab1df09659f1e2b482f206f05c3bd7d37b0306e2cf3748718438828087018a09fee4fd02f157fd9be7d295a21e46a599a0e7c9aece91",
+      "aad": "",
+      "expected": "fails to open"
+    },
+    {
+      "name": "AAD without the field label",
+      "ciphertext": "38278fd2910b330b9a8baa0f076b1fb807f713bea2dfc117c56adde117293a1f62c4ab1df09659f1e2b482f206f05c3bd7d37b0306e2cf3748718438828087018a09fee4fd02f157fd9be7d295a21e46a599a0e7c9aece91",
+      "aad": "6e65617261692d653265652d726571756573742d7633026fd9ce985cbe8d961da077e182f5668d8df5a90e819e1faa4be506158f4bf8d9",
+      "expected": "fails to open"
+    }
+  ],
+  "negativeResponses": [
+    {
+      "name": "choices is an object",
+      "body": {
+        "id": "x",
+        "choices": {
+          "0": {}
+        }
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "a choice is a string",
+      "body": {
+        "id": "x",
+        "choices": [
+          "oops"
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "message is a string",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": "oops"
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "content is a number",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": 7
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "a content part is a string",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": [
+                "oops"
+              ]
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "reasoning_content is an object",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "f379c33a93ccedbd9802a0d4f9157084ee8fc4a3b65c858fc4519d324f33e93b3d1095e65aa56b808ac2770a911056abd9cf7a0c7ddb5ded1692585a1769c6a93a0e2747f0cb266083aec14e",
+              "reasoning_content": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "tool_calls is an object",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "tool_calls": {
+                "0": {}
+              }
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "a tool call is a string",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "tool_calls": [
+                "oops"
+              ]
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "a tool call's function is a string",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": "oops"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "tool call arguments is a number",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": 5
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "audio is a string",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "audio": "oops"
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "logprobs is an array",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "f379c33a93ccedbd9802a0d4f9157084ee8fc4a3b65c858fc4519d324f33e93b3d1095e65aa56b808ac2770a911056abd9cf7a0c7ddb5ded1692585a1769c6a93a0e2747f0cb266083aec14e"
+            },
+            "logprobs": []
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "logprobs content is an object",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "f379c33a93ccedbd9802a0d4f9157084ee8fc4a3b65c858fc4519d324f33e93b3d1095e65aa56b808ac2770a911056abd9cf7a0c7ddb5ded1692585a1769c6a93a0e2747f0cb266083aec14e"
+            },
+            "logprobs": {
+              "content": {}
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "a logprob entry is a number",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "f379c33a93ccedbd9802a0d4f9157084ee8fc4a3b65c858fc4519d324f33e93b3d1095e65aa56b808ac2770a911056abd9cf7a0c7ddb5ded1692585a1769c6a93a0e2747f0cb266083aec14e"
+            },
+            "logprobs": {
+              "content": [
+                1
+              ]
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "logprob bytes is a plaintext array",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "f379c33a93ccedbd9802a0d4f9157084ee8fc4a3b65c858fc4519d324f33e93b3d1095e65aa56b808ac2770a911056abd9cf7a0c7ddb5ded1692585a1769c6a93a0e2747f0cb266083aec14e"
+            },
+            "logprobs": {
+              "content": [
+                {
+                  "token": "f379c33a93ccedbd9802a0d4f9157084ee8fc4a3b65c858fc4519d324f33e93b3d1095e65aa56b808ac2770a911056abd9cf7a0c7ddb5ded1692585a1769c6a93a0e2747f0cb266083aec14e",
+                  "bytes": [
+                    1,
+                    2
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "logprob bytes decrypt to something that is not JSON",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "f379c33a93ccedbd9802a0d4f9157084ee8fc4a3b65c858fc4519d324f33e93b3d1095e65aa56b808ac2770a911056abd9cf7a0c7ddb5ded1692585a1769c6a93a0e2747f0cb266083aec14e"
+            },
+            "logprobs": {
+              "content": [
+                {
+                  "token": "f379c33a93ccedbd9802a0d4f9157084ee8fc4a3b65c858fc4519d324f33e93b3d1095e65aa56b808ac2770a911056abd9cf7a0c7ddb5ded1692585a1769c6a93a0e2747f0cb266083aec14e",
+                  "bytes": "563ccb7c6cd632273109c1a586605c3acd07311d0b0b57da74a24ca76600a148cb02d4fad83d2c2044ec334e5ae2dcd22408704aa48203468b30f1e7c63cde028b929a664a985803a6623cb7efd9607e"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "content is plaintext, not an envelope",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "hello"
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "content sealed to another key",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "a32311e4bff8c565b1464ff19ca140c90fc02f70775d58a3e67ebb89cc2628771d9f81607d5cf6ad21b0f1d0970b678ddd7c72e10c8e12520def4a14e22668417eda3c171f3fd91b4aa94825"
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "content tampered",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "f379c33a93ccedbd9802a0d4f9157084ee8fc4a3b65c858fc4519d324f33e93b3d1095e65aa56b808ac2770a911056abd9cf7a0c7ddb5ded1692585a1769c6a93a0e2747f0cb266083aec100"
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "content truncated",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "f379c33a93ccedbd9802a0d4f9157084ee8fc4a3b65c858fc4519d324f33e93b3d1095e65aa56b808ac2770a911056abd9cf"
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "tool call name undecryptable",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "name": "web_search"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "refusal undecryptable",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "refusal": "a32311e4bff8c565b1464ff19ca140c90fc02f70775d58a3e67ebb89cc2628771d9f81607d5cf6ad21b0f1d0970b678ddd7c72e10c8e12520def4a14e22668417eda3c171f3fd91b4aa94825"
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "logprob token undecryptable",
+      "body": {
+        "id": "x",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "f379c33a93ccedbd9802a0d4f9157084ee8fc4a3b65c858fc4519d324f33e93b3d1095e65aa56b808ac2770a911056abd9cf7a0c7ddb5ded1692585a1769c6a93a0e2747f0cb266083aec14e"
+            },
+            "logprobs": {
+              "content": [
+                {
+                  "token": "Here"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "streaming": false,
+      "expected": "refused"
+    },
+    {
+      "name": "delta is a string",
+      "line": "data: {\"id\": \"s\", \"choices\": [{\"index\": 0, \"delta\": \"oops\"}]}",
+      "streaming": true,
+      "expected": "refused"
+    },
+    {
+      "name": "nearai_tool_result is a string",
+      "line": "data: {\"id\": \"s\", \"choices\": [{\"index\": 0, \"delta\": {\"nearai_tool_result\": \"oops\"}}]}",
+      "streaming": true,
+      "expected": "refused"
+    },
+    {
+      "name": "tool result output undecryptable",
+      "line": "data: {\"id\": \"s\", \"choices\": [{\"index\": 0, \"delta\": {\"nearai_tool_result\": {\"output\": \"result\"}}}]}",
+      "streaming": true,
+      "expected": "refused"
+    },
+    {
+      "name": "tool-call argument fragment undecryptable",
+      "line": "data: {\"id\": \"s\", \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"{\\\"q\\\"\"}}]}}]}",
+      "streaming": true,
+      "expected": "refused"
+    },
+    {
+      "name": "data is not JSON",
+      "line": "data: {not json",
+      "streaming": true,
+      "expected": "refused"
+    },
+    {
+      "name": "data is a JSON array",
+      "line": "data: [1,2]",
+      "streaming": true,
+      "expected": "refused"
+    },
+    {
+      "name": "a delta's content carries v3 request AAD (replies use empty AAD)",
+      "line": "data: {\"id\": \"s\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"d58b46216d4a5b66780bc80aee8d0e45ccc2397d8c4b79e165d364571e6fa637c8a4e2618bcdc55caf7d9e2cff6b70775620179f886c396b37827d06ce399dbe0f62dbb70312573b49a844cf\"}}]}",
+      "streaming": true,
+      "expected": "refused"
+    }
+  ],
+  "downgrade": {
+    "rule": "none: every sealed request is v3; no answer from the server sends v2 or plaintext",
+    "legacyProxyAnswer": {
+      "status": 400,
+      "message": "Invalid X-Encryption-Version: 3. Must be 1 or 2",
+      "source": "nearai/inference-proxy e676f3be src/encryption.rs:97-100 (before v3, 53d50415)",
+      "treatedAs": "an error like any other 400: shown, not retried, never a downgrade"
+    },
+    "answers": [
+      {
+        "status": 400,
+        "body": "{\"error\":{\"message\":\"Invalid X-Encryption-Version: 3. Must be 1 or 2\",\"type\":\"bad_request\"}}"
+      },
+      {
+        "status": 400,
+        "body": "{\"error\":{\"message\":\"Decryption failed\",\"type\":\"bad_request\"}}"
+      },
+      {
+        "status": 401,
+        "body": "{\"error\":{\"message\":\"unauthorized\"}}"
+      },
+      {
+        "status": 404,
+        "body": "{\"error\":{\"message\":\"model not found\"}}"
+      },
+      {
+        "status": 421,
+        "body": "{\"error\":{\"message\":\"misdirected\"}}"
+      },
+      {
+        "status": 426,
+        "body": "{\"error\":{\"message\":\"upgrade required\"}}"
+      },
+      {
+        "status": 500,
+        "body": "{\"error\":{\"message\":\"internal\"}}"
+      },
+      {
+        "status": 503,
+        "body": ""
+      }
+    ],
+    "expected": "exactly one request leaves, with X-Encryption-Version: 3; the turn fails; nothing is re-sent"
+  }
+}

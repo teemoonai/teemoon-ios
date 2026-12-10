@@ -7,13 +7,9 @@
 //  to, and who holds that key" — and backs it with a connected chain of
 //  evidence, disclosed at the reader's chosen rung (everyday / expert).
 //
-//  The chain is disclosed at two rungs: `everydayChain` is a curated five-node
-//  story (your message → sealed to the model → it's the real published model →
-//  a grey compression aside → every reply comes back signed), and `expertChain`
-//  is the full technical spine. The return trip (response signatures) is the
-//  chain's terminus at both rungs; transport (TLS) stays off the rail as an
-//  expert-only card; a `disclosed limits` card names what the build does *not*
-//  do. Same verdict at both rungs — only the amount of exposed proof changes.
+//  Everyday (1B): the ladder from `TrustVerdict.everydayLadder` and one slot under it. Expert: 1.1.1's layout (the
+//  maintainer, pm 2026-11-28): the full chain, incidents, known code, hardware, transport, limits, trust, re-verify.
+//  Do not regroup the expert rung or fold its sections behind taps. Same verdict at both rungs.
 //
 //  Presentation pieces (TrustRung, ChainNode, ChainRailView, RungPicker) live
 //  in TrustLadder.swift; this file is the data binding.
@@ -44,6 +40,11 @@ struct TrustLadderView: View {
     /// form it presents does, or the CTA keeps offering a key that now exists.
     @State var nearAIHasKey = false
     @State var pickedEncryptedModel = ""
+    /// Q1's way to the filtered chats list; absent in the Mac windows and previews.
+    @Environment(ExposureWatch.self) var exposureWatch: ExposureWatch?
+
+    /// The audits index the incidents and reviews read; previews pass a fixed one.
+    let audit: AuditIndex
 
     /// Optional scroll-to-id for previews/tours (e.g. "reverify"). Production nil.
     let initialScroll: String?
@@ -57,8 +58,9 @@ struct TrustLadderView: View {
     /// inspector window, where both rungs actually fit.
     let showsRungPicker: Bool
 
-    init(initialRung: TrustRung? = nil, initialScroll: String? = nil, showsRungPicker: Bool = true) {
+    @MainActor init(initialRung: TrustRung? = nil, initialScroll: String? = nil, showsRungPicker: Bool = true, audit: AuditIndex = .shared) {
         self.showsRungPicker = showsRungPicker
+        self.audit = audit
         #if os(iOS) && DEBUG
         _rung = State(initialValue: initialRung ?? DesignTour.initialRung ?? .everyday)
         #else
@@ -67,75 +69,15 @@ struct TrustLadderView: View {
         self.initialScroll = initialScroll
     }
 
-    var summary: AttestationSummary {
-        AttestationSummary(
-            attestation: session.attestation, state: session.attestationState, timedOut: timedOut,
-            provider: providerStore.activeProvider,
-            lastRequestUsedE2EE: session.lastRequestUsedE2EE, lastE2EEFailReason: session.lastE2EEFailReason,
-            verifiedResponseCount: session.verifiedResponseCount, mismatchedResponseCount: session.effectiveMismatchCount,
-            gatewayTrustResponseCount: session.gatewayTrustResponseCount,
-            attestationFetchFailed: session.attestationFetchFailed, imageProvenance: session.imageProvenance,
-            dcapVerification: session.dcapVerification, nrasVerification: session.gpuAttestation,
-            listedTrustScopes: session.listedTrustScopes,
-            tlsAttestation: session.tlsAttestation,
-            modelLayerVerification: session.modelLayerVerification,
-            degradeIsHardFailure: session.degradeIsHardFailure,
-            e2eeIntact: session.e2eeBindingIntact,
-            provenanceInconclusive: session.provenanceInconclusive, deadlinePassed: session.deadlinePassed)
-    }
+    var summary: AttestationSummary { TrustHero.summary(session, provider: providerStore.activeProvider, timedOut: timedOut) }
 
     /// Everyday claims live on `TrustVerdict`. This view renders them.
     var verdict: TrustVerdict {
-        TrustVerdict.make(.init(
-            attestationState: session.attestationState,
-            requiresConfirmation: isPaused,
-            degradeIsHardFailure: session.degradeIsHardFailure,
-            mismatchedResponseCount: session.effectiveMismatchCount,
-            modelName: modelName,
-            quant: quant,
-            providerDisplayName: providerDisplayName,
-            isLocal: isOnDevice,
-            isSelfHosted: isSelfHosted,
-            e2eeKeyBound: summary.e2eeKeyBound,
-            hardwareChecksPending: summary.hardwareChecksPending,
-            listedEnclaves: summary.listedEnclaves,
-            provenanceState: summary.provenanceState,
-            provenanceDetail: summary.provenanceDetail,
-            responseSigState: summary.responseSigState,
-            hasSigningAddress: session.attestation?.signingAddress != nil,
-            quantDrift: session.modelArtifact?.quantDrift == true,
-            auditState: modelNodeAudit.state,
-            deviceBoundary: DeviceNoun.boundary,
-            deviceSubject: DeviceNoun.subject,
-            e2eeDegradedReason: session.e2eeDegradedReason,
-            unpublishedButSealed: session.unpublishedOnlyButE2EEIntact,
-            leaksExposure: modelNodeAudit.leaksExposure,
-            recordStale: session.attestation.map(session.recordIsStaleAndUnrefreshable) ?? false
-        ))
+        session.trustVerdict(summary: summary, audit: modelNodeAudit, providerDisplayName: providerDisplayName,
+                             isLocal: isOnDevice, isSelfHosted: isSelfHosted)
     }
 
-    /// Short display name for the model. Prefers the *pinned* artifact's clean
-    /// name (from the hash-verified model-layer YAML) — "GLM-5.1" — over the
-    /// provider's served alias, which can misstate the model.
-    var modelName: String {
-        // The artifact is derived state from a specific record; only let it
-        // name the model while that record passes the session's read gate —
-        // otherwise fall through to the active provider's own model id.
-        if session.attestation != nil,
-           let base = session.modelArtifact?.baseModelName, !base.isEmpty { return base }
-        // A downloaded model carries a HuggingFace repo id, and the split below
-        // yields "gemma-4-E2B-it-litert-lm" — two of those suffixes name a file
-        // format and a runtime, neither of which is what the user downloaded. The
-        // catalog's own name is what every other surface prints, and this screen
-        // says it in a sentence, so it has to read like a name.
-        if let provider = providerStore.activeProvider,
-           let localID = provider.localModelID,
-           let model = LocalModelCatalog.model(id: localID) {
-            return model.displayName
-        }
-        let raw = providerStore.activeProvider?.model ?? "the model"
-        return raw.split(separator: "/").last.map(String.init) ?? raw
-    }
+    var modelName: String { session.trustModelName }
 
     /// Quantization of the pinned weights (from the model path, never the
     /// served alias). nil until the model-layer YAML is parsed.
@@ -180,15 +122,14 @@ struct TrustLadderView: View {
                     } else if session.attestationState == .none {
                         notAttestableView
                     } else {
-                        hero
+                        let incidents = self.incidents
+                        hero(incidentEveryday: TrustHero.incidentDemotes(incidents, seen: IncidentSheetSeen.shared.isSeen))
+                        // 3A: an incident in its everyday period is a card above the proof, its summary verbatim.
+                        if rung == .everyday, let notice = incidents.first(where: \.everyday) {
+                            IncidentCard(notice: notice)
+                        }
                         if showsRungPicker { RungPicker(rung: $rung) }
-                        chainSection(proxy)
-                        knownCodeSection
-                        hardwareSection
-                        transportSection
-                        disclosedLimitsSection
-                        residualTrustSection
-                        reverifySection
+                        ForEach(TrustLadderSection.allCases, id: \.self) { section($0, proxy, incidents) }
                     }
                 }
                 .padding(20)
@@ -204,6 +145,7 @@ struct TrustLadderView: View {
             // bottom so the re-verify block is snapshot-visible without waiting
             // on the async scroll. Production (nil) keeps the natural top anchor.
             .defaultScrollAnchor(initialScroll == nil ? .top : .bottom)
+            .themeGroupedGround()
             .navigationTitle("who can read this?")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -216,6 +158,7 @@ struct TrustLadderView: View {
                 ToolbarItem(placement: .barLeading) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
                         .accessibilityIdentifier("attestation.close")
+                        .sheetControl()
                 }
             }
             #endif
@@ -228,10 +171,16 @@ struct TrustLadderView: View {
             }
             // inert in normal runs; -DesignTourBottom scrolls to the known-code
             // section so the capture pipeline can screenshot it.
+            #if TEEMOON_FRAME_LOG
+            .onAppear {
+                RowFrameLog.transcript("trust-sheet", "appear")
+                DispatchQueue.main.async { RowFrameLog.transcript("trust-sheet", "first-frame") }
+            }
+            #endif
             .task {
                 // fetch the audit index so digest-gated "audit" links can
                 // appear on known-code rows (no entry -> no link, fail closed)
-                AuditIndex.shared.loadIfNeeded()
+                audit.loadIfNeeded()
                 #if os(iOS) && DEBUG
                 let target = DesignTour.scrollTarget ?? initialScroll ?? (DesignTour.scrollToBottom ? "known code" : nil)
                 #else

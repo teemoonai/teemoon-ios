@@ -167,6 +167,14 @@ struct ConformanceEmitTests {
         try write("redaction", ConformanceRedactionVectors.redaction())
         try write("reveal", ConformanceRevealVectors.reveal())
         try write("loading", ConformanceLoadingVectors.loading())
+        try write("rowtitle", ConformanceRowTitleVectors.rowTitle())
+        try write("strikethrough", ConformanceStrikethroughVectors.strikethrough())
+        try write("chattitles", ConformanceChatTitleVectors.chatTitles())
+        try write("chatfilter", ConformanceChatFilterVectors.chatFilter())
+        try write("exposure", ConformanceExposureVectors.exposure())
+        try write("exposurescope", ConformanceExposureScopeVectors.exposureScope())
+        try write("incidentwarning", ConformanceIncidentWarningVectors.incidentWarning())
+        try DesignTokensKit.write(into: out)
     }
 
     /// CONFORMANCE_OUT, else `<repo>/conformance` derived from this file.

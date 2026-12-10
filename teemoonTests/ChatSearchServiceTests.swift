@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import SwiftData
 import Testing
 @testable import teemoon
@@ -235,5 +236,49 @@ struct ChatSearchServiceTests {
         #expect(service.isReady)
         let hits = await service.search("kettle", granularity: .messages, limit: 10)
         #expect(hits?.count == 1)
+    }
+}
+
+/// Audit 1.1.1 B12 (Android 5714afb5): an index error can carry chat text (an FTS syntax error quotes the query).
+/// The service logs the error's type only. Read back from this process's unified log.
+@Suite("Chat search service — logging", .serialized)
+struct ChatSearchServiceLoggingTests {
+    struct LeakyError: Error, CustomStringConvertible {
+        var description: String { "fts5: syntax error near \"zanzibarquokka-b12\"" }
+    }
+
+    struct FailingIndex: ChatSearchIndexing {
+        func index(_ records: [ChatMessageRecord]) async throws { throw LeakyError() }
+        func remove(messageIDs: [UUID]) async throws { throw LeakyError() }
+        func remove(threadID: UUID) async throws { throw LeakyError() }
+        func removeAll() async throws { throw LeakyError() }
+        func purgeDeleted() async throws { throw LeakyError() }
+        func indexedMessageIDs() async throws -> Set<UUID> { throw LeakyError() }
+        func search(_ query: String, granularity: ChatSearchGranularity, limit: Int, since: Date?,
+                    excludingThread: UUID?, mode: ChatSearchMatchMode) async throws -> [ChatSearchResult] { throw LeakyError() }
+        func following(threadID: UUID, after timestamp: Date) async throws -> ChatSearchResult? { throw LeakyError() }
+        func window(threadID: UUID, around timestamp: Date, before: Int, after: Int) async throws -> [ChatSearchResult] {
+            throw LeakyError()
+        }
+    }
+
+    @Test @MainActor func aFailedSearchOrReconcileLogsTheErrorTypeNotItsText() async throws {
+        let start = Date()
+        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let service = ChatSearchService(index: FailingIndex())
+        #expect(await service.search("zanzibarquokka-b12") == nil, "an injected index starts ready; its search fails")
+        await service.reconcile(in: container.mainContext)
+
+        let store = try OSLogStore(scope: .currentProcessIdentifier)
+        let lines = try store.getEntries(at: store.position(date: start.addingTimeInterval(-1)))
+            .compactMap { $0 as? OSLogEntryLog }
+            .filter { $0.subsystem == "ai.teemoon" && $0.category == "chat-search" }
+            .map(\.composedMessage)
+        for site in ["chat search failed", "reconcile failed"] {
+            let failure = try #require(lines.first { $0.contains(site) }, "\(site): \(lines)")
+            #expect(!failure.contains("zanzibarquokka"), "\(failure)")
+            #expect(failure.contains("LeakyError"), "\(failure)")
+        }
     }
 }

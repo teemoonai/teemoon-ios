@@ -24,6 +24,7 @@
 //       — xcodebuild installs this build over the old one, as an update does
 //
 
+#if os(iOS)
 import UIKit
 import XCTest
 
@@ -36,6 +37,7 @@ final class UpgradeSurvivalUITests: XCTestCase {
     private static let made61 = "upgrade-survival-made-in-61"
     // none of these is a 1.0.6 default (orange, medium, haptics on, developer mode off)
     private static let tint = "teal"
+    private static let tintAsTheme = "teemoon"   // a ThemeID raw value: the grid cell is theme.grid.<id>
     private static let size = "small"
 
     private var phase: String? { ProcessInfo.processInfo.environment["UPGRADE_PHASE"] }
@@ -119,10 +121,20 @@ final class UpgradeSurvivalUITests: XCTestCase {
         pick(app, "appearance.size", Self.size)
         back(app, from: "appearance", to: "settings")
         openSection(app, "chats")
+        // 1.1.0 edits the prompt inline on "chats"; 1.1.1 (65) and later open it from a row (UI audit #10).
         let editor = Self.promptEditor(app)
+        var onPromptScreen = false
+        if !editor.waitForExistence(timeout: 3) {
+            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "system prompt")).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5), "neither the system prompt editor nor its row is on chats")
+            row.tap()
+            XCTAssertTrue(app.navigationBars["system prompt"].waitForExistence(timeout: 5), "the system prompt row did not open its screen")
+            onPromptScreen = true
+        }
         XCTAssertTrue(editor.waitForExistence(timeout: 5), "the system prompt editor is missing")
         editor.tap(); editor.typeText(" \(Self.prompt)")
         XCTAssertTrue(Self.promptShown(editor).contains(Self.prompt), "the old build's editor lacks the typed marker: \(Self.around(Self.promptShown(editor)))")
+        if onPromptScreen { back(app, from: "system prompt", to: "chats") }
         let haptics = app.switches["haptics"].firstMatch
         XCTAssertTrue(haptics.waitForExistence(timeout: 5), "the haptics switch is missing")
         if haptics.value as? String != "0" { haptics.switches.firstMatch.exists ? haptics.switches.firstMatch.tap() : haptics.tap() }
@@ -200,7 +212,9 @@ final class UpgradeSurvivalUITests: XCTestCase {
     /// The picker row reads its choice as a whole word ("small", never "xsmall").
     private func shows(_ app: XCUIApplication, _ id: String, _ option: String) -> Bool {
         let row = app.descendants(matching: .any)[id].firstMatch
-        guard row.waitForExistence(timeout: 5) else { return false }
+        // the form is lazy: in 1.2.0 the size row sits below the theme grid, off screen until scrolled to
+        for _ in 0..<6 where !row.waitForExistence(timeout: 1) { app.swipeUp(velocity: .slow) }
+        guard row.exists else { return false }
         let text = "\(row.label) \(row.value as? String ?? "")"
         return text.range(of: "\\b\(option)\\b", options: .regularExpression) != nil
     }
@@ -221,7 +235,15 @@ final class UpgradeSurvivalUITests: XCTestCase {
         ProductE2E.openSettings(app)
         XCTAssertEqual(developerSwitch(app).value as? String, "1", "developer mode did not survive the update")
         openSection(app, "appearance")
-        XCTAssertTrue(shows(app, "appearance.color", Self.tint), "the color did not survive the update")
+        // 1.2.0: theme cards replace the colour picker; a saved 1.1.1 tint arrives as teemoon (ThemeEngine's tint map;
+        // blue never shipped, pinned in HiddenThemesMigrationTests). A build before 1.2.0 still shows the colour row.
+        if app.descendants(matching: .any)["appearance.theme"].firstMatch.waitForExistence(timeout: 3) {
+            let cell = app.descendants(matching: .any)["theme.grid.\(Self.tintAsTheme)"].firstMatch
+            XCTAssertTrue(cell.waitForExistence(timeout: 5) && cell.isSelected,
+                          "the color did not arrive as its theme (\(Self.tintAsTheme) selected=\(cell.isSelected))")
+        } else {
+            XCTAssertTrue(shows(app, "appearance.color", Self.tint), "the color did not survive the update")
+        }
         XCTAssertTrue(shows(app, "appearance.size", Self.size), "the text size did not survive the update")
         back(app, from: "appearance", to: "settings")
         openSection(app, "chats")
@@ -331,3 +353,5 @@ final class UpgradeSurvivalUITests: XCTestCase {
         XCTAssertTrue(row.waitForNonExistence(timeout: 10), "the deleted chat is still in the list")
     }
 }
+
+#endif

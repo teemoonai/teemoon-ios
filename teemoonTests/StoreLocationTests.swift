@@ -66,6 +66,13 @@ struct StoreLocationTests {
             .map { String(decoding: $0, as: UTF8.self) }
     }
 
+    static func exec(_ sql: String, inStoreIn dir: URL) {
+        var db: OpaquePointer?
+        #expect(sqlite3_open(dir.appending(path: "default.store").path, &db) == SQLITE_OK)
+        defer { sqlite3_close(db) }
+        #expect(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+    }
+
     static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
     /// Every `default.store*` file anywhere under `base`, as full paths.
@@ -305,6 +312,149 @@ struct StoreLocationTests {
         #expect(!Self.exists(d.group.appending(path: "default.store")), "doubt is not a reason to roll back")
     }
 
+    /// Mutant S05 (audit 1.1.0): a set moved main-file-first can be killed with `default.store` there and its `-wal` not.
+    @Test func everyForwardMoveTakesTheStoreFileLastAfterItsWal() throws {
+        let d = try Self.dirs()
+        try Self.makeStore(in: d.data, threads: 3, tag: "1.0.6")
+        try Data("1.0.6 wal".utf8).write(to: d.data.appending(path: "default.store-wal"))
+        try Self.makeStore(in: d.group, threads: 2, tag: "61")
+        var steps: [String] = []
+        #expect(try d.location(fault: { steps.append($0); return false }).run() == d.data.appending(path: "default.store"))
+        for label in ["old", "in"] {
+            let moved = steps.filter { $0.hasPrefix(label + ":") }
+            #expect(moved.last == label + ":default.store", "\(label): \(moved)")
+        }
+        let old = steps.filter { $0.hasPrefix("old:") }
+        #expect(old.firstIndex(of: "old:default.store-wal")! < old.firstIndex(of: "old:default.store")!)
+    }
+
+    /// Mutant S13 (audit 1.1.0): a move that fails before the group store moved must open the group store, the live one.
+    @Test func aMoveThatFailsBeforeTheGroupStoreMovedOpensTheGroupStore() throws {
+        let d = try Self.dirs()
+        try Self.makeStore(in: d.data, threads: 3, tag: "1.0.6")
+        try Self.makeStore(in: d.group, threads: 2, tag: "61")
+        // A non-cache file in old's way fails the data set's move before anything moves.
+        let old = d.data.appending(path: "StoreMove/old")
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        try Data("in the way".utf8).write(to: old.appending(path: "default.store"))
+        #expect(try d.location().run() == d.group.appending(path: "default.store"))
+        #expect(Self.tag(in: d.group) == "61", "the group store is untouched")
+        #expect(Self.tag(in: d.data) == "1.0.6", "the 1.0.6 set stays where it was")
+    }
+
+    /// Audit 1.1.1 B6: the 1.0.6 copy kept on doubt has an end. A moved store that opened whole on
+    /// `openedLaunchesBeforeDrop` launches and holds at least old's threads and messages is the one in use; the copy
+    /// beside it goes on the next doubtful finish.
+    @Test func aMovedStoreThatOpenedOnEnoughLaunchesDropsTheStaleCopyEvenInDoubt() throws {
+        let d = try Self.dirs()
+        try Self.makeStore(in: d.data, threads: 2, tag: "61")
+        try Self.makeStore(in: d.data.appending(path: "StoreMove/old"), threads: 2, tag: "1.0.6")
+        let data = d.data.appending(path: "default.store")
+        for launch in 1...StoreLocation.openedLaunchesBeforeDrop {
+            #expect(try d.location().run() == data)
+            #expect(Self.tag(in: d.data.appending(path: "StoreMove/old")) == "1.0.6", "kept on launch \(launch)")
+            d.location().storeOpened(at: data)
+        }
+        #expect(try d.location().run() == data)
+        #expect(Self.tag(in: d.data) == "61")
+        #expect(!Self.exists(d.data.appending(path: "StoreMove")), "the stale copy has an end")
+        let files = Self.storeFiles(under: d.base)
+        #expect(files.contains(data.path))
+        #expect(files.allSatisfy { URL(filePath: $0).deletingLastPathComponent().path == d.data.path },
+                "one store on disk after the update: \(files)")
+    }
+
+    @Test func onlyAWholeOpenOfTheMovedStoreCountsTowardTheEnd() throws {
+        let d = try Self.dirs()
+        try Self.makeStore(in: d.data, threads: 2, tag: "61")
+        try Self.makeStore(in: d.data.appending(path: "StoreMove/old"), threads: 1, tag: "1.0.6")
+        for _ in 0..<(StoreLocation.openedLaunchesBeforeDrop * 2) {
+            #expect(try d.location().run() == d.data.appending(path: "default.store"))
+            d.location().storeOpened(at: d.data.appending(path: "StoreMove/old/default.store"))   // not the moved store
+        }
+        // A rollback starts the count again: a group store beside it is not a finished move.
+        try Self.makeStore(in: d.group, threads: 2, tag: "61b")
+        for _ in 0..<(StoreLocation.openedLaunchesBeforeDrop * 2) {
+            d.location().storeOpened(at: d.data.appending(path: "default.store"))
+        }
+        try FileManager.default.removeItem(at: d.group)
+        #expect(try d.location().run() == d.data.appending(path: "default.store"))
+        #expect(Self.tag(in: d.data.appending(path: "StoreMove/old")) == "1.0.6", "no counted launch: kept")
+    }
+
+    @Test func aKillWhileDroppingTheStaleCopyFinishesOnTheNextLaunch() throws {
+        let d = try Self.dirs()
+        try Self.makeStore(in: d.data, threads: 2, tag: "61")
+        try Self.makeStore(in: d.data.appending(path: "StoreMove/old"), threads: 1, tag: "1.0.6")
+        for _ in 1...StoreLocation.openedLaunchesBeforeDrop { d.location().storeOpened(at: d.data.appending(path: "default.store")) }
+        #expect(throws: StoreLocation.Killed.self) { try d.location(fault: { $0 == "dropOld" }).run() }
+        #expect(Self.tag(in: d.data.appending(path: "StoreMove/old")) == "1.0.6")
+        #expect(try d.location().run() == d.data.appending(path: "default.store"))
+        #expect(!Self.exists(d.data.appending(path: "StoreMove")))
+        #expect(Self.tag(in: d.data) == "61")
+    }
+
+    /// Audit 1.1.1 B6, review: opens are no evidence the move was whole. Without a count both stores can answer, the
+    /// copy is kept however many launches open the moved store.
+    @Test func aStaleCopyThatCannotBeComparedIsKeptHoweverManyLaunchesOpenTheMovedStore() throws {
+        for unreadable in ["old", "data"] {
+            let d = try Self.dirs()
+            let old = d.data.appending(path: "StoreMove/old")
+            if unreadable == "data" {
+                try Data("not a database".utf8).write(to: d.data.appending(path: "default.store"))
+                try Self.makeStore(in: old, threads: 1, tag: "1.0.6")
+            } else {
+                try Self.makeStore(in: d.data, threads: 2, tag: "61")
+                try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+                try Data("not a database".utf8).write(to: old.appending(path: "default.store"))
+            }
+            for _ in 0..<(StoreLocation.openedLaunchesBeforeDrop * 3) {
+                #expect(try d.location().run() == d.data.appending(path: "default.store"))
+                d.location().storeOpened(at: d.data.appending(path: "default.store"))
+            }
+            #expect(try d.location().run() == d.data.appending(path: "default.store"))
+            #expect(Self.exists(old.appending(path: "default.store")), "\(unreadable) unreadable: kept")
+        }
+    }
+
+    /// The documented limit: a move that was never verified, followed by chats the user deleted, leaves the moved store
+    /// with fewer rows than old. Nothing tells that from a short move, so old is kept, deleted chats and all.
+    @Test func anUnverifiedMoveWithFewerRowsThanTheStaleCopyKeepsIt() throws {
+        for fewer in ["threads", "messages"] {
+            let d = try Self.dirs()
+            let old = d.data.appending(path: "StoreMove/old")
+            try Self.makeStore(in: d.data, threads: 2, tag: "61")
+            if fewer == "threads" {
+                try Self.makeStore(in: old, threads: 3, tag: "1.0.6")
+            } else {
+                try Self.makeStore(in: old, threads: 2, tag: "1.0.6")
+                Self.exec("DELETE FROM ZMESSAGE WHERE Z_PK = 1;", inStoreIn: d.data)   // threads equal, one message fewer
+            }
+            for _ in 0..<(StoreLocation.openedLaunchesBeforeDrop * 3) {
+                #expect(try d.location().run() == d.data.appending(path: "default.store"))
+                d.location().storeOpened(at: d.data.appending(path: "default.store"))
+            }
+            #expect(try d.location().run() == d.data.appending(path: "default.store"))
+            #expect(Self.tag(in: old) == "1.0.6", "fewer \(fewer): kept")
+            #expect(Self.tag(in: d.data) == "61", "the live store is never touched")
+        }
+    }
+
+    /// Audit 1.1.1 B6: image attachments count too. Threads and messages at least old's, one image fewer: old is kept.
+    @Test func aMovedStoreWithFewerImagesThanTheStaleCopyKeepsIt() throws {
+        let d = try Self.dirs()
+        let old = d.data.appending(path: "StoreMove/old")
+        try Self.makeStore(in: d.data, threads: 2, images: 1, tag: "61")
+        try Self.makeStore(in: old, threads: 2, images: 2, tag: "1.0.6")
+        for _ in 0..<(StoreLocation.openedLaunchesBeforeDrop * 3) {
+            #expect(try d.location().run() == d.data.appending(path: "default.store"))
+            d.location().storeOpened(at: d.data.appending(path: "default.store"))
+        }
+        #expect(try d.location().run() == d.data.appending(path: "default.store"))
+        #expect(Self.tag(in: old) == "1.0.6", "fewer images: kept")
+        #expect(Self.tag(in: d.data) == "61")
+    }
+
     @Test func aRollBackThatFailsHalfwayOpensNothingFromDisk() throws {
         let d = try Self.dirs()
         try Self.makeStore(in: d.data, threads: 3, tag: "1.0.6")
@@ -334,13 +484,30 @@ struct StoreLocationTests {
         #expect(!Self.exists(d.data.appending(path: "StoreMove")), "the move finished instead of rolling back")
     }
 
+    /// Audit 1.1.1 B7: the real-store test failed about 5 in 12 because its seeding container still wrote when the move
+    /// counted the group store, and a lock read as an unreadable store. A count waits a lock out; it never reads it as doubt.
+    @Test func aStoreLockedForAMomentIsCountedOnceTheLockGoes() throws {
+        let d = try Self.dirs()
+        try Self.makeStore(in: d.group, threads: 2, tag: "61")
+        let store = d.group.appending(path: "default.store")
+        var holder: OpaquePointer?
+        #expect(sqlite3_open(store.path, &holder) == SQLITE_OK)
+        #expect(sqlite3_exec(holder, "PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE; INSERT INTO ZTHREAD (ZTAG) VALUES ('x'); ROLLBACK;",
+                             nil, nil, nil) == SQLITE_OK)
+        nonisolated(unsafe) let held = holder
+        let released = DispatchSemaphore(value: 0)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { sqlite3_close(held); released.signal() }
+        #expect(StoreLocation.counts(of: store) == StoreLocation.Counts(threads: 2, messages: 4, images: 1))
+        released.wait()
+    }
+
     // MARK: a real store
 
     /// SwiftData's own files: a 61-shaped group store with a chat deleted in 61 moves back and opens with that chat
     /// still gone, its image intact, and no copy of the deleted chat anywhere on disk.
     @Test @MainActor func aRealSwiftDataStoreMovesBackWithADeletionKept() throws {
         let d = try Self.dirs()
-        let schema = Schema(versionedSchema: TeemoonSchemaV3.self)
+        let schema = Schema(versionedSchema: TeemoonSchemaV4.self)
         let kept = UUID(), gone = UUID()
         func seed(at dir: URL, deleteGone: Bool) throws {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

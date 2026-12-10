@@ -58,6 +58,8 @@ struct WithInlineStyle<Content: View>: View {
 
     for run in attributedString.runs {
       var attributes = AttributeContainer()
+      // TEEMOON PATCH 8 (see VENDORING.md): the run's own font is the base bold/italic build on, not the environment's.
+      if let font = run.font { attributes.font = font }
 
       if let intent = run.inlinePresentationIntent {
         if intent.contains(.code) {

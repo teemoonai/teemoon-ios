@@ -59,8 +59,11 @@ struct ModelDetailTarget: Identifiable, Hashable {
 }
 
 struct WhereRow: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
     let glyph: String
-    var glyphTint: Color = .secondary
+    /// Row icons are plain ink (the maintainer 2026-11-29, pick 4; android 779f17d7): never the tint.
+    var glyphTint: Color = .primary
     let title: String
     var titleTint: Color = .primary
     var titleWeight: Font.Weight = .medium
@@ -81,7 +84,8 @@ struct WhereRow: View {
     var trailingGlyph: String?
     /// Second line, when not showing progress.
     var caption: String?
-    var captionTint: Color = .secondary
+    /// nil: the theme's ink2 (`.secondary` in a plain button's label is the ink at half strength).
+    var captionTint: Color? = nil
     /// One line by default, so a row's height can't change when a download
     /// starts and a list of them doesn't reflow. Raised only where the caption
     /// is a WARNING rather than a description — a truncated description costs
@@ -195,7 +199,7 @@ struct WhereRow: View {
                 } else if let caption = resolvedCaption {
                     Text(caption)
                         .scaledFont(size: 13)
-                        .foregroundStyle(captionTint)
+                        .foregroundStyle(captionTint ?? theme.color(\.ink2))
                         .textCase(.lowercase)
                         .lineLimitGrowing(captionLineLimit)
                         .minimumScaleFactor(0.85)
@@ -210,7 +214,7 @@ struct WhereRow: View {
                 if let note {
                     Label(note, systemImage: "exclamationmark.triangle")
                         .scaledFont(size: 13)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(WarningTone.color)
                         .textCase(.lowercase)
                         .lineLimitGrowing(2)
                 }
@@ -237,9 +241,11 @@ struct WhereRow: View {
                     .foregroundStyle(.secondary)
             }
             if let trailingGlyph {
+                // A chevron is the tertiary glyph tier; the download circle is the row's action, in the tint.
                 Image(systemName: trailingGlyph)
                     .scaledFont(size: 15)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(trailingGlyph == "chevron.right" ? AnyShapeStyle(theme.tokens(for: colorScheme).ink3.color)
+                                                                      : AnyShapeStyle(Color.accentColor))
             }
             // Cancel takes the TICK'S slot, which is free by construction: a
             // row with bytes arriving is never the selected one (`isSelected`
@@ -259,13 +265,10 @@ struct WhereRow: View {
                 .accessibilityLabel("cancel download")
             }
             if isSelected {
-                // Accent, not primary. The design uses the accent for the one
-                // row that answers your next message — the same colour every
-                // actionable thing in the sheet uses, so "this is the live one"
-                // reads as a state and not as a heavier tick.
+                // Ink, never the tint (pm 2026-11-29 pick 6, android 6fcbec3b).
                 Image(systemName: "checkmark")
                     .scaledFont(size: 13, weight: .semibold)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(.primary)
             }
         }
         .contentShape(Rectangle())

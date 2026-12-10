@@ -27,11 +27,7 @@ struct EnclaveGroupView: View {
                 FlowLayout(spacing: 6) {
                     Text(group.role).font(.footnote).fontWeight(.semibold)
                     if group.primary {
-                        Text("primary · own quote")
-                            .font(.caption2).fontWeight(.medium)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(teeVerified.opacity(0.15), in: Capsule())
-                            .foregroundStyle(teeVerified)
+                        CapsuleTag(text: "primary · own quote", tone: .ok)
                     }
                 }
                 Spacer(minLength: 0)
@@ -58,7 +54,7 @@ struct EnclaveGroupView: View {
             if let deployment = group.deployment {
                 Text(deployment + TrustScopeText.deploymentSuffix(scope?.binding))
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             if rung.showsValues, let mr = group.mrConfig {
                 ValuePill(value: "mr_config \(mr.prefix(12))…", fullValue: mr)
@@ -109,14 +105,14 @@ struct EnclaveGroupView: View {
             // NOT "hardware-measured" (that covers the outer harness only).
             if group.images.contains(where: { !$0.configLines.isEmpty }) {
                 Text(TrustScopeText.measuredBindingNote(scope?.binding))
-                    .font(.caption2).foregroundStyle(.tertiary)
+                    .font(.caption2).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // allowed_envs invariant (outer measured compose) — only when the
             // manifest actually exposed the list.
             if let caption = group.measurementCaption {
                 proofText(caption, tokenFont: .caption2.monospaced())
-                    .font(.caption2).foregroundStyle(.tertiary)
+                    .font(.caption2).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // The per-node plaintext-egress rollup — every machine-read finding

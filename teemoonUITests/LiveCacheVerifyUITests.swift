@@ -28,6 +28,9 @@ final class LiveCacheVerifyUITests: XCTestCase {
         #if !targetEnvironment(simulator)
         throw XCTSkip("simulator only: --uitesting rewrites the device's provider setup")
         #else
+        // Without the opt-in the app gets no key and refuses the send before the transcript: skip, never a keyless run.
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["TEEMOON_LIVE"] == "1",
+                          "spends Fireworks: run through TEEMOON_LIVE=1 tools/verify_teemoon.sh")
         try ProductE2E.requireHostKey(forPreset: "fireworks")
         let app = ProductE2E.launchPreset("fireworks", model: Self.model, developerMode: true)
         XCTAssertTrue(ProductE2E.composer(app).waitForExistence(timeout: 20), "composer missing")

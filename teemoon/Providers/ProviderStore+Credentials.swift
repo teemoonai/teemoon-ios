@@ -145,6 +145,7 @@ extension ProviderStore {
         if trimmed.isEmpty {
             if let account { try Keychain.delete(for: account) }
             if let legacyID { try? Keychain.delete(for: legacyID.uuidString) }
+            if let endpoint { onKeyRemoved?(endpoint) }
         } else {
             guard let account else {
                 // No endpoint to key on — an on-device row, or a record saved before

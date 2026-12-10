@@ -1,0 +1,11 @@
+{
+  "file": "e2ee-v4.sdk.json",
+  "source_url": "https://raw.githubusercontent.com/nearai/inference-proxy/71ab6d13564af960efd860eee5af53e2d7fb8e3f/tests/fixtures/e2ee-v4.json",
+  "repo": "nearai/inference-proxy",
+  "path": "tests/fixtures/e2ee-v4.json",
+  "repo_commit": "71ab6d13564af960efd860eee5af53e2d7fb8e3f",
+  "file_last_changed_in": "2b02cb787f88fdff8314f01394cf1621aae1177e",
+  "fetched": "2026-12-04",
+  "sha256": "abaa9f06069c0cb9a79f7f9c7256b164d3f4bde18c14009205fe9ce541723210",
+  "spec": "https://github.com/nearai/inference-proxy/blob/71ab6d13564af960efd860eee5af53e2d7fb8e3f/docs/e2ee.md#version-4"
+}

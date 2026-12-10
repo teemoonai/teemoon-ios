@@ -8,6 +8,7 @@ teemoon/App/ContentView.swift: guard !ProcessInfo.processInfo.arguments.contains
 teemoon/App/ContentView.swift: let isUITesting = ProcessInfo.processInfo.arguments.contains("--uitesting")
 teemoon/App/ContentView.swift: if let storeURL = TeemoonApp.conversationStoreURL, !isUITesting {
 teemoon/App/ContentView.swift: #if DEBUG
+teemoon/App/ContentView.swift: if isUITesting { UITestStoreSeeding.seedIncidentIndex() }
 teemoon/App/ContentView.swift: if isUITesting,
 teemoon/App/ContentView.swift: let json = ProcessInfo.processInfo.environment["UITEST_SEED_SETUP"],
 teemoon/App/ContentView.swift: if isUITesting,
@@ -35,17 +36,19 @@ teemoon/App/ContentView.swift: if isUITesting {
 teemoon/App/ContentView.swift: if isUITesting, !["1", "placeholder"].contains(ProcessInfo.processInfo.environment["UITEST_SEED_GROUNDING"] ?? "") {
 teemoon/App/NetworkPathObserver.swift: #if DEBUG
 teemoon/App/UITestHostSecrets.swift: #if DEBUG
-teemoon/App/UITestHostSecrets.swift: ProcessInfo.processInfo.environment["UITEST_NO_HOST_KEYS"] == "1"
+teemoon/App/UITestHostSecrets.swift: return env["TEEMOON_LIVE"] != "1" || env["UITEST_NO_HOST_KEYS"] == "1"
 teemoon/App/UITestHostSecrets.swift: let home = ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"]
 teemoon/App/UITestSetupSeed.swift: #if DEBUG
 teemoon/App/UITestStoreSeeding.swift: #if DEBUG
+teemoon/App/UITestStoreSeeding.swift: if ProcessInfo.processInfo.environment["UITEST_SEED_LINK_THREAD"] == "1" {
 teemoon/App/UITestStoreSeeding.swift: if let raw = ProcessInfo.processInfo.environment["UITEST_SEED_LONG_THREAD"],
 teemoon/App/UITestStoreSeeding.swift: if ProcessInfo.processInfo.environment["UITEST_SEED_SHAPED_THREAD"] == "bundled",
 teemoon/App/UITestStoreSeeding.swift: guard ProcessInfo.processInfo.environment["UITEST_SEED_THREADS"] == "1" else { return }
+teemoon/App/UITestStoreSeeding.swift: static var seedsIncident: Bool { ProcessInfo.processInfo.environment["UITEST_SEED_INCIDENT"] == "1" }
 teemoon/App/teemoonApp.swift: #if DEBUG
 teemoon/App/teemoonApp.swift: if !ProcessInfo.processInfo.arguments.contains("--uitesting") {
-teemoon/App/teemoonApp.swift: if ProcessInfo.processInfo.arguments.contains("--uitesting"),
-teemoon/App/teemoonApp.swift: ProcessInfo.processInfo.environment["UITEST_DEVELOPER_MODE"] == "1" {
+teemoon/App/teemoonApp.swift: if ProcessInfo.processInfo.arguments.contains("--uitesting") {
+teemoon/App/teemoonApp.swift: UserDefaults.standard.set(ProcessInfo.processInfo.environment["UITEST_DEVELOPER_MODE"] == "1",
 teemoon/App/teemoonApp.swift: #if DEBUG
 teemoon/App/teemoonApp.swift: #if DEBUG
 teemoon/App/teemoonApp.swift: if ProcessInfo.processInfo.arguments.contains("--uitesting"),
@@ -148,3 +151,43 @@ teemoon/Views/DesignTour.swift: static let scrollToBottom = ProcessInfo.processI
 teemoon/Views/DesignTour.swift: guard let i = args.firstIndex(of: "-DesignTourScrollTo"),
 teemoon/Views/DesignTour.swift: guard let i = args.firstIndex(of: "-DesignTourRung"),
 teemoon/Views/Settings/DownloadingModelRow.swift: #if DEBUG
+# Compiled out: inside #if DEBUG (UITestStoreSeeding.swift 13-360); absent from the Release binary at da288d76 (strings/nm, pm 2026-12-08).
+teemoon/App/UITestStoreSeeding.swift: static var seedsIncident: Bool { ProcessInfo.processInfo.environment["UITEST_SEED_INCIDENT"] == "1" || auditsIndexFixture != nil }
+# Compiled out: inside #if DEBUG (UITestStoreSeeding.swift 13-360); absent from the Release binary at da288d76 (strings/nm, pm 2026-12-08).
+teemoon/App/UITestStoreSeeding.swift: ProcessInfo.processInfo.environment["UITEST_AUDITS_INDEX"].flatMap { $0.isEmpty ? nil : Data($0.utf8) }
+# Compiled out: inside #if DEBUG (UITestStoreSeeding.swift 13-360); absent from the Release binary at da288d76 (strings/nm, pm 2026-12-08).
+teemoon/App/UITestStoreSeeding.swift: let at = ProcessInfo.processInfo.environment["UITEST_INCIDENT_CHATS_AT"].flatMap { day -> Date? in
+# Compiled out: inside #if DEBUG (ConfidentialSession.swift 543-604); absent from the Release binary at da288d76 (strings/nm, pm 2026-12-08).
+teemoon/Confidential/ConfidentialSession.swift: static let seededState: SeededAttestation? = readSeededState()
+# Audit LOW fix (the maintainer yes 2026-12-08): the --uitesting heal guard is compiled out of Release.
+teemoon/App/ContentView.swift: #if DEBUG
+# Audit LOW fix (the maintainer yes 2026-12-08): Release reads isUITesting as a constant false.
+teemoon/App/ContentView.swift: let isUITesting = false
+# Audit LOW fix (the maintainer yes 2026-12-08): the isUITesting read is compiled out of Release.
+teemoon/App/ContentView.swift: #if DEBUG
+# Compiled out: inside #if DEBUG (UI-test host secrets); a store build cannot read it (the maintainer yes 2026-12-08).
+teemoon/App/UITestHostSecrets.swift: if let path = ProcessInfo.processInfo.environment["TEEMOON_STAGED_KEYS"], !path.isEmpty {
+# Compiled out: inside #if DEBUG (UI-test host secrets); a store build cannot read it (the maintainer yes 2026-12-08).
+teemoon/App/UITestHostSecrets.swift: let home = ProcessInfo.processInfo.environment["TEEMOON_HOST_HOME"]
+# pm condition 2026-12-08: the native-log capture redirects ALL of stderr to Documents/native.log, so it is only in DEBUG and dev (TEEMOON_FRAME_LOG) builds, never a store build.
+teemoon/App/teemoonApp.swift: #if DEBUG || TEEMOON_FRAME_LOG
+# Under #if DEBUG || TEEMOON_FRAME_LOG (above): absent from a store build; dev and UI-test runs only.
+teemoon/App/teemoonApp.swift: guard ProcessInfo.processInfo.environment["TEEMOON_NATIVE_LOG"] == "1" else { return }
+# Release path on purpose (the maintainer yes 2026-12-08): the on-device model's speculative-decoding switch for Release benchmarks; a store launch takes no environment; no user text; the cut gate allows this name.
+teemoon/Inference/LiteRTSpeculativeDecoding.swift: ProcessInfo.processInfo.environment["TEEMOON_SPECULATIVE"] == "0"
+# Release path on purpose (the maintainer yes 2026-12-08): greedy decoding for Release benchmarks; a store launch takes no environment; no user text; the cut gate allows this name.
+teemoon/Inference/LiteRTSpeculativeDecoding.swift: guard ProcessInfo.processInfo.environment["TEEMOON_BENCH_GREEDY"] == "1" else { return nil }
+# Compiled out: inside #if DEBUG; a store build cannot read it (the maintainer yes 2026-12-08).
+teemoon/Inference/LiteRTTransport.swift: if let arm = ProcessInfo.processInfo.environment["TEEMOON_BENCH_FLAGS"] {
+# pm condition 2026-12-08: DiagLog is only enabled in DEBUG and dev (TEEMOON_FRAME_LOG) builds; a store build's is a constant false.
+teemoon/Inference/LocalRuntime.swift: #if DEBUG || TEEMOON_FRAME_LOG
+# Under #if DEBUG || TEEMOON_FRAME_LOG (above): absent from a store build; DiagLog writes metadata only (network path, download progress, engine events).
+teemoon/Inference/LocalRuntime.swift: static let enabled = ProcessInfo.processInfo.environment["TEEMOON_NATIVE_LOG"] == "1"
+# Compiled out: inside #if DEBUG; a store build cannot read it (the maintainer yes 2026-12-08).
+teemoon/Settings/AppSettings.swift: if ProcessInfo.processInfo.environment["TEEMOON_IGNORE_BRAVE_KEY"] == "1" { return "" }
+# Audit LOW fix (the maintainer yes 2026-12-08): DebugHeaderRedaction reads --uitesting only in DEBUG; Release is a constant false.
+teemoon/Views/Chat/DebugHeaderRedaction.swift: #if DEBUG
+# Compiled out: inside #if DEBUG; a store build cannot read it (the maintainer yes 2026-12-08).
+teemoon/Views/Chat/ScrollTrace.swift: || ProcessInfo.processInfo.environment["TEEMOON_SCROLL_TRACE"] == "1"
+# Compiled out: inside #if DEBUG (UITestStoreSeeding.swift); the smoke tour's real-shaped store for the chats search (the maintainer yes 2026-12-08).
+teemoon/App/UITestStoreSeeding.swift: guard ProcessInfo.processInfo.environment["UITEST_ORPHANED_STORE"] == "1" else { return nil }

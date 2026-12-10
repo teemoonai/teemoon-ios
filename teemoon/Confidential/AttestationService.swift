@@ -13,6 +13,31 @@ import TDXQuoteVerifier
 
 private let logger = Logger(subsystem: "ai.teemoon", category: "attestation")
 
+// MARK: - Fetch failures
+
+/// Why a near.ai attestation or enclave-list fetch gave nothing. Typed, never read off a message: sendgate.json pins it.
+enum AttestationFetchFailure: Equatable {
+    case keyRejected, unavailable
+
+    /// A 401/403 is the key only when the request carried one; a keyless 401 keeps the list-failed path.
+    init(status: Int, keyed: Bool) {
+        self = keyed && (status == 401 || status == 403) ? .keyRejected : .unavailable
+    }
+}
+
+/// fetch() had no evidence from any leg, and near.ai rejected the key on the gateway or the list.
+struct AttestationKeyRejected: Error, Equatable { let status: Int }
+
+/// The first key rejection any of one fetch's legs saw (the legs run concurrently).
+final class KeyRejection: Sendable {
+    private let seen = OSAllocatedUnfairLock<Int?>(initialState: nil)
+    var status: Int? { seen.withLock { $0 } }
+    func note(status: Int, keyed: Bool) {
+        guard AttestationFetchFailure(status: status, keyed: keyed) == .keyRejected else { return }
+        seen.withLock { if $0 == nil { $0 = status } }
+    }
+}
+
 // MARK: - Fetcher
 
 /// Fetches the near.ai remote attestation report.
@@ -46,7 +71,8 @@ enum AttestationService {
     /// Builds an attestation request carrying a fresh random nonce, returning
     /// the nonce so the caller can verify its echo in the quote's
     /// report_data[32..64] (anti-replay — Phase 2 of the verification plan).
-    static func makeAttestationRequest(baseURL: URL, apiKey: String) -> (request: URLRequest, nonce: String)? {
+    static func makeAttestationRequest(baseURL: URL, apiKey: String,
+                                       includeTLSFingerprint: Bool = false) -> (request: URLRequest, nonce: String)? {
         let nonce = randomNonce()
         guard var components = URLComponents(url: baseURL.appendingPathComponent("attestation/report"),
                                               resolvingAgainstBaseURL: false) else {
@@ -57,6 +83,10 @@ enum AttestationService {
             URLQueryItem(name: "nonce",        value: nonce),
             URLQueryItem(name: "signing_algo", value: "ecdsa"),
         ]
+        // The gateway's report_data then commits to its TLS key (C1): SHA256(signer ‖ fingerprint) ‖ nonce.
+        if includeTLSFingerprint {
+            components.queryItems?.append(URLQueryItem(name: "include_tls_fingerprint", value: "true"))
+        }
         guard let url = components.url else {
             logger.error("Failed to construct attestation URL from components")
             return nil
@@ -101,7 +131,8 @@ enum AttestationService {
             await fetchModelAttestation(baseURL: baseURL, model: model, apiKey: apiKey, http: http)
         }
 
-        let gateway = await fetchGatewayAttestation(baseURL: baseURL, apiKey: apiKey, http: http)
+        let rejection = KeyRejection()
+        let gateway = await fetchGatewayAttestation(baseURL: baseURL, apiKey: apiKey, http: http, rejection: rejection)
         let gpu = await gpuTask?.value
         // Do not block the record on the model leg's full retry budget: what
         // the other legs proved is usable now; refreshAttestationIfStale refetches.
@@ -113,6 +144,7 @@ enum AttestationService {
         logger.notice("fetch() results: gateway=\(gateway != nil ? "ok" : "unavailable", privacy: .public), modelAtt=\(modelAtt != nil ? "key present" : "unavailable", privacy: .public), gpu=\(gpu != nil)")
 
         guard gateway != nil || modelAtt != nil || gpu != nil else {
+            if let status = rejection.status { throw AttestationKeyRejected(status: status) }
             throw NSError(domain: "AttestationService", code: -2,
                           userInfo: [NSLocalizedDescriptionKey: "Attestation fetch failed: no evidence from the gateway, the model node, or the GPU node"])
         }
@@ -159,18 +191,25 @@ enum AttestationService {
         )
         record.gpuNodeReportJSON = gpu?.reportJSON
         record.gatewayAdvertisedReportData = gw?.reportData
+        if let gateway {
+            record.gatewayTLS = GatewayTLSEvidence(fingerprint: gw?.tlsCertFingerprint, peerSPKI: gateway.peerSPKI)
+            record.gatewayBootLog = gateway.leg.map(GatewayBootLog.check(leg:))
+        }
         record.modelAdvertisedReportData = modelAtt?.advertisedReportData
         record.gpuAdvertisedReportData = gpu?.advertisedReportData
         record.modelComposeManifest = modelAtt?.appCompose
+        record.attestedModelName = modelAtt?.servedModel
         record.gpuNodeHost = gpu == nil ? nil : gpuNodeURL?.host
         // C3: every enclave near.ai lists for the model holds the key the request is sealed to.
         // Asked only once a key exists to check against: a leg that gave nothing costs no extra request.
         if !model.isEmpty, let key = modelAtt?.ed25519PubKey {
-            if let (body, nonce) = await candidateList(baseURL: baseURL, model: model, apiKey: apiKey, http: http) {
+            if let (body, nonce) = await candidateList(baseURL: baseURL, model: model, apiKey: apiKey, http: http,
+                                                       rejection: rejection) {
                 record.modelCandidates = adoptCandidates(body: body, nonce: nonce, sealedKey: key)
             }
             record.modelCandidatesListFailed = record.modelCandidates == nil
         }
+        record.keyRejected = rejection.status != nil
         return record
     }
 
@@ -180,20 +219,23 @@ enum AttestationService {
     /// final on the first answer — retrying a 401 cannot succeed. Never throw
     /// from here: a gateway failure must not discard the other legs.
     static func fetchGatewayAttestation(
-        baseURL: URL, apiKey: String, http: any HTTPClient
-    ) async -> (report: Report, nonce: String)? {
+        baseURL: URL, apiKey: String, http: any HTTPClient, rejection: KeyRejection? = nil
+    ) async -> (report: Report, nonce: String, peerSPKI: String?, leg: [String: Any]?)? {
         for attempt in 0..<3 {
             if attempt > 0 {
                 try? await Task.sleep(nanoseconds: UInt64(1_000_000_000 * (1 << (attempt - 1))))
             }
-            guard let (request, nonce) = makeAttestationRequest(baseURL: baseURL, apiKey: apiKey) else {
+            guard let (request, nonce) = makeAttestationRequest(baseURL: baseURL, apiKey: apiKey,
+                                                                includeTLSFingerprint: true) else {
                 return nil
             }
             let data: Data
             let status: Int
+            let peerSPKI: String?
             do {
-                let (body, response) = try await http.data(for: request)
+                let (body, response, peer) = try await http.dataCapturingPeer(for: request)
                 data = body
+                peerSPKI = peer
                 status = (response as? HTTPURLResponse)?.statusCode ?? 0
             } catch {
                 logger.warning("Gateway fetch attempt \(attempt+1) failed: \(error.localizedDescription)")
@@ -205,13 +247,15 @@ enum AttestationService {
             }
             if status >= 400 {
                 logger.warning("Gateway fetch HTTP \(status): no gateway attestation — \(data.previewForLog(), privacy: .private)")
+                rejection?.note(status: status, keyed: !apiKey.isEmpty)
                 return nil
             }
             guard let report = try? JSONDecoder().decode(Report.self, from: data) else {
                 logger.warning("Gateway fetch HTTP \(status): decode failed — \(data.previewForLog(), privacy: .private)")
                 return nil
             }
-            return (report, nonce)
+            let leg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["gateway_attestation"] as? [String: Any]
+            return (report, nonce, peerSPKI, leg)
         }
         logger.error("Gateway attestation unavailable after 3 attempt(s)")
         return nil

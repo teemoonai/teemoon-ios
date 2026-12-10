@@ -146,6 +146,80 @@ struct LiveCatalogStoreTests {
         }
     }
 
+    // MARK: Audit 1.1.1 B5 — a saved list is named by its server, and goes with its key
+
+    private func jsonFiles(_ dir: URL) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".json") }.sorted()
+    }
+
+    @Test func aSavedListsNameCarriesNoKey() {
+        let (one, dirOne) = tempStore(), (two, dirTwo) = tempStore()
+        defer { try? FileManager.default.removeItem(at: dirOne); try? FileManager.default.removeItem(at: dirTwo) }
+        one.record(rows(["accounts/a/models/one"]), for: fireworks, apiKey: "sk-key-one")
+        two.record(rows(["accounts/b/models/two"]), for: fireworks, apiKey: "sk-key-two")
+        #expect(jsonFiles(dirOne).count == 1)
+        #expect(jsonFiles(dirOne) == jsonFiles(dirTwo), "two keys, one server: the same name")
+        for key in ["sk-key-one", "sk-key-two"] {
+            let scope = LiveCatalogStore.scopeHash(key)
+            let derived = [scope, String(scope.dropFirst(4)), LiveCatalogStore.hex(key).prefix(8).description,
+                           LiveCatalogStore.hex(Provider.presetMatchKey(fireworks.endpoint) + "|" + scope)]
+            for name in jsonFiles(dirOne) + jsonFiles(dirTwo) {
+                #expect(!derived.contains { name.contains($0) }, "\(name)")
+            }
+        }
+    }
+
+    /// 1.1.0 named a keyed list hex(endpoint|key-<16 hex of the key>). Opening it adopts it under the server's
+    /// name — the Where row's count survives the upgrade offline — and no file keeps the old name.
+    @Test func aListSavedUnderTheOldNameIsAdoptedAndRenamed() throws {
+        let (_, dir) = tempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let endpoint = Provider.presetMatchKey(fireworks.endpoint)
+        func oldFile(_ endpoint: String, _ scope: String, _ ids: [String]) throws -> String {
+            let entry = LiveCatalogStore.Entry(endpoint: endpoint, scope: scope, fetchedAt: Date(), models: rows(ids))
+            let name = LiveCatalogStore.hex(endpoint + "|" + scope) + ".json"
+            try JSONEncoder().encode(entry).write(to: dir.appendingPathComponent(name))
+            return name
+        }
+        let keyed = try oldFile(endpoint, LiveCatalogStore.scopeHash("fw-key"), ["accounts/a/models/one", "accounts/a/models/two"])
+        let open = try oldFile(Provider.presetMatchKey(openRouter.endpoint), "public", ["a/one"])
+
+        let reopened = LiveCatalogStore(directory: dir)
+        #expect(reopened.count(for: fireworks, apiKey: "fw-key") == 2)
+        #expect(reopened.count(for: openRouter, apiKey: "") == 1)
+        #expect(reopened.count(for: fireworks, apiKey: "another-key") == nil, "still that account's list")
+        #expect(!jsonFiles(dir).contains(keyed) && !jsonFiles(dir).contains(open), "\(jsonFiles(dir))")
+        #expect(jsonFiles(dir).count == 2)
+        #expect(LiveCatalogStore(directory: dir).count(for: fireworks, apiKey: "fw-key") == 2, "and again on the next launch")
+    }
+
+    /// Deleting a key deletes the list that key fetched; a public list (near.ai's tiers) stays.
+    @Test func deletingAKeyDeletesItsSavedList() throws {
+        let (catalogue, dir) = tempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = ProviderStore(inMemory: true)
+        store.followCapabilities(of: catalogue)
+        let server = Provider(name: "test", endpoint: "https://catalog-\(UUID().uuidString.lowercased()).example.com/v1", model: "m")
+        store.addProvider(server)
+        defer { store.removeProvider(server) }
+        try store.setCredential("sk-secret-b5", forProviderID: server.id)
+        catalogue.record(rows(["one"]), for: server, apiKey: "sk-secret-b5")
+        catalogue.record(rows(["a/one"]), for: openRouter, apiKey: "")
+        #expect(jsonFiles(dir).count == 2)
+
+        try store.setCredential("", forProviderID: server.id)
+        #expect(jsonFiles(dir).count == 1, "the keyed list went with its key")
+        #expect(catalogue.count(for: server, apiKey: "sk-secret-b5") == nil)
+        #expect(LiveCatalogStore(directory: dir).count(for: openRouter, apiKey: "") == 1)
+
+        try store.setCredential("sk-secret-b5", forProviderID: server.id)
+        catalogue.record(rows(["one"]), for: server, apiKey: "sk-secret-b5")
+        #expect(jsonFiles(dir).count == 2)
+        store.removeProvider(server)
+        #expect(jsonFiles(dir).count == 1, "removing the server removes its key and its list")
+    }
+
     /// A refresh fetches once for a fresh copy, and shares one fetch between
     /// callers — opening the sheet twice is not two catalogue downloads.
     @Test func refreshHonoursAgeAndSharesOneFetch() async {
@@ -243,5 +317,40 @@ struct LiveCatalogStoreTests {
         let custom = Provider(name: "mine", endpoint: "https://llm.example.com/v1/chat/completions", model: "m")
         await store.refreshAll([custom, .openRouter], maxAge: 0, credential: { _ in "sk-custom" })
         #expect(asked == [.openRouter])
+    }
+
+    /// 2026-11-26 device trace: the chat's body asks for the model's name on every draw (chipLabel → allModels),
+    /// and each ask re-read and re-decoded every saved list on the main thread — 8 hitches as the keyboard rose.
+    @Test func repeatedReadsDecodeTheSavedListsOnce() {
+        let (store, dir) = tempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        store.record(rows(["a/one", "a/two"]), for: openRouter, apiKey: "")
+        store.record(rows(["accounts/fireworks/models/glm"]), for: fireworks, apiKey: "fw-key")
+
+        let reopened = LiveCatalogStore(directory: dir)
+        for _ in 0..<20 {
+            #expect(reopened.allModels(forEndpoint: openRouter.endpoint).count == 2)
+            _ = reopened.allModels(forEndpoint: fireworks.endpoint)
+        }
+        #expect(reopened.listsDecoded == 2, "one decode per saved list, not per read")
+    }
+
+    /// The scan runs once, so every later change must reach memory without one.
+    @Test func writesAfterTheScanAreStillSeen() {
+        let (store, dir) = tempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        LiveCatalogStore(directory: dir).record(rows(["a/one"]), for: openRouter, apiKey: "")
+        #expect(store.allModels(forEndpoint: openRouter.endpoint).map(\.id) == ["a/one"], "another store's list")
+
+        store.record(rows(["accounts/fireworks/models/glm"]), for: fireworks, apiKey: "fw-key")
+        #expect(store.allModels(forEndpoint: fireworks.endpoint).count == 1)
+        store.record(rows(["accounts/fireworks/models/kimi", "accounts/fireworks/models/qwen"]), for: fireworks, apiKey: "fw-other")
+        #expect(store.allModels(forEndpoint: fireworks.endpoint).count == 2, "a new key's list replaces the old one")
+
+        store.forgetAccount(endpoint: fireworks.endpoint)
+        #expect(store.allModels(forEndpoint: fireworks.endpoint).isEmpty)
+        store.forget(endpoint: openRouter.endpoint)
+        #expect(store.allModels(forEndpoint: openRouter.endpoint).isEmpty)
+        #expect(LiveCatalogStore(directory: dir).allModels(forEndpoint: openRouter.endpoint).isEmpty)
     }
 }

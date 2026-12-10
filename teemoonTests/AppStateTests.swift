@@ -297,11 +297,9 @@ struct ConfidentialSessionTests {
         #expect(session.attestationState == .ok)
     }
 
-    /// The simulator, 2026-09-12: "end-to-end encrypted" at 1.4 s, "image
-    /// unpublished" at 4.5 s. A sealed session read green while its image
-    /// provenance was still being fetched; now it reads verifying until the
-    /// pass writes its result, and the send gate does not change.
-    @Test @MainActor func aSealedSessionIsVerifyingUntilProvenanceSettles() async {
+    /// 1.1.2: image provenance is information only, so a sealed session never waits on it: green waits only on
+    /// the hardware, the key and the tier (formal/ NeverVerifiedWhilePending covers those).
+    @Test @MainActor func aSealedSessionNeverWaitsOnProvenance() async {
         let session = ConfidentialSession(providers: Self.storeMatchingPreviewRecord())
         session.attestationTask?.cancel()
         session.attestation = .preview
@@ -312,7 +310,7 @@ struct ConfidentialSessionTests {
         session.provenanceSettled = false
         session.provenanceTask = neverAnswers()
         defer { session.provenanceTask?.cancel() }
-        #expect(session.attestationState == .verifying)
+        #expect(session.attestationState == .ok, "in-flight provenance held the chip")
         #expect(session.sendPolicy == .allow, "in-flight provenance never gates a send")
 
         session.imageProvenance = .allVerified(verified: [], thirdParty: [])
@@ -367,7 +365,7 @@ struct ConfidentialSessionTests {
                                               thirdParty: [])
         session.provenanceSettled = true
         #expect(session.imageProvenance?.isUnpublishedOnly == true, "precondition")
-        #expect(session.attestationState == .degraded, "precondition: unpublished-only reads orange once verified")
+        #expect(session.attestationState == .ok, "precondition: 1.1.2, an unpublished image is information only")
         session.dcapTask = neverAnswers()
         defer { session.dcapTask?.cancel() }
         #expect(session.attestationState == .verifying)
@@ -434,19 +432,6 @@ struct ConfidentialSessionTests {
         try? await Task.sleep(for: .milliseconds(100))
         #expect(session.tlsAttestation == nil, "the cancelled lookup ended the newer check's wait")
         session.tlsTask?.cancel()
-    }
-
-    /// trust-pending-state (the maintainer 2026-11-06, android's fix): timed out with no record or no key, nothing is
-    /// encrypted yet, so the hero must not say it is.
-    @Test func aTimedOutHeroClaimsEncryptionOnlyWithAKey() {
-        func subtitle(_ record: AttestationRecord?) -> String {
-            AttestationSummary(attestation: record, state: .verifying, timedOut: true, provider: nil,
-                               lastRequestUsedE2EE: nil, lastE2EEFailReason: nil, verifiedResponseCount: 0,
-                               mismatchedResponseCount: 0, attestationFetchFailed: false).headerSubtitle
-        }
-        #expect(subtitle(.preview).hasPrefix("messages are encrypted"))
-        #expect(subtitle(nil) == "confirming this conversation runs inside sealed hardware.")
-        #expect(!subtitle(.previewDegraded).contains("encrypted"), "no key: \(subtitle(.previewDegraded))")
     }
 
     /// The run's rollup: one step still pending among passes is still running, never passed.
@@ -693,25 +678,28 @@ struct ConfidentialSessionTests {
         #expect(session.modelArtifact != nil)
     }
 
-    /// The provenance-blocked-but-E2EE-intact discriminator drives the honest
-    /// send alert ("still encrypted — code unverified" vs "send without encryption").
-    /// It must be true exactly when provenance is the only blocking failure
-    /// over an established E2EE binding (node-lottery 404 case), and false
-    /// whenever provenance is fine or E2EE itself isn't established.
-    @Test @MainActor func provenanceBlockDiscriminator_tracksE2EEIntactness() {
-        // The read gate only exposes records matching the active (provider,
-        // model) — use the provider the preview record was stamped for.
+    /// 1.1.2: image provenance is information only. A failed, unpublished or missing image verdict gives the session
+    /// exactly the state and send policy of an all-verified one.
+    @Test @MainActor func imageProvenanceNeverGates() {
         let session = ConfidentialSession(providers: Self.storeMatchingPreviewRecord())
-        // No attestation at all → false.
-        session.imageProvenance = .incomplete(verified: [], failures: [], thirdParty: [])
-        #expect(!session.provenanceBlockedButE2EEIntact)
-        // Bound-verified record + provenance failure → true.
         session.attestation = .preview
-        #expect(session.attestation?.modelEd25519PubKey?.count == 32)
-        #expect(session.provenanceBlockedButE2EEIntact)
-        // Provenance fine → false.
         session.imageProvenance = .allVerified(verified: [], thirdParty: [])
-        #expect(!session.provenanceBlockedButE2EEIntact)
+        let state = session.attestationState, policy = session.sendPolicy, reason = session.e2eeDegradedReason
+        func failure(_ reason: ImageProvenance) -> ProvenanceService.Failure {
+            .init(ref: .init(image: "nearaidev/compose-manager", digest: String(repeating: "e", count: 64)), reason: reason)
+        }
+        let others: [ProvenanceService.ManifestProvenance?] = [
+            nil,
+            .incomplete(verified: [], failures: [], thirdParty: []),
+            .incomplete(verified: [], failures: [failure(.unverified(.signatureInvalid))], thirdParty: []),
+            .incomplete(verified: [], failures: [failure(.unverified(.fetchFailed("GitHub attestations HTTP 404")))], thirdParty: []),
+        ]
+        for other in others {
+            session.imageProvenance = other
+            #expect(session.attestationState == state, "\(String(describing: other))")
+            #expect(session.sendPolicy == policy)
+            #expect(session.e2eeDegradedReason == reason)
+        }
     }
 
     /// Fail-loud (F1): an inner-compose hash mismatch is an ADVERSARIAL
@@ -765,55 +753,6 @@ struct ConfidentialSessionTests {
         #expect(!session.degradeIsHardFailure)
         session.tlsAttestation = .failed("live TLS certificate does not match the attested fingerprint")
         #expect(session.degradeIsHardFailure)
-    }
-
-    /// Send policy: a SOFT degrade (an image's provenance couldn't be traced,
-    /// but E2EE is fully intact) is confirm-to-proceed — gated, but NOT a hard
-    /// block, because the message is still sealed. Distinct from a hard integrity
-    /// break, which has no bypass.
-    @Test @MainActor func softDegrade_provenanceGap_isConfirmNotHardBlock() {
-        let session = ConfidentialSession(providers: Self.storeMatchingPreviewRecord())
-        session.attestation = .preview
-        session.imageProvenance = .incomplete(verified: [], failures: [], thirdParty: [])
-        #expect(session.attestationState == .degraded)
-        #expect(session.requiresE2EEConfirmation)     // gated…
-        #expect(!session.degradeIsHardFailure)        // …but soft: bypass allowed (still encrypted)
-        #expect(session.provenanceBlockedButE2EEIntact)
-        #expect(!session.unpublishedOnlyButE2EEIntact)
-    }
-
-    /// A clean GitHub 404 (unpublished digest) must not gate send or claim
-    /// "unencrypted" when the model key is bound. It also must not read as
-    /// fully verified.
-    @Test @MainActor func unpublishedImage_doesNotGateSealedSend() {
-        let session = ConfidentialSession(providers: Self.storeMatchingPreviewRecord())
-        session.attestation = .preview
-        let fail = ProvenanceService.Failure(
-            ref: .init(image: "nearaidev/compose-manager-launcher",
-                       digest: String(repeating: "d", count: 64)),
-            reason: .unverified(.fetchFailed("GitHub attestations HTTP 404"))
-        )
-        session.imageProvenance = .incomplete(verified: [], failures: [fail], thirdParty: [])
-        #expect(session.unpublishedOnlyButE2EEIntact)
-        #expect(session.attestationState == .degraded)   // not fully verified
-        #expect(!session.requiresE2EEConfirmation)       // no modal
-        #expect(!session.degradeIsHardFailure)
-        #expect(session.e2eeDegradedReason?.contains("still sealed") == true)
-    }
-
-    /// A bad Sigstore / identity failure is not "unpublished" — still confirm.
-    @Test @MainActor func signatureInvalidProvenance_stillConfirms() {
-        let session = ConfidentialSession(providers: Self.storeMatchingPreviewRecord())
-        session.attestation = .preview
-        let fail = ProvenanceService.Failure(
-            ref: .init(image: "nearaidev/compose-manager",
-                       digest: String(repeating: "e", count: 64)),
-            reason: .unverified(.signatureInvalid)
-        )
-        session.imageProvenance = .incomplete(verified: [], failures: [fail], thirdParty: [])
-        #expect(!session.unpublishedOnlyButE2EEIntact)
-        #expect(session.requiresE2EEConfirmation)
-        #expect(session.attestationState == .degraded)
     }
 
     /// Fail-loud (Bug 2): a reply-signature mismatch is loud in the run
@@ -1007,9 +946,13 @@ struct ConfidentialSessionTests {
             #expect(session.attestationState == .degraded && session.degradeIsHardFailure && session.sendPolicy == .block)
             #expect(session.e2eeDegradedReason == reason)
         }
-        session.trustScope = TrustScope(binding: .notBound, boot: .absent,
+        session.trustScope = TrustScope(binding: .notBound, boot: .matches,
                                         running: [.init(service: svc, outcome: .unpublished)])
-        #expect(session.attestationState == .ok && session.sendPolicy == .allow, "not bound, absent and unpublished never block")
+        #expect(session.attestationState == .ok && session.sendPolicy == .allow, "not bound and unpublished never block")
+        // 1.1.2: no boot log on the read enclave blocks, as on a listed one (the SDK's rule), with the read enclave's line.
+        session.trustScope = TrustScope(binding: .notBound, boot: .absent)
+        #expect(session.degradeIsHardFailure && session.sendPolicy == .block, "no boot log read as clean")
+        #expect(session.e2eeDegradedReason == TrustScopeText.bootRecordMissingBanner, "missing is not a mismatch")
     }
 
     @Test @MainActor func aRunningTrustScopeCheckIsPending() {
@@ -1035,34 +978,6 @@ struct ConfidentialSessionTests {
         let ctx = await session.prepareTurn(for: place)
         #expect(ctx == nil, "no context for a turn whose model is no longer selected")
         #expect(session.lastRequestUsedE2EE == nil, "nothing opened")
-    }
-}
-
-@Suite("AppSettings")
-struct AppSettingsTests {
-
-    @Test func defaultSystemPrompt_containsDatePlaceholder() {
-        #expect(AppSettings.defaultSystemPrompt.contains("{{date}}"))
-    }
-
-    @Test func defaultSystemPrompt_isNotEmpty() {
-        #expect(!AppSettings.defaultSystemPrompt.isEmpty)
-    }
-
-    @Test @MainActor func groundingAPIKey_isNilWhenOffOrEmpty() {
-        let settings = AppSettings()
-        let previous = settings.braveGroundingEnabled
-        settings.braveGroundingEnabled = false
-        #expect(settings.groundingAPIKey == nil)
-        settings.braveGroundingEnabled = previous
-    }
-}
-
-@Suite("MoonPhase")
-struct MoonPhaseTests {
-
-    @Test func currentSymbolName_isValidSFSymbol() {
-        #expect(MoonPhase.currentSymbolName.hasPrefix("moonphase."))
     }
 }
 
@@ -1116,7 +1031,11 @@ struct MissingDirectHostReasonTests {
         session.attestationAttemptedAt = Date().addingTimeInterval(-ConfidentialSession.attestationRetryInterval - 1)
         session.refreshAttestationIfStale()
         #expect(session.attestationAttemptedAt.map { Date().timeIntervalSince($0) < 5 } == true)
-        // Too soon after the last try: left alone.
+        // near.ai rejected the key too soon ago: left alone (the same key gets the same answer). An unreachable
+        // failure is asked again at once: SendRefetchAfterUnreachableTests.
+        session.attestationTask?.cancel()
+        session.attestationFetchFailed = true
+        session.attestationKeyRejected = true
         let stamp = Date().addingTimeInterval(-5)
         session.attestationAttemptedAt = stamp
         session.refreshAttestationIfStale()

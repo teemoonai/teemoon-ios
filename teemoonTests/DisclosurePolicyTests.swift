@@ -51,8 +51,8 @@ struct DisclosurePolicyTests {
 
     /// The transcript asks the policy: a chat moved to a cloud sends UTC for every earlier turn too.
     @Test func historyTurnsRenderByTheCurrentRequestsTier() throws {
-        let context = try ImageSendTests.store()
-        let messages = try ImageSendTests.thread(context, turns: 2, imagesPerTurn: 0)
+        let context = try ImageSendFixtures.store()
+        let messages = try ImageSendFixtures.thread(context, turns: 2, imagesPerTurn: 0)
         let policy = DisclosurePolicy(tier: .minimised, zone: TimeZone(identifier: "America/Toronto")!)
         let t = ChatGeneration.buildTranscript(from: messages, systemPrompt: "s", maxMessages: nil, timeNotes: true,
                                                disclosure: policy)

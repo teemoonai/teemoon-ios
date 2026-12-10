@@ -76,7 +76,7 @@ final class ChatSearchService {
         } catch {
             // Leave `isReady` false: the list falls back to the in-memory
             // filter rather than showing a confidently empty result.
-            logger.error("chat index reconcile failed: \(String(describing: error), privacy: .public)")
+            logger.error("chat index reconcile failed: \(String(describing: type(of: error)), privacy: .public)")
         }
     }
 
@@ -169,7 +169,7 @@ final class ChatSearchService {
         do {
             return try await index.search(query, granularity: granularity, limit: limit)
         } catch {
-            logger.error("chat search failed: \(String(describing: error), privacy: .public)")
+            logger.error("chat search failed: \(String(describing: type(of: error)), privacy: .public)")
             return nil
         }
     }

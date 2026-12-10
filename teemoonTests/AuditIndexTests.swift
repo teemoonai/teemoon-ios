@@ -124,6 +124,27 @@ struct AuditIndexTests {
         #expect(bare.exposure == nil)
     }
 
+    /// audits 4fc1876: an image page's exposure may carry scoped_by "recipe"; absent is nil.
+    @Test func exposureScopedByDecodesOptionally() throws {
+        let json = #"""
+            { "schema": 1, "images": {}, "manifests": {}, "measured": [], "exposure": {
+              "A": { "scope": "conditional", "summary": "s", "scope_kind": "image", "scoped_by": "recipe" },
+              "B": { "scope": "conditional", "summary": "s", "scope_kind": "image" } } }
+            """#
+        let idx = try JSONDecoder().decode(AuditIndex.Index.self, from: Data(json.utf8))
+        #expect(idx.exposure?["A"]?.scoped_by == "recipe")
+        #expect(idx.exposure?["B"]?.scoped_by == nil)
+        #expect(idx.exposure?["B"]?.scope_kind == "image")
+    }
+
+    /// The pinned audits index (origin/main 269f2e4) opts in exactly the sglang 2321e3c2 page.
+    @Test func thePinnedIndexScopesOnlySglang2321() throws {
+        let idx = try #require(AuditIndex.decodeIndex(try TestFixture.data("audits_index_269f2e4.json")))
+        let scoped = (idx.exposure ?? [:]).filter { $0.value.scoped_by != nil }
+        #expect(scoped.keys.sorted() == ["images/docker.io/nearaidev/sglang/sha256-2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45.md"])
+        #expect(scoped.values.allSatisfy { $0.scoped_by == "recipe" && $0.scope_kind == "image" })
+    }
+
     @Test func missingProjectAndTagFieldsDecodeToNoLink() throws {
         // An index.json predating these fields must still decode (→ nil) and
         // yield no links, never a decode failure.

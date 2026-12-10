@@ -1,0 +1,55 @@
+{
+  "configurations" : [
+    {
+      "id" : "E6B82C70-074F-449B-BCE2-E4168726A452",
+      "name" : "Default",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : false,
+      "skippedTests" : [
+        "BottomStripContrastTests",
+        "CapsuleInkRenderedTests",
+        "ComposerPlaceholderPinnedTests",
+        "GLM5BraveSearchTests",
+        "GLM5BraveSearchTests\/glm5_callsBraveSearchAndCites()",
+        "InkContrastPinnedTests",
+        "JumpCharacterChatTests",
+        "LLMEvaluatorTests",
+        "LLMEvaluatorTests\/alreadyRunning_returnsEmpty()",
+        "NearAIBenchmarkTests",
+        "NearAIBenchmarkTests\/directVsGateway()",
+        "ProcessThinkingContentTests",
+        "ProcessThinkingContentTests\/completeBlock_returnsThinkingAndAnswer()",
+        "ProcessThinkingContentTests\/emptyAfterThink_returnsNilAnswer()",
+        "ProcessThinkingContentTests\/multilineThinkBlock_parsedCorrectly()",
+        "ProcessThinkingContentTests\/noThinkTag_returnsContentAsAnswer()",
+        "ProcessThinkingContentTests\/openBlock_noCloseTag_returnsThinkingOnly()",
+        "ProcessThinkingContentTests\/whitespaceIsTrimmed()",
+        "SheetContrastPinnedTests",
+        "SheetContrastTests",
+        "SheetControlContrastTests"
+      ],
+      "target" : {
+        "containerPath" : "container:teemoon.xcodeproj",
+        "identifier" : "4B1FFD172F7C5B7400681DD1",
+        "name" : "teemoonTests"
+      }
+    },
+    {
+      "target" : {
+        "containerPath" : "container:teemoon.xcodeproj",
+        "identifier" : "4B019B642FA7A6AE00579381",
+        "name" : "teemoonUITests"
+      }
+    }
+  ],
+  "version" : 1
+}

@@ -84,6 +84,56 @@ struct LauncherIndexTests {
         #expect(await r.resolve(child: Self.child) == .notFound)
         #expect(Registry.paths.count == before)
     }
+
+    // MARK: - Audit 1.1.1 B4: an isolated session and a request budget
+
+    /// A tag that resolves to its own valid index which does not list the child: two requests per tag.
+    private func decoys(_ n: Int) -> (tags: [String: String], indexes: [String: Data], names: [String]) {
+        var tags: [String: String] = [:], indexes: [String: Data] = [:], names: [String] = []
+        for i in 0..<n {
+            let body = Data(#"{"mediaType":"\#(LauncherIndex.indexMediaType)","manifests":[],"n":\#(i)}"#.utf8)
+            let digest = Data(SHA256.hash(data: body)).hexString
+            let name = String(format: "staging-2026%04d", 9999 - i)
+            tags[name] = digest; indexes[digest] = body; names.append(name)
+        }
+        return (tags, indexes, names)
+    }
+
+    /// A wire test can't pin this: a URLProtocol stub bypasses the HTTP loader's cookie handling, so it passes either way.
+    @Test func theLookupSessionKeepsNoCookiesAndNoCache() {
+        for (label, session) in [("default", LauncherIndex().session),
+                                 ("via ProvenanceService", ProvenanceService().launcherIndex.session),
+                                 ("handed .shared", LauncherIndex(session: .shared).session),
+                                 ("handed a stub", resolver(tags: [:]).0.session)] {
+            let c = session.configuration
+            #expect(c.httpCookieStorage == nil, "\(label): no cookie jar")
+            #expect(c.httpShouldSetCookies == false, "\(label): sends no cookies")
+            #expect(c.httpCookieAcceptPolicy == .never, "\(label): accepts no cookies")
+            #expect(c.urlCache == nil, "\(label): no URL cache")
+            #expect(c.urlCredentialStorage == nil, "\(label): no credential store")
+        }
+    }
+
+    @Test func aRunawayScanStopsAtTheBudgetAsCouldntCheck() async throws {
+        let d = decoys(300)
+        let (r, defaults) = resolver(tags: d.tags, list: d.names)
+        Registry.indexes = d.indexes
+        let outcome = await r.resolve(child: Self.child)
+        guard case .inconclusive = outcome else { Issue.record("expected couldn't-check, got \(outcome)"); return }
+        #expect(Registry.paths.count <= LauncherIndex.requestBudget, "\(Registry.paths.count) requests")
+        #expect(defaults.dictionary(forKey: "launcherIndex.notFoundAt") == nil, "over budget is not a remembered miss")
+    }
+
+    /// 2026-11-20 on Docker Hub: 47 tags, the match (prod-20260702-8e07c35) 39th newest-first; the real cold lookup made 80 requests.
+    @Test func aLookupShapedLikeTodaysRealOneFitsTheBudget() async throws {
+        guard let bytes = try Self.indexBytes() else { return }
+        let d = decoys(38)
+        var tags = d.tags; tags["prod-20260702-8e07c35"] = Self.index
+        let (r, _) = resolver(tags: tags, list: d.names + ["prod-20260702-8e07c35", "prod-20260617-3e4a080", "dev"])
+        Registry.indexes = d.indexes.merging([Self.index: bytes]) { a, _ in a }
+        #expect(await r.resolve(child: Self.child) == .found(indexDigest: Self.index))
+        #expect(Registry.paths.count <= LauncherIndex.requestBudget, "\(Registry.paths.count) requests")
+    }
 }
 
 /// A scripted Docker Hub: token, HEAD per tag, GET per index digest, tags/list.

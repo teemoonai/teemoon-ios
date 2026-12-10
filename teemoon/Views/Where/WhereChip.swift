@@ -11,6 +11,7 @@
 import SwiftUI
 
 struct WhereChip: View {
+    @Environment(\.themeMotion) private var motion
     let provider: Provider?
     /// 0…1 while the selected model's weights are still arriving.
     ///
@@ -56,6 +57,13 @@ struct WhereChip: View {
     var reasoningLevel: String? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+    private var lift: LiftStyle? { LiftStyle.current(colorScheme) }
+    /// Lift's `model · place` in the panel, in mono: the place yields before the name's floor.
+    private var liftPlace: String? {
+        guard lift != nil, inPanel, showsName, !hasStatus, !showsLevel, let provider else { return nil }
+        return chipPlace(for: provider)
+    }
     private var hasStatus: Bool { progress != nil || needsDownload }
     /// Beside a status or a level the place glyph drops, so the name keeps the room (docs/COMPOSER_PANEL.md).
     private var showsGlyph: Bool { !(inPanel && (hasStatus || showsLevel)) }
@@ -63,11 +71,13 @@ struct WhereChip: View {
     /// Not beside a status, and not at accessibility sizes, where the chip has no name to follow (VoiceOver says it).
     private var showsLevel: Bool { inPanel && reasoningLevel != nil && !hasStatus && showsName }
 
-    /// Label colour on the accent fill. White, because the fill is `ML.accent`
-    /// — a fixed orange, not a colour that inverts with appearance. White on
-    /// #FF7A1A clears contrast, and unlike `systemBackground` it cannot flip to
-    /// black and leave the label fighting the fill.
-    private var onAccent: AnyShapeStyle { AnyShapeStyle(Color.white) }
+    @Environment(\.theme) private var theme
+    private var dark: Bool { colorScheme == .dark }
+    /// "choose where" is the primary pill (pm 2026-11-29): accent.fill under its on-accent ink, white only where white
+    /// reads at 4.5:1 (light orange's #FF7A1A takes black, 8.05:1; white was 2.61).
+    private var accentFill: Color { theme.accentFill(dark: dark).color }
+    private var onAccentColor: Color { theme.onAccent(dark: dark).color }
+    private var onAccent: AnyShapeStyle { AnyShapeStyle(onAccentColor) }
 
     /// Extracted rather than written inline: the ternary that picked between
     /// `AnyShapeStyle(...).opacity(...)` and `.tertiary` inside the body blew
@@ -75,7 +85,7 @@ struct WhereChip: View {
     /// time"). Same values, resolved one step at a time.
     private var chevronStyle: AnyShapeStyle {
         guard unconfigured else { return AnyShapeStyle(.tertiary) }
-        return AnyShapeStyle(Color.white.opacity(0.75))
+        return AnyShapeStyle(onAccentColor.opacity(0.75))
     }
 
     var body: some View {
@@ -84,8 +94,8 @@ struct WhereChip: View {
             // cycle when the transcript resigned first responder (a hang; ThinkHarderUITests, 2026-11-13).
             labelRow(withGlyph: showsGlyph)
                 // The whole chip, so its capsule resizes with a new name instead of cutting it for a frame.
-                .animation(Motion.swap, value: provider.map { WhereProviderPresentation.chipLabel(for: $0) })
-                .animation(Motion.swap, value: reasoningLevel)
+                .animation(motion.swap.animation, value: provider.map { WhereProviderPresentation.chipLabel(for: $0) })
+                .animation(motion.swap.animation, value: reasoningLevel)
             .textCase(.lowercase)
             .padding(.horizontal, ControlMetrics.pillHorizontalPadding)
             #if os(iOS)
@@ -144,12 +154,13 @@ struct WhereChip: View {
             // between concrete colours.
             .background(
                 Capsule(style: .continuous)
-                    .fill(unconfigured && settled ? ML.accent
-                                                  : PlatformColors.secondaryBackground)
+                    .fill(unconfigured && settled ? accentFill
+                                                  : lift != nil ? Color.clear : PlatformColors.secondaryBackground)
             )
             .overlay(
                 Capsule(style: .continuous)
-                    .strokeBorder(PlatformColors.separator.opacity(unconfigured ? 0 : 0.65),
+                    .strokeBorder(lift != nil ? LiftTone.of(theme.light.hairline)
+                                              : PlatformColors.separator.opacity(unconfigured ? 0 : 0.65),
                                   lineWidth: unconfigured ? 0 : 0.5)
             )
             // Rises INTO place — .96 → 1 — and never exceeds resting size.
@@ -198,9 +209,28 @@ struct WhereChip: View {
                     .foregroundStyle(glyphColor)
             }
             if let provider {
-                if showsName {
+                if showsName, let liftPlace, let lift {
+                    // Lift: `model · place`; the place shortens, then drops, before the name gives way.
+                    NameThenPlaceLayout {
+                        Text(WhereProviderPresentation.chipLabel(for: provider))
+                            .scaledFont(size: WhereChipType.size(lift: true), weight: WhereChipType.nameWeight(lift: true),
+                                        design: WhereChipType.design(lift: true))
+                            .lineLimit(1)
+                            .frame(minWidth: 40, alignment: .leading)
+                            .contentTransition(.opacity)
+                        HStack(spacing: 6) {
+                            Text("·")
+                                .foregroundStyle(.tertiary)
+                            Text(liftPlace)
+                                .scaledFont(size: WhereChipType.size(lift: true), design: WhereChipType.design(lift: true))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                } else if showsName {
                     Text(WhereProviderPresentation.chipLabel(for: provider))
-                        .scaledFont(size: 14, weight: .semibold)
+                        .scaledFont(size: WhereChipType.size(lift: lift != nil), weight: WhereChipType.nameWeight(lift: lift != nil),
+                                    design: WhereChipType.design(lift: lift != nil))
                         .lineLimit(1)
                         // The name's floor: about 4 characters before the status or the level takes the rest.
                         .frame(minWidth: inPanel && (hasStatus || showsLevel) ? 40 : nil, alignment: .leading)
@@ -384,3 +414,11 @@ struct WhereChip: View {
     .frame(maxWidth: .infinity, alignment: .leading)
 }
 #endif
+
+/// The where chip's name and place: the web chip's body face and size in every look (the maintainer 2026-12-01). No mono here;
+/// mono is for debug readouts.
+enum WhereChipType {
+    static func size(lift: Bool) -> CGFloat { 14 }
+    static func nameWeight(lift: Bool) -> Font.Weight { .semibold }
+    static func design(lift: Bool) -> Font.Design { .default }
+}

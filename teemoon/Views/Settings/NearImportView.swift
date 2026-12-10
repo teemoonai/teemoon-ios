@@ -13,6 +13,8 @@ struct NearImportView: View {
     let importer: ChatImportModel
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
     @State private var picking = false
 
     var body: some View {
@@ -110,7 +112,8 @@ struct NearImportView: View {
                     .background(ImportHero.tile, in: .rect(cornerRadius: 14))
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.tint)
+            // The tint as text on a fill: the accent-on-fill tone, 4.5:1 there (pm 2026-11-29, android bc3ab3e9).
+            .foregroundStyle(theme.accentOnFill(dark: colorScheme == .dark).color)
             .padding(.top, 32)
             .accessibilityIdentifier("import.chooseFile")
         case .checking:
@@ -167,6 +170,8 @@ struct NearImportView: View {
 
 /// The cluster of tiles above the title, a glyph and an accent outline on each; done fills the centre tile with the check.
 private struct ImportHero: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
     let done: Bool
 
     // System grouped colours, not fixed values: a sheet's dark background is #1C1C1E, the tile colour on black.
@@ -193,13 +198,13 @@ private struct ImportHero: View {
 
     private var centre: some View {
         RoundedRectangle(cornerRadius: 18)
-            .fill(done ? AnyShapeStyle(.tint) : AnyShapeStyle(Self.tile))
+            .fill(done ? AnyShapeStyle(theme.accentFill(dark: colorScheme == .dark).color) : AnyShapeStyle(Self.tile))
             .frame(width: 72, height: 72)
             .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.tint, lineWidth: Self.outline) }
             .overlay {
                 if done {
                     Image(systemName: "checkmark").font(.system(size: 32, weight: .bold))
-                        .foregroundStyle(PlatformColors.background)
+                        .foregroundStyle(theme.onAccent(dark: colorScheme == .dark).color)
                 } else {
                     Image(systemName: "bubble.left").font(.system(size: 32, weight: .medium)).foregroundStyle(.tint)
                 }
@@ -265,6 +270,8 @@ private struct ImportFileCard: View {
 
 /// The one capsule at the bottom: accent when it can be tapped, grey until then.
 private struct ImportBottomButton: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
     let title: String
     let enabled: Bool
     let action: () -> Void
@@ -275,8 +282,10 @@ private struct ImportBottomButton: View {
             Text(title)
                 .font(.body.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: Self.height)
-                .foregroundStyle(enabled ? AnyShapeStyle(PlatformColors.background) : AnyShapeStyle(.secondary))
-                .background(enabled ? AnyShapeStyle(.tint) : AnyShapeStyle(ImportHero.tile), in: .capsule)
+                // The primary pill: accent.fill under its ink (the maintainer's "C"; the page ground on #FF7A1A was 2.5:1).
+                .foregroundStyle(enabled ? AnyShapeStyle(theme.onAccent(dark: colorScheme == .dark).color) : AnyShapeStyle(.secondary))
+                .background(enabled ? AnyShapeStyle(theme.accentFill(dark: colorScheme == .dark).color)
+                                    : AnyShapeStyle(ImportHero.tile), in: .capsule)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

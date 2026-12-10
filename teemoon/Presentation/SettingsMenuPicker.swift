@@ -8,9 +8,11 @@
 import SwiftUI
 
 enum SettingsMenuPicker {
-    /// The value and its chevrons are information, not an action: never the tint.
-    static let valueTint = Color.secondary
+    /// The value and its chevrons are information, not an action: never the accent. The theme's ink2, not `.secondary`
+    /// (the system grey read 3.6:1 on the row).
+    static func valueTint(_ theme: ThemeTokens) -> Color { theme.color(\.ink2) }
 
-    /// `valueTint` on the Picker would grey the row's glyph too; the glyph keeps the app tint like every Settings row.
-    static func glyphTint(_ tint: AppTintColor) -> Color { tint.getColor() }
+    /// `valueTint` on the Picker would grey the row's glyph too; the glyph is ink like every row icon (pm 2026-11-29
+    /// pick 4, android 779f17d7).
+    static let glyphTint = Color.primary
 }

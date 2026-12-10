@@ -37,6 +37,7 @@ extension ChatGeneration {
                     guard self?.turnToken == token else { return }   // a stopped turn's late callback
                     self?.searchQueries.append(contentsOf: queries)
                     self?.isExecutingTools = true
+                    self?.replyLease?.tick()
                     #if DEBUG
                     StreamTrace.event("toolExecStart queries=\(queries.count)")
                     #endif
@@ -46,6 +47,7 @@ extension ChatGeneration {
                 Task { @MainActor [weak self] in
                     guard self?.turnToken == token else { return }   // a stopped turn's late callback
                     self?.isExecutingTools = false
+                    self?.replyLease?.tick()
                     #if DEBUG
                     StreamTrace.event("toolExecEnd")
                     #endif

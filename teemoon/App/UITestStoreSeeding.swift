@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import SQLite3
 import SwiftData
 
 #if DEBUG
@@ -23,12 +24,56 @@ enum UITestStoreSeeding {
     ///
     /// Set `UITEST_SEED_THREADS=1`. Off by default, because most tests want the
     /// empty state.
+    /// `UITEST_ORPHANED_STORE=1`: an on-disk store opened through the migration plan, as the app opens its own, holding
+    /// a few searchable chats and one message whose thread row is gone (an interrupted application-level delete). The
+    /// shape of the maintainer's store that crashed the chats search on 2026-12-08; in-memory fixtures can never hold it.
+    static func orphanedStoreIfRequested() -> ModelContainer? {
+        guard ProcessInfo.processInfo.environment["UITEST_ORPHANED_STORE"] == "1" else { return nil }
+        let dir = FileManager.default.temporaryDirectory.appending(path: "uitest-orphaned-store")
+        try? FileManager.default.removeItem(at: dir)
+        guard (try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)) != nil else { return nil }
+        let url = dir.appending(path: "default.store")
+        func open() throws -> ModelContainer {
+            try ModelContainer(for: Schema(versionedSchema: TeemoonSchemaV4.self), migrationPlan: TeemoonMigrationPlan.self,
+                               configurations: ModelConfiguration(url: url))
+        }
+        let gone = Thread()
+        do {
+            let ctx = ModelContext(try open())
+            let chats = [("lease renewal questions", "does the lease renew on its own?"),
+                         ("lisbon weekend", "two days in lisbon?"),
+                         ("iron levels", "symptoms of iron deficiency")]
+            for (n, (title, ask)) in chats.enumerated() {
+                let thread = Thread()
+                thread.title = title
+                ctx.insert(thread)
+                let message = Message(role: .user, content: ask, thread: thread)
+                message.timestamp = Date(timeIntervalSinceNow: Double(n - 10) * 3600)
+                ctx.insert(message)
+            }
+            ctx.insert(gone)
+            ctx.insert(Message(role: .user, content: "orphaned lease question", thread: gone))
+            try ctx.save()
+        } catch { return nil }
+        var db: OpaquePointer?
+        guard sqlite3_open(url.path, &db) == SQLITE_OK else { return nil }
+        let hex = withUnsafeBytes(of: gone.id.uuid) { $0.map { String(format: "%02X", $0) }.joined() }
+        _ = sqlite3_exec(db, "DELETE FROM ZTHREAD WHERE ZID = x'\(hex)'", nil, nil, nil)
+        sqlite3_close(db)
+        return try? open()
+    }
+
     static func seedFixtureThreadsIfRequested(into container: ModelContainer) {
+        if seedsIncident { seedIncidentChats(into: container) }
         // `UITEST_SEED_LONG_THREAD=<n>` seeds ONE thread of n turns and nothing
         // else — the fixture for the scroll-performance work, where the whole
         // question is what a transcript costs at length. Kept separate from the
         // design fixtures below because those are chosen for how they LOOK and
         // this one is chosen for how much of it there is.
+        if ProcessInfo.processInfo.environment["UITEST_SEED_LINK_THREAD"] == "1" {
+            seedLinkThread(into: container)
+            return
+        }
         if let raw = ProcessInfo.processInfo.environment["UITEST_SEED_LONG_THREAD"],
            let count = Int(raw), count > 0 {
             seedLongThread(turns: count, into: container)
@@ -164,6 +209,28 @@ enum UITestStoreSeeding {
         try? context.save()
     }
 
+    /// `UITEST_SEED_LINK_THREAD=1`: one chat whose replies carry a link in every line or two, so a still of the strip
+    /// under the composer has links in it (BottomStripStillsUITests). Fixed text, fake URLs.
+    static func seedLinkThread(into container: ModelContainer) {
+        let context = ModelContext(container)
+        let thread = Thread()
+        thread.timestamp = Date(timeIntervalSince1970: 1_770_000_000)
+        context.insert(thread)
+        let paragraph = "start in alfama, then [walk down to the river](https://example.com/river) and take the "
+            + "[28 tram](https://example.com/tram) up to the [castle](https://example.com/castle); lunch at the "
+            + "[time out market](https://example.com/market), then [belém](https://example.com/belem) by the water."
+        for i in 0..<6 {
+            let turn: [(Role, String)] = [(.user, "links \(i): two days in lisbon?"),
+                                          (.assistant, Array(repeating: paragraph, count: 6).joined(separator: "\n\n"))]
+            for (j, t) in turn.enumerated() {
+                let message = Message(role: t.0, content: t.1, thread: thread)
+                message.timestamp = thread.timestamp.addingTimeInterval(TimeInterval((i * 2 + j) * 30))
+                context.insert(message)
+            }
+        }
+        try? context.save()
+    }
+
     static func seedLongThread(turns: Int, into container: ModelContainer) {
         let context = ModelContext(container)
         let base = Date(timeIntervalSince1970: 1_770_000_000)
@@ -241,6 +308,93 @@ enum UITestStoreSeeding {
             context.insert(message)
         }
         try? context.save()
+    }
+
+    // MARK: - a closed near.ai incident (chat filter B's smoke step and proof clip)
+
+    /// The seeded record's page: a seeded snapshot is recognised by it, and never outlives its run.
+    private static let incidentPage = "incidents/uitest-seeded-incident.md"
+
+    /// `UITEST_SEED_INCIDENT=1`: a closed near.ai incident that ended ten days ago (its everyday period), so the list's
+    /// filter shows whatever the date. Fake data only.
+    static var seedsIncident: Bool { ProcessInfo.processInfo.environment["UITEST_SEED_INCIDENT"] == "1" || auditsIndexFixture != nil }
+
+    /// `UITEST_AUDITS_INDEX=<json>`: a committed audits index (teemoonUITests/Fixtures/audits, android's own fixtures) taken
+    /// byte for byte as the offline snapshot in place of the generated record; the incident chats are seeded with it.
+    static var auditsIndexFixture: Data? {
+        ProcessInfo.processInfo.environment["UITEST_AUDITS_INDEX"].flatMap { $0.isEmpty ? nil : Data($0.utf8) }
+    }
+    private static let seededMark = "ai.teemoon.uitest.seededAuditIndex"
+
+    private static func incidentWindow(now: Date) -> (from: Date, to: Date) {
+        let day = 86_400.0
+        let today = Calendar(identifier: .gregorian).startOfDay(for: now)
+        return (today.addingTimeInterval(-12 * day), today.addingTimeInterval(-10 * day))
+    }
+
+    /// Three sealed chats inside the incident's window and one that is not sealed.
+    static func seedIncidentChats(into container: ModelContainer, now: Date = Date()) {
+        let context = ModelContext(container)
+        // `UITEST_INCIDENT_CHATS_AT=<yyyy-mm-dd>`: the same chats on that day instead, e.g. before a fixture's window, so
+        // a near.ai user has sealed history and nothing marked (the filter's empty result)
+        let at = ProcessInfo.processInfo.environment["UITEST_INCIDENT_CHATS_AT"].flatMap { day -> Date? in
+            let f = ISO8601DateFormatter(); f.formatOptions = [.withFullDate]; return f.date(from: day)
+        }
+        let inWindow = at?.addingTimeInterval(12 * 3600) ?? incidentWindow(now: now).from.addingTimeInterval(36 * 3600)
+        let chats: [(String, String, Bool)] = [
+            ("summarise the lease agreement", "The lease runs 12 months with a 60-day notice.", true),
+            ("symptoms of iron deficiency", "Common signs include tiredness and pale skin.", true),
+            ("what is a trusted execution environment", "A TEE is a secure area inside a processor.", true),
+            ("packing list for lisbon", "Here's a list for five days in Lisbon.", false),
+        ]
+        for (i, (question, answer, sealed)) in chats.enumerated() {
+            let thread = Thread()
+            thread.timestamp = inWindow.addingTimeInterval(Double(i) * 600)
+            context.insert(thread)
+            for (j, (role, text)) in [(Role.user, question), (.assistant, answer)].enumerated() {
+                let m = Message(role: role, content: text, thread: thread, isE2EE: sealed)
+                m.timestamp = thread.timestamp.addingTimeInterval(Double(j) * 30)
+                context.insert(m)
+            }
+        }
+        try? context.save()
+    }
+
+    /// Saves the incident as the audit index's offline snapshot and loads it; without the flag, drops a seeded one.
+    @MainActor
+    static func seedIncidentIndex(now: Date = Date()) {
+        let key = "ai.teemoon.auditIndex.json"
+        guard seedsIncident else {
+            if UserDefaults.standard.bool(forKey: seededMark) || UserDefaults.standard.data(forKey: key)
+                .map({ String(decoding: $0, as: UTF8.self).contains(incidentPage) }) == true {
+                AuditIndex.shared.clearCache()
+                UserDefaults.standard.removeObject(forKey: seededMark)
+            }
+            return
+        }
+        UserDefaults.standard.set(true, forKey: seededMark)
+        if let fixture = auditsIndexFixture {
+            AuditIndex.shared.clearCache()
+            UserDefaults.standard.set(fixture, forKey: key)
+            UserDefaults.standard.set(now, forKey: "ai.teemoon.auditIndex.fetchedAt")
+            AuditIndex.shared.loadIfNeeded()
+            return
+        }
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withFullDate]
+        let w = incidentWindow(now: now)
+        let index: [String: Any] = [
+            "schema": 1, "images": [String: Any](), "manifests": [String: Any](), "measured": [String](),
+            "incidents": [incidentPage: [
+                "status": "closed", "summary": "a seeded incident for UI tests.",
+                "scope": [["kind": "provider", "id": "nearai"]],
+                "window": ["from": f.string(from: w.from), "to": f.string(from: w.to)],
+            ]],
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: index) else { return }
+        AuditIndex.shared.clearCache()
+        UserDefaults.standard.set(data, forKey: key)
+        UserDefaults.standard.set(now, forKey: "ai.teemoon.auditIndex.fetchedAt")
+        AuditIndex.shared.loadIfNeeded()
     }
 }
 #endif

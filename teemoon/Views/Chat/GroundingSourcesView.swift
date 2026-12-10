@@ -34,6 +34,8 @@ private struct FaviconView: View {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(backgroundColor)
             )
+            // A tile, not text: the domain beside it is what VoiceOver reads ("W, wikipedia.org" before).
+            .accessibilityHidden(true)
     }
 }
 
@@ -62,6 +64,7 @@ private struct SourceRowView: View {
                     Text("›")
                         .scaledFont(size: 12)
                         .foregroundStyle(.secondary.opacity(0.6))
+                        .accessibilityHidden(true)
                     Text(path)
                         .scaledFont(size: 12, weight: .medium)
                         .foregroundStyle(.secondary)
@@ -98,7 +101,7 @@ struct GroundingSourcesView: View {
         NavigationStack {
             List {
                 ForEach(sources) { source in
-                    if let url = URL(string: source.url) {
+                    if let url = source.openableURL {
                         Link(destination: url) {
                             SourceRowView(source: source)
                         }
@@ -112,6 +115,7 @@ struct GroundingSourcesView: View {
             }
             #if os(iOS) || os(visionOS)
             .listStyle(.insetGrouped)
+            .themeGroupedGround()
             #endif
             .navigationTitle("sources")
             #if os(iOS) || os(visionOS)
@@ -123,6 +127,7 @@ struct GroundingSourcesView: View {
                     Button(action: { dismiss() }) {
                         Image(systemName: "xmark")
                     }
+                    .sheetControl()
                 }
                 #elseif os(macOS)
                 ToolbarItem(placement: .cancellationAction) {
@@ -169,11 +174,26 @@ private let previewSources = [
 
 // MARK: - SourceStackChipView
 
+/// The sources chip is the QUIET chip (1.2.0, pm 2026-11-29; android d2e45b7f): the fill, the secondary ink for the
+/// words, the ink for the globe, one capsule. A count of sources is information, not an action: never blue, no stack.
+enum SourcesChipColors {
+    static func fill(_ t: ColorTokens) -> LiftRGB { t.fill }
+    static func text(_ t: ColorTokens) -> LiftRGB { t.ink2 }
+    static func glyph(_ t: ColorTokens) -> LiftRGB { t.ink }
+}
+
 struct SourceStackChipView: View {
     let sources: [GroundingSource]
-    @State private var showSources = false
+    @State private var showSources: Bool
 
-    private let peekOffset: CGFloat = 6
+    /// `presented`: open with the sheet up (OffPanelTests).
+    init(sources: [GroundingSource], presented: Bool = false) {
+        self.sources = sources
+        _showSources = State(initialValue: presented)
+    }
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
 
     private static let headerHeight: CGFloat = 73
     private static let rowHeight: CGFloat = 100
@@ -192,40 +212,27 @@ struct SourceStackChipView: View {
     #endif
 
     var body: some View {
+        let t = theme.tokens(for: colorScheme)
         Button { showSources = true } label: {
             HStack(spacing: 4) {
                 Image(systemName: "globe")
                     .font(.caption2)
+                    .foregroundStyle(SourcesChipColors.glyph(t).color)
                 Text("\(sources.count) source\(sources.count == 1 ? "" : "s")")
                     .font(.caption)
                     .fontWeight(.medium)
+                    .foregroundStyle(SourcesChipColors.text(t).color)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .foregroundStyle(.white)
-            // Front chip
-            .background(Capsule().fill(.blue.opacity(0.75)))
-            // Middle chip peeks to the right
-            .background {
-                if sources.count >= 2 {
-                    Capsule().fill(.blue.opacity(0.45))
-                        .offset(x: peekOffset)
-                }
-            }
-            // Back chip peeks further right
-            .background {
-                if sources.count >= 3 {
-                    Capsule().fill(.blue.opacity(0.25))
-                        .offset(x: peekOffset * 2)
-                }
-            }
-            .padding(.trailing, sources.count >= 3 ? peekOffset * 2 : sources.count >= 2 ? peekOffset : 0)
+            .background(Capsule().fill(SourcesChipColors.fill(t).color))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("chat.sourcesChip")
         .accessibilityLabel("\(sources.count) source\(sources.count == 1 ? "" : "s")")
         .sheet(isPresented: $showSources) {
             GroundingSourcesView(sources: sources)
+                .offPanel()
             #if os(iOS) || os(visionOS)
                 .presentationDetents(Self.detents(for: sources.count))
                 .presentationDragIndicator(.visible)

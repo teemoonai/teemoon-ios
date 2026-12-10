@@ -31,6 +31,7 @@
 
 #if os(iOS) || os(visionOS)
 
+import os
 import SwiftUI
 import UIKit
 
@@ -99,6 +100,8 @@ enum TranscriptItem: Hashable {
     /// higher up moves the rule instead of recreating every one below it.
     case freshStart(before: UUID)
     case message(UUID)
+    /// D1: the exposure rule after the last message an incident may have exposed.
+    case exposureDivider(after: UUID)
     case offer(UUID)
     case pending
     /// Keyed by the turn ordinal, so the card for a new turn is a NEW item and
@@ -133,6 +136,23 @@ enum TranscriptItem: Hashable {
 /// calls idle — the suite stops being able to see the app at all. The floor
 /// only decides how OFTEN the pin runs, so it does not weaken the rule above.
 final class PinningCollectionView: UICollectionView {
+    /// UICollectionView validates the offset against the cells-only size it cached (the card's ink is added by hand,
+    /// with no layout pass) and animates the reader back to the end without the card: that one call is refused, every
+    /// other animated scroll passes (docs/LATE_CARD_FOLLOW.md, LateCardFollowUITests). Never answer it with a layout pass.
+    override func setContentOffset(_ offset: CGPoint, animated: Bool) {
+        if animated, !isTracking, !isDragging, !isDecelerating,
+           let ink = (collectionViewLayout as? TranscriptLayout)?.trailingInk, ink > 0.5,
+           abs(offset.y - (maxContentOffsetY - ink)) < 1, offset.y < contentOffset.y,
+           contentOffset.y <= maxContentOffsetY + 0.5 {
+            #if TEEMOON_FRAME_LOG
+            RowFrameLog.transcript("clamp-refused", "to=\(Int(offset.y)) off=\(Int(contentOffset.y)) "
+                + "end=\(Int(maxContentOffsetY)) ink=\(Int(ink))")
+            #endif
+            return
+        }
+        super.setContentOffset(offset, animated: animated)
+    }
+
 
     /// How a pin-to-end should fire. Phase B only — while a reply still fits
     /// the viewport the follow anchors the prompt instead and never reaches
@@ -169,28 +189,27 @@ final class PinningCollectionView: UICollectionView {
     private var isGliding = false
     private(set) var glide: FollowGlide?
     private var glideLink: CADisplayLink?
+    /// The jump's ride holds at its start until two frames arrive on time, at most two frames (JumpToLatestTranscriptTests):
+    /// a clock running through the snap's long frame spent half the ride in one step; an unbounded hold never moves on 30 Hz.
+    private var glideClockPending = false
+    private var lastGlideStep: CFTimeInterval = 0
+    private var glideHeldFrames = 0
+    private static let lateFrame: CFTimeInterval = 0.025
 
     /// The floor from constraint 3, in seconds. Worst case ~25 pins/s —
     /// invisible behind a stream, impossible to storm, and it leaves the
     /// runloop real gaps to go idle in.
     private static let minimumPinInterval: CFTimeInterval = 0.040
 
-    /// How long a wrap-sized pin is spread across. Matches a2725d5.
     /// `UIView.animate` of `contentOffset` from `layoutSubviews` does not
-    /// interpolate — the model offset jumps on the first frame — so the
-    /// glide is a display link writing the lerp, then stopping.
-    static let followGlideDuration: CFTimeInterval = 0.12
+    /// interpolate — the model offset jumps on the first frame — so a glide
+    /// is a display link writing `FollowGlide`'s curve, then stopping.
 
     /// How long a resize-driven pin takes. UIKit's keyboard animation is
     /// 0.25s; matching it by constant rather than by reading the
     /// notification keeps this to a condition on the glide that already
     /// exists, with no observer and no second animation path.
     static let resizeGlideDuration: CFTimeInterval = 0.25
-
-    /// How long a reserve-sized move takes (`FollowGlide.jumpThreshold`): the
-    /// turn start pushing the end down so the prompt rides near the top. Eased
-    /// and issued ONCE — the throttled pin moves its target, never restarts it.
-    static let jumpGlideDuration: CFTimeInterval = 0.40
 
     /// The offset at which the last line of content sits on the bottom edge of
     /// the viewport. Insets included: the composer is a `safeAreaInset`, so the
@@ -345,15 +364,20 @@ final class PinningCollectionView: UICollectionView {
             // -1,-9,-16,-22,-26,-30,-32,-33,-33,-32,-30,-26 and then -11,
             // -25, +15 — an overshoot and a snap back. Moving `to` keeps the
             // curve and its clock, where restarting the glide would not.
-            if let inFlight = glide, inFlight.eased {
-                // NEVER FALL THROUGH TO THE LINEAR RETARGET: its threshold is
-                // the distance left, so it re-issued every eased glide at
-                // every 40ms pin.
-                if abs(inFlight.to - target) > 1 { glide?.to = target }
-            } else if mode == .throttled, FollowGlide.shouldRetarget(delta: delta) {
-                // The link owns the offset. Retarget only if we have fallen
-                // more than a line behind (a burst of wraps during the glide).
-                startGlide(to: target)
+            if let inFlight = glide, abs(inFlight.to - target) > 1 {
+                // A spring is RE-AIMED, never restarted from rest: a restart
+                // drops its velocity, the kink "looks 30fps" came from.
+                // A ride still holding at its start is re-aimed from its start.
+                if glideClockPending {
+                    glide = inFlight.retargeted(to: target, at: inFlight.start)
+                    glide?.start = CACurrentMediaTime()
+                } else {
+                    glide = inFlight.retargeted(to: target, at: CACurrentMediaTime())
+                }
+                #if TEEMOON_FRAME_LOG
+                RowFrameLog.transcript("glide-retarget", "from=\(Int(inFlight.to)) to=\(Int(target)) off=\(Int(contentOffset.y)) "
+                    + "size=\(Int(contentSize.height)) adj=\(Int(adjustedContentInset.bottom)) h=\(Int(bounds.height))")
+                #endif
             }
             return
         }
@@ -380,15 +404,12 @@ final class PinningCollectionView: UICollectionView {
         // Reduce Motion: no glides; the explicit pin below snaps instead.
         let glides = !UIAccessibility.isReduceMotionEnabled
         if glides, resized, !resizedLastPass, abs(delta) > FollowGlide.startThreshold {
-            startGlide(to: target, duration: Self.resizeGlideDuration, eased: true)
+            startGlide(kind: "resize", FollowGlide(from: contentOffset.y, to: target, start: CACurrentMediaTime(),
+                                   duration: Self.resizeGlideDuration))
             return
         }
         if glides, FollowGlide.shouldStart(delta: delta, mode: mode) {
-            if FollowGlide.isJump(delta: delta) {
-                startGlide(to: target, duration: Self.jumpGlideDuration, eased: true)
-            } else {
-                startGlide(to: target)
-            }
+            startGlide(kind: "follow", .pin(from: contentOffset.y, to: target, start: CACurrentMediaTime()))
             return
         }
 
@@ -417,6 +438,95 @@ final class PinningCollectionView: UICollectionView {
         didPin?()
     }
 
+    /// The jump's ride, as `JumpPlan` says: far, the rows built a frame at a time out of sight (`JumpBuildAhead`), then a
+    /// snap a screen above the end and a glide from rest of the last screen;
+    /// near, the glide; Reduce Motion, one snap. Pins while it flies re-aim it (the end moves as rows realise). Never aim
+    /// it at a row: the end includes the reserve. Returns how long the ride takes (0: a snap or nothing to do).
+    @discardableResult
+    func glideToEnd() -> CFTimeInterval {
+        let from = contentOffset.y
+        let plan = JumpPlan.make(offset: from, end: maxContentOffsetY, viewport: bounds.height,
+                                 reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        guard plan.snapTo != nil || plan.glideFrom != nil else { return 0 }
+        stopGlideLink()
+        guard plan.glideFrom != nil else {
+            writeOffset(plan.end)
+            setNeedsLayout()
+            return 0
+        }
+        jumpInterval = Self.signposter.beginInterval("jump", "from \(Int(from)) to \(Int(plan.end))")
+        // The ride is in flight first, or the follow's pin in these layouts puts the offset back on the end.
+        startGlide(kind: "jump", JumpPlan.ride(from: from, to: plan.end, start: CACurrentMediaTime()))
+        glideClockPending = true; glideHeldFrames = 0; lastGlideStep = 0
+        if plan.snapTo != nil {
+            beginBuildAhead()
+            return JumpPlan.duration + Double(JumpBuildAhead.frameCount) / 60
+        }
+        // Near: build the ride's rows here, not under the moving glide: the last screen, then the start's.
+        writeOffset(plan.end)
+        layoutIfNeeded()
+        let start = layOutRideStart(from: from, far: plan.snapTo != nil)
+        let ride = JumpPlan.ride(from: start, to: maxContentOffsetY, start: CACurrentMediaTime())
+        glide = ride
+        return ride.duration
+    }
+
+    /// Writes the ride's start (far: a screen above the end; near: `from`) and lays it out, re-aimed until the end holds.
+    private func layOutRideStart(from: CGFloat, far: Bool) -> CGFloat {
+        var start = from
+        for _ in 0..<4 {
+            let end = maxContentOffsetY
+            start = far ? end - bounds.height * JumpToLatestGeometry.glideScreens : min(from, end)
+            writeOffset(start)
+            layoutIfNeeded()
+            if abs(maxContentOffsetY - end) < 0.5 { break }
+        }
+        return start
+    }
+
+    /// A far jump's build (JumpBuildAhead): the link climbs the hidden offset a step a frame under `buildCover`.
+    private var buildAhead: JumpBuildAhead?
+    private var buildCover: UIView?
+    var isBuildingAhead: Bool { buildAhead != nil }
+
+    /// Covers the screen with a still copy of itself and hides the rows behind it. Never lay out the landing in this
+    /// frame: that is the two-screen frame the build exists to split.
+    private func beginBuildAhead() {
+        let cover = snapshotView(afterScreenUpdates: false) ?? UIView()
+        cover.frame = frame
+        cover.isUserInteractionEnabled = false
+        superview?.insertSubview(cover, aboveSubview: self)
+        buildCover = cover
+        UIView.performWithoutAnimation { alpha = 0 }
+        buildAhead = JumpBuildAhead(viewport: bounds.height)
+    }
+
+    /// One frame of the build; on the landed one, shows the rows and starts the ride from rest at `now`.
+    private func stepBuildAhead(at now: CFTimeInterval) {
+        guard var build = buildAhead else { return }
+        let step = build.next(end: maxContentOffsetY)
+        buildAhead = build
+        writeOffset(step.offset)
+        layoutIfNeeded()
+        guard step.landed else { return }
+        let start = layOutRideStart(from: contentOffset.y, far: true)
+        endBuildAhead()
+        glide = JumpPlan.ride(from: start, to: maxContentOffsetY, start: now)
+        glideClockPending = true; glideHeldFrames = 0; lastGlideStep = 0
+        didPin?()
+    }
+
+    private func endBuildAhead() {
+        guard buildAhead != nil || buildCover != nil else { return }
+        buildAhead = nil
+        UIView.performWithoutAnimation { alpha = 1 }
+        buildCover?.removeFromSuperview()
+        buildCover = nil
+    }
+
+    static let signposter = OSSignposter(subsystem: "ai.teemoon.app", category: .pointsOfInterest)
+    private var jumpInterval: OSSignpostIntervalState?
+
     /// Stops a glide WITHOUT writing its position.
     ///
     /// Every glide is aimed at the end of the content, so for a reader who has
@@ -439,16 +549,17 @@ final class PinningCollectionView: UICollectionView {
         stopGlideLink()
     }
 
-    private func startGlide(to target: CGFloat,
-                           duration: CFTimeInterval = followGlideDuration,
-                           eased: Bool = false) {
-        let from = glide?.offset(at: CACurrentMediaTime()) ?? contentOffset.y
-        glide = FollowGlide(from: from, to: target,
-                            start: CACurrentMediaTime(),
-                            duration: duration, eased: eased)
+    /// Only called with no glide in flight; one in flight is re-aimed in `applyPin`.
+    private func startGlide(kind: StaticString, _ next: FollowGlide) {
+        #if TEEMOON_FRAME_LOG
+        RowFrameLog.glideKind = "\(kind)"
+        RowFrameLog.transcript("glide", "kind=\(kind) from=\(Int(next.from)) to=\(Int(next.to)) dur=\(Int(next.duration * 1000)) "
+            + "off=\(Int(contentOffset.y)) size=\(Int(contentSize.height)) inset=\(Int(contentInset.bottom)) h=\(Int(bounds.height))")
+        #endif
+        glide = next
         #if DEBUG
-        StreamTrace.event("[glide] from=\(Int(from)) to=\(Int(target)) "
-            + "dur=\(Int(duration * 1000)) eased=\(eased ? 1 : 0) "
+        StreamTrace.event("[glide] from=\(Int(next.from)) to=\(Int(next.to)) "
+            + "dur=\(Int(next.duration * 1000)) eased=\(next.eased ? 1 : 0) "
             + "restart=\(isGliding ? 1 : 0)")
         #endif
         isGliding = true
@@ -466,12 +577,38 @@ final class PinningCollectionView: UICollectionView {
         }
     }
 
+    /// Sampled at the frame's display time, never the callback's: a callback run late in one frame and early in the
+    /// next drew two frames of the ride in one (trace/jump-snap-after, 2026-12-03: a 128 pt step between 51 and 70).
     @objc private func stepGlide(_ link: CADisplayLink) {
-        guard let glide else {
+        #if TEEMOON_FRAME_LOG
+        let begun = CACurrentMediaTime()
+        #endif
+        stepGlide(at: link.targetTimestamp)
+        #if TEEMOON_FRAME_LOG
+        RowFrameLog.glideFrame(link, work: CACurrentMediaTime() - begun)
+        #endif
+    }
+
+    /// One display-link frame of the glide at `now` (internal: tests play the frames the link never fires there).
+    func stepGlide(at now: CFTimeInterval) {
+        guard var glide else {
             stopGlideLink()
             return
         }
-        let now = CACurrentMediaTime()
+        if buildAhead != nil {
+            stepBuildAhead(at: now)
+            return
+        }
+        if glideClockPending {
+            if glideHeldFrames < 2, lastGlideStep == 0 || now - lastGlideStep > Self.lateFrame {
+                glide.start = now
+                self.glide = glide
+                glideHeldFrames += 1
+            } else {
+                glideClockPending = false
+            }
+            lastGlideStep = now
+        }
         writeOffset(glide.offset(at: now))
         didPin?()
         if glide.isFinished(at: now) {
@@ -491,10 +628,24 @@ final class PinningCollectionView: UICollectionView {
     }
 
     private func stopGlideLink() {
+        // A build cut short (a resize, a second tap) lands where the tap asked: the end, shown.
+        if buildAhead != nil {
+            endBuildAhead()
+            writeOffset(maxContentOffsetY)
+            setNeedsLayout()
+        }
+        if let jumpInterval { Self.signposter.endInterval("jump", jumpInterval) }
+        jumpInterval = nil
         glideLink?.invalidate()
         glideLink = nil
+        #if TEEMOON_FRAME_LOG
+        RowFrameLog.glideEnded()
+        #endif
         glide = nil
         isGliding = false
+        glideClockPending = false
+        lastGlideStep = 0
+        glideHeldFrames = 0
     }
 
     deinit {
@@ -518,6 +669,20 @@ final class PinningCollectionView: UICollectionView {
 
 /// Hosts the collection view and owns the follow state machine.
 @MainActor
+/// The cells' layout, with the stream and the card counted in its content size: iOS 26's top edge effect shows only
+/// over `contentSize`, and a reply held in the inset ran sharp through the bar. Never invalidate it to move `trailingInk`.
+final class TranscriptLayout: UICollectionViewCompositionalLayout {
+    /// The streaming view and the card below the cells (pt): set by `layoutStreamingView`, nothing else.
+    var trailingInk: CGFloat = 0
+    /// Where the cells end: the stream and the card start here.
+    var cellsHeight: CGFloat { super.collectionViewContentSize.height }
+    override var collectionViewContentSize: CGSize {
+        var size = super.collectionViewContentSize
+        size.height += trailingInk
+        return size
+    }
+}
+
 final class TranscriptViewController: UIViewController {
 
     // MARK: State pushed in from SwiftUI
@@ -552,7 +717,7 @@ final class TranscriptViewController: UIViewController {
     /// Pinned from both sides: `testASmallDragUnderTheThresholdDoesNotStop-
     /// TheFollow` (~30pt, must not latch) and
     /// `testScrollingAwayMidAnswerStopsTheFollow` (a full page, must latch).
-    private static let interruptionThreshold: CGFloat = 50
+    private static let interruptionThreshold = TranscriptViewport.interruptionThreshold
 
     /// A window during which the transcript holds the end of its content even
     /// though nothing is generating. Two uses, both of them "the layout is
@@ -570,6 +735,47 @@ final class TranscriptViewController: UIViewController {
     /// — constraint 9, and `TranscriptHandoffTests`.
     private var hold: CGFloat?
     private var holdDeadline: CFTimeInterval = 0
+    /// A theme change's reflow keeps the bottom still (TranscriptReflowHold) until the layout settles; a drag ends it.
+    private var reflowHold: TranscriptReflowHold?
+    /// The bottom inset when the hold began: kept while it or the theme row lasts, so a hovered font that eats the
+    /// reply's slack never clamps the end. Never drop it while the row is open.
+    private var reflowInsetFloor: CGFloat?
+
+    /// Jump to the latest message (JumpToLatest.swift): the rule, and the fade and button it shows.
+    private var jump = JumpToLatestState()
+    private lazy var jumpLayer = JumpToLatestLayer(onTap: { [weak self] in self?.jumpToLatest() })
+    /// Whether the jump is available (scrolled up past the threshold), whoever offers it.
+    var isJumpToLatestShown: Bool { jump.visible }
+    /// Whether the plain chevron shows: only when no jump character takes the jump.
+    var isJumpChevronShown: Bool { jumpLayer.isShown }
+    /// The chat's jump character (ChatView), or nil: the theme has none, or a trust screen is up. With one, the
+    /// character is the jump and the chevron never shows beside it (the maintainer 2026-12-01).
+    var jumpCharacter: JumpCharacterModel? {
+        didSet {
+            guard jumpCharacter !== oldValue else { return }
+            jumpCharacter?.performJump = { [weak self] in self?.jumpToLatest() }
+            publishJump(animated: false)
+            watchThemeRow()
+        }
+    }
+
+    /// The row's close ends the inset floor (`reflowInsetFloor`) on a pass of its own.
+    private func watchThemeRow() {
+        guard let model = jumpCharacter else { return }
+        withObservationTracking { _ = model.row == nil } onChange: { [weak self, weak model] in
+            Task { @MainActor in
+                guard let self, let model, self.jumpCharacter === model else { return }
+                if model.row == nil, self.reflowInsetFloor != nil { self.collectionView.setNeedsLayout() }
+                self.watchThemeRow()
+            }
+        }
+    }
+
+    /// The jump's availability to whichever control offers it: the character, else the chevron.
+    private func publishJump(animated: Bool) {
+        if let jumpCharacter, jumpCharacter.jumpAvailable != jump.visible { jumpCharacter.jumpAvailable = jump.visible }
+        jumpLayer.setShown(jump.visible && jumpCharacter == nil, animated: animated)
+    }
 
     // MARK: Views
 
@@ -586,11 +792,11 @@ final class TranscriptViewController: UIViewController {
         // collection view is not a ScrollView to XCUI at all), which is how
         // the latent bug surfaced. See `XCUIApplication.transcript`.
         view.accessibilityIdentifier = "chat.transcript"
-        // Both edges are viewport-fixed overlays (`ChatChrome`). The system
-        // top effect does not attach to the streaming host, so generation
-        // would paint through the title while idle cells looked fine.
+        // iOS 26: the top is the system's soft effect, sized by the bar's items (Claude's top); never our band over it.
+        // The bottom stays the composer band (`ChatChrome`).
         if #available(iOS 26.0, *) {
-            view.topEdgeEffect.isHidden = true
+            view.topEdgeEffect.style = .soft
+            view.topEdgeEffect.isHidden = false
             view.bottomEdgeEffect.isHidden = true
         }
         // The composer is a `safeAreaInset` and the keyboard raises it. Letting
@@ -601,8 +807,11 @@ final class TranscriptViewController: UIViewController {
         view.contentInsetAdjustmentBehavior = .always
         view.keyboardDismissMode = .interactive
         view.delegate = self
-        view.viewport = { [weak self] in self?.viewportIntent ?? .free }
-        view.layoutTrailingView = { [weak self] in self?.layoutStreamingView() }
+        view.viewport = { [weak self] in self?.layoutPassIntent() ?? .free }
+        view.layoutTrailingView = { [weak self] in
+            self?.layoutStreamingView()
+            self?.updateJumpToLatest()
+        }
         #if DEBUG
         view.didPin = { [weak self] in self?.recordGeometry() }
         view.didLayoutPass = { [weak self] offset, pinned in
@@ -612,19 +821,62 @@ final class TranscriptViewController: UIViewController {
         return view
     }()
 
-    /// Viewport-fixed liquid-glass fades. Siblings of the collection view,
-    /// not a `layer.mask` on it — a mask on the scroll layer follows
-    /// `contentOffset` and blanks the app. These sit on the canvas and
-    /// cover cells and the streaming host the same way.
+    /// Viewport-fixed fades, siblings of the collection view: never a `layer.mask` on the scroll layer (it follows
+    /// `contentOffset` and blanks the app). On iOS 26 the top one shows only under Reduce Transparency.
+    /// The theme's ground and pattern, drawn into the fades (ChatBackdrop); nil: they dim to the plain ground.
+    var backdropSource: ChatBackdrop.Source? {
+        didSet { if backdropSource != oldValue { updateBackdrop() } }
+    }
+    /// The top and bottom fades' crops of the backdrop (GlassEdgeFadeView.backdropCrop).
+    var fadeBackdropCrops: [CGRect?] { [topFadeView, bottomFadeView].map(\.backdropCrop) }
+    private var backdropKey: (source: ChatBackdrop.Source, size: CGSize, scale: CGFloat)?
+    private var backdropImage: UIImage?
+    /// The row's slide comes back to themes it passed; each is drawn once per window size.
+    private var renderedBackdrops: [(source: ChatBackdrop.Source, size: CGSize, scale: CGFloat, image: UIImage?)] = []
+
+    /// Renders only when the theme, the mode or the window changes; every layout pass only re-points the crops.
+    private func updateBackdrop() {
+        guard let window = view.window, let source = backdropSource else {
+            backdropKey = nil
+            backdropImage = nil
+            for v in [topFadeView, bottomFadeView] { v.setBackdrop(nil, frameInImage: .zero) }
+            return
+        }
+        let size = window.bounds.size, scale = window.screen.scale
+        if backdropKey?.source != source || backdropKey?.size != size || backdropKey?.scale != scale {
+            backdropKey = (source, size, scale)
+            if renderedBackdrops.first?.size != size || renderedBackdrops.first?.scale != scale { renderedBackdrops = [] }
+            if let kept = renderedBackdrops.first(where: { $0.source == source }) {
+                backdropImage = kept.image
+            } else {
+                backdropImage = ChatBackdrop.render(source, size: size, scale: scale)
+                renderedBackdrops.append((source, size, scale, backdropImage))
+                if renderedBackdrops.count > 16 { renderedBackdrops.removeFirst() }
+            }
+        }
+        for v in [topFadeView, bottomFadeView] { v.setBackdrop(backdropImage, frameInImage: v.convert(v.bounds, to: window)) }
+    }
+
     private let topFadeView = GlassEdgeFadeView(edge: .top)
     private let bottomFadeView = GlassEdgeFadeView(edge: .bottom)
-    private let panelFrostView = GlassEdgeFadeView(edge: .bottom)
-    /// Under the composer panel's glass: an even frost, shaped like the panel (the band has a hole there).
+    var groundTheme: ThemeID = .teemoon
+    /// The theme's ground, for the fades (they dim toward it).
+    var ground: UIColor = ThemeTokens.default.uiGround {
+        didSet { for v in [topFadeView, bottomFadeView] { v.ground = ground } }
+    }
     var chrome = ChatChrome(bottom: ChatFadeBand(chipTop: 16, chipBottom: 60, insetHeight: 132)) {
         didSet {
-            bottomChromeInset = chrome.bottom.insetHeight
+            bottomChromeInset = chrome.bottom.insetHeight - chrome.bottom.endTrim
             updateFadeOverlays()
+            applyPosterTopInset()
         }
+    }
+
+    /// A poster's title block is the host's, not the bar's, so no safe area carries it: the rows start under it
+    /// (`chrome.topInset`, window coordinates; this view is full-bleed from the window's top). 0: the bar's safe area.
+    private func applyPosterTopInset() {
+        let top = chrome.topInset > 0 ? max(0, chrome.topInset - view.safeAreaInsets.top) : 0
+        if collectionView.contentInset.top != top { collectionView.contentInset.top = top }
     }
 
     private var dataSource: UICollectionViewDiffableDataSource<TranscriptSection, TranscriptItem>!
@@ -639,8 +891,8 @@ final class TranscriptViewController: UIViewController {
     /// `.latest` uses the cached seed as its estimate so an off-screen reply
     /// still contributes its height. History stays `.estimated(120)` and
     /// self-sizes; cache-absolute frames froze every cell at 120pt.
-    private func makeLayout() -> UICollectionViewLayout {
-        UICollectionViewCompositionalLayout { [weak self] sectionIndex, _ in
+    private func makeLayout() -> TranscriptLayout {
+        TranscriptLayout { [weak self] sectionIndex, _ in
             let height: NSCollectionLayoutDimension
             if sectionIndex == TranscriptSection.latest.rawValue {
                 let estimate = max(self?.latestEstimate ?? 120, 1)
@@ -677,6 +929,7 @@ final class TranscriptViewController: UIViewController {
         let registration = UICollectionView.CellRegistration<UICollectionViewCell, TranscriptItem> {
             [weak self] cell, _, item in
             guard let self else { return }
+            TranscriptCellBuilds.count += 1
             // Last self-sized height for this identity, if we have one.
             // minSize only: the cell can still grow. Not a correction loop —
             // we never compare and invalidate. Stops a just-finished reply
@@ -698,7 +951,7 @@ final class TranscriptViewController: UIViewController {
                                 self.refreshLatestSection()
                             }
                         } else if self.handoffItemToRelax == nil,
-                                  abs(self.latestEstimate - height) > 40 {
+                                  TranscriptHandoffSizing.takesMeasure(estimate: self.latestEstimate, measured: height) {
                             let before = self.latestEstimate
                             self.latestEstimate = max(height, 1)
                             // ONLY WHEN THE SECTION'S DIMENSION CAN ACTUALLY
@@ -744,6 +997,8 @@ final class TranscriptViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         updateFadeOverlays()
+        updateBackdrop()
+        applyPosterTopInset()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -752,6 +1007,7 @@ final class TranscriptViewController: UIViewController {
         // first layout. Re-measure so the top overlay is not left at 0.
         cachedTitleBlock = nil
         updateFadeOverlays()
+        updateBackdrop()
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -763,11 +1019,7 @@ final class TranscriptViewController: UIViewController {
     private func installFadeOverlays() {
         view.addSubview(topFadeView)
         view.addSubview(bottomFadeView)
-        view.addSubview(panelFrostView)
-        panelFrostView.layer.cornerRadius = ChatGlassFade.panelCornerRadius
-        panelFrostView.layer.cornerCurve = .continuous
-        panelFrostView.clipsToBounds = true
-        panelFrostView.isHidden = true
+        jumpLayer.install(in: self)
         NotificationCenter.default.addObserver(forName: UIAccessibility.reduceTransparencyStatusDidChangeNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateFadeOverlays() }
@@ -778,24 +1030,28 @@ final class TranscriptViewController: UIViewController {
     private struct FadeOverlayInputs: Equatable {
         var bounds: CGRect
         var titleMaxY: CGFloat
+        var controlsMaxY: CGFloat
         var chrome: ChatChrome
         var home: CGFloat
         var reduceTransparency: Bool
-        var accessibilityText: Bool
+        var fontScale: CGFloat
     }
     private var lastFadeInputs: FadeOverlayInputs?
 
     private func updateFadeOverlays() {
-        // The system edge effect is the right *look* on cells, but it
-        // does not sample the streaming UIHostingController — generation
-        // would paint through the title while idle cells looked like
-        // Claude. These overlays are that look, applied to everything.
+        // SwiftUI re-applies its own edge settings to a representable's scroll view: re-assert ours every pass.
         if #available(iOS 26.0, *) {
-            collectionView.topEdgeEffect.isHidden = true
+            collectionView.topEdgeEffect.style = .soft
+            collectionView.topEdgeEffect.isHidden = false
             collectionView.bottomEdgeEffect.isHidden = true
         }
         let bounds = view.bounds
         guard bounds.width > 1, bounds.height > 1 else { return }
+        let typeSize = DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large
+        jumpLayer.layout(bounds: bounds,
+                         panelTop: JumpToLatestGeometry.panelTop(viewHeight: bounds.height, home: fadeHomeInset,
+                                                                 band: chrome.bottom),
+                         fontScale: JumpToLatestGeometry.fontScale(typeSize))
         // THIS RUNS ON EVERY LAYOUT PASS, AND ALMOST NEVER HAS WORK TO DO.
         // Rebuilding two `CAGradientLayer` colour arrays and re-masking a
         // `UIVisualEffectView` is not free at 120Hz: a keyboard glide is ~31
@@ -804,18 +1060,25 @@ final class TranscriptViewController: UIViewController {
         // measured title, the bounds and the chrome — none of which change
         // while an offset animates.
         let measuredTitle = measuredTitleMaxY()
-        let inputs = FadeOverlayInputs(bounds: bounds, titleMaxY: measuredTitle,
+        let inputs = FadeOverlayInputs(bounds: bounds, titleMaxY: measuredTitle, controlsMaxY: measuredControlsMaxY(),
                                        chrome: chrome, home: fadeHomeInset,
                                        reduceTransparency: UIAccessibility.isReduceTransparencyEnabled,
-                                       accessibilityText: traitCollection.preferredContentSizeCategory.isAccessibilityCategory)
+                                       fontScale: JumpToLatestGeometry.fontScale(typeSize))
         guard inputs != lastFadeInputs else { return }
         lastFadeInputs = inputs
-        let titleH = chrome.topChromeHeight(titleMaxYInCanvas: measuredTitle)
-        let topH = chrome.topOverlayHeight(titleMaxYInCanvas: measuredTitle)
-        if topH > 1 {
+        // The top runs out below the controls' bottom: never size it from `measuredTitle`, the bar's box runs ~10 pt below.
+        let rt = inputs.reduceTransparency
+        let titleH = rt ? chrome.topChromeHeight(titleMaxYInCanvas: measuredTitle) : inputs.controlsMaxY
+        let topH = rt ? chrome.topOverlayHeight(titleMaxYInCanvas: measuredTitle)
+                      : ChatGlassFade.topOverlayHeight(controlsBottom: inputs.controlsMaxY, fontScale: inputs.fontScale)
+        // iOS 26 draws the top with the system effect; this band is the fallback below 26 and Reduce Transparency's ground.
+        if #available(iOS 26.0, *), !rt {
+            topFadeView.isHidden = true
+        } else if topH > 1 {
             topFadeView.isHidden = false
             topFadeView.frame = CGRect(x: 0, y: 0, width: bounds.width, height: topH)
-            topFadeView.setStops(ChatGlassFade.topStops(titleHeight: titleH))
+            topFadeView.setStops(ChatGlassFade.topStops(titleHeight: titleH, fontScale: inputs.fontScale, reduceTransparency: rt))
+            topFadeView.radius = ChatGlassFade.topBlurRadius(fontScale: inputs.fontScale)
         } else {
             topFadeView.isHidden = true
         }
@@ -824,17 +1087,8 @@ final class TranscriptViewController: UIViewController {
         let bottomH = band.overlayHeight(homeIndicator: home)
         bottomFadeView.frame = CGRect(x: 0, y: bounds.height - bottomH,
                                       width: bounds.width, height: bottomH)
-        bottomFadeView.setStops(ChatGlassFade.bottomStops(ramp: band.ramp, hidden: band.hidden, home: home))
-        let hole = ChatGlassFade.panelHole(overlayWidth: bounds.width, band: band,
-                                           reduceTransparency: inputs.reduceTransparency)
-        bottomFadeView.setHole(hole, cornerRadius: ChatGlassFade.panelCornerRadius)
-        if let hole, let f = ChatGlassFade.panelFrost(accessibilityText: inputs.accessibilityText) {
-            panelFrostView.isHidden = false
-            panelFrostView.frame = hole.offsetBy(dx: 0, dy: bottomFadeView.frame.minY)
-            panelFrostView.setStops([.init(location: 0, blur: f.blur, dim: f.dim), .init(location: 1, blur: f.blur, dim: f.dim)])
-        } else {
-            panelFrostView.isHidden = true
-        }
+        bottomFadeView.setStops(ChatGlassFade.bottomStops(ramp: band.ramp, hidden: band.hidden, home: home,
+                                                          reduceTransparency: inputs.reduceTransparency))
     }
 
     // MARK: Snapshot
@@ -846,6 +1100,9 @@ final class TranscriptViewController: UIViewController {
     /// the only snapshots a generating thread applies are the tail's own
     /// state changes (pending → streaming → the finished message).
     func apply(transcript: [TranscriptItem], tail: [TranscriptItem], threadChanged: Bool) {
+        #if TEEMOON_FRAME_LOG
+        RowFrameLog.transcript("apply", "items=\(transcript.count) tail=\(tail.count) thread=\(threadChanged ? 1 : 0) " + traceState)
+        #endif
         // O(1) LIST WORK PER TICK, MADE EXPLICIT.
         //
         // A diffable apply with an unchanged snapshot is still a diff over
@@ -992,9 +1249,49 @@ final class TranscriptViewController: UIViewController {
         }
     }
 
+    var allItems: [TranscriptItem] { dataSource.snapshot().itemIdentifiers }
+
+    /// Call before a theme change's reconfigure: its reflow keeps the transcript's bottom, not its top. A change while a
+    /// hold runs keeps the first capture, so hovering through the row never accumulates drift.
+    func holdBottomThroughReflow() {
+        let cv = collectionView
+        guard !isUserDriving else { return }
+        if reflowHold != nil {
+            reflowHold?.rearm()
+        } else {
+            // The layout's rows in the viewport now, not `indexPathsForVisibleItems`: after a hold's write that set is
+            // the last pass's, a screen off (it once anchored a row at the viewport's top).
+            let shown = CGRect(origin: cv.contentOffset, size: cv.bounds.size)
+            let rows = (cv.collectionViewLayout.layoutAttributesForElements(in: shown) ?? []).compactMap {
+                a -> (item: TranscriptItem, maxY: CGFloat)? in
+                guard a.representedElementCategory == .cell, a.frame.height > 1,
+                      let item = dataSource.itemIdentifier(for: a.indexPath) else { return nil }
+                return (item, a.frame.maxY)
+            }
+            reflowHold = TranscriptReflowAnchor.capture(
+                contentHeight: cellsHeight, offset: cv.contentOffset.y, distanceFromEnd: cv.distanceFromEnd,
+                // The composer's top, not the inset: that carries the prompt's reserve (565 pt once, mid-chat).
+                viewportBottom: cv.contentOffset.y + cv.bounds.height - bottomChromeInset - windowBottomInset, rows: rows)
+                .map(TranscriptReflowHold.init(anchor:))
+        }
+        if reflowHold != nil, reflowInsetFloor == nil { reflowInsetFloor = cv.contentInset.bottom }
+        cv.setNeedsLayout()
+    }
+
     /// Rebuilds a row that is already on screen without diffing the list —
     /// used when a row's INPUTS change but its identity does not (the last
     /// message learning that generation has started, say).
+    /// The old frame fades out over the new one: the theme row's live preview (ThemeRowMotion.themeFade).
+    func crossfade(duration: TimeInterval) {
+        guard view.window != nil, let old = view.snapshotView(afterScreenUpdates: false) else { return }
+        old.frame = view.bounds
+        old.isUserInteractionEnabled = false
+        view.addSubview(old)
+        UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseInOut]) { old.alpha = 0 } completion: { _ in
+            old.removeFromSuperview()
+        }
+    }
+
     func reconfigure(_ items: [TranscriptItem], droppingFloor: Bool = true) {
         guard !items.isEmpty else { return }
         var snapshot = dataSource.snapshot()
@@ -1119,6 +1416,40 @@ final class TranscriptViewController: UIViewController {
 
     private var streamingHost: UIHostingController<AnyView>?
     private var streamingHeight: CGFloat = 0
+    /// The cells' end. `contentSize` also carries the stream and the card (`TranscriptLayout`): never place or measure
+    /// from it.
+    private var cellsHeight: CGFloat {
+        (collectionView.collectionViewLayout as? TranscriptLayout)?.cellsHeight ?? collectionView.contentSize.height
+    }
+
+    /// Counts the stream and the card into `contentSize` and keeps the rest (chrome, slack) in the inset, so the scroll's
+    /// end (`contentSize + inset`) is what it was with everything in the inset.
+    #if TEEMOON_FRAME_LOG
+    /// Numbers only (RowFrameLog.transcript): where the transcript is and what it is made of.
+    private var traceState: String {
+        let cv = collectionView
+        let items = (0..<cv.numberOfSections).reduce(0) { $0 + cv.numberOfItems(inSection: $1) }
+        return "off=\(Int(cv.contentOffset.y)) cells=\(Int(cellsHeight)) size=\(Int(cv.contentSize.height)) "
+            + "inset=\(Int(cv.contentInset.bottom)) h=\(Int(cv.bounds.height)) card=\(Int(cardHeight)) "
+            + "stream=\(Int(streamingHeight)) items=\(items) "
+            + "anchor=\(anchorItem == nil ? 0 : 1) follow=\(isFollowingStream ? 1 : 0) "
+            + "end=\(Int(cv.maxContentOffsetY)) adj=\(Int(cv.adjustedContentInset.bottom)) gen=\(isGenerating ? 1 : 0) "
+            + "settle=\(settleDeadline > CACurrentMediaTime() ? 1 : 0) hold=\(hold == nil ? 0 : 1)"
+    }
+    #endif
+
+    private func setTrailing(ink: CGFloat, inset: CGFloat) {
+        if let layout = collectionView.collectionViewLayout as? TranscriptLayout, abs(layout.trailingInk - ink) > 0.25 {
+            layout.trailingInk = ink
+        }
+        let height = cellsHeight + ink
+        if abs(collectionView.contentSize.height - height) > 0.25 {
+            collectionView.contentSize = CGSize(width: collectionView.contentSize.width, height: height)
+        }
+        if abs(collectionView.contentInset.bottom - inset) > 0.5 {
+            collectionView.contentInset.bottom = inset
+        }
+    }
     /// The developer-mode card or the failure card, after the reply. NOT A
     /// CELL, for the reason the stream is not one: its collapsible sections
     /// change height by design, and a self-sizing tail cell invalidating the
@@ -1174,6 +1505,25 @@ final class TranscriptViewController: UIViewController {
         }
         return 0
     }
+
+    /// The bottom of the bar's controls (the title block and the bar's buttons) in this view; the bar's bottom without them.
+    private func measuredControlsMaxY() -> CGFloat {
+        let title = resolvedTitleBlock()
+        if cachedBarControls.allObjects.contains(where: { $0.window == nil }) || cachedBarControls.count == 0 {
+            cachedBarControls.removeAllObjects()
+            let bar = title.flatMap(Self.enclosingNavigationBar(of:)) ?? Self.enclosingNavigationBar(of: view) ?? windowNavigationBar()
+            for v in bar.map(Self.descendants) ?? [] where v is UIControl { cachedBarControls.add(v) }
+        }
+        var bottom = title.map { $0.convert($0.bounds, to: view).maxY } ?? 0
+        for v in cachedBarControls.allObjects where !v.isHidden && v.alpha > 0.01 && (20...80).contains(v.bounds.height) {
+            bottom = max(bottom, v.convert(v.bounds, to: view).maxY)
+        }
+        return bottom > 1 ? bottom : measuredTitleMaxY()
+    }
+
+    private let cachedBarControls = NSHashTable<UIView>.weakObjects()
+
+    private static func descendants(_ v: UIView) -> [UIView] { [v] + v.subviews.flatMap(descendants) }
 
     private func resolvedTitleBlock() -> UIView? {
         if let cached = cachedTitleBlock,
@@ -1290,6 +1640,9 @@ final class TranscriptViewController: UIViewController {
     /// them on every SwiftUI update. Fades in — the reveal the animated
     /// tail insert used to give it.
     func setTailCard(_ content: AnyView?, key: String?) {
+        #if TEEMOON_FRAME_LOG
+        RowFrameLog.transcript(content == nil ? "card-off" : (key == cardKey ? "card-same" : "card-on"), traceState)
+        #endif
         guard let content, let key else {
             guard let host = cardHost else { return }
             host.willMove(toParent: nil)
@@ -1303,6 +1656,7 @@ final class TranscriptViewController: UIViewController {
             return
         }
         if cardHost != nil, key == cardKey { return }
+        let follow = readerIsAtTheEnd
         if cardHost != nil { setTailCard(nil, key: nil) }
         let host = UIHostingController(rootView: AnyView(
             content
@@ -1311,6 +1665,7 @@ final class TranscriptViewController: UIViewController {
                 // layout pass measures, this only says the height moved.
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [weak self] height in
                     guard let self, abs(self.cardHeight - height) > 0.5 else { return }
+                    if self.readerIsAtTheEnd { self.followTheCard() }
                     self.collectionView.setNeedsLayout()
                 }
         ))
@@ -1323,8 +1678,20 @@ final class TranscriptViewController: UIViewController {
         cardHost = host
         cardKey = key
         refreshSupplementalAccessibility()
+        if follow { followTheCard() }
         collectionView.setNeedsLayout()
         UIView.animate(withDuration: 0.25) { host.view.alpha = 1 }
+    }
+
+    /// A card that changes after its turn (the title request's row under a new key, a late verdict) keeps a reader who
+    /// was at its foot there; a reader above the end, a drag, a hold or a live turn is never moved.
+    private var readerIsAtTheEnd: Bool {
+        !isGenerating && hold == nil && !collectionView.isDragging && !collectionView.isTracking
+            && collectionView.distanceFromEnd < TranscriptViewport.interruptionThreshold
+    }
+    /// Extends a settle already running (the open's, the hand-off's), never shortens it.
+    private func followTheCard() {
+        armSettle(seconds: max(0.5, settleDeadline - CACurrentMediaTime()))
     }
 
     /// Below the cells and below the stream, measured on the pass that
@@ -1336,7 +1703,14 @@ final class TranscriptViewController: UIViewController {
         cardHeight = fitted.height
         let frame = CGRect(x: 0, y: y, width: width, height: fitted.height)
         if host.view.frame != frame { host.view.frame = frame }
+        keepUnderTheEdgeEffect(host.view)
         return fitted.height
+    }
+
+    /// UIKit lays the top edge effect over the cells, and a subview added after it drew sharp through the bar: the
+    /// stream and the card stay at the back (they overlap no cell).
+    private func keepUnderTheEdgeEffect(_ hosted: UIView) {
+        if collectionView.subviews.first !== hosted { collectionView.sendSubviewToBack(hosted) }
     }
 
     private func layoutStreamingView() {
@@ -1352,14 +1726,10 @@ final class TranscriptViewController: UIViewController {
             // clamp it avoided self-corrects in a frame. The anchor's slack
             // is a different quantity — capped at one viewport minus the
             // prompt, under the cell that just replaced the stream.
-            // The card is ink, like the stream: drawn past `contentSize`,
-            // so its height is reserved, unlike the gap above.
-            let card = layoutCard(after: collectionView.contentSize.height,
-                                  width: collectionView.bounds.width)
-            let bottom = card + chrome + (anchorGeometry()?.placeholder ?? 0)
-            if abs(collectionView.contentInset.bottom - bottom) > 0.5 {
-                collectionView.contentInset.bottom = bottom
-            }
+            // The card is ink, like the stream: drawn past the cells and
+            // counted in `contentSize`, unlike the gap above.
+            let card = layoutCard(after: cellsHeight, width: collectionView.bounds.width)
+            setTrailing(ink: card, inset: max(chrome + (anchorGeometry()?.placeholder ?? 0), reflowInsetFloor ?? 0))
             return
         }
         let width = collectionView.bounds.width
@@ -1382,9 +1752,9 @@ final class TranscriptViewController: UIViewController {
         #if DEBUG
         traceStreamGeometry(streamHeight: fitted.height)
         #endif
-        let frame = CGRect(x: 0, y: collectionView.contentSize.height,
-                           width: width, height: fitted.height)
+        let frame = CGRect(x: 0, y: cellsHeight, width: width, height: fitted.height)
         if host.view.frame != frame { host.view.frame = frame }
+        keepUnderTheEdgeEffect(host.view)
         let card = layoutCard(after: frame.maxY, width: width)
         // SLACK, AND WHY IT IS NOT A BLANK BAND. `placeholder` is what the
         // reply has not grown into yet; reserving it is what lets the prompt
@@ -1396,10 +1766,7 @@ final class TranscriptViewController: UIViewController {
         // geometry describes this pass and not the last one. It is zero the
         // moment the streaming host is gone — see `anchorGeometry`.
         let placeholder = anchorGeometry()?.placeholder ?? 0
-        let bottom = fitted.height + card + chrome + placeholder
-        if abs(collectionView.contentInset.bottom - bottom) > 0.5 {
-            collectionView.contentInset.bottom = bottom
-        }
+        setTrailing(ink: fitted.height + card, inset: chrome + placeholder)
     }
 
     // MARK: Follow
@@ -1430,11 +1797,32 @@ final class TranscriptViewController: UIViewController {
             // the anchor, and every pin-to-end moment lands a line off — the
             // prompt drifted exactly 34pt in the anchor test before this.
             chrome: bottomChromeInset + windowBottomInset,
-            // Ink, not intent: the stream lives past `contentSize`, the cell
+            // Ink, not intent: the stream lives past the cells, the cell
             // that replaces it inside. Adding both is what keeps the reserve
             // still at `[DONE]` instead of clamping the prompt back down.
             inkBelow: streamingHeight + cardHeight
-                + max(0, collectionView.contentSize.height - frame.maxY))
+                + max(0, cellsHeight - frame.maxY))
+    }
+
+    /// Asked once per layout pass: a theme change's reflow hold first (counting the pass), else the follow's rule.
+    private func layoutPassIntent() -> TranscriptViewport {
+        let height = cellsHeight
+        if var held = reflowHold, !isFollowingStream {
+            let holding = held.pass(contentHeight: height)
+            reflowHold = holding ? held : nil
+            if holding, let y = held.anchor.offset(contentHeight: height, rowMaxY: { item in
+                dataSource.indexPath(for: item).flatMap { collectionView.layoutAttributesForItem(at: $0)?.frame.maxY }
+            }) {
+                return .hold(y: y)
+            }
+        } else if isFollowingStream {
+            reflowHold = nil
+        }
+        if reflowInsetFloor != nil, reflowHold == nil, isFollowingStream || jumpCharacter?.row == nil {
+            reflowInsetFloor = nil
+            collectionView.setNeedsLayout()
+        }
+        return viewportIntent
     }
 
     private var viewportIntent: TranscriptViewport {
@@ -1484,6 +1872,8 @@ final class TranscriptViewController: UIViewController {
         let turnStarted = generating && !isGenerating
         let turnEnded = !generating && isGenerating
         isGenerating = generating
+        // A reply streaming, starting or ending wakes the character (it rests when the chat is idle).
+        if generating || turnEnded { jumpCharacter?.wake(now: Date()) }
         threadID = newThreadID
 
         // The host is authoritative for the flag — `ChatGeneration.generate()`
@@ -1542,14 +1932,11 @@ final class TranscriptViewController: UIViewController {
     func scrollToEnd(animated: Bool = false) {
         guard !interrupted else { return }
         if animated, !UIAccessibility.isReduceMotionEnabled {
-            settleDeadline = 0
+            // The transcript's own glide, re-aimed by the pin while the card measures: a UIView animation to the end
+            // read when the card mounted (0 pt) landed a card's height short (LateCardFollowUITests).
             collectionView.layoutIfNeeded()
-            let target = collectionView.maxContentOffsetY
-            guard abs(collectionView.contentOffset.y - target) > 0.5 else { return }
-            UIView.animate(withDuration: 0.4, delay: 0,
-                           options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState]) {
-                self.collectionView.contentOffset.y = target
-            }
+            settleDeadline = CACurrentMediaTime() + 0.3
+            settleDeadline += collectionView.glideToEnd()
             return
         }
         armSettle(seconds: 0.5)
@@ -1597,7 +1984,7 @@ final class TranscriptViewController: UIViewController {
         StreamTrace.event("[deeplink] assert remaining=\(remaining) "
             + "frameY=\(Int(frame.minY)) h=\(Int(frame.height)) "
             + "frac=\(String(format: "%.2f", fraction)) target=\(Int(target)) "
-            + "contentH=\(Int(cv.contentSize.height))")
+            + "contentH=\(Int(cellsHeight))")
         #endif
         var flashStillWanted = flash
         if flash, let cell = cv.cellForItem(at: path) {
@@ -1623,6 +2010,43 @@ final class TranscriptViewController: UIViewController {
         UIView.animate(withDuration: 1.0, delay: 0.35, options: [.curveEaseOut]) {
             overlay.alpha = 0
         } completion: { _ in overlay.removeFromSuperview() }
+    }
+
+    /// Distance from the real scroll view: the last message's bottom (the stream while one runs) below the panel's
+    /// top edge. Never from an estimate: a row UIKit has not dequeued counts as far.
+    private func updateJumpToLatest() {
+        let cv = collectionView
+        guard cv.bounds.height > 1 else { return }
+        let rest = cv.adjustedContentInset.bottom - cv.contentInset.bottom + bottomChromeInset
+        let lastRow: JumpToLatestState.LastRow
+        if streamingHost != nil {
+            lastRow = .bottom(cellsHeight + streamingHeight)
+        } else if let path = transcriptLastMessageIndexPath(in: cv) {
+            // The request card hosts after the last cell: the end is its bottom, or the button goes with it still below.
+            let card = cardHost?.view.superview == nil ? nil : cardHost?.view.frame.maxY
+            lastRow = cv.cellForItem(at: path).map { .bottom(max($0.frame.maxY, card ?? 0)) } ?? .notLaidOut
+        } else {
+            lastRow = .none
+        }
+        let distance = JumpToLatestState.distance(lastRow: lastRow,
+                                                  visibleEnd: cv.contentOffset.y + cv.bounds.height - rest)
+        if jump.onGeometry(distance: distance, viewport: cv.bounds.height - rest,
+                           landing: CACurrentMediaTime() < settleDeadline || cv.glide != nil) {
+            publishJump(animated: true)
+        }
+    }
+
+    /// The tap: one glide to where the follow holds the end — the end of the range, phase A's reserve included, so a
+    /// reply still streaming keeps arriving on screen. The tap resumes the follow; it does not wait for the arrival.
+    func jumpToLatest() {
+        jump.onTap()
+        publishJump(animated: true)
+        releaseHeldOffset()
+        // Armed before the glide's first write: it lands the end once rows realised on the way have moved it. A ride
+        // in flight keeps the button down by itself (a re-aim outlives this deadline).
+        settleDeadline = CACurrentMediaTime() + 0.3
+        settleDeadline += collectionView.glideToEnd()
+        setInterrupted(false)
     }
 
     private func setInterrupted(_ value: Bool) {
@@ -1751,8 +2175,8 @@ final class TranscriptViewController: UIViewController {
         let end = previousMaxY ?? 0
         lines.append(String(format: "[column]   contentH=%.1f afterLastRow=%.1f inset=%.1f "
                             + "chrome=%.1f home=%.1f offset=%.1f visible=%.1f",
-                            collectionView.contentSize.height,
-                            collectionView.contentSize.height - end,
+                            cellsHeight,
+                            cellsHeight - end,
                             collectionView.contentInset.bottom,
                             bottomChromeInset, windowBottomInset,
                             collectionView.contentOffset.y,
@@ -1772,7 +2196,7 @@ final class TranscriptViewController: UIViewController {
         let delta = offset - previous
         guard !pinned, abs(delta) > 0.4 else { return }
         StreamTrace.event("[unpinned] delta=\(String(format: "%.1f", delta)) "
-            + "offset=\(Int(offset)) contentH=\(Int(collectionView.contentSize.height)) "
+            + "offset=\(Int(offset)) contentH=\(Int(cellsHeight)) "
             + "inset=\(Int(collectionView.contentInset.bottom)) "
             + "intr=\(interrupted ? 1 : 0) drag=\(isUserDriving ? 1 : 0)")
     }
@@ -1787,7 +2211,7 @@ final class TranscriptViewController: UIViewController {
         guard abs(streamHeight - lastTracedStreamHeight) > 0.4 else { return }
         lastTracedStreamHeight = streamHeight
         StreamTrace.event("[streamgeom] streamH=\(Int(streamHeight)) "
-            + "originY=\(Int(collectionView.contentSize.height)) "
+            + "originY=\(Int(cellsHeight)) "
             + "inset=\(Int(collectionView.contentInset.bottom)) "
             + "offset=\(Int(collectionView.contentOffset.y))")
     }
@@ -1800,15 +2224,14 @@ final class TranscriptViewController: UIViewController {
     /// overscroll metric is that the two implementations' numbers are
     /// comparable — ~600 samples per generation before, zero after.
     fileprivate func recordGeometry() {
-        // contentH is the END OF THE SCROLLABLE CONTENT, not
-        // `contentSize.height`: the streaming view counts (real content in
-        // reserved space), the composer chrome does not. Getting that split
+        // contentH is the END OF THE SCROLLABLE CONTENT: the cells plus
+        // the streaming view and the card, never the composer chrome. Getting that split
         // wrong silently rescales the overscroll metric the trace analyzer
         // computes, which is what this file is judged
         // by — reporting raw `contentSize` made a healthy follow read as
         // 31,805 against 24,664.
         let geometry = (collectionView.contentOffset.y,
-                        collectionView.contentSize.height + streamingHeight + cardHeight,
+                        cellsHeight + streamingHeight + cardHeight,
                         collectionView.bounds.height)
         if let last = lastTracedGeometry, last == geometry { return }
         lastTracedGeometry = geometry
@@ -1833,11 +2256,17 @@ extension TranscriptViewController: UICollectionViewDelegate {
         // be. Whatever the settle window was doing, it is now the user's.
         settleDeadline = 0
         releaseHeldOffset()
+        reflowHold = nil
         (scrollView as? PinningCollectionView)?.cancelGlide()
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        jumpCharacter?.wake(now: Date())
+        #if TEEMOON_FRAME_LOG
+        RowFrameLog.transcript("scroll", traceState)
+        #endif
         recordGeometry()
+        updateJumpToLatest()
 
         guard let collectionView = scrollView as? PinningCollectionView else { return }
         let fromEnd = collectionView.distanceFromEnd
@@ -1921,7 +2350,7 @@ extension TranscriptViewController: UIGestureRecognizerDelegate {
 /// (not the scroll view) is what lets text stay faintly readable through
 /// the chrome — Claude's clip — without a `CALayer.mask` on the
 /// collection view, which follows `contentOffset` and blanks the app.
-private final class GlassEdgeFadeView: UIView {
+final class GlassEdgeFadeView: UIView {
     enum Edge { case top, bottom }
 
     private let blurContainer = UIView()
@@ -1929,10 +2358,14 @@ private final class GlassEdgeFadeView: UIView {
     private let fadeMask = UIView()
     private let blurMask = CAGradientLayer()
     private let dim = CAGradientLayer()
+    /// The chat's ground and pattern (ChatBackdrop), at the dim's strength in its place.
+    private let backdrop = CALayer()
+    private let backdropMask = CAGradientLayer()
     private let edge: Edge
 
     init(edge: Edge) {
         self.edge = edge
+        radius = edge == .top ? ChatGlassFade.topBlurRadius() : ChatGlassFade.marginBlurRadius
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         backgroundColor = .clear
@@ -1950,9 +2383,17 @@ private final class GlassEdgeFadeView: UIView {
         blurContainer.mask = fadeMask
         dim.isOpaque = false
         layer.addSublayer(dim)
+        backdrop.mask = backdropMask
+        backdrop.isHidden = true
+        layer.addSublayer(backdrop)
         setStops(edge == .top
                  ? ChatGlassFade.topStops(titleHeight: 110)
                  : ChatGlassFade.bottomStops(ramp: 44, hidden: 72, home: 34))
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        clearMaterial()
     }
 
     required init?(coder: NSCoder) { nil }
@@ -1964,40 +2405,45 @@ private final class GlassEdgeFadeView: UIView {
         fadeMask.frame = bounds
         blurMask.frame = bounds
         dim.frame = bounds
-        updateHoleMask()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        backdrop.frame = bounds
+        backdropMask.frame = bounds
+        CATransaction.commit()
+        clearMaterial()
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-        setStops(cachedStops)
+        setStops(stops)
+        clearMaterial()
     }
 
-    private var cachedStops: [ChatGlassFade.Stop] = []
-    private var hole: (rect: CGRect, radius: CGFloat)?
-    private let holeMask = CAShapeLayer()
-
-    /// Cuts the composer panel out of the band (its own frost sits there); nil: no hole.
-    func setHole(_ rect: CGRect?, cornerRadius: CGFloat) {
-        hole = rect.map { ($0, cornerRadius) }
-        updateHoleMask()
+    /// Both edges are a plain blur at `radius`: the material's tint filters greyed the text (ComposerEdgeBlurTests). Do not
+    /// drop this for a stock material. UIKit may rebuild the filters, so it reruns.
+    private func clearMaterial() {
+        for layer in blur.subviews.map(\.layer) {
+            guard let filters = layer.filters, !filters.isEmpty else { continue }
+            let kept = filters.compactMap { $0 as? NSObject }.filter { ($0.value(forKey: "name") as? String) == "gaussianBlur" }
+            let r = radius
+            guard !kept.isEmpty, kept.count != filters.count
+                    || (layer.value(forKeyPath: "filters.gaussianBlur.inputRadius") as? CGFloat) != r else { continue }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for f in kept { f.setValue(r, forKey: "inputRadius") }
+            layer.filters = kept
+            layer.setValue(r, forKeyPath: "filters.gaussianBlur.inputRadius")
+            CATransaction.commit()
+        }
     }
 
-    private func updateHoleMask() {
-        guard let hole else { layer.mask = nil; return }
-        let path = UIBezierPath(rect: bounds)
-        path.append(UIBezierPath(roundedRect: hole.rect, cornerRadius: hole.radius))
-        // A bare mask layer animates its path implicitly: the hole would trail the panel through a keyboard move.
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        holeMask.path = path.cgPath
-        holeMask.fillRule = .evenOdd
-        holeMask.frame = bounds
-        CATransaction.commit()
-        layer.mask = holeMask
-    }
-
+    /// The top's blur (`ChatGlassFade.topBlurRadius`, set in lines by the transcript) or the margin's.
+    var radius: CGFloat { didSet { if radius != oldValue { clearMaterial() } } }
+    private(set) var stops: [ChatGlassFade.Stop] = []
+    /// The chat's ground the fade dims toward: the theme's (`ThemeTokens.uiGround`), set by the transcript's owner.
+    var ground: UIColor = ThemeTokens.default.uiGround { didSet { setStops(stops) } }
     func setStops(_ stops: [ChatGlassFade.Stop]) {
-        cachedStops = stops
+        self.stops = stops
         let stops = stops.isEmpty
             ? (edge == .top
                ? ChatGlassFade.topStops(titleHeight: 110)
@@ -2007,12 +2453,40 @@ private final class GlassEdgeFadeView: UIView {
         blurMask.endPoint = CGPoint(x: 0.5, y: 1)
         blurMask.colors = stops.map { UIColor.black.withAlphaComponent($0.blur).cgColor }
         blurMask.locations = stops.map { NSNumber(value: Double($0.location)) }
-        let bg = UIColor.systemBackground
+        // The chat's ground (the theme's; the default's dark is systemBackground).
+        let bg = ground.resolvedColor(with: traitCollection)
         dim.startPoint = CGPoint(x: 0.5, y: 0)
         dim.endPoint = CGPoint(x: 0.5, y: 1)
         dim.colors = stops.map { bg.withAlphaComponent($0.dim).cgColor }
         dim.locations = stops.map { NSNumber(value: Double($0.location)) }
+        backdropMask.startPoint = dim.startPoint
+        backdropMask.endPoint = dim.endPoint
+        backdropMask.colors = stops.map { UIColor.black.withAlphaComponent($0.dim).cgColor }
+        backdropMask.locations = dim.locations
     }
+
+    /// `image`: the whole window's ground and pattern; `frame`: this view's place in it. Nil: the plain dim. The two
+    /// never stack (that would dim the text twice).
+    func setBackdrop(_ image: UIImage?, frameInImage frame: CGRect) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard let image, let cg = image.cgImage, image.size.width > 0, image.size.height > 0 else {
+            backdrop.isHidden = true
+            backdrop.contents = nil
+            dim.isHidden = false
+            return
+        }
+        if backdrop.contents as AnyObject? !== cg { backdrop.contents = cg }
+        let crop = CGRect(x: frame.minX / image.size.width, y: frame.minY / image.size.height,
+                          width: frame.width / image.size.width, height: frame.height / image.size.height)
+        if backdrop.contentsRect != crop { backdrop.contentsRect = crop }
+        backdrop.isHidden = false
+        dim.isHidden = true
+    }
+
+    /// The part of the window's backdrop this fade draws (unit coordinates), or nil: the plain dim.
+    var backdropCrop: CGRect? { backdrop.isHidden ? nil : backdrop.contentsRect }
 }
 
 // MARK: - The SwiftUI face
@@ -2073,6 +2547,12 @@ struct TranscriptView: UIViewControllerRepresentable {
         let controller = TranscriptViewController()
         controller.rowBuilder = rowBuilder
         controller.onInterruptionChanged = onInterruptionChanged
+        let theme = context.environment.theme
+        controller.jumpCharacter = context.environment.jumpCharacter
+        controller.backdropSource = ChatBackdrop.source(theme: theme, dark: context.environment.colorScheme == .dark,
+                                                        decorHidden: context.environment.chatDecorHidden)
+        if controller.groundTheme != theme.id { controller.groundTheme = theme.id; controller.ground = theme.uiGround }
+        TranscriptRowHeightCache.use(style: Self.rowStyle(context.environment))
         // `threadID` is deliberately NOT seeded here: the first
         // `updateUIViewController` must see a thread CHANGE so it arms the
         // settle window that lands a cold open on the newest message.
@@ -2087,6 +2567,10 @@ struct TranscriptView: UIViewControllerRepresentable {
         // transcript into every cell dequeued after it.
         controller.rowBuilder = rowBuilder
         controller.onInterruptionChanged = onInterruptionChanged
+        controller.jumpCharacter = context.environment.jumpCharacter
+        controller.backdropSource = ChatBackdrop.source(theme: context.environment.theme,
+                                                        dark: context.environment.colorScheme == .dark,
+                                                        decorHidden: context.environment.chatDecorHidden)
 
         let threadChanged = context.coordinator.threadID != threadID
         context.coordinator.threadID = threadID
@@ -2095,6 +2579,20 @@ struct TranscriptView: UIViewControllerRepresentable {
                           threadID: threadID)
         controller.chrome = chrome
         controller.anchorItem = anchorItem
+
+        // An animated theme change (the theme row's preview) crossfades; never a text-size change. Any theme change
+        // holds the bottom through its reflow (another font rewraps every row).
+        if context.coordinator.themeID != context.environment.theme.id {
+            if context.coordinator.themeID != nil {
+                if context.transaction.animation != nil { controller.crossfade(duration: ThemeRowMotion.themeFade) }
+                controller.holdBottomThroughReflow()
+            }
+            context.coordinator.themeID = context.environment.theme.id
+        }
+        // A theme or text-size change: every row's remembered height is another layout's (TurnGapTitleTests).
+        if TranscriptRowHeightCache.use(style: Self.rowStyle(context.environment)) {
+            controller.reconfigure(controller.allItems)
+        }
 
         // HAND-OFF ORDER. The overlay carries the reply until the persisted
         // row exists. Tearing it down first painted a frame with neither.
@@ -2139,8 +2637,14 @@ struct TranscriptView: UIViewControllerRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
+    /// What a row's height depends on beyond its own content.
+    static func rowStyle(_ environment: EnvironmentValues) -> AnyHashable {
+        AnyHashable([AnyHashable(environment.theme.id), AnyHashable(environment.dynamicTypeSize)])
+    }
+
     final class Coordinator {
         var threadID: UUID?
+        var themeID: ThemeID?
         var scrollToEndToken = 0
         var scrollTargetToken = 0
         var volatileItems: Set<TranscriptItem> = []
@@ -2172,5 +2676,13 @@ final class StreamingMeasureCounter {
         count = 0
         windowStart = now
     }
+}
+#endif
+
+#if os(iOS) || os(visionOS)
+/// Transcript cells configured, for the jump's per-frame check (JumpToLatestTranscriptTests). Never read by the app.
+@MainActor
+enum TranscriptCellBuilds {
+    static var count = 0
 }
 #endif

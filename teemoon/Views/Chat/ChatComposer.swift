@@ -10,6 +10,7 @@ import SwiftUI
 /// gate lives behind `onSend` (`ChatView.generate` → `ChatViewModel.prepareSend`),
 /// and stop talks straight to the shared `ChatGeneration`.
 struct ChatComposer: View {
+    @Environment(\.themeMotion) private var motion
     @Bindable var viewModel: ChatViewModel
     @FocusState.Binding var isPromptFocused: Bool
     /// Runs the host's send gate. The composer never decides whether a send is
@@ -29,13 +30,17 @@ struct ChatComposer: View {
     @State private var showingAttach = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
+    /// Light's look; nil in dark, where every branch below draws what it drew through 1.1.1.
+    private var lift: LiftStyle? { LiftStyle.current(colorScheme) }
     /// A thumbnail's x: it shrinks to 0.6 as it fades out, the arrival of §4d in reverse; Reduce Motion: fade only.
     private var arrival: AnyTransition {
         reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity)
     }
     /// Arrival and removal (§4d): the playful spring; Reduce Motion: no motion at all, as Android's "remove
     /// animations" (§4d: nothing scales or slides).
-    private var thumbnailMotion: Animation? { Motion.playful(reduceMotion: reduceMotion) }
+    private var thumbnailMotion: Animation? { motion.playful }
     #if os(iOS)
     /// What the attach sheet picked, run once it has gone.
     @State private var attachPick: AttachSheet.Pick?
@@ -50,6 +55,10 @@ struct ChatComposer: View {
     #endif
 
     let platformBackgroundColor = PlatformColors.secondaryBackground
+
+    /// The composer's placeholder, both platforms' fields. the maintainer's go 2026-11-30 in pm (pm features/design-system.md ~174,
+    /// WORDING GO): a change here is a new go (ApprovedComposerPlaceholder120Tests).
+    static let placeholder = "ask anything"
 
     @ViewBuilder
     private var attachedImages: some View {
@@ -67,13 +76,13 @@ struct ChatComposer: View {
                                 }
                                 // A photo fades in over its loading tile (the maintainer 2026-11-14); its x still runs the arrival in
                                 // reverse.
-                                .transition(.asymmetric(insertion: AnyTransition.opacity.animation(Motion.fade),
+                                .transition(.asymmetric(insertion: AnyTransition.opacity.animation(motion.fade.animation),
                                                         removal: arrival))
                             }
                             // Where the loading photos will land: after the ready ones, in pick order.
                             ForEach(0..<viewModel.imagesLoading, id: \.self) { _ in
                                 LoadingImageThumbnail().transition(viewModel.animatesImageArrival
-                                    ? AnyTransition.opacity.animation(Motion.fade) : .identity)
+                                    ? AnyTransition.opacity.animation(motion.fade.animation) : .identity)
                             }
                         }
                         // A share lands still (ChatViewModel.animatesImageArrival).
@@ -114,16 +123,21 @@ struct ChatComposer: View {
         ChatViewModel.imagesPerSend(localModelID: providerStore?.activeProvider?.localModelID)
     }
 
-    /// One thing on every model: the attach sheet (§4d). Tint always: a muted + read as disabled. First in the panel's
-    /// bottom row (the maintainer 2026-11-12, "One panel").
+    /// One thing on every model: the attach sheet (§4d). Ink in both modes, as all chrome is (pm 2026-11-29 pick 1,
+    /// android dc229f5c); never the secondary: a muted + read as disabled. First in the panel's bottom row (the maintainer
+    /// 2026-11-12, "One panel").
     private var attachButton: some View {
         // Keyboard first, then the sheet: closing the sheet must not hand the keyboard back on the way to the where
         // sheet (the maintainer 2026-11-12; Android's order too).
         Button { ComposerTextView.dropKeyboard(); showingAttach = true } label: {
-            Image(systemName: "plus").scaledFont(size: 18, weight: .semibold, relativeTo: .body)
-                .foregroundStyle(Color.accentColor)
+            // One glyph in both modes (q13): Lift's regular-weight plus.
+            Image(systemName: "plus").scaledFont(size: 18, weight: .regular, relativeTo: .body)
+                .foregroundStyle(.primary)
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(Color(.tertiarySystemFill)))
+                // Lift: a transparent hairline circle with an ink glyph, like the chips beside it.
+                .background(Circle().fill(lift != nil ? Color.clear : Color(.tertiarySystemFill)))
+                .overlay(Circle().strokeBorder(theme.light.hairline.color, lineWidth: lift?.hairlineWidth ?? 1)
+                    .opacity(lift != nil ? 1 : 0))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -229,7 +243,7 @@ struct ChatComposer: View {
             .onChange(of: llm.running) { _, running in if running { resignToken += 1 } }
             .onChange(of: isPromptFocused) { was, now in if was && !now { resignToken += 1 } }
         #else
-        TextField("message", text: $viewModel.prompt, selection: $selection, axis: .vertical)
+        TextField(Self.placeholder, text: $viewModel.prompt, selection: $selection, axis: .vertical)
             .focused($isPromptFocused)
             .textFieldStyle(.plain)
             // Stable handle for UI tests. Looking the composer up by its
@@ -343,10 +357,16 @@ struct ChatComposer: View {
     /// The panel's glass: photos, text and the bottom row, one surface.
     private var card: some View {
         chatInputField
-            .modifier(ComposerSurface(shape: RoundedRectangle(cornerRadius: 30, style: .continuous),
-                                      fallback: platformBackgroundColor))
-            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .strokeBorder(PlatformColors.separator, lineWidth: 1 / displayScale))
+            .modifier(ComposerSurface(shape: RoundedRectangle(cornerRadius: theme.drawnShape.panelRadius, style: .continuous),
+                                      fallback: platformBackgroundColor, lift: lift))
+            .overlay(RoundedRectangle(cornerRadius: theme.drawnShape.panelRadius, style: .continuous)
+                .strokeBorder(lift != nil ? theme.light.hairline.color : PlatformColors.separator,
+                              lineWidth: lift?.hairlineWidth ?? 1 / displayScale))
+            // The theme's outline (the cute themes, 2 pt); nothing for the others.
+            .themeOutline(theme, dark: lift == nil, shape: RoundedRectangle(cornerRadius: theme.drawnShape.panelRadius, style: .continuous))
+            // Lift: the composer floats on the grey ground (android: 10dp elevation).
+            .shadow(color: theme.light.ink.opacity(lift?.controlShadow.opacity ?? 0).color,
+                    radius: lift?.controlShadow.radius ?? 0, y: lift?.controlShadow.y ?? 0)
     }
     #endif
 
@@ -355,10 +375,13 @@ struct ChatComposer: View {
             #if os(iOS)
             Image(systemName: "arrow.up")
                 .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(SendLook.glyph(theme, dark: lift == nil, ready: !sendDisabled))
                 .frame(width: 34, height: 34)
-                // ML.accent, not the tint: a disabled button greys the tint, and the table says the accent at 30 %.
-                .background(Circle().fill(ML.accent.opacity(sendDisabled ? 0.3 : 1)))
+                // SendLook's fill, not `.tint`: a disabled button greys the tint, and dark's idle is the fill at 30 %.
+                .background(Circle().fill(SendLook.fill(theme, dark: lift == nil, ready: !sendDisabled)))
+                // A ringed send wears the outline; an accent fill wears the theme's rim (the coconut can's red).
+                .themeOutline(theme, dark: lift == nil, shape: Circle(), applies: theme.shape.send == .ringed)
+                .themeRim(theme, dark: lift == nil, shape: Circle(), applies: !sendDisabled)
                 // Dims on the send frame with the text, not over the send's motion (tools/measure_send_motion.py).
                 .animation(nil, value: sendDisabled)
                 .frame(width: 44, height: 44)
@@ -383,7 +406,7 @@ struct ChatComposer: View {
         .accessibilityIdentifier("chat.send")
         .composerGlyph()
         #if os(iOS)
-        .buttonStyle(.plain)
+        .modifier(LiftSendButtonStyling(lift: lift != nil))
         #elseif os(visionOS)
             .padding(.trailing, 12)
             .padding(.bottom, 12)
@@ -403,9 +426,10 @@ struct ChatComposer: View {
             #if os(iOS)
             Image(systemName: "stop.fill")
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(Color.primary)
+                .foregroundStyle((lift != nil ? theme.light : theme.dark).stopGlyph.color)
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(Color(.tertiarySystemFill)))
+                // Dark: the token's fill (pm 2026-11-30, android's), never a system fill: it must read 1.3:1 off the panel.
+                .background(Circle().fill((lift != nil ? theme.light : theme.dark).stopFill.color))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
             #else
@@ -506,22 +530,46 @@ private extension View {
 
 }
 
+/// The send's looks: ready is the tint's fill under its ink in both modes (pm 2026-11-29 pick 3, android a304ec7e;
+/// orange fills accent.fill, the maintainer's "C"). Dark idles on that fill at 30 % under the same ink; light on a quiet ink disc.
+enum SendLook {
+    static func fill(_ theme: ThemeTokens, dark: Bool, ready: Bool) -> Color {
+        let fill = theme.accentFill(dark: dark)
+        if ready { return fill.color }
+        return dark ? fill.color.opacity(0.3) : theme.light.sendIdle.color
+    }
+
+    static func glyph(_ theme: ThemeTokens, dark: Bool, ready: Bool) -> Color {
+        ready || dark ? theme.onAccent(dark: dark).color : theme.light.sendIdleGlyph.color
+    }
+}
+
 #if os(iOS)
 /// The composer's surfaces (the field and the "+" circle): Liquid Glass over a plate that actually occludes. `.regular`
 /// alone is transparent enough to read the transcript through. Not `.interactive()`: interactive glass takes every tap
 /// inside its shape, so a tall composer's menus stopped working.
+extension EnvironmentValues {
+    /// False only in the theme grid's miniatures: scaled, glass samples the unscaled backdrop and smears what is near it.
+    @Entry var composerGlass = true
+}
+
 struct ComposerSurface<S: Shape>: ViewModifier {
     let shape: S
     let fallback: Color
+    /// Lift draws a solid white surface: no glass (it would grey the white over the grey ground).
+    var lift: LiftStyle? = nil
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.theme) private var theme
+    @Environment(\.composerGlass) private var glass
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             // A tinted surface under the glass, so nothing reads through the panel; Reduce Transparency gets the opaque
             // plate (card ios-composer-glass).
             content
-                .glassEffect(.regular, in: shape)
-                .background(shape.fill(reduceTransparency ? Color(.systemBackground)
+                .glassEffect(lift != nil || !glass ? .identity : .regular, in: shape)
+                .background(shape.fill(lift != nil ? theme.light.surface.color
+                                       : reduceTransparency ? Color(.systemBackground)
                                        : Color(.secondarySystemBackground).opacity(ChatGlassFade.panelFill)))
         } else {
             content.background(shape.fill(fallback))

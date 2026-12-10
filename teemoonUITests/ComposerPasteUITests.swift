@@ -6,6 +6,7 @@
 //  "Allow Paste" prompt. The paste destination is iOS 27+; below that the suite skips.
 //
 
+#if os(iOS)
 import ImageIO
 import UIKit
 import UniformTypeIdentifiers
@@ -180,7 +181,7 @@ final class ComposerPasteUITests: XCTestCase {
 
     private func composerText(_ app: XCUIApplication) -> String {
         let value = ProductE2E.composer(app).value as? String ?? ""
-        return value == "message" ? "" : value
+        return value == "ask anything" ? "" : value
     }
 
     private func assertOneImageAndNoText(_ app: XCUIApplication, _ name: String) {
@@ -392,3 +393,5 @@ final class ComposerPasteViaKeyUITests: XCTestCase {
                       "⌘V attached nothing")
     }
 }
+
+#endif

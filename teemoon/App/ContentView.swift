@@ -29,6 +29,8 @@ struct ContentView: View {
     /// reached by a deep link is a full screen of content and is not.
     @State var settingsDetent: PresentationDetent = .medium
     @State var showChats = false
+    /// 1.1.2 exposure filter (4A / D1 / Q1): the chats list, the transcript divider and the trust sheet read it.
+    @State private var exposureWatch = ExposureWatch()
     @State private var chatImport = ChatImportModel()
     /// The Files import sheet until its dismissal finishes: the delete offer waits for it.
     @State private var importSheetUp = false
@@ -81,6 +83,31 @@ struct ContentView: View {
             }
         }
         .environment(llm)
+        .environment(exposureWatch)
+        // The index is the trust sheet's; a near.ai setup or near.ai history loads it, or an incident never reaches the list.
+        .task(id: providerStore.providers.contains(where: \.isNearAI) || exposureWatch.nearaiHistory) {
+            let configured = providerStore.providers.contains(where: \.isNearAI)
+            if exposureWatch.nearaiConfigured != configured {
+                exposureWatch.nearaiConfigured = configured
+                exposureWatch.refresh(context: modelContext)
+            }
+            if configured || exposureWatch.nearaiHistory { AuditIndex.shared.loadIfNeeded() }
+        }
+        // Re-read when the index changes, and each minute: an incident's warning period ends on the clock.
+        .task(id: AuditIndex.shared.index?.incidents) {
+            while !Task.isCancelled {
+                exposureWatch.refresh(context: modelContext)
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+        // Q1: the trust sheet dismisses itself first; the list opens once it has gone.
+        .onChange(of: exposureWatch.openFilteredRequested) { _, requested in
+            guard requested, DeviceLayout.current == .phone else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(450))
+                showChats = true
+            }
+        }
         #if os(macOS)
         // File ▸ New Chat. Same effect as the sidebar's "+": drop the current
         // thread so the next message starts a fresh one, and put the caret in
@@ -105,14 +132,21 @@ struct ContentView: View {
             LiveCatalogStore.shared.seedNearAITiers()
             // A saved near.ai setup can outlive its model (GLM-5.2, 2026-09-11):
             // move it to what near.ai serves, then re-verify if it was active.
+            #if DEBUG
             guard !ProcessInfo.processInfo.arguments.contains("--uitesting") else { return }
+            #endif
             let moved = await providerStore.healRetiredNearAIModelsFromLive()
             if moved.contains(where: { $0.id.uuidString == providerStore.currentProviderID }) {
                 confidentialSession.refreshAttestation()
             }
         }
         .task {
+            // Release never reads the UI-test flag: a store launch is never a test run (audit 2026-12-08).
+            #if DEBUG
             let isUITesting = ProcessInfo.processInfo.arguments.contains("--uitesting")
+            #else
+            let isUITesting = false
+            #endif
             // The chat index reconciles here and not from a hook, because the
             // reconciler is what makes hooks optional: Siri appends, a crash
             // mid-write, or an older build all leave the index stale, and a full
@@ -133,6 +167,7 @@ struct ContentView: View {
             // of plaintext history into backups before the second launch.
             ChatSearchService.shared.rehardenIfNeeded()
             #if DEBUG
+            if isUITesting { UITestStoreSeeding.seedIncidentIndex() }
             // UI-test seeding: boot straight into a configured near.ai provider
             // so end-to-end tests can drive the real attestation flow without
             // onboarding. DEBUG-only, gated on --uitesting.
@@ -362,6 +397,8 @@ struct ContentView: View {
             }
         }) {
             ChatsListView(currentThread: $currentThread, isPromptFocused: $isPromptFocused)
+                // a sheet does not inherit .environment set inside the view it hangs on; without this the list has no filter
+                .environment(exposureWatch)
                 // Same reason as the settings sheet below: the composer chips
                 // are directly behind every sheet this app presents, and the
                 // default material is translucent enough to show them.
@@ -462,15 +499,20 @@ struct ContentView: View {
             if let message = alert.message { Text(message) }
         }
         #if !os(visionOS)
-        .tint(settings.appTintColor.getColor())
+        .tint(settings.shownTokens.accentColor)
+        .modifier(ThemeMotionScope())
+        .environment(\.theme, settings.shownTokens)
         #endif
         #if os(iOS)
-        .onChange(of: settings.appTintColor, initial: true) { _, tint in tint.applyToWindows() }
+        .onChange(of: settings.shownTheme, initial: true) { _, _ in settings.shownTokens.applyToWindows() }
+        .onChange(of: settings.appColorScheme, initial: true) { _, scheme in scheme.applyToWindows() }
         #endif
-        .fontDesign(settings.appFontDesign.getFontDesign())
+        .modifier(AppFonts(theme: Themes.of(settings.appTheme), design: settings.appFontDesign,
+                           width: settings.appFontWidth))
+        .modifier(LiftInk())
         .appTextSize(settings.appFontSize)
-        .fontWidth(settings.appFontWidth.getFontWidth())
         .onAppear {
+            settings.settleThemeFromTint()
             settings.incrementNumberOfVisits()
         }
     }

@@ -81,9 +81,7 @@ struct ChatSearchReconciler {
     /// identity first. The orphan filter is a predicate rather than a Swift
     /// `filter` so the store does the work.
     private func indexableMessageIDs(in context: ModelContext) throws -> Set<UUID> {
-        var descriptor = FetchDescriptor<Message>(
-            predicate: #Predicate { $0.thread != nil }
-        )
+        var descriptor = LinkedMessages.descriptor()
         descriptor.propertiesToFetch = [\.id]
         return Set(try context.fetch(descriptor).map(\.id))
     }
@@ -98,8 +96,9 @@ struct ChatSearchReconciler {
         let descriptor = FetchDescriptor<Message>(
             predicate: #Predicate { wanted.contains($0.id) }
         )
+        let rows = try ThreadRows(in: context)
         return try context.fetch(descriptor).compactMap { message in
-            guard let threadID = message.thread?.id else { return nil }
+            guard let threadID = rows.thread(of: message)?.id else { return nil }
             return ChatMessageRecord(messageID: message.id,
                                      threadID: threadID,
                                      role: message.role,

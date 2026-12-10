@@ -27,72 +27,19 @@
       buildConfiguration = "Debug"
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
-      shouldUseLaunchSchemeArgsEnv = "YES"
-      shouldAutocreateTestPlan = "YES">
-      <Testables>
-         <TestableReference
-            skipped = "NO"
-            parallelizable = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "4B1FFD172F7C5B7400681DD1"
-               BuildableName = "teemoonTests.xctest"
-               BlueprintName = "teemoonTests"
-               ReferencedContainer = "container:teemoon.xcodeproj">
-            </BuildableReference>
-            <SkippedTests>
-               <Test
-                  Identifier = "GLM5BraveSearchTests">
-               </Test>
-               <Test
-                  Identifier = "GLM5BraveSearchTests/glm5_callsBraveSearchAndCites()">
-               </Test>
-               <Test
-                  Identifier = "LLMEvaluatorTests">
-               </Test>
-               <Test
-                  Identifier = "LLMEvaluatorTests/alreadyRunning_returnsEmpty()">
-               </Test>
-               <Test
-                  Identifier = "NearAIBenchmarkTests">
-               </Test>
-               <Test
-                  Identifier = "NearAIBenchmarkTests/directVsGateway()">
-               </Test>
-               <Test
-                  Identifier = "ProcessThinkingContentTests">
-               </Test>
-               <Test
-                  Identifier = "ProcessThinkingContentTests/completeBlock_returnsThinkingAndAnswer()">
-               </Test>
-               <Test
-                  Identifier = "ProcessThinkingContentTests/emptyAfterThink_returnsNilAnswer()">
-               </Test>
-               <Test
-                  Identifier = "ProcessThinkingContentTests/multilineThinkBlock_parsedCorrectly()">
-               </Test>
-               <Test
-                  Identifier = "ProcessThinkingContentTests/noThinkTag_returnsContentAsAnswer()">
-               </Test>
-               <Test
-                  Identifier = "ProcessThinkingContentTests/openBlock_noCloseTag_returnsThinkingOnly()">
-               </Test>
-               <Test
-                  Identifier = "ProcessThinkingContentTests/whitespaceIsTrimmed()">
-               </Test>
-            </SkippedTests>
-         </TestableReference>
-         <TestableReference
-            skipped = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "4B019B642FA7A6AE00579381"
-               BuildableName = "teemoonUITests.xctest"
-               BlueprintName = "teemoonUITests"
-               ReferencedContainer = "container:teemoon.xcodeproj">
-            </BuildableReference>
-         </TestableReference>
-      </Testables>
+      shouldUseLaunchSchemeArgsEnv = "YES">
+      <TestPlans>
+         <TestPlanReference
+            reference = "container:teemoon.xctestplan"
+            default = "YES">
+         </TestPlanReference>
+         <TestPlanReference
+            reference = "container:CloudCI.xctestplan">
+         </TestPlanReference>
+         <TestPlanReference
+            reference = "container:Renders.xctestplan">
+         </TestPlanReference>
+      </TestPlans>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"

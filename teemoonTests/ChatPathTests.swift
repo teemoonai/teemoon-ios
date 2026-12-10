@@ -145,4 +145,58 @@ struct ChatPathTests {
         #expect(ChatPath.Nginx.proxyTarget(in: conf, host: "a-i3.completions-stg.near.ai") == "http://proxy-a:8000")
         #expect(ChatPath.Nginx.proxyTarget(in: conf, host: "b.completions.near.ai") == nil)
     }
+
+    /// Audit 1.2.0 (2026-12-09): chat may hit a more specific location than `/`. One that passes requests on makes the
+    /// `/` route unproven, so the path is ambiguous; a `return` or a static answer (all the live recipes have) doesn't.
+    @Test func anotherLocationThatProxiesMakesThePathUnproven() {
+        let staticOnly = """
+        server {
+            server_name a.completions.near.ai;
+            location ^~ /metrics { return 404; }
+            location ^~ /v1/metrics { return 404; }
+            location = /v1/models { default_type application/json; return 200 '{}'; }
+            location / { proxy_pass http://proxy-a:8000; }
+        }
+        """
+        #expect(!ChatPath.Nginx.otherLocationProxies(in: staticOnly, host: "a.completions.near.ai"))
+        let proxied = """
+        server {
+            server_name a.completions.near.ai;
+            location ^~ /v1/chat { proxy_pass http://proxy-b:8000; }
+            location / { proxy_pass http://proxy-a:8000; }
+        }
+        """
+        #expect(ChatPath.Nginx.otherLocationProxies(in: proxied, host: "a.completions.near.ai"))
+        #expect(!ChatPath.Nginx.otherLocationProxies(in: proxied, host: "b.completions.near.ai"), "another host's block")
+    }
+
+    /// A router names its engines on its command line; the walk doesn't follow them, so the hop records them.
+    @Test func aServiceNameIsMatchedAsAWholeToken() {
+        let router = #"command: ["--prefill", "model-vllm-glm53-a-prefill0:9100", "--decode", "model-vllm-glm53-a-decode0:9110"]"#
+        #expect(ChatPath.names("model-vllm-glm53-a-prefill0", in: router))
+        #expect(!ChatPath.names("model-vllm-glm53-a-prefill", in: router), "a prefix of another name")
+        #expect(!ChatPath.names("glm53-a-prefill0", in: router), "a suffix of another name")
+    }
+
+    /// Audit 2026-12-09: names are followed until nothing new appears. A hop names A, A names B, B runs the image.
+    @Test func namedServicesAreFollowedTransitively() {
+        let source = ActionLogReading.Source(commit: "c", file: "prod/x.yaml", fileSHA256: "f")
+        let compose = """
+        services:
+          router:
+            image: docker.io/lmsysorg/sglang-router@sha256:\(String(repeating: "aa", count: 32))
+            command: ["--prefill", "mid-router:9100"]
+          mid-router:
+            image: docker.io/lmsysorg/sglang-router@sha256:\(String(repeating: "aa", count: 32))
+            command: ["--prefill", "engine-b:9200"]
+          engine-b:
+            image: docker.io/nearaidev/sglang@sha256:\(String(repeating: "bb", count: 32))
+          unrelated:
+            image: docker.io/nearaidev/other@sha256:\(String(repeating: "cc", count: 32))
+        """
+        let bySource = ["router": source, "mid-router": source, "engine-b": source, "unrelated": source]
+        let images = ChatPath.namedImages(from: "router", onPath: ["router"], bySource: bySource, body: { _ in compose })
+        #expect(images.compactMap { $0?.image }.sorted() == ["docker.io/lmsysorg/sglang-router", "docker.io/nearaidev/sglang"])
+        #expect(!images.contains { $0?.image == "docker.io/nearaidev/other" }, "a service nothing names")
+    }
 }

@@ -9,6 +9,7 @@ import SwiftUI
 
 struct WhereShowOnlyRow: View {
     let count: String
+    @Environment(\.theme) private var theme
     @Binding var filters: ModelBrowserQuery.Filter
 
     private var policy: WhereFilterPolicy { WhereFilterPolicy(filters: filters) }
@@ -16,7 +17,7 @@ struct WhereShowOnlyRow: View {
     var body: some View {
         HStack {
             Text(count)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.color(\.ink2))
                 .accessibilityIdentifier("where.showOnly.count")
             Spacer(minLength: 12)
             Menu {
@@ -37,7 +38,7 @@ struct WhereShowOnlyRow: View {
                     Image(systemName: "chevron.down")
                         .font(.caption.weight(.semibold))
                 }
-                .foregroundStyle(policy.isFiltering ? Color.accentColor : .secondary)
+                .foregroundStyle(policy.isFiltering ? Color.accentColor : theme.color(\.ink2))
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }

@@ -79,7 +79,15 @@ enum ReplyMarkerWords {
 }
 
 struct MessageView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.themeMotion) private var motion
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
+    /// The poster in force: replies on alternating panels, the user's turns as stickers.
+    @Environment(\.posterStyle) private var poster
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+    /// Starts at the last panel's width, so a landing reply's first layout already has its lead (no jump at landing).
+    @State private var panelWidth: CGFloat = CanPanelWidth.last
+    private var lift: LiftStyle? { LiftStyle.current(colorScheme) }
     @State private var collapsed = true
     let message: Message
     let isLLMRunning: Bool
@@ -87,6 +95,8 @@ struct MessageView: View {
     /// Long-press "Think Harder" on a reply: the same question again at high effort.
     var onThinkHarder: (() -> Void)? = nil
     var thinkHarderAvailable: () -> Bool = { true }
+    /// This reply's place among the chat's replies: picks its panel in the poster's cycle.
+    var replyIndex: Int = 0
 
     // MARK: - Cached thinking-content parse
     //
@@ -168,30 +178,10 @@ struct MessageView: View {
     private static let _parseOpts = AttributedString.MarkdownParsingOptions(
         interpretedSyntax: .inlineOnlyPreservingWhitespace)
 
-    /// Escapes lone `~` characters (not part of `~~`) so they don't trigger
-    /// false strikethrough rendering in Apple's markdown parser.
-    private static func escapeLoneTildes(_ markdown: String) -> String {
-        let chars = Array(markdown)
-        var result = ""
-        result.reserveCapacity(markdown.count)
-        for i in chars.indices {
-            if chars[i] == "~" {
-                let prevIsTilde = i > 0 && chars[i - 1] == "~"
-                let nextIsTilde = i + 1 < chars.count && chars[i + 1] == "~"
-                if !prevIsTilde && !nextIsTilde {
-                    result += "\\~"
-                    continue
-                }
-            }
-            result.append(chars[i])
-        }
-        return result
-    }
-
     static func cachedAttr(_ markdown: String, key: String) -> AttributedString {
         let nsKey = key as NSString
         if let hit = _attrCache.object(forKey: nsKey) { return hit.value }
-        let escaped = escapeLoneTildes(markdown)
+        let escaped = MarkdownTildes.escapingAllButPairs(markdown)
         let result = (try? AttributedString(markdown: escaped, options: _parseOpts))
             ?? AttributedString(markdown)
         _attrCache.setObject(CacheEntry(result), forKey: nsKey)
@@ -231,14 +221,14 @@ struct MessageView: View {
         // On iOS a long-press is the reply's menu (`ReplyActionsMenu`); double-tap selects.
         #if os(iOS)
         if structured {
-            StructuredText.cached(markdown)
+            TranscriptMarkdownText(markdown: markdown)
                 .textual.textSelection(.enabled)
         } else {
             Text(MessageView.cachedAttr(markdown, key: message.id.uuidString + cacheKeySuffix))
         }
         #else
         if structured {
-            StructuredText.cached(markdown)
+            TranscriptMarkdownText(markdown: markdown)
                 .textual.textSelection(.enabled)
         } else {
             Text(MessageView.cachedAttr(markdown, key: message.id.uuidString + cacheKeySuffix))
@@ -322,6 +312,8 @@ struct MessageView: View {
                                         renderedAssistantText(thinking, cacheKeySuffix: "t",
                                                               structured: parse.thinkingNeedsStructuredText)
                                             .foregroundStyle(.secondary)
+                                            // the panel's big numbers are the answer's, not the thinking's
+                                            .environment(\.canPanel, nil)
                                     }
                                     // The Capsule takes any height offered; without this the text centres in it.
                                     .fixedSize(horizontal: false, vertical: true)
@@ -338,16 +330,24 @@ struct MessageView: View {
                     let sources = message.groundingSources
                     if let afterThink = ReplyMarkerWords.answerToDraw(afterThink) {
                         let hasSources = !sources.isEmpty
-                        renderedAssistantText(afterThink, cacheKeySuffix: "c", structured: true)
-                            .padding(.bottom, hasSources ? 12 : 0)
+                        if let poster, let split = posterLead(afterThink, poster: poster) {
+                            CanLeadLine(text: split.lead, size: posterLeadSize(poster), panel: poster.panel(replyIndex), poster: poster)
+                            if let rest = ReplyMarkerWords.answerToDraw(split.rest) {
+                                renderedAssistantText(rest, cacheKeySuffix: "r", structured: true)
+                                    .padding(.bottom, hasSources ? 12 : 0)
+                            }
+                        } else {
+                            renderedAssistantText(afterThink, cacheKeySuffix: "c", structured: true)
+                                .padding(.bottom, hasSources ? 12 : 0)
+                        }
                     }
 
                     if !sources.isEmpty {
                         // Fades and grows in when sources arrive (motion audit #8). The animation rides the transition:
                         // not on appear (a recycled cell replays it), not on the body (that moved the text). RM: fade.
                         SourceStackChipView(sources: sources)
-                            .transition(Motion.grow(from: 0.95, anchor: .leading, reduceMotion: reduceMotion)
-                                .animation(Motion.fade))
+                            .transition(motion.arrival(growFrom: 0.95, anchor: .leading)
+                                .animation(motion.fade.animation))
                     }
 
                     if let marker = ReplyMarkerWords.marker(of: message) {
@@ -379,6 +379,10 @@ struct MessageView: View {
 
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(PosterReplySurface(poster: poster, index: replyIndex,
+                                             finePrint: CanFinePrint.of(generatingTime: message.generatingTime, sources: message.groundingSources.count,
+                                                                        arrivedAt: message.timestamp),
+                                             width: $panelWidth))
                 #if os(iOS)
                 .modifier(ReplyActionsMenu(actions: replyActions(copyText: afterThink ?? message.content)))
                 #else
@@ -398,6 +402,7 @@ struct MessageView: View {
                 }
                 if !message.content.isEmpty {
                 Text(message.content)
+                    .lineSpacing(lift.map { $0.replyLineHeight - 20.29 } ?? 0)
                 #if os(iOS) || os(visionOS)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
@@ -405,12 +410,8 @@ struct MessageView: View {
                     .padding(.horizontal, 16 * 2 / 3)
                     .padding(.vertical, 8)
                 #endif
-                    .background(Self.platformBackgroundColor)
-                #if os(iOS) || os(visionOS)
-                    .mask(RoundedRectangle(cornerRadius: 24))
-                #elseif os(macOS)
-                    .mask(RoundedRectangle(cornerRadius: 16))
-                #endif
+                    .modifier(UserBubbleSurface(poster: poster, theme: theme, lift: lift,
+                                                platformBackground: Self.platformBackgroundColor))
                     .overlay(alignment: .bottomTrailing) {
                         if onRetry != nil {
                             Button { onRetry?() } label: {
@@ -430,7 +431,7 @@ struct MessageView: View {
                         }
                     }
                     // Ease-out: an entrance decelerates (motion audit #6; it was ease-in 0.4).
-                    .animation(Motion.fade, value: onRetry != nil)
+                    .animation(motion.fade.animation, value: onRetry != nil)
                     .contextMenu {
                         Button {
                             #if os(iOS) || os(visionOS)
@@ -446,6 +447,7 @@ struct MessageView: View {
                     .padding(.leading, 48)
                 }
                 }
+                .padding(.vertical, poster?.userTurnGap ?? 0)
             }
         }
         .onAppear {
@@ -467,6 +469,63 @@ struct MessageView: View {
     }
 
     static let platformBackgroundColor = PlatformColors.secondaryBackground
+
+    /// The lead on a poster panel, measured at the panel's width and the lead's size (cached per reply and width).
+    private func posterLead(_ answer: String, poster: PosterStyle) -> CanLead.Split? {
+        let key = "\(message.id.uuidString)|\(Int(panelWidth))|\(Int(posterLeadSize(poster) * 10))|\(answer.count)" as NSString
+        if let hit = Self.leadCache.object(forKey: key) { return hit.value }
+        let split = PosterMeasure.lead(answer, font: poster.font, size: posterLeadSize(poster), width: panelWidth)
+        if panelWidth > 0 { Self.leadCache.setObject(CacheEntry(split), forKey: key) }
+        return split
+    }
+
+    private func posterLeadSize(_ poster: PosterStyle) -> CGFloat { poster.leadSize(textScale) }
+
+    private static let leadCache = NSCache<NSString, CacheEntry<CanLead.Split?>>()
+}
+
+/// A reply's surface, saved or streaming: its poster panel (the content's width measured for the lead), or nothing.
+struct PosterReplySurface: ViewModifier {
+    let poster: PosterStyle?
+    let index: Int
+    let finePrint: String?
+    @Binding var width: CGFloat
+
+    func body(content: Content) -> some View {
+        if let poster {
+            CanReplyPanel(poster: poster, index: index, finePrint: finePrint) {
+                content.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0; CanPanelWidth.last = $0 }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// The user's turn: the theme's bubble, or the poster's tilted sticker.
+private struct UserBubbleSurface: ViewModifier {
+    let poster: PosterStyle?
+    let theme: ThemeTokens
+    let lift: LiftStyle?
+    let platformBackground: Color
+
+    func body(content: Content) -> some View {
+        if let poster {
+            content.modifier(CanSticker(style: poster.userSticker))
+        } else {
+            content
+                // Light: the user's turn is a flat warm #ECEAE6 on the ground, no edge or shadow (1.2.0, pm 2026-11-29).
+                .background(lift != nil ? LiftTone.of(theme.light.bubbleFill)
+                            : theme.isDefault ? platformBackground : theme.dark.bubbleFill.color)
+            #if os(iOS) || os(visionOS)
+                .mask(RoundedRectangle(cornerRadius: theme.shape.bubbleRadius))
+                .themeOutline(theme, dark: lift == nil, shape: RoundedRectangle(cornerRadius: theme.shape.bubbleRadius),
+                              applies: theme.shape.bubble == .outline)
+            #elseif os(macOS)
+                .mask(RoundedRectangle(cornerRadius: 16))
+            #endif
+        }
+    }
 }
 
 // MARK: - Previews

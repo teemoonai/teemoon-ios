@@ -24,6 +24,9 @@ struct ThumbnailImage: View {
     }
 
     #if os(iOS) || os(visionOS)
+    /// teemoon's own stored bytes as a UIImage (the photo viewer); never received bytes.
+    static func uiImage(_ data: Data) -> UIImage? { UIImage(data: data) }
+
     /// teemoon's own stored bytes, decoded at display size (ImageIO thumbnail), not at the stored 2048 px.
     static func downsampled(_ data: Data, maxPixels: Int) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)

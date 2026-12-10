@@ -34,6 +34,13 @@ enum TrustRung: String, CaseIterable, Identifiable {
 }
 
 /// One node in the plaintext→model chain.
+/// The proof's sections under the rung picker, in 1.1.1's order (the maintainer, pm 2026-11-28). Do not regroup the
+/// expert rung or fold sections behind taps; the incidents card (2026-11-25) is the one 1.1.2 addition.
+/// ExpertRung111LayoutTests pins this.
+enum TrustLadderSection: CaseIterable, Hashable {
+    case chain, incidents, knownCode, hardware, transport, limits, trust, reverify
+}
+
 struct ChainNode: Identifiable {
     typealias Status = TrustClaim.Status
     let id: String
@@ -203,7 +210,7 @@ private struct ChainRow: View {
                     if let url = URL(string: link.url) {
                         Link(destination: url) {
                             HStack(spacing: 3) {
-                                Text(link.title)
+                                Text(link.title).underline()
                                 Image(systemName: "arrow.up.right")
                             }
                             .font(.caption2.weight(.medium))
@@ -284,6 +291,7 @@ private struct ChainRow: View {
 /// string is worse than useless (it looks like data and verifies nothing),
 /// so callers should always pass the full value when one exists.
 struct ValuePill: View {
+    @Environment(\.themeMotion) private var motion
     let value: String
     var fullValue: String? = nil
     @State private var copied = false
@@ -295,10 +303,10 @@ struct ValuePill: View {
                 .textSelection(.enabled)
             Button {
                 Clipboard.copy(fullValue ?? value)
-                withAnimation(Motion.swap) { copied = true }
+                withAnimation(motion.swap.animation) { copied = true }
                 Task {
                     try? await Task.sleep(nanoseconds: 1_400_000_000)
-                    await MainActor.run { withAnimation(Motion.swap) { copied = false } }
+                    await MainActor.run { withAnimation(motion.swap.animation) { copied = false } }
                 }
             } label: {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")

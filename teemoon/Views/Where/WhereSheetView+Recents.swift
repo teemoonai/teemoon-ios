@@ -76,7 +76,6 @@ extension WhereSheetView {
             // badge restated the heading on every row under it.
             WhereRow(
                 glyph: entry.locality.systemImage,
-                glyphTint: Color.accentColor,
                 title: WhereProviderPresentation.modelLabel(for: entry.provider),
                 // Recomputed from the live provider, not a string stored when
                 // the entry was recorded. A cached caption is a snapshot of how

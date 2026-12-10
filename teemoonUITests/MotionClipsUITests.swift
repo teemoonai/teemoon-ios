@@ -7,6 +7,7 @@
 //  and cuts each clip at those marks. A capture rig: run with TEEMOON_CAPTURE=1 while recording.
 //
 
+#if os(iOS)
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
@@ -367,6 +368,56 @@ final class MotionClipsUITests: XCTestCase {
         mark("7-where-levels", "end")
     }
 
+    /// (12) the character rests when the chat is idle and wakes on a scroll (the maintainer 2026-12-07 "stop bobbing after a bit").
+    func test16IdleRest() {
+        server.replies = ["A short answer."]
+        let app = launch()
+        ProductE2E.sendAndWait(app, "hello")
+        lowerKeyboardIfUp(app)
+        ProductE2E.typeIntoComposer(app, "and again")
+        mark("16-idle-rest", "begin")
+        still(2.5)   // the simulator's recorder starts ~2 s after the mark
+        ProductE2E.send(app)   // the reply is activity: the bob plays from here
+        _ = ProductE2E.waitUntilSettled(app, timeout: 20)
+        still(6.5)   // then finishes its cycle and rests (4 s after the last activity, on the seat)
+        let transcript = app.transcript
+        let from = transcript.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        let to = transcript.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+        print("TAPLOG {\"epoch\": \(Date().timeIntervalSince1970), \"phase\": \"down\", \"x\": \(from.screenPoint.x), \"y\": \(from.screenPoint.y)}")
+        from.press(forDuration: 0.05, thenDragTo: to)
+        still(2.0)
+        mark("16-idle-rest", "end")
+    }
+
+    private func lowerKeyboardIfUp(_ app: XCUIApplication) {
+        guard app.keyboards.firstMatch.exists else { return }
+        app.transcript.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        still(0.8)
+    }
+
+    /// (11) the debug card's late row: the title request lands under the card seconds after the turn, the card grows
+    /// one row, and the transcript follows it to its foot (61633619, the maintainer 2026-12-06).
+    func test15LateCardFollow() {
+        server.replies = [(0..<14).map { "Line \($0) of an answer that fills the screen." }.joined(separator: "\n\n")]
+        server.titleReply = "late card title"
+        let app = launch(developerMode: true)
+        ProductE2E.typeIntoComposer(app, "a long answer, please")
+        still(0.8)
+        mark("15-late-card", "begin")
+        still(2.5)   // the simulator's recorder starts ~2 s after the mark
+        let sendButton = app.buttons["chat.send"].firstMatch.frame
+        print("TAPLOG {\"epoch\": \(Date().timeIntervalSince1970), \"phase\": \"down\", \"x\": \(sendButton.midX), \"y\": \(sendButton.midY)}")
+        ProductE2E.send(app)
+        _ = ProductE2E.waitUntilSettled(app, timeout: 30)
+        let titled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS[c] %@", "late card title"),
+                                               object: app.descendants(matching: .any)["chat.titleBlock"].firstMatch)
+        _ = XCTWaiter().wait(for: [titled], timeout: 20)
+        still(2.0)
+        mark("15-late-card", "end")
+        XCUIDevice.shared.press(.home)   // resign active: a dev build's transcript trace is written before the app is killed
+        still(1.5)
+    }
+
     /// (8) a send in a long chat.
     func test09SendInALongChat() {
         server.replies = [(0..<30).map { "Line \($0) of an earlier reply." }.joined(separator: "\n\n")]
@@ -401,3 +452,5 @@ final class MotionClipsUITests: XCTestCase {
         mark("9-think-harder", "end")
     }
 }
+
+#endif

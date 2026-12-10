@@ -1,0 +1,16 @@
+Fonts only the hidden 1.2.0 themes use (the coconut can): excluded from the Release app with the rest of
+teemoon/HiddenThemes (EXCLUDED_SOURCE_FILE_NAMES). Split from teemoon/Fonts/licenses/SOURCES.txt, whose header holds:
+
+Bundled theme fonts (1.2.0 themes; app/src/main/res/font). All SIL Open Font License 1.1; each licence is beside this file.
+Fetched at build-vendoring time only from the official Google Fonts repository, github.com/google/fonts, at commit
+5026800714d07231937d92eb4cceabf06e05d74e (2026-11-29). Nothing is downloaded at runtime.
+Archivo Black is vendored unmodified.
+
+res/font/archivo_black_regular.ttf  sha256 dd9a89a019b4849f66ab75455fe7bdf931311042cbb0f0f97acc061539703180
+  from https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/ofl/archivoblack/ArchivoBlack-Regular.ttf  sha256 dd9a89a019b4849f66ab75455fe7bdf931311042cbb0f0f97acc061539703180  (unmodified; for the coconut can, not in the first three)
+  licence archivo-black-OFL.txt from https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/ofl/archivoblack/OFL.txt  sha256 3173acd82f8c6159b5b1037b539fcbd4edff68e65c2ea8b9412b5a5ca97b08ff
+noto_sans_sc_black.ttf  sha256 b3413ef72713af99e2a5158b473929461f5b57892a097232de118320e8e88134
+  copied unmodified from android variants/120-coconut-v4 b8da5ec0 (res/font), whose
+  SOURCES.txt records it: google/fonts ofl/notosanssc/NotoSansSC[wght].ttf instanced at wght 900, subset to Latin, name
+  table "Noto Sans SC Black" (PostScript NotoSansSC-Black). The Reserved Font Name is "Source", which this name does not use.
+  licence noto-sans-sc-OFL.txt  sha256 1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9 (from the same android commit)

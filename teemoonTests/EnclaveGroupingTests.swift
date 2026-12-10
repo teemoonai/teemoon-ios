@@ -85,6 +85,39 @@ struct EnclaveGroupingTests {
         )
     }
 
+    /// Audit 1.1.1 B15: the attested compose commit and path are the operator's strings. Only a 40-hex commit and a
+    /// plain relative path become a github.com link; otherwise the yaml has no link and the engine row stays, unlinked.
+    @Test func aHostileComposeCommitOrPathGivesNoLink() throws {
+        let inner = """
+        services:
+          model-sglang:
+            image: sglang-local
+            build:
+              dockerfile_inline: |
+                FROM lmsysorg/sglang@sha256:\(Self.digest)
+        """
+        let commit = "c545c95545dba47d8bea293aaae317089ea52f4d"
+        func run(_ c: String, _ p: String) -> (RunLink?, ImageEntry?) {
+            var rec = record()
+            rec.modelComposeCommit = c
+            rec.modelComposePath = p
+            let g = grouping(attestation: rec, inner: inner)
+            return (g.modelComposeYAMLLink(), g.localEngineEntry())
+        }
+        let (link, engine) = run(commit, "prod/GLM.yaml")
+        #expect(link?.url == "https://github.com/nearai/cvm-compose-files/blob/\(commit)/prod/GLM.yaml")
+        #expect(try #require(engine).links.contains { $0.url.contains("/blob/\(commit)/prod/GLM.yaml") })
+        let hostile = ["main", "c545c95", commit.uppercased(), "../../evil/x/" + commit].map { ($0, "prod/GLM.yaml") }
+            + ["../../evil/x.yaml", "/x.yaml", "https://evil.example/x", "prod/x.yaml?a", "prod/x.yaml#a", "prod/%2e%2e/x",
+               "prod\\x.yaml"].map { (commit, $0) }
+        for (c, p) in hostile {
+            let (link, engine) = run(c, p)
+            #expect(link == nil, "\(c) \(p)")
+            let row = try #require(engine, "the row stays: \(c) \(p)")
+            #expect(!row.links.contains { $0.url.contains("cvm-compose-files") }, "\(c) \(p)")
+        }
+    }
+
     @Test func noProvenanceAndNoMrConfigIsEmpty() {
         #expect(grouping(attestation: record(gpuHash: nil), provenance: nil).groups().isEmpty)
     }

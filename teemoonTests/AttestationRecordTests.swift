@@ -6,6 +6,27 @@ import TDXQuoteVerifier
 @Suite("AttestationRecord")
 struct AttestationRecordTests {
 
+    /// Full gate on 183c36e4 (1.1.2): the host ran for 2 h, `.preview` was first read early, and its `fetchedAt` stayed
+    /// at that moment, so 30 later tests read a record past `attestationMaxAge` (T5: stale, refetch in flight → .verifying).
+    /// A preview record is stamped when it is read, or a fixture's verdict depends on how long the suite has run.
+    @Test func previewRecordsAreStampedWhenRead() async throws {
+        let preview = AttestationRecord.preview.fetchedAt, degraded = AttestationRecord.previewDegraded.fetchedAt
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(AttestationRecord.preview.fetchedAt > preview)
+        #expect(AttestationRecord.previewDegraded.fetchedAt > degraded)
+    }
+
+    /// The failure itself: the same session reads `.ok` on a fresh preview and `.verifying` once that record is past
+    /// `attestationMaxAge` with the session's refetch in flight (what a long suite did to `static let preview`).
+    @Test @MainActor func aPreviewPastItsAgeIsWhatTheLongSuiteRead() {
+        NearAIModelCatalog.seeTierListForTests()
+        let session = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord())
+        session.attestation = .preview
+        #expect(session.attestationState == .ok)
+        session.now = { Date().addingTimeInterval(ConfidentialSession.attestationMaxAge + 1) }
+        #expect(session.attestationFetchInFlight && session.attestationState == .verifying)
+    }
+
     // MARK: - Helpers
 
     private func makeRecord(

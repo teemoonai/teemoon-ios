@@ -140,6 +140,7 @@ struct NearAIBenchmarkTests {
     /// 1. `NEAR_AI_API_KEY` environment variable
     /// 2. `~/.NEAR_AI_API_KEY` file on the host Mac
     private func resolveAPIKey() -> String? {
+        guard liveKeysAllowed else { return nil }
         let env = ProcessInfo.processInfo.environment
         if let v = env["NEAR_AI_API_KEY"], !v.isEmpty { return v }
         // In the simulator NSHomeDirectory() is the app sandbox, not the Mac home.

@@ -17,6 +17,9 @@ enum ChatPath {
         let source: ActionLogReading.Source
         /// The image the service runs: its own `image:`, or a build's last FROM.
         let image: ProvenanceService.ImageRef?
+        /// Running services OFF the path that this hop's block names (command or environment: a router's
+        /// `--prefill host:port`), with the image each runs; nil when it can't be read. A drop by image needs these.
+        var named: [ProvenanceService.ImageRef?] = []
     }
 
     enum Result: Equatable, Sendable {
@@ -43,6 +46,10 @@ enum ChatPath {
             for (name, block) in compose.services where bySource[name] == source && block.hasPorts {
                 for config in block.configSources {
                     guard let conf = compose.configs[config] else { continue }
+                    // Chat may hit a more specific location than `/`: one that proxies anywhere makes `/` unproven.
+                    if Nginx.otherLocationProxies(in: conf, host: host) {
+                        return .ambiguous("another location in the server block for \(host) proxies")
+                    }
                     if let target = Nginx.proxyTarget(in: conf, host: host) { matches.append((name, target)) }
                 }
             }
@@ -83,7 +90,40 @@ enum ChatPath {
             guard depth <= maxDepth else { return .ambiguous("more than \(maxDepth) hops") }
             frontier = next
         }
+        // Services a hop names but the walk didn't follow (a router's engines are on its command line): their images.
+        let onPath = Set(hops.map(\.service))
+        for i in hops.indices {
+            hops[i].named = namedImages(from: hops[i].service, onPath: onPath, bySource: bySource, body: body)
+        }
         return .path(hops)
+    }
+
+    /// The images of every off-path service `start` names, and every service those name, until nothing new appears
+    /// (audit 2026-12-09: a router naming a router, an engine naming a worker). nil where a block or image can't be read.
+    static func namedImages(from start: String, onPath: Set<String>, bySource: [String: ActionLogReading.Source],
+                            body: (ActionLogReading.Source) -> String?) -> [ProvenanceService.ImageRef?] {
+        var images: [ProvenanceService.ImageRef?] = []
+        var visited: Set<String> = [start]
+        var work = [start]
+        while let name = work.popLast() {
+            guard let source = bySource[name], let text = body(source), let block = Compose(text).services[name] else {
+                if name != start { images.append(nil) }
+                continue
+            }
+            if name != start { images.append(block.image) }
+            for other in bySource.keys.sorted() where !onPath.contains(other) && !visited.contains(other)
+                && names(other, in: block.text) {
+                visited.insert(other)
+                work.append(other)
+            }
+        }
+        return images
+    }
+
+    /// `name` as a whole token in a service block (a host in a URL or `host:port`, a word in a command).
+    static func names(_ name: String, in text: String) -> Bool {
+        let escaped = NSRegularExpression.escapedPattern(for: name)
+        return text.range(of: "(?<![A-Za-z0-9_.-])\(escaped)(?![A-Za-z0-9_-])", options: .regularExpression) != nil
     }
 
     /// Edges from the ingress to the deepest engine; a longer chain is ambiguous.
@@ -222,6 +262,38 @@ enum ChatPath {
                 }
             }
             return nil
+        }
+
+        /// A location other than the bare `/` in HOST's server block that passes requests on (any `*_pass`
+        /// directive). A `return` or static answer doesn't count (audit 2026-12-09: live recipes have only those).
+        static func otherLocationProxies(in conf: String, host: String) -> Bool {
+            for server in blocks(named: "server", in: conf) where serverNames(server).contains(where: { matches($0, host) }) {
+                for (argument, body) in locations(in: server) where argument != "/" {
+                    if body.range(of: "(?m)(^|[;{\\s])[a-z]+_pass\\s", options: .regularExpression) != nil { return true }
+                }
+            }
+            return false
+        }
+
+        /// Every `location <argument> {…}` in a block: its argument, whitespace-collapsed, and its body.
+        static func locations(in text: String) -> [(argument: String, body: String)] {
+            guard let re = try? NSRegularExpression(pattern: "(?m)(^|[;{\\s])location\\s+([^{;]+?)\\s*\\{") else { return [] }
+            let ns = text as NSString
+            var out: [(String, String)] = []
+            for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+                var depth = 0
+                var i = m.range.location + m.range.length - 1
+                let open = i
+                while i < ns.length {
+                    let c = ns.character(at: i)
+                    if c == 123 { depth += 1 } else if c == 125 { depth -= 1; if depth == 0 { break } }
+                    i += 1
+                }
+                guard i < ns.length else { continue }
+                let argument = ns.substring(with: m.range(at: 2)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                out.append((argument, ns.substring(with: NSRange(location: open + 1, length: i - open - 1))))
+            }
+            return out
         }
 
         /// The `{…}` bodies of every `name {` at any depth, braces balanced. "location /" matches only the

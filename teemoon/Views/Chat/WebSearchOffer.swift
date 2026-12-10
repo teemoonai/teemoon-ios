@@ -21,7 +21,10 @@ import SwiftUI
 /// mean its memory is wrong, so discarding the answer punishes every turn where
 /// it was fine, after the user already waited through decode for it.
 struct WebSearchOffer: View {
+    @Environment(\.themeMotion) private var motion
     @Environment(\.openURL) private var openURL
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
     /// OPTION C — setup happens here, in the thread, with the question that
     /// needed it still on screen above. The reason for the errand never leaves
     /// the view, and the answer arrives in the same place rather than after a
@@ -85,18 +88,12 @@ struct WebSearchOffer: View {
                     Image(systemName: "arrow.up.right")
                         .scaledFont(size: 12, weight: .semibold)
                 }
-                // WHITE, per design C's `.b1 { color:#fff }` — a deliberate choice.
-                // R1 still holds — the fill states its own label colour rather
-                // than inheriting one; this just states a different one.
-                //
-                // Worth knowing: C was drawn against the blue fallback tint,
-                // where white is high-contrast. On teemoon's #FF7A1A it is
-                // around 2.6:1 where black is about 7:1. Shipping white because
-                // it was asked for, noted because contrast is measurable.
-                .foregroundStyle(.white)
+                // The primary pill: accent.fill under its on-accent ink (pm 2026-11-29: black wherever white is under
+                // 4.5:1; white on #FF7A1A was 2.6).
+                .foregroundStyle(theme.onAccent(dark: colorScheme == .dark).color)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 11)
-                .background(Capsule().fill(Color.accentColor))
+                .background(Capsule().fill(theme.accentFill(dark: colorScheme == .dark).color))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("chat.webOffer.getKey")
@@ -109,10 +106,10 @@ struct WebSearchOffer: View {
                 // anything is in it.
                 Text("\u{2318}")
                     .scaledFont(size: 13, design: .monospaced)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 Text(model.key.isEmpty ? "paste key" : maskedKey)
                     .scaledFont(size: 13, design: .monospaced)
-                    .foregroundStyle(model.key.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
+                    .foregroundStyle(model.key.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .lineLimitGrowing(1)
                 Spacer(minLength: 8)
                 // A PLAIN BUTTON, not a PasteButton.
@@ -183,7 +180,7 @@ struct WebSearchOffer: View {
             }
             .padding(.top, 9)
             // The accepted line is held for a beat before the card goes.
-            .animation(.easeOut(duration: 0.2), value: model.accepted)
+            .animation(motion.fade.animation, value: model.accepted)
         }
         .padding(.top, 2)
     }
@@ -229,7 +226,7 @@ struct WebSearchOffer: View {
             HStack(alignment: .top) {
                 Text("to answer this")
                     .scaledFont(size: 11, weight: .semibold)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .textCase(.uppercase)
                     .tracking(0.5)
                 Spacer(minLength: 8)
@@ -282,7 +279,7 @@ struct WebSearchOffer: View {
             // decoration — dropping it was the worst part of the first pass.
             Text("privacy: brave sees only the search terms, never your conversation.")
                 .scaledFont(size: 12)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
         }
@@ -321,7 +318,7 @@ private struct OfferPreviewShell<Content: View>: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(caption)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .textCase(.uppercase)
             content
         }

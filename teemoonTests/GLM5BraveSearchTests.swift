@@ -31,6 +31,7 @@ struct GLM5BraveSearchTests {
     /// 1. An environment variable named `envVar`
     /// 2. One of the `files` in the host Mac's home directory (simulator only)
     private func resolveKey(_ envVar: String, files: [String]) -> String? {
+        guard liveKeysAllowed else { return nil }
         let env = ProcessInfo.processInfo.environment
         if let v = env[envVar], !v.isEmpty { return v }
         // SIMULATOR_HOST_HOME points to the real Mac home; NSHomeDirectory() is the sandbox.

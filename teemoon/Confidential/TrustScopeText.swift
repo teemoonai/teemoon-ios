@@ -12,7 +12,7 @@ enum TrustScopeText {
     // (a)
     static let actionLogBound = "action log bound to this enclave's hardware ✓"
     static let actionLogBoundDetail = "the compose manager's own quote signs this log, inside the same enclave as the model."
-    static let actionLogNotBound = "action log not bound: near.ai didn't send the compose manager's quote, so the log below is what near.ai reports, not proven."
+    static let actionLogNotBound = "near.ai gave no signed record of what runs on this enclave, so the list below is what near.ai reports, not proven."
     static let actionLogNotBoundShort = "action log not bound"
     static let actionLogNotChecked = "action log not checked: intel's check couldn't be completed, so the log below is what near.ai reports, not proven."
     static let actionLogNotCheckedShort = "action log not checked"
@@ -34,6 +34,8 @@ enum TrustScopeText {
     static let bootLogAbsent = "boot event log missing: the compose file matches its hash, but that hash isn't tied to the quote."
     static let bootLogMismatch = "boot event log doesn't match the quote. do not trust."
     static let bootLogBanner = "the boot event log doesn't match the model's hardware quote."
+    /// A missing boot record is not a mismatch: never show `bootLogBanner` for it.
+    static let bootRecordMissingBanner = "near.ai didn't send this enclave's boot record, so teemoon can't check how it started. nothing is sent."
     static let osImageInQuoteSuffix = " · in the quote ✓"
 
     // "signed" only once (a) is bound (near-trust-scope).
@@ -126,7 +128,7 @@ extension TrustScopeText {
         switch b {
         case nil: nil
         case .matches: .init(text: bootLogMeasured, detail: bootLogMeasuredDetail, tone: .proven)
-        case .absent: .init(text: bootLogAbsent, tone: .caution)
+        case .absent: .init(text: bootLogAbsent, tone: .broken)   // it blocks the send (TrustScope.hardBreak)
         case .mismatch: .init(text: bootLogMismatch, tone: .broken)
         }
     }

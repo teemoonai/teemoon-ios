@@ -17,7 +17,7 @@ struct SchemaV3MigrationTests {
     }
 
     private func openV3(_ url: URL) throws -> ModelContainer {
-        try ModelContainer(for: Schema(versionedSchema: TeemoonSchemaV3.self), migrationPlan: TeemoonMigrationPlan.self,
+        try ModelContainer(for: Schema(versionedSchema: TeemoonSchemaV4.self), migrationPlan: TeemoonMigrationPlan.self,
                            configurations: ModelConfiguration(url: url))
     }
 

@@ -72,13 +72,13 @@ final class TrustLadderLayoutTests: XCTestCase {
     /// and estimates the rest, so the two disagree — and that difference is
     /// exactly what moved under the scroll on the way to the script.
     func testContentHeightDoesNotDependOnViewportHeight() throws {
-        let (session, store) = PerformanceBenchmarks.offlineVerifiedSession()
+        let (session, store) = OfflineTrustFixtures.offlineVerifiedSession()
 
         let tall = host(rung: .expert, height: 852, session: session, store: store)
         defer { tall.isHidden = true }
         let tallHeight = try XCTUnwrap(scrollView(in: tall)).contentSize.height
 
-        let (session2, store2) = PerformanceBenchmarks.offlineVerifiedSession()
+        let (session2, store2) = OfflineTrustFixtures.offlineVerifiedSession()
         let short = host(rung: .expert, height: 240, session: session2, store: store2)
         defer { short.isHidden = true }
         let shortHeight = try XCTUnwrap(scrollView(in: short)).contentSize.height

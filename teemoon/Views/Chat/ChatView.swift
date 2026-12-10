@@ -16,10 +16,25 @@ struct ChatView: View {
     @Binding var currentThread: Thread?
     @Environment(ChatGeneration.self) var llm
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
+    /// Lift's hairline chrome glyphs in light; nil keeps dark's weight.
+    /// One glyph per action in both modes (pm 2026-11-29, q13; android d3038061): Lift's light strokes in dark too.
+    private var liftGlyphWeight: Font.Weight? { .light }
     #if os(iOS)
     @Environment(ComposerFocus.self) private var composerFocus: ComposerFocus?
     #endif
     @Namespace var bottomID
+    @Environment(ExposureWatch.self) private var exposureWatch: ExposureWatch?
+    /// The near.ai incident's one-time sheet while it is up; IncidentSheetRule decides when it is due.
+    @State private var incidentSheet: IncidentNotice.Notice?
+    private let incidentSeen = IncidentSheetSeen.shared
+    /// Due only while nothing else is presented over the chat: two sheets on one screen fight.
+    private func incidentSheetDue(_ notices: [IncidentNotice.Notice]) -> IncidentNotice.Notice? {
+        guard !showChats, !showSettings, !showActiveModelDetail, keylessProviderToEdit == nil,
+              !showWhereSheet, imageWhere == nil else { return nil }
+        return IncidentSheetRule.sheet(notices, seen: incidentSeen.isSeen)
+    }
     @State private var viewModel: ChatViewModel = {
         let vm = ChatViewModel()
         vm.onPlayHaptic = { Haptics.play() }
@@ -34,6 +49,8 @@ struct ChatView: View {
     @State private var e2eeRetrying = false
     /// Where sheet — option B chip above the composer.
     @State private var showWhereSheet = false
+    /// The chat whose rename sheet is up (a long-press on the title).
+    @State private var renamingThread: Thread?
     /// Detail for the model currently answering, raised by long-pressing the
     /// Where chip.
     @State private var showActiveModelDetail = false
@@ -56,11 +73,24 @@ struct ChatView: View {
     private let pathObserver = NetworkPathObserver.shared
     /// Measured height of the whole bottom inset (note + chip + composer + padding).
     @State private var bottomInsetHeight: CGFloat = 96
+    /// The chat's height at rest with the composer's inset, and the composer's without the mascot's strip (MascotPlacement.shown).
+    @State private var chatRest = ChatRestHeight()
+    @State private var composerHeight: CGFloat = 0
+    /// The composer panel's frame on screen and the screen's width: the theme row's slots and its label's bounds.
+    @State private var panelFrame: CGRect = .zero
+    @State private var screenWidth: CGFloat = 0
+    @Environment(\.trustPresence) private var trustPresence
+    /// The jump character's state: the transcript writes whether the jump is available, the character draws it.
+    @State private var jumpCharacter = JumpCharacterModel()
     /// The Where chip's frame in the inset's own coordinate space. Both edges
     /// matter: the transcript stays crisp above the chip's TOP, and is fully
     /// hidden below its BOTTOM — including the gap before the composer, which is
     /// where text kept bleeding through.
     @State private var chipFrameInInset = CGRect(x: 0, y: 16, width: 0, height: 44)
+    /// The theme pattern's screen-sized frame (global): the empty chat's moon keeps clear of a placed element in it.
+    @State private var patternRoot: CGRect = .zero
+    /// The poster title block's bottom in the window (ConversationView.posterTitleBottom).
+    @State private var posterTitleBottom: CGFloat = 0
     /// Names the inset's coordinate space so the chip can be measured inside it.
     private static let insetSpace = "chatBottomInset"
     /// Shape of the transcript's bottom fade. See `ChatFadeBand`.
@@ -69,7 +99,8 @@ struct ChatView: View {
                      chipBottom: chipFrameInInset.maxY,
                      insetHeight: bottomInsetHeight,
                      chipMinX: chipFrameInInset.minX,
-                     chipWidth: chipFrameInInset.width)
+                     chipWidth: chipFrameInInset.width,
+                     endTrim: MascotPlacement.endTrim(mascotSize, character))
     }
     /// Deep link empty setups into Get (add provider), not Settings.
     @State private var whereOpenToGet = false
@@ -366,34 +397,134 @@ struct ChatView: View {
     }
 
     var chatInput: some View {
-        ChatComposer(viewModel: viewModel, isPromptFocused: $isPromptFocused, onSend: generate,
+        ChatComposer(viewModel: viewModel, isPromptFocused: $isPromptFocused, onSend: { generate() },
                      onChooseImageModel: { imageWhere = ImageWhere() }, rowChips: rowChips, maxLines: panelPolicy.maxLines)
             .onChange(of: providerStore.activeProvider?.localModelID, initial: true) { _, localModelID in
                 viewModel.imageLimit = ChatViewModel.imagesPerSend(localModelID: localModelID)
             }
     }
 
+    /// A trust screen or the send gate is up over the chat: no mascot, no pattern (themes-1.1.md guardrail 8).
+    private var trustPresented: Bool { trustPresence.count > 0 || showE2EEDegradedAlert }
+
+    /// The character drawn: the theme's mascot, or the one the theme row opened from while it is up (the preview changes
+    /// theme, and the composer's strip and the drag must keep theirs).
+    private var character: ThemeMascot? { jumpCharacter.rowCharacter ?? theme.jumpCharacter }
+
+    #if os(iOS)
+    /// Where the theme row goes: equal slots across the panel; each character's home size is what this chat would give it.
+    private var rowLayout: ThemeRowLayout? {
+        guard mascotSize != nil, panelFrame.width > 0 else { return nil }
+        let characters = Themes.shown.compactMap(\.jumpCharacter)
+        guard characters.count == Themes.shown.count else { return nil }
+        let sizes = characters.map {
+            MascotPlacement.shown($0, trustPresented: trustPresented, chat: chatRest.height,
+                                  composer: composerHeight) ?? $0.peek
+        }
+        return ThemeRowLayout(width: panelFrame.width, panelMinX: panelFrame.minX, screenWidth: screenWidth,
+                              characters: characters, homeSizes: sizes, panelMinY: panelFrame.minY)
+    }
+    #endif
+
+    /// The character's size here, or nil (MascotPlacement.shown).
+    private var mascotSize: CGFloat? {
+        MascotPlacement.shown(character, trustPresented: trustPresented,
+                              chat: chatRest.height, composer: composerHeight)
+    }
+
+    #if os(iOS)
+    /// The character with its foot `sink` below the panel's top. Not a zero-height frame: SwiftUI hit-tests inside the
+    /// frame, and a character drawn outside it never got a tap.
+    private func seated(_ character: ThemeMascot, size: CGFloat, part: JumpCharacterView.Part = .whole) -> some View {
+        JumpCharacterView(character: character, size: size, model: jumpCharacter, part: part,
+                          focusComposer: { askForKeyboard() })
+            .padding(.trailing, MascotPlacement.end)
+            .offset(y: JumpCharacterGeometry.sink(size, character) - JumpCharacterGeometry.height(size, character))
+    }
+
+    /// The ground behind the panel across a peeker's columns (its target and the poses' sway), in the panel's shape.
+    private func peekerCover(_ size: CGFloat) -> some View {
+        let sway: CGFloat = 4
+        return RoundedRectangle(cornerRadius: theme.drawnShape.panelRadius, style: .continuous)
+            .fill(theme.groundColor)
+            .mask(alignment: .topTrailing) {
+                Rectangle().frame(width: JumpCharacterGeometry.target(size) + 2 * sway)
+                    .padding(.trailing, MascotPlacement.end - sway)
+            }
+            .allowsHitTesting(false)
+    }
+
+    /// The chat's title block: the plain one in the bar, or a poster's under its own controls row.
+    private func titleBlock(incidentOrange: Bool, poster: PosterStyle?) -> some View {
+        E2EETitleBlock(
+            title: poster != nil && currentThread == nil ? poster!.emptyTitle : chatTitle,
+            state: confidentialSession.chipState,
+            provider: providerStore.activeProvider,
+            // Surface the RED states the plain attestationState can't:
+            // a hard integrity break (sending blocked) and a reply
+            // signature mismatch — so the header never reads greener
+            // than the sheet's hero.
+            isHardFailure: confidentialSession.degradeIsHardFailure,
+            hardwareUnconfirmedButSealed: confidentialSession.sealedButHardwareUnconfirmed,
+            mismatchCount: confidentialSession.effectiveMismatchCount,
+            incidentLockOrange: incidentOrange,
+            heroSeverity: TrustHero.severity(confidentialSession, provider: providerStore.activeProvider, audit: .shared, timedOut: false,
+                                             incidentEveryday: incidentOrange),
+            // The WhereChip above the composer owns the model name.
+            showsModel: false,
+            onRename: currentThread.map { thread in { renamingThread = thread } },
+            poster: poster,
+            date: CanFacts.date(currentThread?.sortedMessages.first?.timestamp),
+            slotWidth: ChatTitleSlot.width(bar: patternRoot.width)
+        )
+    }
+
+    private func posterHeader(_ poster: PosterStyle, incidentOrange: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                if DeviceLayout.current == .phone {
+                    CanControl(systemImage: "list.bullet") { Haptics.play(); showChats.toggle() }
+                }
+                Spacer(minLength: 0)
+                CanControl(systemImage: "gear", id: "chat.settings") { Haptics.play(); showSettings.toggle() }
+            }
+            .padding(.horizontal, 4)
+            titleBlock(incidentOrange: incidentOrange, poster: poster)
+        }
+        .padding(.bottom, 4)
+        // the banner's peek, as the chat's own decor (the header sits outside the chat's environment)
+        .environment(\.chatDecorHidden, trustPresented)
+        .background(theme.groundColor.ignoresSafeArea(edges: .top))
+    }
+
+    #endif
+
+    /// The can face's verdict line: the chip's own caption, only when the starburst would show.
+    private func posterFaceCaption(incidentOrange: Bool) -> String? {
+        let mode = PosterTrust.chipMode(state: confidentialSession.chipState, provider: providerStore.activeProvider,
+                                        isHardFailure: confidentialSession.degradeIsHardFailure,
+                                        hardwareUnconfirmedButSealed: confidentialSession.sealedButHardwareUnconfirmed,
+                                        mismatchCount: confidentialSession.effectiveMismatchCount)
+        return CanFaceCaption.of(mode, incidentOrange: incidentOrange,
+                                 label: TrustVerdict.chipCaption(mode: mode, state: confidentialSession.chipState,
+                                                                 hardwareUnconfirmedButSealed: confidentialSession.sealedButHardwareUnconfirmed))
+    }
+
+    /// The left column: replies · provider · date, only what the chat has.
+    private var posterFacts: String {
+        let messages = currentThread?.sortedMessages ?? []
+        return CanFacts.left(replies: messages.filter { $0.role == .assistant }.count, hasMessages: !messages.isEmpty,
+                             place: providerStore.activeProvider?.name, date: CanFacts.date(messages.first?.timestamp))
+    }
+
     var chatTitle: String {
-        if let currentThread, let first = currentThread.sortedMessages.first {
+        if let currentThread, let first = ThreadListTitle.header(title: currentThread.title,
+            messages: currentThread.sortedMessages.lazy.map { (role: $0.role, content: $0.content) }) {
             #if os(macOS)
-            // A WINDOW TITLE IS NOT A PLACE TO PUT A PARAGRAPH.
-            //
-            // This returned the entire first message. In the title bar that
-            // truncates and looks survivable, which is why it lasted — but the
-            // same string is the app's identity in the Window menu, in Mission
-            // Control, under the Dock icon when minimised, and in ⌘` switching.
-            // A three-line question becomes a menu item wider than the menu.
-            //
-            // `Thread.title` exists and would be the right source, but nothing
-            // in the app ever writes it — the only assignment is the UI-test
-            // fixture seeder — so using it would just render empty. Truncating
-            // the message is the honest fix until titles are generated.
-            //
-            // Cut on a word boundary: "what exactly am I…" reads as an
-            // abbreviation, "what exactly am I trus…" reads as a bug.
-            return Self.windowTitle(from: first.content)
+            // The window title is also the Window menu item: clip it, never a paragraph.
+            return Self.windowTitle(from: first)
             #else
-            return first.content
+            return first
             #endif
         }
         return "chat"
@@ -419,6 +550,11 @@ struct ChatView: View {
     #endif
 
     var body: some View {
+        // Once per pass each: the sheet rule and the title lock read the same notices, and the alert's title, buttons
+        // and message the same ask (it runs the trust verdict and a key conversion).
+        let incidents = confidentialSession.incidentNotices()
+        let e2eeAsk = self.e2eeAsk
+        let incidentOrange = TrustHero.incidentDemotes(incidents, seen: incidentSeen.isSeen)
         NavigationStack {
             // ONE container, not a Group: a Group hands its modifiers to each branch, so the composer's safeAreaInset
             // below was a different view per branch and the first send of a new chat crossfaded two composers
@@ -444,7 +580,22 @@ struct ChatView: View {
                         // hands the idea to the control that will still be
                         // there tomorrow.
                         webChipPointToken += 1
-                    }, fadeBand: fadeBand)
+                    }, fadeBand: fadeBand, posterTitleBottom: theme.poster != nil ? posterTitleBottom : 0)
+                } else if let poster = theme.poster {
+                    // It gives way when the band is short (the keyboard up): the art first (its ground shrinks), then a smaller hero, then
+                    // no hero, then not at all. A face
+                    // taller than the band pushed the controls under the status bar and the composer under the keyboard
+                    // (the maintainer's phone, pm 2026-11-30 14:47; CoconutKeyboardTests).
+                    let caption = posterFaceCaption(incidentOrange: incidentOrange)
+                    ViewThatFits(in: .vertical) {
+                        // CanHero.scales, in order
+                        CanFace(poster: poster, place: providerStore.activeProvider?.name, verifiedCaption: caption, heroScale: 1)
+                        CanFace(poster: poster, place: providerStore.activeProvider?.name, verifiedCaption: caption, heroScale: 0.6)
+                        CanFace(poster: poster, place: providerStore.activeProvider?.name, verifiedCaption: caption, heroScale: -1)
+                        CanFace(poster: poster, place: providerStore.activeProvider?.name, verifiedCaption: caption, heroScale: 0)
+                        Color.clear
+                    }
+                    .padding(.horizontal, poster.columnWidth + 4).padding(.vertical, 4)
                 } else {
                     VStack {
                         Spacer()
@@ -465,13 +616,35 @@ struct ChatView: View {
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                             .frame(width: 32, height: 32)
-                            .foregroundStyle(.quaternary)
+                            .modifier(ClearOfThemeArt(patternRoot: patternRoot))
+                            // Lift: the label at 18 %, as android's moon; Lift's ink leaves `.quaternary` too dark.
+                            .foregroundStyle(LiftStyle.current(colorScheme) == nil ? AnyShapeStyle(.quaternary)
+                                             : AnyShapeStyle(LiftTone.of(theme.light.ink.opacity(0.18))))
                             .accessibilityHidden(true)
                         Spacer()
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                if let poster = theme.poster {
+                    // the can's sides: the chat's own facts, and the approved line
+                    HStack(spacing: 0) {
+                        CanColumn(text: posterFacts, ink: poster.leftColumn, width: poster.columnWidth, poster: poster)
+                        Spacer(minLength: 0)
+                        CanColumn(text: poster.sideLine, ink: poster.rightColumn, width: poster.columnWidth, poster: poster)
+                    }
+                    .padding(.vertical, 4)
+                    .allowsHitTesting(false)
+                }
             }
+            #if os(iOS)
+            .environment(\.chatDecorHidden, trustPresented)
+            // With a character the transcript hands it the jump and draws no chevron.
+            .environment(\.jumpCharacter, mascotSize == nil ? nil : jumpCharacter)
+            // The theme's ground and pattern; the default's dark resolves to systemBackground, the black this screen
+            // always had.
+            .background(ZStack { theme.groundColor; ThemePattern(trustPresented: trustPresented) }.ignoresSafeArea()
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { patternRoot = $0 })
+            #endif
             #if os(macOS)
             // The inspector is opened from a toolbar popover and from a menu
             // command, neither of which carries the scene environment reliably —
@@ -493,20 +666,61 @@ struct ChatView: View {
                 viewModel.prompt = ""
             }
             .chatScrollEdgeEffects()
+            #if os(iOS)
+            // A poster draws its own controls row and title block: no glass bar.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let poster = theme.poster {
+                    posterHeader(poster, incidentOrange: incidentOrange)
+                        // The transcript is full-bleed under it and finds only the bar's title: give it this one's bottom.
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { posterTitleBottom = $0 }
+                }
+            }
+            .toolbar(theme.poster != nil ? .hidden : .automatic, for: .navigationBar)
+            #endif
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                     #if os(iOS)
                     // One panel (docs/COMPOSER_PANEL.md): the chips ride in the composer's bottom row.
                     HStack(alignment: .bottom) { chatInput }
-                    // The fade band starts HERE — at the chip's top edge, not at
-                    // the top of the inset. Measured in the inset's own coordinate
-                    // space rather than derived from padding constants, so it
-                    // can't drift when the padding or the note changes.
+                    .modifier(PosterComposerFrame(poster: theme.poster))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { panelFrame = $0 }
+                    // The jump character at the panel's right, in a strip the inset grows by: a stander whole on the top
+                    // edge in front of the panel (android 87be0217), a peeker BEHIND it with its lower part hidden (pm
+                    // 2026-12-02). Never masked or clipped: z-order hides a peeker's foot, so no frame is ever cut.
+                    // Between the two, the chat's ground in the panel's shape under the peeker's columns: dark's glass
+                    // reads through to what is behind it, and drew a blurred ghost of the hidden part.
+                    .background(alignment: .topTrailing) {
+                        if let size = mascotSize, let character, character.seat == .peek { peekerCover(size) }
+                    }
+                    .background(alignment: .topTrailing) {
+                        if let size = mascotSize, let character, character.seat == .peek { seated(character, size: size, part: .art) }
+                    }
+                    // A long press on it: the theme row, behind the panel across all of it (the chat's ground under the
+                    // panel there, as the peeker's cover), its label and sparkles in front.
+                    .background(alignment: .topLeading) {
+                        if jumpCharacter.row != nil {
+                            RoundedRectangle(cornerRadius: theme.drawnShape.panelRadius, style: .continuous)
+                                .fill(theme.groundColor).allowsHitTesting(false)
+                        }
+                    }
+                    .background(alignment: .topLeading) { ThemeRowView(model: jumpCharacter) }
+                    .overlay(alignment: .topTrailing) {
+                        if let size = mascotSize, let character, character.seat == .stand { seated(character, size: size) }
+                    }
+                    // a peeker's touch, in front of the panel down to its foot
+                    .overlay(alignment: .topTrailing) {
+                        if let size = mascotSize, let character, character.seat == .peek { seated(character, size: size, part: .target) }
+                    }
+                    .overlay(alignment: .topLeading) { ThemeRowLabelView(model: jumpCharacter) }
+                    // The fade band starts HERE, at the panel's top: measured before the mascot's strip, or the
+                    // band's hole and ramp sit a strip above the panel and tear the line passing under the mascot.
                     .onGeometryChange(for: CGRect.self) { proxy in
                         proxy.frame(in: .named(Self.insetSpace))
                     } action: { frame in
                         chipFrameInInset = frame
                     }
+                    .padding(.top, mascotSize.flatMap { size in character.map { MascotPlacement.reserve(size, $0) } } ?? 0)
                     #else
                     // Option B: model·place chip opens Where; title stays trust.
                     HStack {
@@ -590,6 +804,12 @@ struct ChatView: View {
                     }
                     #endif
             }
+            #if os(iOS)
+            // Outside the composer's inset: the mascot's strip must not shrink what decides the strip.
+            .modifier(ChatRestGeometry(rest: $chatRest, screenWidth: $screenWidth))
+            .onChange(of: rowLayout, initial: true) { _, layout in jumpCharacter.rowLayout = layout }
+            .modifier(WakesOnTyping(viewModel: viewModel, model: jumpCharacter))
+            #endif
             .sheet(isPresented: $showActiveModelDetail) {
                 if let model = activeKnownModel {
                     NavigationStack {
@@ -608,6 +828,18 @@ struct ChatView: View {
                     .presentationDetents([.large])
                 }
             }
+            // Every way out (got it, a swipe, an outside tap) counts as seen: the content's onDisappear marks it.
+            .sheet(item: $incidentSheet) { notice in
+                IncidentSheetView(notice: notice, exposedCount: exposureWatch?.state.count ?? 0,
+                                  onShowExposed: { incidentSheet = nil; exposureWatch?.openFilteredRequested = true },
+                                  onGotIt: { incidentSheet = nil })
+                    .trustSurface()
+                    .onDisappear { incidentSeen.markSeen(notice) }
+            }
+            .onChange(of: incidentSheetDue(incidents), initial: true) { _, due in
+                if incidentSheet == nil, let due { incidentSheet = due }
+            }
+            .sheet(item: $renamingThread) { RenameChatSheet(thread: $0) }
             .sheet(item: $keylessProviderToEdit) { provider in
                 AddEditProviderView(mode: .edit(provider))
             }
@@ -687,8 +919,8 @@ struct ChatView: View {
                 } message: {
                     Text("\(providerStore.activeProvider?.name.lowercased() ?? "this provider") needs an api key, and none is saved on this phone. add one under setups, then send again.")
                 }
-                .alert(imageRefusal.title, isPresented: $showImagesUnsupportedAlert) {
-                    ForEach(imageRefusal.buttons, id: \.self) { label in
+                .alert(shownImageRefusal?.title ?? "", isPresented: $showImagesUnsupportedAlert) {
+                    ForEach(shownImageRefusal?.buttons ?? [], id: \.self) { label in
                         switch label {
                         case ImageRefusalAlert.chooseModel: Button(label) { runImageEvent(.alertChooseModel) }
                         case ImageRefusalAlert.sendTextOnly: Button(label) { runImageEvent(.sendWithoutImages) }
@@ -697,27 +929,11 @@ struct ChatView: View {
                         }
                     }
                 } message: {
-                    if !imageRefusal.message.isEmpty { Text(imageRefusal.message) }
+                    if let message = shownImageRefusal?.message, !message.isEmpty { Text(message) }
                 }
                 // 1.0.6's alert (the maintainer, 2026-10-31: "Revert all to 1.0.6"). E2EESendChoice owns the order and the
                 // rule that a hard integrity break offers no send.
-                .alert(e2eeAsk.title, isPresented: $showE2EEDegradedAlert) {
-                    // The buttons carry the kind of the ask they were drawn for; the session's ask may move under the tap.
-                    let ask = e2eeAsk
-                    ForEach(ask.choices, id: \.label) { choice in
-                        switch choice {
-                        case .retryVerification: Button(choice.label) { retryE2EEAndGenerate() }
-                        case .sendAnyway: Button(choice.label, role: choice.isDestructive ? .destructive : nil) { generateBypassing(answering: ask.kind) }
-                        case .sendSealedUnconfirmed: Button(choice.label) { generateBypassing(answering: ask.kind) }
-                        case .dontSend, .wait: Button(choice.label, role: .cancel) {
-                            viewModel.clearPendingRetry()
-                            viewModel.returnGatedQuestion(currentThread: currentThread, modelContext: modelContext)
-                        }
-                        }
-                    }
-                } message: {
-                    Text(e2eeAsk.message)
-                }
+                .background(e2eeAlertAnchor)
                 .onChange(of: confidentialSession.sendPending) {
                     viewModel.settleSentBeforeConfirmed(session: confidentialSession, modelContext: modelContext)
                 }
@@ -746,7 +962,6 @@ struct ChatView: View {
                         MacTrustChip(
                             state: confidentialSession.chipState,
                             isHardFailure: confidentialSession.degradeIsHardFailure,
-                            unpublishedButSealed: confidentialSession.unpublishedOnlyButE2EEIntact,
                             provider: providerStore.activeProvider
                         ) { showTrustPopover.toggle() }
                         .popover(isPresented: $showTrustPopover,
@@ -765,35 +980,19 @@ struct ChatView: View {
                             Button {
                                 Haptics.play()
                                 showChats.toggle()
-                            } label: { Image(systemName: "list.bullet") }
+                            } label: { Image(systemName: "list.bullet").fontWeight(liftGlyphWeight) }
                         }
                     }
                     #if os(iOS)
                     ToolbarItem(placement: .principal) {
-                        E2EETitleBlock(
-                            title: chatTitle,
-                            state: confidentialSession.chipState,
-                            provider: providerStore.activeProvider,
-                            // Surface the RED states the plain attestationState can't:
-                            // a hard integrity break (sending blocked) and a reply
-                            // signature mismatch — so the header never reads greener
-                            // than the sheet's hero.
-                            isHardFailure: confidentialSession.degradeIsHardFailure,
-                            unpublishedButSealed: confidentialSession.unpublishedOnlyButE2EEIntact,
-                            hardwareUnconfirmedButSealed: confidentialSession.sealedButHardwareUnconfirmed,
-                            mismatchCount: confidentialSession.effectiveMismatchCount,
-                            // The WhereChip above the composer owns the model
-                            // name. Two copies on one screen was the cost of
-                            // adding the chip; this is where it gets paid.
-                            showsModel: false
-                        )
+                        titleBlock(incidentOrange: incidentOrange, poster: nil)
                     }
                     #endif
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             Haptics.play()
                             showSettings.toggle()
-                        } label: { Image(systemName: "gear") }
+                        } label: { Image(systemName: "gear").fontWeight(liftGlyphWeight) }
                             .accessibilityIdentifier("chat.settings")
                     }
                     #elseif os(macOS)
@@ -818,6 +1017,7 @@ struct ChatView: View {
                 // A share waiting in the inbox opens after that, in a new chat (docs/SHARE_IN.md).
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     guard phase == .active else { return }
+                    viewModel.appBecameActive()
                     if let message = viewModel.interruptedUserMessage(in: currentThread, llm: llm) {
                         retry(from: message)
                     }
@@ -836,6 +1036,34 @@ struct ChatView: View {
     }
 
     private var e2eeAsk: E2EEAsk { viewModel.e2eeAsk(session: confidentialSession) }
+
+    /// The send gate's system alert, on a clear view of its own so its tint reaches the alert's buttons, not the chat.
+    private var e2eeAlertAnchor: some View {
+        Color.clear.alert(e2eeAsk.title, isPresented: $showE2EEDegradedAlert) {
+            // The buttons carry the kind of the ask they were drawn for; the session's ask may move under the tap.
+            let ask = e2eeAsk
+            ForEach(ask.choices, id: \.label) { choice in
+                switch choice {
+                case .retryVerification: Button(choice.label) { retryE2EEAndGenerate() }
+                case .sendAnyway: Button(choice.label, role: choice.isDestructive ? .destructive : nil) { generateBypassing(answering: ask.kind) }
+                case .sendSealedUnconfirmed: Button(choice.label) { generateBypassing(answering: ask.kind) }
+                case .dontSend, .wait: Button(choice.label, role: .cancel) {
+                    viewModel.clearPendingRetry()
+                    viewModel.returnGatedQuestion(currentThread: currentThread, modelContext: modelContext)
+                }
+                // The draft goes back to the composer; the setup's form holds its key.
+                case .fixKey: Button(choice.label) {
+                    viewModel.clearPendingRetry()
+                    viewModel.returnGatedQuestion(currentThread: currentThread, modelContext: modelContext)
+                    keylessProviderToEdit = providerStore.activeProvider
+                }
+                }
+            }
+        } message: {
+            Text(e2eeAsk.message)
+        }
+        .tint(theme.alertTint)
+    }
 
     /// "waiting for wi-fi" for a parked phone download, else nil (show progress).
     private var arrivingWaitingLabel: String? {
@@ -908,7 +1136,10 @@ struct ChatView: View {
     @State private var shareKeyboardPending = false
     #endif
 
-    private var imageRefusal: ImageRefusalAlert {
+    /// Taken when the alert is raised: body must not read the draft, or the whole chat screen re-runs on every keystroke.
+    @State private var shownImageRefusal: ImageRefusalAlert?
+
+    private func imageRefusal() -> ImageRefusalAlert {
         let provider = providerStore.activeProvider
         let name = provider.map { WhereProviderPresentation.chipLabel(for: $0) } ?? "this model"
         if let id = provider?.localModelID, PhoneImageMemory.refused(modelID: id) {
@@ -966,7 +1197,9 @@ struct ChatView: View {
             switch effect {
             case .openWhere: showWhereSheet = true
             case .openWhereReadsImages: imageWhere = ImageWhere()
-            case .showRefusedAlert: showImagesUnsupportedAlert = true
+            case .showRefusedAlert:
+                shownImageRefusal = imageRefusal()
+                showImagesUnsupportedAlert = true
             case .removeAll: viewModel.pendingImages.removeAll()
             case .sendText: generate()
             case .openAttachSheet, .openAttachSheetCantSee, .closeAttachSheet, .attach, .remove, .sendImages: break
@@ -974,25 +1207,34 @@ struct ChatView: View {
         }
     }
 
-    private func generate() {
+    private func generate(reread: Bool = false) {
         presentSend(viewModel.prepareSend(
             hasProvider: providerStore.activeProvider != nil,
             hasKey: activeProviderHasKey,
             isDownloading: arrival != nil,
             trust: confidentialSession.sendPolicyAfterConfirmations,
             seesImages: providerStore.activeProvider?.modelSeesImages ?? false
-        )) { performGenerate() }
+        ), again: reread ? nil : { generate(reread: true) }) { performGenerate() }
     }
 
-    /// Present the matching alert, or run `ready`.
-    private func presentSend(_ prep: ChatViewModel.SendPrep, ready: () -> Void) {
+    /// Present the matching alert, or run `ready`. `again`: a confirm/block gate asks near.ai once more first, then
+    /// re-reads through it (nil on the re-read): ChatViewModel.refetchBeforeAsk.
+    private func presentSend(_ prep: ChatViewModel.SendPrep, again: (() -> Void)? = nil, ready: () -> Void) {
         switch prep {
         case .blockedEmptyPrompt, .blockedImagesLoading, .blockedTooManyImages: return
         case .blockedImagesUnsupported: recheckHomeImagesThenRefuse()
         case .blockedNoProvider: showNoProviderAlert = true
         case .blockedNoKey: showNoKeyAlert = true
         case .blockedDownloading: showDownloadingAlert = true
-        case .confirmE2EE, .blockedE2EE: showE2EEDegradedAlert = true
+        case .confirmE2EE, .blockedE2EE:
+            guard let again else { showE2EEDegradedAlert = true; return }
+            Task {
+                switch await viewModel.refetchBeforeAsk(session: confidentialSession) {
+                case .askNow: showE2EEDegradedAlert = true
+                case .readAgain: again()
+                case .drop: break
+                }
+            }
         case .ready: ready()
         }
     }
@@ -1062,7 +1304,7 @@ struct ChatView: View {
         viewModel.reverify(currentThread: currentThread, modelContext: modelContext)
         let captured = viewModel.reverifyCapture(in: currentThread)
         e2eeRetrying = true
-        confidentialSession.refreshAttestation()
+        confidentialSession.retryVerification()
         Task {
             await confidentialSession.attestationOutcome(waitingUpTo: .seconds(10))
             e2eeRetrying = false
@@ -1098,7 +1340,7 @@ struct ChatView: View {
         retry(from: question, effort: .thinkHarder)
     }
 
-    private func retry(from message: Message, effort: ReasoningEffort = .chatDefault) {
+    private func retry(from message: Message, effort: ReasoningEffort = .chatDefault, reread: Bool = false) {
         let prep = viewModel.prepareSend(
             hasProvider: providerStore.activeProvider != nil,
             hasKey: activeProviderHasKey,
@@ -1109,7 +1351,9 @@ struct ChatView: View {
         if prep == .confirmE2EE || prep == .blockedE2EE {
             viewModel.holdRetryForAlert(message, effort: effort)
         }
-        presentSend(prep) { performRetry(from: message, effort: effort) }
+        presentSend(prep, again: reread ? nil : { retry(from: message, effort: effort, reread: true) }) {
+            performRetry(from: message, effort: effort)
+        }
     }
 
     private func performRetry(from message: Message, acceptedDegrade: Bool = false,
@@ -1281,6 +1525,24 @@ struct ChatView: View {
 private struct PanelHitArea: ViewModifier {
     func body(content: Content) -> some View {
         content.padding(.horizontal, 5).frame(minHeight: 44).contentShape(Rectangle())
+    }
+}
+#endif
+
+#if os(iOS)
+/// The chat's height at rest (ChatRestHeight) and the screen's width.
+private struct ChatRestGeometry: ViewModifier {
+    @Binding var rest: ChatRestHeight
+    @Binding var screenWidth: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                    .flatMap(\.windows).first { $0.isKeyWindow }
+                rest.measured(frame, safeBottom: window.map { $0.bounds.height - $0.safeAreaInsets.bottom })
+                screenWidth = frame.maxX
+            }
     }
 }
 #endif

@@ -145,8 +145,7 @@ final class TranscriptHandoffTests: XCTestCase {
         collection.setNeedsLayout()
         settle(window, passes: 1)
         guard let started = collection.glide else { return XCTFail("the move did not glide") }
-        XCTAssertTrue(started.eased, "a reserve-sized move must ease")
-        XCTAssertEqual(started.duration, PinningCollectionView.jumpGlideDuration)
+        XCTAssertEqual(started.curve, .spring(FollowGlide.jumpSpring), "a reserve-sized move takes the send's spring")
         XCTAssertEqual(started.to, collection.maxContentOffsetY, accuracy: 0.5)
 
         // Past the 40ms pin floor, the next passes must leave that glide alone.
@@ -155,15 +154,78 @@ final class TranscriptHandoffTests: XCTestCase {
         settle(window, passes: 2)
         XCTAssertEqual(collection.glide, started, "the throttled pin re-issued the glide")
 
-        // A wrap is still the linear 120ms glide.
+        // A wrap takes the follow's spring.
         Thread.sleep(forTimeInterval: 0.3)
         collection.abandonGlide()
         collection.contentOffset.y = collection.maxContentOffsetY - 23
         collection.setNeedsLayout()
         settle(window, passes: 1)
         guard let wrap = collection.glide else { return XCTFail("the wrap did not glide") }
-        XCTAssertFalse(wrap.eased)
-        XCTAssertEqual(wrap.duration, PinningCollectionView.followGlideDuration)
+        XCTAssertEqual(wrap.curve, .spring(FollowGlide.followSpring))
+    }
+
+    /// Velocity of a glide at `t`, by finite difference — the same on every curve the glide has had. Keep `h` tiny:
+    /// a re-aim steps the acceleration (~70k pt/s² for 46pt), and at 1 ms that alone reads as a 30 pt/s jump.
+    private func speed(_ glide: FollowGlide, at t: CFTimeInterval, before: Bool) -> CGFloat {
+        let h: CFTimeInterval = 0.00001
+        return before ? (glide.offset(at: t) - glide.offset(at: t - h)) / CGFloat(h)
+                      : (glide.offset(at: t + h) - glide.offset(at: t)) / CGFloat(h)
+    }
+
+    /// A send's move is moving on its first 120 Hz frame. The 0.40 s smoothstep covered 0.1% there: an ease-in the
+    /// eye reads as the content lagging the tap.
+    func testASendMoveIsMovingOnItsFirstFrame() {
+        let existing = rows(20)
+        let (window, _, collection) =
+            host(transcript(items: existing, generating: true, interrupted: false, streaming: true))
+        Thread.sleep(forTimeInterval: 0.6)
+        collection.abandonGlide()
+        collection.contentOffset.y = collection.maxContentOffsetY
+        settle(window)
+        collection.contentOffset.y = collection.maxContentOffsetY - 475
+        collection.setNeedsLayout()
+        settle(window, passes: 1)
+        guard let move = collection.glide else { return XCTFail("the move did not glide") }
+        let firstFrame = (move.offset(at: move.start + 1.0 / 120) - move.from) / (move.to - move.from)
+        XCTAssertGreaterThanOrEqual(firstFrame, Self.sendFirstFrameMin, "first 120 Hz frame covers \(firstFrame)")
+        XCTAssertEqual(move.offset(at: move.start + 5), move.to, accuracy: 0.5)
+    }
+
+    static let sendFirstFrameMin: CGFloat = 0.02
+
+    /// A follow whose target moves mid-glide keeps the speed it had. Device trace 2026-11-26: the streaming
+    /// follow restarted its 0.12 s ramp six times in 0.5 s, and each restart changed the speed in one frame.
+    func testAFollowWhoseTargetMovesMidGlideKeepsItsSpeed() {
+        let existing = rows(20)
+        let (window, _, collection) =
+            host(transcript(items: existing, generating: true, interrupted: false, streaming: true))
+        Thread.sleep(forTimeInterval: 0.6)
+        collection.abandonGlide()
+        collection.contentOffset.y = collection.maxContentOffsetY
+        settle(window)
+        collection.contentOffset.y = collection.maxContentOffsetY - 23
+        collection.setNeedsLayout()
+        settle(window, passes: 1)
+        guard let wrap = collection.glide else { return XCTFail("the wrap did not glide") }
+        // Two more wraps land while it is in flight: the end moves 46pt. Past the 40ms pin floor. The growth rides
+        // the trailing-view pass, which rewrites the reserve on every layout (a bare inset write is undone).
+        let reserve = collection.layoutTrailingView
+        collection.layoutTrailingView = { [weak collection] in
+            reserve?()
+            collection?.contentInset.bottom += 46
+        }
+        Thread.sleep(forTimeInterval: 0.05)
+        collection.setNeedsLayout()
+        settle(window, passes: 1)
+        guard let next = collection.glide, next != wrap else {
+            return XCTFail("the moved end left the glide alone (to \(collection.glide?.to ?? -1), end \(collection.maxContentOffsetY))")
+        }
+        XCTAssertEqual(next.to, collection.maxContentOffsetY, accuracy: 0.5)
+        let t = next.start
+        XCTAssertEqual(next.offset(at: t), wrap.offset(at: t), accuracy: 0.5, "the re-aim stepped the offset")
+        let before = speed(wrap, at: t, before: true), after = speed(next, at: t, before: false)
+        XCTAssertEqual(after, before, accuracy: max(10, abs(before) * 0.05),
+                       "speed \(before) pt/s before the re-aim, \(after) after")
     }
 
     // MARK: - The regression
@@ -187,7 +249,7 @@ final class TranscriptHandoffTests: XCTestCase {
         // pinning it makes the test fail for reasons that have nothing to do
         // with the reader being moved.
         let reading = collection.contentOffset.y
-        XCTAssertLessThan(reading + collection.bounds.height, collection.contentSize.height,
+        XCTAssertLessThan(reading + collection.bounds.height, collection.cellsEnd,
                           "fixture: the reader should be above the answer, inside drawn content")
 
         let reply = TranscriptItem.message(UUID())
@@ -204,7 +266,7 @@ final class TranscriptHandoffTests: XCTestCase {
     /// it — measured from the newest text, which is the only thing that
     /// survives the hand-off intact.
     ///
-    /// Their offset is past `contentSize` — they are looking at the trailing
+    /// Their offset is past the cells — they are looking at the trailing
     /// streaming view, which lives in reserved inset. At the hand-off that
     /// view goes and the reply becomes a cell that contributes its height
     /// only once REALISED — and it cannot realise, because it is carried at
@@ -227,7 +289,7 @@ final class TranscriptHandoffTests: XCTestCase {
         let (window, controller, collection) =
             host(transcript(items: existing, generating: true, interrupted: false, streaming: true))
 
-        // Past `contentSize`: inside the streaming view's reserved space.
+        // Past the cells: inside the streaming view.
         controller.rootView = transcript(items: existing, generating: true,
                                          interrupted: true, streaming: true)
         settle(window)
@@ -237,7 +299,7 @@ final class TranscriptHandoffTests: XCTestCase {
         // fixture's own behaviour and not the property being measured.
         collection.contentOffset.y = collection.maxContentOffsetY - 900
         let reading = collection.contentOffset.y
-        XCTAssertGreaterThan(reading + collection.bounds.height, collection.contentSize.height,
+        XCTAssertGreaterThan(reading + collection.bounds.height, collection.cellsEnd,
                              "fixture: the reader should be inside the streaming view")
 
 
@@ -390,14 +452,6 @@ final class TranscriptHandoffTests: XCTestCase {
     /// out-of-band trace analyzer counts and the UIKit transcript's
     /// target is zero of.
     /// The trailing streaming view's height, or 0 when it is not mounted.
-    /// Read off the scroll view's own subviews so the test does not need the
-    /// controller — the host is a plain subview by design.
-    private func controllerStreamingHeight(_ collection: PinningCollectionView) -> CGFloat {
-        collection.subviews
-            .filter { !($0 is UICollectionViewCell) && $0.frame.height > 1 }
-            .map(\.frame.height).max() ?? 0
-    }
-
     private func assertNothingBlank(_ collection: PinningCollectionView,
                                     _ when: String,
                                     file: StaticString = #filePath, line: UInt = #line) {
@@ -407,14 +461,12 @@ final class TranscriptHandoffTests: XCTestCase {
         // version of this assertion did that and passed against a screen that
         // was demonstrably blank. The fixture draws no chrome, so the real end
         // of drawn content IS `contentSize.height` here.
-        // The streaming host, while mounted, is REAL CONTENT living in the
-        // space `contentInset.bottom` reserves — the same split
-        // `recordGeometry` makes for the trace. Chrome is not content, but
-        // the transcript legitimately scrolls under it.
+        // The streaming host, while mounted, is REAL CONTENT counted in
+        // `contentSize` (TranscriptLayout.trailingInk). Chrome is not content,
+        // but the transcript legitimately scrolls under it.
         let viewportBottom = collection.contentOffset.y + collection.bounds.height
         let chrome = collection.window?.safeAreaInsets.bottom ?? 0
-        let drawnEnd = collection.contentSize.height
-            + (controllerStreamingHeight(collection)) + chrome
+        let drawnEnd = collection.contentSize.height + chrome
         XCTAssertLessThanOrEqual(viewportBottom, drawnEnd + 1,
             "\(when): the viewport is \(Int(viewportBottom - drawnEnd))pt past the last "
             + "drawn content — that band is blank",
@@ -465,6 +517,11 @@ final class TranscriptHandoffTests: XCTestCase {
         XCTAssertEqual(collection.contentOffset.y, collection.maxContentOffsetY, accuracy: 2,
                        "a following reader should end the turn at the end of the content")
     }
+}
+
+extension PinningCollectionView {
+    /// Where the cells end: `contentSize` also carries the stream and the card (TranscriptLayout.trailingInk).
+    var cellsEnd: CGFloat { (collectionViewLayout as? TranscriptLayout)?.cellsHeight ?? contentSize.height }
 }
 
 #endif

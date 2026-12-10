@@ -16,7 +16,7 @@ struct AttestationSummaryTests {
         modelQuoteVerification: TDXVerificationResult?? = nil,
         fetchedAt: Date = Date()
     ) -> AttestationRecord {
-        AttestationRecord(
+        var record = AttestationRecord(
             composeHash: base.composeHash,
             mrtd: base.mrtd,
             osImageHash: base.osImageHash,
@@ -34,6 +34,9 @@ struct AttestationSummaryTests {
             fetchedAt: fetchedAt,
             providerID: base.providerID
         )
+        // The gateway's TLS evidence decides which report_data layout binds the signer (C1).
+        record.gatewayTLS = base.gatewayTLS
+        return record
     }
 
     /// Builds a summary with sensible defaults for the healthy live case.
@@ -80,8 +83,7 @@ struct AttestationSummaryTests {
         #expect(summary.checksTotal == 7)
         #expect(summary.checksPassed == 7)
         #expect(summary.allChecksPassed)
-        #expect(summary.headerTitle == "end-to-end encrypted")
-        #expect(summary.timestampText == "verified just now")
+        #expect(summary.timestampText == "checked just now")
     }
 
     @Test func allChecksPass_includesResponseSignaturesOnceSeen() {
@@ -122,7 +124,6 @@ struct AttestationSummaryTests {
         #expect(summary.checksTotal == 7)
         #expect(summary.checksPassed == 6)
         #expect(!summary.allChecksPassed)
-        #expect(summary.headerTitle == "verified hardware")
     }
 
     @Test func e2eeFailed_lastRequestPlaintext_withoutReason() {
@@ -153,7 +154,7 @@ struct AttestationSummaryTests {
     @Test func attestationFetchFailed_appendsStaleNote() {
         let summary = makeSummary(attestation: clone(.preview), attestationFetchFailed: true)
 
-        #expect(summary.timestampText == "verified just now (refresh failed)")
+        #expect(summary.timestampText == "checked just now (refresh failed)")
         // Fetch failure alone doesn't flip the checks — they reflect the last record.
         #expect(summary.allChecksPassed)
     }
@@ -198,6 +199,7 @@ struct AttestationSummaryTests {
         let record = clone(.preview)
         let summary = makeSummary(attestation: record)
         let text = summary.shareText(
+            verdictOk: true,
             e2eeMessageCount: 14,
             verifiedResponseCount: 7,
             mismatchedResponseCount: 0
@@ -231,6 +233,7 @@ struct AttestationSummaryTests {
     @Test func shareText_noCounts_omitsSessionBlock() {
         let summary = makeSummary(attestation: clone(.preview))
         let text = summary.shareText(
+            verdictOk: true,
             e2eeMessageCount: 0,
             verifiedResponseCount: 0,
             mismatchedResponseCount: 0
@@ -245,6 +248,7 @@ struct AttestationSummaryTests {
     @Test func shareText_noRecord_returnsPlaceholder() {
         let summary = makeSummary(attestation: nil, state: .degraded)
         let text = summary.shareText(
+            verdictOk: false,
             e2eeMessageCount: 0,
             verifiedResponseCount: 0,
             mismatchedResponseCount: 0
@@ -325,7 +329,7 @@ struct AttestationSummaryProvenanceTests {
         let oneOfTwo = makeSummary(imageProvenance: .incomplete(verified: [other], failures: [failure], thirdParty: []))
         let texts = [one, two, oneOfOne, oneOfTwo].flatMap {
             [$0.provenanceDetail, $0.provenanceEvidence ?? "",
-             $0.shareText(e2eeMessageCount: 0, verifiedResponseCount: 0, mismatchedResponseCount: 0)]
+             $0.shareText(verdictOk: true, e2eeMessageCount: 0, verifiedResponseCount: 0, mismatchedResponseCount: 0)]
         }
         #expect(!texts.contains { $0.contains("(s)") })
 
@@ -337,7 +341,7 @@ struct AttestationSummaryProvenanceTests {
         #expect(two.provenanceEvidence?.hasPrefix("2 images →") == true)
         #expect(oneOfOne.provenanceDetail.hasPrefix("1 of 1 near.ai image unverified"))
         #expect(oneOfTwo.provenanceDetail.hasPrefix("1 of 2 near.ai images unverified"))
-        let report = one.shareText(e2eeMessageCount: 0, verifiedResponseCount: 0, mismatchedResponseCount: 0)
+        let report = one.shareText(verdictOk: true, e2eeMessageCount: 0, verifiedResponseCount: 0, mismatchedResponseCount: 0)
         #expect(report.contains("Verified (1 near.ai image, 1 third-party sidecar digest-pinned)"))
     }
 

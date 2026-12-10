@@ -67,19 +67,32 @@ final class NetworkPathObserver {
             let constrained = path.isConstrained
             DiagLog.note("[path] status=\(path.status) expensive=\(path.isExpensive) constrained=\(path.isConstrained) wifi=\(path.usesInterfaceType(.wifi)) cellular=\(cellular)")
             Task { @MainActor in
-                guard let self else { return }
-                // Route re-evaluations repeat the same answer; a same-value
-                // write to an @Observable property is still an invalidation.
-                guard satisfied != self.isSatisfied || expensive != self.isExpensive
-                    || cellular != self.isCellular || constrained != self.isConstrained else { return }
-                self.isSatisfied = satisfied
-                self.isExpensive = expensive
-                self.isCellular = cellular
-                self.isConstrained = constrained
-                for handler in self.onChange { handler(self.isMobileData, constrained) }
+                self?.apply(satisfied: satisfied, expensive: expensive, cellular: cellular, constrained: constrained)
             }
         }
         monitor.start(queue: queue)
+    }
+
+    /// Called on the main actor on each unsatisfied → satisfied edge of the path (not at registration).
+    private var onReturn: [() -> Void] = []
+
+    func addReturnHandler(_ handler: @escaping () -> Void) {
+        onReturn.append(handler)
+    }
+
+    /// One path reading. Internal for the edge test.
+    func apply(satisfied: Bool, expensive: Bool, cellular: Bool, constrained: Bool) {
+        // Route re-evaluations repeat the same answer; a same-value
+        // write to an @Observable property is still an invalidation.
+        guard satisfied != isSatisfied || expensive != isExpensive
+            || cellular != isCellular || constrained != isConstrained else { return }
+        let returned = satisfied && !isSatisfied
+        isSatisfied = satisfied
+        isExpensive = expensive
+        isCellular = cellular
+        isConstrained = constrained
+        for handler in onChange { handler(isMobileData, constrained) }
+        if returned { for handler in onReturn { handler() } }
     }
 
     /// Preview/test seam: a fixed answer, and no monitor started. The offline

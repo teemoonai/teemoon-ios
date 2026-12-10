@@ -46,7 +46,8 @@ struct StreamingMarkdownView: View {
                 let rendered = (index == blocks.count - 1 && !split.tail.isEmpty)
                     ? MarkdownStreamSplitter.displayTail(block)
                     : block
-                StructuredText.cached(rendered)
+                // on a poster panel, the landed reply's numbers and inks from the first token (TranscriptMarkdownText)
+                TranscriptMarkdownText(markdown: rendered)
                     .modifier(FadeInOnAppear(active: fadingText.map { fades(block, in: $0) } ?? false))
                     .padding(.top, index == 0 ? 0 : gap(blocks[index - 1], block))
             }
@@ -65,6 +66,7 @@ struct StreamingMarkdownView: View {
 
 /// Opacity only: a layout animation here would move the transcript under a reader (see StreamingMessageView).
 private struct FadeInOnAppear: ViewModifier {
+    @Environment(\.themeMotion) private var motion
     let active: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = false
@@ -74,7 +76,7 @@ private struct FadeInOnAppear: ViewModifier {
             .opacity(active && !visible && !reduceMotion ? 0 : 1)
             .onAppear {
                 guard active, !reduceMotion else { return }
-                withAnimation(.easeOut(duration: StreamReveal.fadeMs / 1000)) { visible = true }
+                withAnimation(motion.paragraphFade.animation) { visible = true }
             }
     }
 }

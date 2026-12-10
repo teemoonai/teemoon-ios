@@ -1,0 +1,111 @@
+//
+//  ThemeProofClipUITests.swift
+//  teemoonUITests
+//
+//  The appearance grid's proof clip (the maintainer's pick "A", 2026-12-01; workspace rule: every visible change is shown).
+//  Set up off the clip: nap cat, one turn sent. The clip: settings → appearance, whose first thing is the theme grid →
+//  mochi (the page and the chat above the sheet turn) → teemoon (they turn again), both on the first screen. Fake server and fake data only
+//  (`--uitesting` on the simulator, never a phone). Prints a TAPLOG line per tap (epoch seconds, points) and one at the
+//  clip's start and end, for pm/tools/feature_video.py; the recording runs outside the test.
+//
+
+import XCTest
+
+final class ThemeProofClipUITests: XCTestCase {
+    private var server: EmbeddedFakeSSEServer!
+    private var logging = false
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        server = try EmbeddedFakeSSEServer(lines: 1, delay: 0.005)
+        server.replies = ["the moon is a waxing crescent tonight."]
+    }
+
+    override func tearDown() {
+        server?.stop()
+        server = nil
+        super.tearDown()
+    }
+
+    private func log(_ phase: String) {
+        print(String(format: "TAPLOG {\"epoch\": %.3f, \"phase\": \"%@\"}", Date().timeIntervalSince1970, phase))
+    }
+
+    private func tap(_ e: XCUIElement, _ what: String) {
+        if logging {
+            print(String(format: "TAPLOG {\"epoch\": %.3f, \"phase\": \"tap\", \"what\": \"%@\", \"x\": %.1f, \"y\": %.1f}",
+                         Date().timeIntervalSince1970, what, e.frame.midX, e.frame.midY))
+        }
+        e.tap()
+    }
+
+    private func pause(_ s: TimeInterval) { RunLoop.current.run(until: Date().addingTimeInterval(s)) }
+
+    private func openAppearance(_ app: XCUIApplication) {
+        tap(app.buttons["chat.settings"].firstMatch, "settings")
+        XCTAssertTrue(app.navigationBars["settings"].waitForExistence(timeout: 5), "settings did not open")
+        tap(app.staticTexts["appearance"].firstMatch, "appearance")
+        XCTAssertTrue(app.descendants(matching: .any)["appearance.theme"].firstMatch.waitForExistence(timeout: 5), "no theme grid")
+    }
+
+    private func pick(_ app: XCUIApplication, _ id: String) {
+        let cell = app.buttons["theme.grid.\(id)"].firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 5), "no \(id) cell")
+        // below the half-height sheet's fold: scrolled up first, so the logged tap is where the finger lands
+        for _ in 0..<6 where !(cell.isHittable && cell.frame.maxY < app.frame.height - 40) {
+            app.collectionViews.firstMatch.swipeUp(velocity: .slow)
+            pause(0.3)
+        }
+        tap(cell, id)
+        XCTAssertTrue(cell.isSelected, "\(id) is not selected after the tap")
+    }
+
+    private func close(_ app: XCUIApplication) {
+        let gear = app.buttons["chat.settings"].firstMatch
+        let closeButton = app.buttons["settings.close"]
+        // appearance's own back (the chat's bar is on screen above the half-height sheet too)
+        let page = app.navigationBars["appearance"]
+        if page.exists {
+            tap(page.buttons.firstMatch, "back")
+            _ = closeButton.waitForExistence(timeout: 3)
+            pause(0.6)
+        }
+        tap(closeButton, "close")
+        let deadline = Date().addingTimeInterval(8)
+        while !(gear.exists && gear.isHittable) && Date() < deadline { pause(0.2) }
+        XCTAssertTrue(gear.exists && gear.isHittable, "the chat did not come back")
+    }
+
+    func testGridPicksMochiThenTeemoon() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitesting", "-appColorScheme", "light"]
+        app.launchEnvironment = ["UITEST_SEED_LOCAL_ENDPOINT": server.baseURL, "UITEST_SEED_LOCAL_MODEL": "fake-model"]
+        app.launch()
+        XCTAssertTrue(app.buttons["chat.settings"].waitForExistence(timeout: 20), "the chat did not open")
+        // set-up, off the clip: nap cat, and one turn sent (the send drops the keyboard)
+        openAppearance(app)
+        pick(app, "napCat")
+        close(app)
+        let composer = app.descendants(matching: .any)["chat.composer"].firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 5), "no composer")
+        composer.tap()
+        composer.typeText("what's the moon doing tonight?")
+        app.buttons["chat.send"].firstMatch.tap()
+        _ = app.buttons["chat.stop"].waitForNonExistence(timeout: 20)
+        if app.keyboards.firstMatch.exists { app.swipeDown(velocity: .slow) }
+        pause(1.5)
+        // the clip
+        logging = true
+        log("start")
+        pause(0.4)
+        openAppearance(app)
+        pause(0.8)
+        pick(app, "mochi")
+        pause(1.0)
+        pick(app, "teemoon")
+        pause(1.2)
+        log("end")
+        logging = false
+        close(app)
+    }
+}

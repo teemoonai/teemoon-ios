@@ -58,6 +58,8 @@ final class ChatGeneration {
     /// Bumped per turn; a callback carrying an older one belongs to a stopped turn and changes nothing.
     @ObservationIgnored private(set) var turnToken = 0
     var lastRequestDebugInfo: LastRequestDebugInfo? = nil
+    /// Each chat's title request (docs/CHAT_TITLES.md), its own card below the turn's. `generate` never touches it.
+    var titleRequestDebugInfo: [UUID: TitleRequestDebug] = [:]
     var groundingSources: [GroundingSource] = []
     var searchQueries: [String] = []
     var isExecutingTools: Bool = false
@@ -192,6 +194,34 @@ final class ChatGeneration {
     @ObservationIgnored
     var onFirstToken: ((Provider) -> Void)?
 
+    /// The system APIs that keep a reply alive off screen. Tests set a fake.
+    @ObservationIgnored var backgroundScheduler: any ReplyBackgroundScheduling = SystemReplyBackgroundScheduler.shared
+    /// The current turn's background time; nil between turns.
+    @ObservationIgnored private(set) var replyLease: ReplyBackgroundLease?
+
+    /// Takes background time for a new turn (BackgroundReplyPolicy); a previous turn's lease ends here.
+    @discardableResult
+    func holdInBackground(onDevice: Bool) -> ReplyBackgroundLease {
+        replyLease?.end()
+        let lease = ReplyBackgroundLease(turnID: UUID(), onDevice: onDevice, scheduler: backgroundScheduler) {
+            [weak self] in
+            for step in BackgroundReplyPolicy.onExpiry {
+                switch step {
+                case .markBackgroundTimeExpired: self?.backgroundTimeExpired = true
+                case .stopTurn: self?.stop()
+                case .releaseSystemTask: break   // the lease's own step
+                }
+            }
+        }
+        replyLease = lease
+        return lease
+    }
+
+    func release(_ lease: ReplyBackgroundLease) {
+        lease.end()
+        if replyLease === lease { replyLease = nil }
+    }
+
     func stop() {
         isThinking = false
         cancelled = true
@@ -294,13 +324,9 @@ final class ChatGeneration {
             resumeStopped()
         }
 
-        let bgTask = BackgroundWork.begin("LLM Inference") { [weak self] in
-            Task { @MainActor in
-                self?.backgroundTimeExpired = true
-                self?.stop()
-            }
-        }
-        defer { BackgroundWork.end(bgTask) }
+        // The view-model holds one from Send; a direct caller gets its own for this call.
+        let ownLease = replyLease == nil ? holdInBackground(onDevice: provider.isLocal) : nil
+        defer { if let ownLease { release(ownLease) } }
 
         // An empty reply row (the live one, or a turn that failed before any text) is never history.
         let allMessages = superseding.history(thread.sortedMessages).filter {
@@ -426,6 +452,7 @@ final class ChatGeneration {
             var snapshotCount = 0
             for try await snapshot in stream {
                 guard let self, !self.cancelled else { break }
+                self.replyLease?.tick()
                 if self.firstTokenTime == nil {
                     self.firstTokenTime = Date()
                     // `provider` is the one this generation actually ran on,

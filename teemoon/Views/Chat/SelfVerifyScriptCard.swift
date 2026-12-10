@@ -13,6 +13,7 @@ import SwiftUI
 /// crashed the app on device (`tuple_initializeWithCopy` → `swift_retain`).
 /// Do not fold it back into an `extension TrustLadderView`.
 struct SelfVerifyScriptCard: View {
+    @Environment(\.themeMotion) private var motion
     let script: String
 
     @State private var copied = false
@@ -100,10 +101,10 @@ struct SelfVerifyScriptCard: View {
     private var copyButton: some View {
         Button {
             Clipboard.copy(script)
-            withAnimation(Motion.swap) { copied = true }
+            withAnimation(motion.swap.animation) { copied = true }
             Task {
                 try? await Task.sleep(nanoseconds: 1_600_000_000)
-                await MainActor.run { withAnimation(Motion.swap) { copied = false } }
+                await MainActor.run { withAnimation(motion.swap.animation) { copied = false } }
             }
         } label: {
             HStack(spacing: 5) {

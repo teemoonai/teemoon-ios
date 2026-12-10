@@ -1,0 +1,3874 @@
+# Small models pack | SGLang, vLLM | tp1, tp2x2
+x-logging-conf: &logging-conf
+  driver: "json-file"
+  options:
+    max-size: "100m"
+    max-file: "10"
+    labels: "com.datadoghq.ad.logs,com.docker.compose.service"
+
+x-nvidia: &nvidia
+  runtime: nvidia
+  ipc: host
+  ulimits:
+    memlock: -1
+    nofile:
+      soft: 65535
+      hard: 65535
+
+x-vllm-common: &vllm-common
+  <<: *nvidia
+  init: true
+  volumes:
+    - hugginface_cache:/root/.cache/huggingface
+    - vllm_cache:/root/.cache/vllm
+  restart: unless-stopped
+  stop_grace_period: 5m
+  logging: *logging-conf
+
+x-vllm-proxy-common: &vllm-proxy-common
+  image: nearaidev/vllm-proxy-rs@sha256:e3a4fbcacdf83f83212d4c6c0ad4d766d602b88c004dc82a2dd4ae147dccde94
+  user: root
+  privileged: true
+  <<: *nvidia
+  extra_hosts:
+    - "compose-manager:host-gateway"
+  volumes:
+    - /var/run/dstack.sock:/var/run/dstack.sock
+    - certs:/etc/letsencrypt:ro
+  restart: unless-stopped
+  logging: *logging-conf
+
+x-vllm-env:
+  environment: &vllm-env
+    HF_HUB_OFFLINE: "1"
+    VLLM_LOGGING_LEVEL: INFO
+    NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    OPENBLAS_L2_SIZE: "2097152"
+    NCCL_DEBUG: INFO
+    VLLM_CACHE_ROOT: /root/.cache/vllm
+
+# vLLM 0.33 serves these models on the V1 model runner.
+x-vllm-env-v1-runner:
+  environment: &vllm-env-v1-runner
+    <<: *vllm-env
+    VLLM_USE_V2_MODEL_RUNNER: "0"
+
+x-sglang-env:
+  environment: &sglang-env
+    - HF_HUB_OFFLINE=1
+    - VLLM_LOGGING_LEVEL=INFO
+    - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    - OPENBLAS_L2_SIZE=2097152
+    - NCCL_DEBUG=INFO
+    - VLLM_CACHE_ROOT=/root/.cache/vllm
+    - SGLANG_CACHE_DIT_ENABLED=true
+
+x-qwen3-6-common: &qwen3-6-common
+  <<: *nvidia
+  init: true
+  image: docker.io/nearaidev/sglang@sha256:2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45
+  command: >
+      sglang serve
+      --model-path Qwen/Qwen3.6-35B-A3B-FP8
+      --revision 95a723d08a9490559dae23d0cff1d9466213d989
+      --tp 1
+      --reasoning-parser qwen3
+      --tool-call-parser qwen3_coder
+      --speculative-algorithm EAGLE
+      --speculative-num-steps 3
+      --speculative-eagle-topk 1
+      --speculative-num-draft-tokens 4
+      --mamba-radix-cache-strategy extra_buffer
+      --disable-prefill-cuda-graph
+      --mm-feature-transport cpu
+      --mem-fraction-static 0.85
+      --max-running-requests 128
+      --context-length 262144
+      --num-continuous-decode-steps 5
+      --model-loader-extra-config '{"enable_multithread_load": "true", "num_threads": 64}'
+      --chunked-prefill-size 16384
+      --port 8000
+      --host 0.0.0.0
+      --enable-cache-report
+      --enable-metrics
+      --trust-remote-code
+      --log-requests-level 0
+      --served-model-name Qwen/Qwen3.6-35B-A3B-FP8
+  volumes:
+    - hugginface_cache:/root/.cache/huggingface
+    - kernel_cache:/root/.cache/deep_gemm
+  environment:
+    - HF_HUB_OFFLINE=1
+    - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    - OPENBLAS_L2_SIZE=2097152
+    - NCCL_DEBUG=WARN
+  restart: unless-stopped
+  stop_grace_period: 5m
+  logging: *logging-conf
+
+x-qwen3-8-27b-dedicated: &qwen3-8-27b-dedicated
+  <<: *nvidia
+  init: true
+  cap_add:
+    - SYS_NICE
+  image: docker.io/nearaidev/sglang@sha256:2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45
+  command: >
+      sglang serve
+      --trust-remote-code
+      --model-path Qwen/Qwen3.8-27B-FP8
+      --revision 017b9c7af6b5689d5dd426a76e0bc077eb5ca20a
+      --served-model-name Qwen/Qwen3.8-27B
+      --tp 1
+      --mem-fraction-static 0.85
+      --attention-backend flashinfer
+      --mm-attention-backend fa3
+      --chunked-prefill-size 8192
+      --max-prefill-tokens 8192
+      --max-mamba-cache-size 320
+      --max-running-requests 64
+      --max-queued-requests 128
+      --reasoning-parser qwen3
+      --tool-call-parser qwen3_coder
+      --port 8000
+      --host 0.0.0.0
+      --enable-cache-report
+      --enable-metrics
+      --log-requests-level 0
+  volumes:
+    - hugginface_cache:/root/.cache/huggingface
+    - qwen38_kernel_cache:/root/.cache/sglang
+  environment:
+    - HF_TOKEN=${HUGGING_FACE_HUB_TOKEN}
+    - HF_HUB_OFFLINE=${HF_HUB_OFFLINE:-0}
+    - VLLM_LOGGING_LEVEL=INFO
+    - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    - OPENBLAS_L2_SIZE=2097152
+    - NCCL_DEBUG=WARN
+  restart: unless-stopped
+  stop_grace_period: 5m
+  logging: *logging-conf
+
+x-flux-common: &flux-common
+  <<: *vllm-common
+  # Offload and pinned host memory stay off, so the pipeline's placement never depends on free memory at startup.
+  image: docker.io/nearaidev/sglang@sha256:2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45
+  command: >
+      sglang serve
+      --model-path /root/.cache/huggingface/hub/models--black-forest-labs--FLUX.2-klein-4B/snapshots/e7b7dc27f91deacad38e78976d1f2b499d76a294
+      --served-model-name black-forest-labs/FLUX.2-klein-4B
+      --tp-size 1
+      --port 8000
+      --host 0.0.0.0
+      --trust-remote-code
+      --log-requests-level 0
+      --enable-torch-compile
+      --enable-metrics
+      --dit-cpu-offload false
+      --text-encoder-cpu-offload false
+      --image-encoder-cpu-offload false
+      --vae-cpu-offload false
+      --dit-layerwise-offload false
+      --pin-cpu-memory false
+  volumes:
+    - hugginface_cache:/root/.cache/huggingface
+    - vllm_cache:/root/.cache/vllm
+  environment: *sglang-env
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            device_ids: ["3"]
+            capabilities: [gpu]
+
+x-downloader-common: &downloader-common
+  image: ghcr.io/astral-sh/uv@sha256:4f5d923c9dcea037f57bda425dd209f3ec643da2f0b74227f68d09dab0b3bb36
+  entrypoint: ["sh", "-c"]
+  restart: "no"
+  logging: *logging-conf
+
+x-sg-glm53-flash-common: &sg-glm53-flash-common
+  <<: *nvidia
+  init: true
+  image: docker.io/nearaidev/sglang@sha256:0ca61f6ab34faafa41c220ff5eb64c7026b3ada16a87147a0d75680f91a14b50
+  command: >
+      sglang serve
+      --model-path /root/.cache/huggingface/hub/models--graphistry--GLM-5.3-Flash-W4AFP8/snapshots/99f1fa70408c52b007d4fd69e02e5a522422e755
+      --served-model-name z-ai/glm-5.3-flash
+      --tp-size 2
+      --ep-size 2
+      --mem-fraction-static 0.80
+      --max-running-requests 32
+      --max-queued-requests 8
+      --enable-priority-scheduling
+      --disable-priority-preemption
+      --chunked-prefill-size 8192
+      --max-prefill-tokens 32768
+      --prefill-decode-interval 1
+      --cuda-graph-max-bs-decode 32
+      --dsa-prefill-backend tilelang
+      --dsa-decode-backend tilelang
+      --kv-cache-dtype bfloat16
+      --speculative-algorithm EAGLE
+      --speculative-num-steps 5
+      --speculative-eagle-topk 1
+      --speculative-num-draft-tokens 6
+      --speculative-adaptive
+      --reasoning-parser glm45
+      --enable-strict-thinking
+      --grammar-backend xgrammar
+      --tool-call-parser glm47
+      --chat-template /root/.cache/huggingface/hub/models--zai-org--GLM-5.3-Flash/snapshots/3f1971b7b5f7a528c9c4ef6212c8785298a8c24a/chat_template.jinja
+      --context-length 1048576
+      --dist-init-addr 127.0.0.1:29510
+      --watchdog-timeout 1800
+      --host 0.0.0.0
+      --port 8000
+      --enable-metrics
+      --enable-cache-report
+      --log-requests-level 0
+      --disable-fast-image-processor
+      --limit-mm-data-per-request '{"image": 64}'
+      --enable-hierarchical-cache
+      --hicache-write-policy write_through_selective
+      --hicache-io-backend direct
+      --hicache-mem-layout page_first_direct
+      --max-mamba-cache-size 165
+      --mamba-ssm-dtype bfloat16
+  volumes:
+    - kernel_cache:/root/.cache
+    - hugginface_cache:/root/.cache/huggingface
+    - ghost:/ghost
+  environment:
+    - HF_TOKEN=${HUGGING_FACE_HUB_TOKEN}
+    - HF_HUB_OFFLINE=1
+    - TRANSFORMERS_OFFLINE=1
+    - HF_HUB_DISABLE_TELEMETRY=1
+    - DO_NOT_TRACK=1
+    - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    - CUDA_DEVICE_ORDER=PCI_BUS_ID
+    - OPENBLAS_L2_SIZE=2097152
+    - NCCL_DEBUG=WARN
+    - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+    - TORCHINDUCTOR_CACHE_DIR=/root/.cache/torchinductor
+    - TRITON_CACHE_DIR=/root/.cache/triton
+    - TILELANG_CACHE_DIR=/root/.cache/tilelang
+    - SGLANG_ENABLE_HEALTH_ENDPOINT_GENERATION=0
+    - SGLANG_CHUNKED_PREFILL_ADMISSION_RESERVE=4096
+    - SGLANG_ADMISSION_RESERVE_MAX_FRACTION=0.75
+    - SGLANG_ENABLE_STRICT_MEM_CHECK_DURING_IDLE=1
+    - SGLANG_HICACHE_RAM_BUDGET=${GLM53_HICACHE_RAM_BUDGET:-325GiB}
+    - SGLANG_HICACHE_CUDA_HOST_MEMORY=${GLM53_HICACHE_CUDA_HOST_MEMORY:-1}
+    - SGLANG_HICACHE_POOLED_TRANSFERS=1
+    - SGLANG_HICACHE_STAGING_PAGES=64
+    - SGLANG_DSA_INDEXER_QSPLIT=1
+    - SGLANG_GHOST_CACHE=1
+    - SGLANG_GHOST_CACHE_SAMPLE=16
+    - SGLANG_GHOST_CACHE_KEY_FILE=/ghost/key
+    - SGLANG_GHOST_CACHE_SOCKET=/ghost/aggregator.sock
+    - SGLANG_GHOST_CACHE_REPLICA=r1
+    - SGLANG_KV_TIER_METRICS=1
+    - SGLANG_PREPROCESS_WORKERS=4
+    - SGLANG_PREPROCESS_TIMEOUT_S=60
+    - SGLANG_PREPROCESS_LOG_SLOW_S=5
+    - SGLANG_TOOL_SCHEMA_MAX_DEPTH=32
+    - SGLANG_TOOL_SCHEMA_MAX_NODES=25000
+  restart: unless-stopped
+  stop_grace_period: 5m
+  logging: *logging-conf
+
+x-sg-glm53-flash-tp2: &sg-glm53-flash-tp2
+  <<: *sg-glm53-flash-common
+  command: >
+      sglang serve
+      --model-path /root/.cache/huggingface/hub/models--graphistry--GLM-5.3-Flash-W4AFP8/snapshots/99f1fa70408c52b007d4fd69e02e5a522422e755
+      --served-model-name z-ai/glm-5.3-flash
+      --tp-size 2
+      --ep-size 2
+      --mem-fraction-static 0.86
+      --max-running-requests 64
+      --max-queued-requests 32
+      --enable-priority-scheduling
+      --disable-priority-preemption
+      --chunked-prefill-size 8192
+      --max-prefill-tokens 32768
+      --prefill-decode-interval 2
+      --cuda-graph-max-bs-decode 64
+      --dsa-prefill-backend flashmla_sparse_q8
+      --dsa-decode-backend flashmla_kv
+      --kv-cache-dtype fp8_e4m3
+      --speculative-algorithm EAGLE
+      --speculative-num-steps 4
+      --speculative-eagle-topk 1
+      --speculative-num-draft-tokens 5
+      --reasoning-parser glm45
+      --enable-strict-thinking
+      --grammar-backend xgrammar
+      --tool-call-parser glm47
+      --chat-template /root/.cache/huggingface/hub/models--zai-org--GLM-5.3-Flash/snapshots/3f1971b7b5f7a528c9c4ef6212c8785298a8c24a/chat_template.jinja
+      --context-length 1048576
+      --dist-init-addr 127.0.0.1:29510
+      --watchdog-timeout 1800
+      --host 0.0.0.0
+      --port 8000
+      --enable-metrics
+      --enable-cache-report
+      --log-requests-level 0
+      --disable-fast-image-processor
+      --limit-mm-data-per-request '{"image": 64}'
+      --max-mamba-cache-size 380
+      --mamba-ssm-dtype bfloat16
+      --disable-overlap-schedule
+      --cuda-graph-backend-prefill disabled
+
+x-dcgm-common: &dcgm-common
+  image: nvcr.io/nvidia/k8s/dcgm-exporter@sha256:ed594cf53fe6942e84b07b0740cdcbb249fa4b39cb21feeebf93881ae51f0b5e
+  runtime: nvidia
+  cap_add:
+    - SYS_ADMIN
+  restart: unless-stopped
+  logging: *logging-conf
+
+x-privacy-filter-common: &privacy-filter-common
+  <<: *nvidia
+  init: true
+  image: privacy-filter-hf
+  build:
+    context: .
+    dockerfile_inline: |
+      # syntax=docker/dockerfile:1.4
+      FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
+      # transformers 5.20+ needs PyTorch >=2.6, so this 2.5.1 base pins transformers 5.16.1. torch and
+      # torchvision stay at the base image's builds: an unpinned accelerate lets pip replace torch, which
+      # breaks the base torchvision and the pipeline import. The rest is pinned so rebuilds resolve the same set.
+      RUN pip install --no-cache-dir \
+          "torch==2.5.1" \
+          "torchvision==0.20.1" \
+          "transformers==5.16.1" \
+          "accelerate==1.15.0" \
+          "fastapi==0.165.0" \
+          "uvicorn[standard]==0.54.0"
+      WORKDIR /app
+      COPY <<'PYEOF' /app/server.py
+      import copy
+      import gc
+      import json
+      import os
+      import sys
+      import threading
+      import time
+      import torch
+      from fastapi import FastAPI, HTTPException
+      from fastapi.responses import JSONResponse
+      from pydantic import BaseModel, Field
+      from starlette.background import BackgroundTask
+      from transformers import AutoTokenizer, pipeline
+
+      MODEL_ID = "openai/privacy-filter"
+      MODEL_REVISION = "7ffa9a043d54d1be65afb281eddf0ffbe629385b"
+
+
+      def _env(name, default, cast):
+          # Tolerate absent/blank/garbage env so a typo can't crash-loop the boot.
+          try:
+              return cast(os.environ[name])
+          except (KeyError, ValueError):
+              return default
+
+
+      def _retry_window(max_length, cap):
+          # The retry must use a strictly smaller window than the primary pass, or it
+          # repeats the identical forward (clamped eager mode is 4096 -> 2048).
+          window = min(cap, max_length // 2)
+          return window if window >= 8 else None
+
+
+      # Left unbounded,
+      # the HF pipeline's CUDA caching allocator ratchets its reserved memory up
+      # under traffic and never releases it, eventually filling the card.
+      # Defence in depth (all tunable via env, no rebuild):
+      #   * PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True (set in compose) is the
+      #     root-cause fix — reserved segments can shrink again instead of ratcheting.
+      #   * A watchdog returns idle cached blocks to the driver on an interval (never
+      #     per request: empty_cache() is a synchronizing cudaFree that would stall
+      #     the GPU) and hard-restarts the container if this process exceeds its VRAM
+      #     budget. Beside the coloc Qwen3.8 the per-process cap keeps reserved memory
+      #     under that budget, so the OOM bullet below is the restart path.
+      #   * An acute CUDA-OOM retries once with a strictly smaller window, then returns
+      #     503 if memory is still short. After FILTER_OOM_EXIT_AFTER consecutive 503s
+      #     without a successful classify, exit for a clean restart rather than serving
+      #     errors behind a still-healthy /v1/models probe.
+      # The model's sliding_window is 128, so a non-eager attention implementation
+      # makes attention cost linear in sequence length, not quadratic. That permits a
+      # single 131072-token pass at batch 1. Eager attention measured ~13 GB over
+      # baseline at only 16k tokens and cannot safely use the full window, so explicit
+      # eager mode or a rejected non-eager implementation clamps MAX_LENGTH to 4096
+      # and retains STRIDE-token overlapping chunks without truncating the document.
+      BATCH_SIZE = max(1, _env("PRIVACY_BATCH_SIZE", 8, int))
+      MAX_LENGTH = max(8, _env("PRIVACY_MAX_LENGTH", 4096, int))
+      STRIDE = max(0, min(_env("PRIVACY_STRIDE", 256, int), MAX_LENGTH - 1))
+      ATTN_IMPL = _env("PRIVACY_ATTN_IMPL", "sdpa", str)
+      # MoE experts kernel. Unset keeps the library default, which resolves to the per-expert "eager" loop for
+      # this model; "grouped_mm" runs all 128 experts of a layer as one grouped GEMM.
+      EXPERTS_IMPL = _env("PRIVACY_EXPERTS_IMPL", "", str)
+      _EXPERTS_KW = {"experts_implementation": EXPERTS_IMPL} if EXPERTS_IMPL else {}
+      GPU_MEM_LIMIT_GB = max(1.0, _env("GPU_MEM_LIMIT_GB", 36.0, float))
+      WATCHDOG_INTERVAL_S = max(1.0, _env("WATCHDOG_INTERVAL_S", 30.0, float))
+      FILTER_GPU_MEM_FRACTION = min(1.0, max(0.01, _env("FILTER_GPU_MEM_FRACTION", 0.25, float)))
+      OOM_RETRY_MAX_LENGTH = max(8, _env("FILTER_OOM_RETRY_MAX_LENGTH", 16384, int))
+      OOM_EXIT_AFTER = max(1, _env("FILTER_OOM_EXIT_AFTER", 3, int))
+      _oom_lock = threading.Lock()
+      _consecutive_oom_503 = 0
+
+      USE_CUDA = torch.cuda.is_available()
+      if USE_CUDA:
+          # Per-process ceiling includes live tensors and the caching allocator.
+          torch.cuda.set_per_process_memory_fraction(FILTER_GPU_MEM_FRACTION)
+
+      if ATTN_IMPL == "eager":
+          MAX_LENGTH = 4096
+          clf = pipeline(
+              "token-classification",
+              model=MODEL_ID,
+              revision=MODEL_REVISION,
+              aggregation_strategy="simple",
+              device=0 if USE_CUDA else -1,
+              torch_dtype=torch.bfloat16,
+              trust_remote_code=True,
+              model_kwargs=_EXPERTS_KW,
+          )
+      else:
+          try:
+              clf = pipeline(
+                  "token-classification",
+                  model=MODEL_ID,
+                  revision=MODEL_REVISION,
+                  aggregation_strategy="simple",
+                  device=0 if USE_CUDA else -1,
+                  torch_dtype=torch.bfloat16,
+                  trust_remote_code=True,
+                  model_kwargs={"attn_implementation": ATTN_IMPL, **_EXPERTS_KW},
+              )
+              cfg = getattr(getattr(clf, "model", None), "config", None)
+              # The private field may change; try the public form too, and safely
+              # clamp below if neither is available.
+              effective_attn_impl = (
+                  getattr(cfg, "_attn_implementation", None)
+                  or getattr(cfg, "attn_implementation", None)
+              )
+              if effective_attn_impl is None:
+                  MAX_LENGTH = 4096
+                  sys.stderr.write(
+                      "privacy-filter: requested=%s attention implementation could not "
+                      "be confirmed; clamping MAX_LENGTH=%d\n"
+                      % (ATTN_IMPL, MAX_LENGTH)
+                  )
+                  sys.stderr.flush()
+              elif effective_attn_impl != ATTN_IMPL:
+                  MAX_LENGTH = 4096
+                  sys.stderr.write(
+                      "privacy-filter: requested=%s effective=%s attention implementation "
+                      "mismatch; falling back to eager + MAX_LENGTH=%d\n"
+                      % (ATTN_IMPL, effective_attn_impl, MAX_LENGTH)
+                  )
+                  sys.stderr.flush()
+                  clf = pipeline(
+                      "token-classification",
+                      model=MODEL_ID,
+                      revision=MODEL_REVISION,
+                      aggregation_strategy="simple",
+                      device=0 if USE_CUDA else -1,
+                      torch_dtype=torch.bfloat16,
+                      trust_remote_code=True,
+                      model_kwargs=_EXPERTS_KW,
+                  )
+          except Exception as exc:
+              error_text = str(exc).lower()
+              is_attention_rejection = "attn_implementation" in error_text or (
+                  "attention" in error_text
+                  and any(
+                      marker in error_text
+                      for marker in ("reject", "not supported", "does not support", "unsupported")
+                  )
+              )
+              if not is_attention_rejection:
+                  sys.stderr.write(
+                      "privacy-filter: non-attention initialization failure (%s); "
+                      "treating as transient and restarting\n" % exc
+                  )
+                  sys.stderr.flush()
+                  raise
+
+              MAX_LENGTH = 4096
+              sys.stderr.write(
+                  "privacy-filter: attn_implementation=%s rejected (%s); "
+                  "falling back to eager + MAX_LENGTH=%d\n"
+                  % (ATTN_IMPL, exc, MAX_LENGTH)
+              )
+              sys.stderr.flush()
+              # Let failures in the eager rebuild propagate for a clean restart.
+              clf = pipeline(
+                  "token-classification",
+                  model=MODEL_ID,
+                  revision=MODEL_REVISION,
+                  aggregation_strategy="simple",
+                  device=0 if USE_CUDA else -1,
+                  torch_dtype=torch.bfloat16,
+                  trust_remote_code=True,
+                  model_kwargs=_EXPERTS_KW,
+              )
+      STRIDE = max(0, min(STRIDE, MAX_LENGTH - 1))
+      print(json.dumps({"event": "filter_config", "max_length": MAX_LENGTH, "experts_implementation": getattr(
+          getattr(getattr(clf, "model", None), "config", None), "_experts_implementation", None)}), flush=True)
+      # Cap the pipeline's per-forward window. The pipeline chunks inputs longer than
+      # this into model_max_length-token windows (see the classify() stride= arg below).
+      clf.tokenizer.model_max_length = MAX_LENGTH
+      # The retry has its own tokenizer window but shares the same model weights.
+      retry_max_length = _retry_window(MAX_LENGTH, OOM_RETRY_MAX_LENGTH)
+      if retry_max_length is not None:
+          retry_tokenizer = copy.deepcopy(clf.tokenizer)
+          retry_tokenizer.model_max_length = retry_max_length
+          clf_retry = pipeline(
+              "token-classification",
+              model=clf.model,
+              tokenizer=retry_tokenizer,
+              aggregation_strategy="simple",
+              device=0 if USE_CUDA else -1,
+          )
+      else:
+          clf_retry = None
+      # Separate tokenizer for usage counts only — left UNBOUNDED so input_tokens stays
+      # accurate for the full text (it never truncates: truncation defaults to False).
+      tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, revision=MODEL_REVISION, trust_remote_code=True)
+
+
+      def _gpu_watchdog():
+          while True:
+              time.sleep(WATCHDOG_INTERVAL_S)
+              torch.cuda.empty_cache()
+              reserved_gb = torch.cuda.memory_reserved(0) / 1024 ** 3
+              max_reserved_gb = torch.cuda.max_memory_reserved(0) / 1024 ** 3
+              allocated_gb = torch.cuda.memory_allocated(0) / 1024 ** 3
+              print(json.dumps({"event": "filter_mem", "reserved_gb": reserved_gb,
+                                "max_reserved_gb": max_reserved_gb, "allocated_gb": allocated_gb}), flush=True)
+              if reserved_gb > GPU_MEM_LIMIT_GB:
+                  sys.stderr.write(
+                      "privacy-filter: reserved %.1f GB > %.1f GB limit; "
+                      "exiting for a clean restart\n" % (reserved_gb, GPU_MEM_LIMIT_GB)
+                  )
+                  sys.stderr.flush()
+                  os._exit(1)
+
+
+      if USE_CUDA:
+          threading.Thread(target=_gpu_watchdog, daemon=True).start()
+
+      app = FastAPI()
+
+
+      class ClassifyRequest(BaseModel):
+          input: str | list[str]
+          threshold: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
+      @app.get("/v1/models")
+      def models():
+          return {"object": "list", "data": [{"id": MODEL_ID, "object": "model"}]}
+
+      def _merge_adjacent_spans(spans):
+          if not spans:
+              return spans
+
+          merged = [spans[0]]
+          for span in spans[1:]:
+              prev = merged[-1]
+              if span["category"] == prev["category"] and span["start"] == prev["end"]:
+                  prev["end"] = span["end"]
+                  prev["text"] = prev["text"] + span["text"]
+                  prev["score"] = min(prev["score"], span["score"])
+                  continue
+
+              merged.append(span)
+          return merged
+
+
+      @app.post("/v1/privacy/classify")
+      def classify(req: ClassifyRequest):
+          global _consecutive_oom_503
+          texts = [req.input] if isinstance(req.input, str) else req.input
+          if not texts or any(not isinstance(t, str) for t in texts):
+              raise HTTPException(400, "input must be a non-empty string or list of strings")
+
+          # The pipeline runs the forward under torch.no_grad() internally.
+          # No lock: classify requests stay concurrent (the OOM counter's lock
+          # never covers a forward).
+          # Recover after leaving each except block: while an OOM is being handled, its
+          # traceback still holds the failed forward's frames and their tensors, so
+          # empty_cache() could not return that memory.
+          oom = False
+          try:
+              raw = clf(texts, batch_size=BATCH_SIZE, stride=STRIDE)
+          except torch.cuda.OutOfMemoryError:
+              oom = True
+          if oom:
+              # Don't 500-storm behind a healthy /v1/models probe: retry with
+              # smaller windows without mutating the shared classifier state.
+              print(json.dumps({"event": "filter_oom", "retry_max_length": retry_max_length}), flush=True)
+              gc.collect()
+              torch.cuda.empty_cache()
+              retry_oom = clf_retry is None
+              if clf_retry is not None:
+                  try:
+                      raw = clf_retry(texts, batch_size=BATCH_SIZE, stride=min(STRIDE, retry_max_length - 1))
+                  except torch.cuda.OutOfMemoryError:
+                      retry_oom = True
+              if retry_oom:
+                  if clf_retry is not None:
+                      gc.collect()
+                      torch.cuda.empty_cache()
+                  with _oom_lock:
+                      _consecutive_oom_503 += 1
+                      consecutive_503 = _consecutive_oom_503
+                  if consecutive_503 >= OOM_EXIT_AFTER:
+                      print(json.dumps({"event": "filter_oom_exit", "consecutive_503": consecutive_503}), flush=True)
+                      sys.stderr.write(
+                          "privacy-filter: %d consecutive memory-pressure 503s; "
+                          "exiting for a clean restart\n" % consecutive_503
+                      )
+                      sys.stderr.flush()
+                      return JSONResponse(status_code=503, headers={"Retry-After": "2"},
+                                          content={"error": "gpu_memory_pressure"},
+                                          background=BackgroundTask(os._exit, 1))
+                  return JSONResponse(status_code=503, headers={"Retry-After": "2"},
+                                      content={"error": "gpu_memory_pressure"})
+
+          with _oom_lock:
+              _consecutive_oom_503 = 0
+
+          # Single batched tokenize for usage counts instead of N sequential calls.
+          tok_lens = [len(ids) for ids in tokenizer(texts).input_ids]
+
+          data = []
+          for i, spans in enumerate(raw):
+              kept = [
+                  {
+                      "category": s["entity_group"],
+                      "score": float(s["score"]),
+                      "text": s["word"],
+                      "start": int(s["start"]),
+                      "end": int(s["end"]),
+                  }
+                  for s in spans
+                  if float(s["score"]) >= req.threshold
+              ]
+              data.append(
+                  {
+                      "index": i,
+                      "spans": _merge_adjacent_spans(kept),
+                      "usage": {"input_tokens": tok_lens[i]},
+                  }
+              )
+
+          return {"model": MODEL_ID, "data": data}
+      PYEOF
+      EXPOSE 8000
+      CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000"]
+  volumes:
+    - hugginface_cache:/root/.cache/huggingface
+  environment:
+    - HF_HUB_OFFLINE=1
+    - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+    - GPU_MEM_LIMIT_GB=36
+    - FILTER_GPU_MEM_FRACTION=0.25
+    - FILTER_OOM_RETRY_MAX_LENGTH=16384
+    - FILTER_OOM_EXIT_AFTER=3
+    - PRIVACY_BATCH_SIZE=1
+    - PRIVACY_MAX_LENGTH=131072
+    - PRIVACY_STRIDE=256
+    - PRIVACY_ATTN_IMPL=sdpa
+    - PRIVACY_EXPERTS_IMPL=grouped_mm
+  restart: unless-stopped
+  stop_grace_period: 5m
+  logging: *logging-conf
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            device_ids: ["2"]
+            capabilities: [gpu]
+
+services:
+  model-downloader:
+    <<: *downloader-common
+    container_name: model-downloader
+    command:
+      - |
+        set -e
+        echo "Downloading zai-org/GLM-5.3-Flash..."
+        uvx --from 'huggingface_hub[hf_xet]' hf download zai-org/GLM-5.3-Flash --revision 84c6a6aa9497188e15a635ba793b0f95a79b1033
+        echo "Downloading corrected GLM-5.3-Flash chat template..."
+        uvx --from 'huggingface_hub[hf_xet]' hf download zai-org/GLM-5.3-Flash chat_template.jinja --revision 3f1971b7b5f7a528c9c4ef6212c8785298a8c24a
+        echo "Downloading graphistry/GLM-5.3-Flash-W4AFP8..."
+        uvx --from 'huggingface_hub[hf_xet]' hf download graphistry/GLM-5.3-Flash-W4AFP8 --revision 99f1fa70408c52b007d4fd69e02e5a522422e755
+        echo "Download complete."
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+    environment:
+      - HF_TOKEN=${HUGGING_FACE_HUB_TOKEN}
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"model-downloader","service":"model-downloader","tags":["model:multi","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}"]}]'
+
+  hf-cleanup:
+    image: alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+    container_name: hf-cleanup
+    profiles: ["maintenance"]
+    restart: "no"
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -eu
+        : "$${MODEL_NAME:?MODEL_NAME env var is required (e.g. zai-org/GLM-5-FP8)}"
+
+        echo "=== Disk usage ==="
+        df -h /root/.cache 2>/dev/null || df -h /
+
+        echo ""
+        echo "=== Cached model weights ==="
+        HUB=/root/.cache/huggingface/hub
+        if ls "$$HUB"/models--* >/dev/null 2>&1; then
+          du -sh "$$HUB"/models--* | sort -rh
+        else
+          echo "(none)"
+        fi
+        echo ""
+        echo "Total HF cache: $$(du -sh $$HUB 2>/dev/null | cut -f1)"
+
+        echo ""
+        echo "=== Cleanup ==="
+        SAFE=$$(printf '%s' "$$MODEL_NAME" | sed 's|/|--|g')
+        TARGET="$$HUB/models--$$SAFE"
+        echo "MODEL_NAME=$$MODEL_NAME"
+        echo "TARGET=$$TARGET"
+        if [ ! -d "$$TARGET" ]; then
+          echo "Not found — nothing to remove."
+          exit 0
+        fi
+        echo "Removing $$(du -sh "$$TARGET" | cut -f1) ..."
+        rm -rf "$$TARGET"
+        echo "Removed $$TARGET"
+        echo "Disk after: $$(df -h /root/.cache 2>/dev/null | tail -1 || df -h / | tail -1)"
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+    environment:
+      - MODEL_NAME=${MODEL_NAME:-}
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        labels: "com.datadoghq.ad.logs"
+
+  nginx:
+    image: nginx@sha256:9e596d26590907ed433eb53c83c4016038025d4e004b15922786ba85c8957264
+    container_name: nginx
+    depends_on:
+      - proxy-qwen36-35b-a3b
+      - proxy-glm53
+      - proxy-flux2-klein-4b
+      - proxy-qwen3vl-30b-a3b
+      - proxy-qwen3-embedding-0.6b
+      - proxy-qwen3-reranker-0.6b
+      - proxy-whisper-large-v3
+      - proxy-privacy-filter
+    command: /bin/sh -c 'cert=/etc/letsencrypt/live/completions.near.ai/fullchain.pem; last=$$(stat -L -c %Y "$$cert" 2>/dev/null); while :; do sleep 60; cur=$$(stat -L -c %Y "$$cert" 2>/dev/null); if [ -n "$$cur" ] && [ "$$cur" != "$$last" ]; then last=$$cur; echo "$$cert changed, reloading nginx"; nginx -s reload; fi; done & while :; do sleep 6h; nginx -s reload; done & nginx -g "daemon off;"'
+    ports:
+      - "80:80"
+      - "8002:8002"
+      - "8003:8003"
+      - "8004:8004"
+      - "8005:8005"
+      - "8006:8006"
+      - "8007:8007"
+      - "8008:8008"
+      - "8009:8009"
+      - "8444:443"
+    volumes:
+      - certs:/etc/letsencrypt:ro
+    configs:
+      - source: nginx_conf
+        target: /etc/nginx/conf.d/default.conf
+        mode: 0644
+    restart: unless-stopped
+    logging: *logging-conf
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"nginx","service":"nginx","tags":["model:multi","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}"]}]'
+
+  model-proxy-registrar:
+    image: curlimages/curl@sha256:d94d07ba9e7d6de898b6d96c1a072f6f8266c687af78a74f380087a0addf5d17
+    container_name: model-proxy-registrar
+    entrypoint: ["sh", "/register.sh"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "[ $$(( $$(date +%s) - $$(cat /tmp/registrar_alive 2>/dev/null || echo 0) )) -lt 180 ]"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 1200s
+    environment:
+      - HOST_IP=${HOST_IP}
+      - MODEL_PROXY_TOKEN=${MODEL_PROXY_TOKEN}
+      - PROXY_TOKEN=${PROXY_TOKEN}
+    configs:
+      - source: registrar_script
+        target: /register.sh
+        mode: 0755
+    logging: *logging-conf
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"model-proxy-registrar","service":"model-proxy-registrar","tags":["model:multi","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}"]}]'
+
+  model-downloader-qwen36:
+    <<: *downloader-common
+    container_name: model-downloader-qwen36
+    command:
+      - |
+        set -e
+        uvx --from 'huggingface_hub[hf_xet]' hf download Qwen/Qwen3.6-35B-A3B-FP8 --revision 95a723d08a9490559dae23d0cff1d9466213d989
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+    environment:
+      - HF_TOKEN=${HUGGING_FACE_HUB_TOKEN}
+
+  proxy-qwen36-35b-a3b:
+    <<: *vllm-proxy-common
+    container_name: proxy-qwen36-35b-a3b
+    networks:
+      - default
+      - engine-qwen36
+    depends_on:
+      engine-egress-probe:
+        condition: service_completed_successfully
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - CLOUD_API_URL=https://cloud-api.near.ai
+      - CLOUD_API_USAGE_TOKEN=${CLOUD_API_USAGE_TOKEN}
+      - COMPOSE_MANAGER_URL=http://compose-manager:8080
+      - LOG_FORMAT=json
+      - MODEL_NAME=Qwen/Qwen3.6-35B-A3B-FP8
+      - VLLM_PROXY_VOCAB_SIZE=248320
+      - OHTTP_ENABLED=true
+      - TOKEN=${PROXY_TOKEN}${PROXY_TOKEN_NEXT:+,${PROXY_TOKEN_NEXT}}
+      - VLLM_BACKEND_URLS=http://model-sg-qwen36-35b-a3b-fp8-tp1-r1:8000
+      - TLS_CERT_PATH=/etc/letsencrypt/live/completions.near.ai/fullchain.pem
+      - USE_NV_ATTESTATION_SDK=true
+      - WEB_CONTEXT_SEARCH_URL=${WEB_CONTEXT_SEARCH_URL}
+      - WEB_CONTEXT_SEARCH_API_KEY=${WEB_CONTEXT_SEARCH_API_KEY}
+      - VLLM_PROXY_INLINE_MEDIA=${VLLM_PROXY_INLINE_MEDIA:-1}
+      - VLLM_PROXY_REJECTED_CONTENT_PART_TYPES=${VLLM_PROXY_REJECTED_CONTENT_PART_TYPES:-video_url}
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm-proxy","service":"vllm-proxy","tags":["model:Qwen/Qwen3.6-35B-A3B-FP8","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8008"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "inference-proxy"
+      nearai.otel.service: "vllm-proxy"
+      nearai.otel.source: "vllm-proxy"
+      nearai.otel.container_name: "proxy-qwen36-35b-a3b"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "Qwen/Qwen3.6-35B-A3B-FP8"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-sg-qwen36-35b-a3b-fp8-tp1-r1:
+    <<: *qwen3-6-common
+    container_name: model-sg-qwen36-35b-a3b-fp8-tp1-r1
+    networks:
+      - engine-qwen36
+    ipc: private
+    shm_size: 16gb
+    depends_on:
+      model-downloader-qwen36:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["1"]
+              capabilities: [gpu]
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"sglang","service":"sglang","tags":["model:Qwen/Qwen3.6-35B-A3B-FP8","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8008","instance:1"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "sglang"
+      nearai.otel.service: "sglang"
+      nearai.otel.source: "sglang"
+      nearai.otel.container_name: "model-sg-qwen36-35b-a3b-fp8-tp1-r1"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "Qwen/Qwen3.6-35B-A3B-FP8"
+      nearai.otel.served_model: "Qwen/Qwen3.6-35B-A3B-FP8"
+      nearai.otel.model_path: "Qwen/Qwen3.6-35B-A3B-FP8"
+      nearai.otel.engine_image: "2321e3c217f0"
+      nearai.otel.instance: "1"
+      nearai.otel.config_variant: "qwen36-tp1-offline-secure-r2"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-downloader-qwen38:
+    <<: *downloader-common
+    container_name: model-downloader-qwen38
+    command:
+      - |
+        set -e
+        echo "Downloading Qwen/Qwen3.8-27B-FP8..."
+        uvx --from 'huggingface_hub[hf_xet]' hf download Qwen/Qwen3.8-27B-FP8 --revision 017b9c7af6b5689d5dd426a76e0bc077eb5ca20a
+        echo "Download complete."
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+    environment:
+      - HF_TOKEN=${HUGGING_FACE_HUB_TOKEN}
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"model-downloader","service":"model-downloader","tags":["model:Qwen/Qwen3.8-27B-FP8","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}"]}]'
+
+  proxy-qwen38-27b:
+    <<: *vllm-proxy-common
+    image: nearaidev/vllm-proxy-rs@sha256:e3a4fbcacdf83f83212d4c6c0ad4d766d602b88c004dc82a2dd4ae147dccde94
+    container_name: proxy-qwen38-27b
+    networks:
+      - default
+      - engine-qwen38
+    depends_on:
+      engine-egress-probe:
+        condition: service_completed_successfully
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - CLOUD_API_URL=https://cloud-api.near.ai
+      - CLOUD_API_USAGE_TOKEN=${CLOUD_API_USAGE_TOKEN}
+      - COMPOSE_MANAGER_URL=http://compose-manager:8080
+      - LOG_FORMAT=json
+      - MODEL_NAME=Qwen/Qwen3.8-27B
+      - VLLM_PROXY_VOCAB_SIZE=248320
+      - VLLM_PROXY_STRICT_REQUEST_MODEL=true
+      - OHTTP_ENABLED=true
+      - TOKEN=${PROXY_TOKEN}${PROXY_TOKEN_NEXT:+,${PROXY_TOKEN_NEXT}}
+      - VLLM_BACKEND_URLS=http://model-sg-qwen38-27b-fp8-tp1-coloc:8000
+      - VLLM_PROXY_MAX_REQUEST_SIZE=104857600
+      - VLLM_PROXY_PRIORITY_SIZE_TIERS=16000:10,65536:5,*:0
+      - TLS_CERT_PATH=/etc/letsencrypt/live/completions.near.ai/fullchain.pem
+      - USE_NV_ATTESTATION_SDK=true
+      - WEB_CONTEXT_SEARCH_URL=${WEB_CONTEXT_SEARCH_URL}
+      - WEB_CONTEXT_SEARCH_API_KEY=${WEB_CONTEXT_SEARCH_API_KEY}
+      - VLLM_PROXY_INLINE_MEDIA=${VLLM_PROXY_INLINE_MEDIA:-1}
+      - VLLM_PROXY_REJECTED_CONTENT_PART_TYPES=${VLLM_PROXY_REJECTED_CONTENT_PART_TYPES:-video_url}
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm-proxy","service":"vllm-proxy","tags":["model:Qwen/Qwen3.8-27B","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8000","gpu_pair:2","config_variant:qwen38-coloc-only"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "inference-proxy"
+      nearai.otel.service: "vllm-proxy"
+      nearai.otel.source: "vllm-proxy"
+      nearai.otel.container_name: "proxy-qwen38-27b"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "Qwen/Qwen3.8-27B"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+      nearai.otel.gpu_pair: "2"
+      nearai.otel.config_variant: "qwen38-coloc-only"
+
+  model-sg-qwen38-27b-fp8-tp1-coloc:
+    <<: *qwen3-8-27b-dedicated
+    container_name: model-sg-qwen38-27b-fp8-tp1-coloc
+    networks:
+      - engine-qwen38
+    ipc: private
+    shm_size: 16gb
+    command: >
+      sglang serve
+      --trust-remote-code
+      --model-path Qwen/Qwen3.8-27B-FP8
+      --revision 017b9c7af6b5689d5dd426a76e0bc077eb5ca20a
+      --served-model-name Qwen/Qwen3.8-27B
+      --tp 1
+      --mem-fraction-static 0.50
+      --attention-backend fa3
+      --mm-attention-backend fa3
+      --chunked-prefill-size 4096
+      --max-prefill-tokens 4096
+      --max-mamba-cache-size 96
+      --enable-priority-scheduling
+      --disable-priority-preemption
+      --max-running-requests 32
+      --max-queued-requests 64
+      --cuda-graph-max-bs-decode 32
+      --reasoning-parser qwen3
+      --tool-call-parser qwen3_coder
+      --enable-lora
+      --lora-paths Qwen/Qwen3.8-27B-abliterated=/adapters/abliterated
+      --max-loras-per-batch 2
+      --max-lora-rank 1
+      --port 8000
+      --host 0.0.0.0
+      --enable-cache-report
+      --enable-metrics
+      --log-requests-level 0
+    environment:
+      - HF_HUB_OFFLINE=1
+      - VLLM_LOGGING_LEVEL=INFO
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - OPENBLAS_L2_SIZE=2097152
+      - NCCL_DEBUG=WARN
+      - SGLANG_ENABLE_HEALTH_ENDPOINT_GENERATION=0
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+      - qwen38_coloc_kernel_cache:/root/.cache/sglang
+      - lora_adapter:/adapters:ro
+    depends_on:
+      model-downloader-qwen38:
+        condition: service_completed_successfully
+      qwen38-lora-adapter-downloader:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["2"]
+              capabilities: [gpu]
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"sglang","service":"sglang","tags":["model:Qwen/Qwen3.8-27B-FP8","served_model:Qwen/Qwen3.8-27B","model_revision:017b9c7af6b5689d5dd426a76e0bc077eb5ca20a","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8000","instance:0","gpu_pair:2","config_variant:qwen38-coloc-fa3-m96-prio-v0523-secure-r2","quantization:fp8","lora:abliterated-r1","sglang_revision:0.5.23-near-secure","engine_image:2321e3c217f0"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "sglang"
+      nearai.otel.service: "sglang"
+      nearai.otel.source: "sglang"
+      nearai.otel.container_name: "model-sg-qwen38-27b-fp8-tp1-coloc"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "Qwen/Qwen3.8-27B-FP8"
+      nearai.otel.model_path: "Qwen/Qwen3.8-27B-FP8"
+      nearai.otel.served_model: "Qwen/Qwen3.8-27B"
+      nearai.otel.model_revision: "017b9c7af6b5689d5dd426a76e0bc077eb5ca20a"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+      nearai.otel.instance: "0"
+      nearai.otel.gpu_pair: "2"
+      nearai.otel.config_variant: "qwen38-coloc-fa3-m96-prio-v0523-secure-r2"
+      nearai.otel.quantization: "fp8"
+      nearai.otel.chunk_size: "4096"
+      nearai.otel.max_prefill_tokens: "4096"
+      nearai.otel.mixed_chunk: "0"
+      nearai.otel.mem_fraction_static: "0.50"
+      nearai.otel.max_mamba_cache_size: "96"
+      nearai.otel.max_running_requests: "32"
+      nearai.otel.max_queued_requests: "64"
+      nearai.otel.sglang_revision: "0.5.23-near-secure"
+      nearai.otel.engine_image: "2321e3c217f0"
+
+  nginx-qwen38:
+    image: nginx@sha256:9e596d26590907ed433eb53c83c4016038025d4e004b15922786ba85c8957264
+    container_name: nginx-qwen38
+    depends_on:
+      - proxy-qwen38-27b
+    command: /bin/sh -c 'cert=/etc/letsencrypt/live/completions.near.ai/fullchain.pem; last=$$(stat -L -c %Y "$$cert" 2>/dev/null); while :; do sleep 60; cur=$$(stat -L -c %Y "$$cert" 2>/dev/null); if [ -n "$$cur" ] && [ "$$cur" != "$$last" ]; then last=$$cur; echo "$$cert changed, reloading nginx"; nginx -s reload; fi; done & while :; do sleep 6h; nginx -s reload; done & nginx -g "daemon off;"'
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+    volumes:
+      - certs:/etc/letsencrypt:ro
+    configs:
+      - source: nginx_qwen38_conf
+        target: /etc/nginx/conf.d/default.conf
+        mode: 0644
+    restart: unless-stopped
+    logging: *logging-conf
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"nginx","service":"nginx","tags":["model:Qwen/Qwen3.8-27B","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8000"]}]'
+
+  qwen38-registrar:
+    image: curlimages/curl@sha256:d94d07ba9e7d6de898b6d96c1a072f6f8266c687af78a74f380087a0addf5d17
+    container_name: qwen38-registrar
+    entrypoint: ["sh", "/register.sh"]
+    restart: unless-stopped
+    profiles: [register-qwen38]
+    healthcheck:
+      test: ["CMD-SHELL", "[ $$(( $$(date +%s) - $$(cat /tmp/registrar_alive 2>/dev/null || echo 0) )) -lt 180 ]"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 1200s
+    environment:
+      - HOST_IP=${HOST_IP}
+      - HTTP_PORT=8000
+      - TLS_PORT_QWEN38=8001
+      - MODEL_PROXY_TOKEN=${MODEL_PROXY_TOKEN}
+      - PROXY_TOKEN=${PROXY_TOKEN}
+    configs:
+      - source: qwen38_registrar_script
+        target: /register.sh
+        mode: 0755
+    logging: *logging-conf
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"model-proxy-registrar","service":"model-proxy-registrar","tags":["model:Qwen/Qwen3.8-27B","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}"]}]'
+
+  qwen38-lora-adapter-downloader:
+    <<: *downloader-common
+    container_name: qwen38-lora-adapter-downloader
+    command:
+      - |
+        set -eu
+        python3 - <<'PY'
+        import hashlib
+        import os
+        from pathlib import Path
+        from urllib.request import urlopen
+
+        base = 'https://raw.githubusercontent.com/nearai/cvm-compose-files/28a15af593b604d354691dcd77fb1f316cc9dbe1/adapters/qwen38-27b-abliterated-r1'
+        files = {
+            'adapter_model.safetensors': '3dd325373e6ad720196ce6d30a5d7302d245da87ec45362c95ffcc60a36eb934',
+            'adapter_config.json': 'c2f78fe464c7c24d742e20d0fab6477647f848525736d2e5661f5bb4c66d0faf',
+        }
+        target = Path('/adapters/abliterated')
+        target.mkdir(parents=True, exist_ok=True)
+        for name, expected in files.items():
+            with urlopen(f'{base}/{name}', timeout=60) as response:
+                content = response.read()
+            actual = hashlib.sha256(content).hexdigest()
+            if actual != expected:
+                raise SystemExit(f'{name}: SHA-256 mismatch')
+            temporary = target / f'{name}.tmp'
+            temporary.write_bytes(content)
+            os.replace(temporary, target / name)
+        PY
+    volumes:
+      - lora_adapter:/adapters
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"model-downloader","service":"model-downloader","tags":["model:Qwen/Qwen3.8-27B-abliterated","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","config_variant:qwen38-lora","lora:abliterated-r1"]}]'
+
+  proxy-qwen38-27b-abliterated:
+    <<: *vllm-proxy-common
+    image: nearaidev/vllm-proxy-rs@sha256:e3a4fbcacdf83f83212d4c6c0ad4d766d602b88c004dc82a2dd4ae147dccde94
+    container_name: proxy-qwen38-27b-abliterated
+    networks:
+      - default
+      - engine-qwen38
+    depends_on:
+      engine-egress-probe:
+        condition: service_completed_successfully
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - CLOUD_API_URL=https://cloud-api.near.ai
+      - CLOUD_API_USAGE_TOKEN=${CLOUD_API_USAGE_TOKEN}
+      - COMPOSE_MANAGER_URL=http://compose-manager:8080
+      - LOG_FORMAT=json
+      - MODEL_NAME=Qwen/Qwen3.8-27B-abliterated
+      - VLLM_PROXY_VOCAB_SIZE=248320
+      - VLLM_PROXY_STRICT_REQUEST_MODEL=true
+      - VLLM_PROXY_BACKEND_LORA=Qwen/Qwen3.8-27B-abliterated
+      - VLLM_PROXY_ALLOWED_ORG_IDS=${QWEN38_ABLITERATED_ALLOWED_ORG_IDS:-__no_organizations__}
+      - OHTTP_ENABLED=true
+      - TOKEN=${QWEN38_ABLITERATED_PROXY_TOKEN}${QWEN38_ABLITERATED_PROXY_TOKEN_NEXT:+,${QWEN38_ABLITERATED_PROXY_TOKEN_NEXT}}
+      - VLLM_BACKEND_URLS=http://model-sg-qwen38-27b-fp8-tp1-coloc:8000
+      - VLLM_PROXY_MAX_REQUEST_SIZE=104857600
+      - VLLM_PROXY_PRIORITY_SIZE_TIERS=16000:10,65536:5,*:0
+      - TLS_CERT_PATH=/etc/letsencrypt/live/completions.near.ai/fullchain.pem
+      - USE_NV_ATTESTATION_SDK=true
+      - WEB_CONTEXT_SEARCH_URL=${WEB_CONTEXT_SEARCH_URL}
+      - WEB_CONTEXT_SEARCH_API_KEY=${WEB_CONTEXT_SEARCH_API_KEY}
+      - VLLM_PROXY_INLINE_MEDIA=${VLLM_PROXY_INLINE_MEDIA:-1}
+      - VLLM_PROXY_REJECTED_CONTENT_PART_TYPES=${VLLM_PROXY_REJECTED_CONTENT_PART_TYPES:-video_url}
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm-proxy","service":"vllm-proxy","tags":["model:Qwen/Qwen3.8-27B-abliterated","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8000","gpu_pair:2","config_variant:qwen38-lora","lora:abliterated-r1"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "inference-proxy"
+      nearai.otel.service: "vllm-proxy"
+      nearai.otel.source: "vllm-proxy"
+      nearai.otel.container_name: "proxy-qwen38-27b-abliterated"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "Qwen/Qwen3.8-27B-abliterated"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+      nearai.otel.gpu_pair: "2"
+      nearai.otel.config_variant: "qwen38-lora"
+
+  qwen38-abliterated-registrar:
+    image: curlimages/curl@sha256:d94d07ba9e7d6de898b6d96c1a072f6f8266c687af78a74f380087a0addf5d17
+    container_name: qwen38-abliterated-registrar
+    entrypoint: ["sh", "/register.sh"]
+    restart: unless-stopped
+    profiles: [register-abliterated]
+    healthcheck:
+      test: ["CMD-SHELL", "[ $$(( $$(date +%s) - $$(cat /tmp/registrar_alive 2>/dev/null || echo 0) )) -lt 180 ]"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 1200s
+    environment:
+      - HOST_IP=${HOST_IP}
+      - HTTP_PORT=8000
+      - TLS_PORT_QWEN38=8001
+      - MODEL_PROXY_TOKEN=${MODEL_PROXY_TOKEN}
+      - PROXY_TOKEN=${QWEN38_ABLITERATED_PROXY_TOKEN}
+    configs:
+      - source: qwen38_abliterated_registrar_script
+        target: /register.sh
+        mode: 0755
+    logging: *logging-conf
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"model-proxy-registrar","service":"model-proxy-registrar","tags":["model:Qwen/Qwen3.8-27B-abliterated","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","config_variant:qwen38-lora","lora:abliterated-r1"]}]'
+
+  proxy-glm53:
+    <<: *vllm-proxy-common
+    image: nearaidev/vllm-proxy-rs@sha256:e3a4fbcacdf83f83212d4c6c0ad4d766d602b88c004dc82a2dd4ae147dccde94
+    container_name: proxy-glm53
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - CLOUD_API_URL=https://cloud-api.near.ai
+      - CLOUD_API_USAGE_TOKEN=${CLOUD_API_USAGE_TOKEN}
+      - COMPOSE_MANAGER_URL=http://compose-manager:8080
+      - LOG_FORMAT=json
+      - MODEL_NAME=z-ai/glm-5.3-flash
+      - VLLM_PROXY_VOCAB_SIZE=154880
+      - OHTTP_ENABLED=true
+      - TOKEN=${PROXY_TOKEN}${PROXY_TOKEN_NEXT:+,${PROXY_TOKEN_NEXT}}
+      - VLLM_BACKEND_URLS=http://model-sg-glm53-w4afp8-tp2-r1:8000,http://model-sg-glm53-w4afp8-tp2-r2:8000
+      - VLLM_BACKEND_CONVERSATION_AFFINITY=1
+      - VLLM_PROXY_MAX_REQUEST_SIZE=104857600
+      - VLLM_PROXY_POOL_IDLE_TIMEOUT_SECS=3
+      - TLS_CERT_PATH=/etc/letsencrypt/live/completions.near.ai/fullchain.pem
+      - USE_NV_ATTESTATION_SDK=true
+      - WEB_CONTEXT_SEARCH_URL=${WEB_CONTEXT_SEARCH_URL}
+      - WEB_CONTEXT_SEARCH_API_KEY=${WEB_CONTEXT_SEARCH_API_KEY}
+      - VLLM_PROXY_INLINE_MEDIA=${VLLM_PROXY_INLINE_MEDIA:-1}
+      - VLLM_PROXY_REJECTED_CONTENT_PART_TYPES=${VLLM_PROXY_REJECTED_CONTENT_PART_TYPES:-video_url}
+      - REPLICA_STATE_REDIS_URL=${REPLICA_STATE_REDIS_URL:-}
+      - REPLICA_STATE_REDIS_CA_CERT=${REPLICA_STATE_REDIS_CA_CERT:-}
+      - REPLICA_STATE_HOST_ID=${CVM_HOST:-}
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm-proxy","service":"vllm-proxy","tags":["model:z-ai/glm-5.3-flash","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8009"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "inference-proxy"
+      nearai.otel.service: "vllm-proxy"
+      nearai.otel.source: "vllm-proxy"
+      nearai.otel.container_name: "proxy-glm53"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "z-ai/glm-5.3-flash"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-sg-glm53-w4afp8-tp2-r1:
+    <<: *sg-glm53-flash-tp2
+    container_name: model-sg-glm53-w4afp8-tp2-r1
+    depends_on:
+      model-downloader:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["4","5"]
+              capabilities: [gpu]
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"sglang","service":"sglang","tags":["model:z-ai/glm-5.3-flash","model_path:graphistry/GLM-5.3-Flash-W4AFP8","served_model:z-ai/glm-5.3-flash","precision:int4-weights-fp8-activations-fp8-kv","deployment:pack-small-models","config_variant:w4afp8-qsplit-hicacheoff-mamba380-fp8kv-memopt086-mr64-c8192-admission-reserve-v10-pdi2-h200-tp2-ep2-eagle-fixed-4-1-5-strict-budget8192-obs-v1-v0523-glm53-r3","request_logging:disabled","engine_image:0ca61f6ab34f","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8009","instance:1"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "sglang"
+      nearai.otel.service: "sglang"
+      nearai.otel.source: "sglang"
+      nearai.otel.container_name: "model-sg-glm53-w4afp8-tp2-r1"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "z-ai/glm-5.3-flash"
+      nearai.otel.model_path: "graphistry/GLM-5.3-Flash-W4AFP8"
+      nearai.otel.served_model: "z-ai/glm-5.3-flash"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.config_variant: "w4afp8-qsplit-hicacheoff-mamba380-fp8kv-memopt086-mr64-c8192-admission-reserve-v10-pdi2-h200-tp2-ep2-eagle-fixed-4-1-5-strict-budget8192-obs-v1-v0523-glm53-r3"
+      nearai.otel.thinking_budget_policy: "default8192-public-to-native"
+      nearai.otel.request_logging: "disabled"
+      nearai.otel.engine_image: "0ca61f6ab34f"
+      nearai.otel.instance: "1"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-sg-glm53-w4afp8-tp2-r2:
+    <<: *sg-glm53-flash-tp2
+    container_name: model-sg-glm53-w4afp8-tp2-r2
+    environment:
+      - HF_TOKEN=${HUGGING_FACE_HUB_TOKEN}
+      - HF_HUB_OFFLINE=1
+      - TRANSFORMERS_OFFLINE=1
+      - HF_HUB_DISABLE_TELEMETRY=1
+      - DO_NOT_TRACK=1
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - CUDA_DEVICE_ORDER=PCI_BUS_ID
+      - OPENBLAS_L2_SIZE=2097152
+      - NCCL_DEBUG=WARN
+      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+      - TORCHINDUCTOR_CACHE_DIR=/root/.cache/torchinductor
+      - TRITON_CACHE_DIR=/root/.cache/triton
+      - TILELANG_CACHE_DIR=/root/.cache/tilelang
+      - SGLANG_ENABLE_HEALTH_ENDPOINT_GENERATION=0
+      - SGLANG_CHUNKED_PREFILL_ADMISSION_RESERVE=4096
+      - SGLANG_ADMISSION_RESERVE_MAX_FRACTION=0.75
+      - SGLANG_ENABLE_STRICT_MEM_CHECK_DURING_IDLE=1
+      - SGLANG_HICACHE_RAM_BUDGET=${GLM53_HICACHE_RAM_BUDGET:-325GiB}
+      - SGLANG_HICACHE_CUDA_HOST_MEMORY=${GLM53_HICACHE_CUDA_HOST_MEMORY:-1}
+      - SGLANG_HICACHE_POOLED_TRANSFERS=1
+      - SGLANG_HICACHE_STAGING_PAGES=64
+      - SGLANG_DSA_INDEXER_QSPLIT=1
+      - SGLANG_GHOST_CACHE=1
+      - SGLANG_GHOST_CACHE_SAMPLE=16
+      - SGLANG_GHOST_CACHE_KEY_FILE=/ghost/key
+      - SGLANG_GHOST_CACHE_SOCKET=/ghost/aggregator.sock
+      - SGLANG_GHOST_CACHE_REPLICA=r2
+      - SGLANG_KV_TIER_METRICS=1
+      - SGLANG_PREPROCESS_WORKERS=4
+      - SGLANG_PREPROCESS_TIMEOUT_S=60
+      - SGLANG_PREPROCESS_LOG_SLOW_S=5
+      - SGLANG_TOOL_SCHEMA_MAX_DEPTH=32
+      - SGLANG_TOOL_SCHEMA_MAX_NODES=25000
+    depends_on:
+      model-downloader:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["6","7"]
+              capabilities: [gpu]
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"sglang","service":"sglang","tags":["model:z-ai/glm-5.3-flash","model_path:graphistry/GLM-5.3-Flash-W4AFP8","served_model:z-ai/glm-5.3-flash","precision:int4-weights-fp8-activations-fp8-kv","deployment:pack-small-models","config_variant:w4afp8-qsplit-hicacheoff-mamba380-fp8kv-memopt086-mr64-c8192-admission-reserve-v10-pdi2-h200-tp2-ep2-eagle-fixed-4-1-5-strict-budget8192-obs-v1-v0523-glm53-r3","request_logging:disabled","engine_image:0ca61f6ab34f","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8009","instance:2"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "sglang"
+      nearai.otel.service: "sglang"
+      nearai.otel.source: "sglang"
+      nearai.otel.container_name: "model-sg-glm53-w4afp8-tp2-r2"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "z-ai/glm-5.3-flash"
+      nearai.otel.model_path: "graphistry/GLM-5.3-Flash-W4AFP8"
+      nearai.otel.served_model: "z-ai/glm-5.3-flash"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.config_variant: "w4afp8-qsplit-hicacheoff-mamba380-fp8kv-memopt086-mr64-c8192-admission-reserve-v10-pdi2-h200-tp2-ep2-eagle-fixed-4-1-5-strict-budget8192-obs-v1-v0523-glm53-r3"
+      nearai.otel.thinking_budget_policy: "default8192-public-to-native"
+      nearai.otel.request_logging: "disabled"
+      nearai.otel.engine_image: "0ca61f6ab34f"
+      nearai.otel.instance: "2"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  glm53-ghost-aggregator:
+    image: docker.io/nearaidev/sglang@sha256:da8d4e4b5ec667499b58a21e56050aae9bcfc4df9669b3ac27e2e20af033d681
+    container_name: glm53-ghost-aggregator
+    runtime: runc
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+    cpus: 1
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=void
+      - PYTHONDONTWRITEBYTECODE=1
+    entrypoint: ["python3", "-m", "sglang.srt.observability.ghost_aggregator"]
+    command: ["--socket", "/ghost/aggregator.sock", "--port", "9464", "--sample", "16", "--model-name", "z-ai/glm-5.3-flash"]
+    volumes:
+      - ghost:/ghost
+    restart: unless-stopped
+    logging: *logging-conf
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"sglang-ghost-aggregator","service":"sglang-ghost-aggregator","tags":["model:z-ai/glm-5.3-flash","served_model:z-ai/glm-5.3-flash","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "ghost-aggregator"
+      nearai.otel.service: "sglang-ghost-aggregator"
+      nearai.otel.source: "sglang-ghost-aggregator"
+      nearai.otel.container_name: "glm53-ghost-aggregator"
+      nearai.otel.port: "9464"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "z-ai/glm-5.3-flash"
+      nearai.otel.served_model: "z-ai/glm-5.3-flash"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-downloader-flux2:
+    <<: *downloader-common
+    container_name: model-downloader-flux2
+    command:
+      - |
+        set -e
+        uvx --from 'huggingface_hub[hf_xet]' hf download black-forest-labs/FLUX.2-klein-4B --revision e7b7dc27f91deacad38e78976d1f2b499d76a294
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+    environment:
+      - HF_TOKEN=${HUGGING_FACE_HUB_TOKEN}
+
+  proxy-flux2-klein-4b:
+    <<: *vllm-proxy-common
+    container_name: proxy-flux2-klein-4b
+    networks:
+      - default
+      - engine-flux2
+    depends_on:
+      engine-egress-probe:
+        condition: service_completed_successfully
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - CLOUD_API_URL=https://cloud-api.near.ai
+      - CLOUD_API_USAGE_TOKEN=${CLOUD_API_USAGE_TOKEN}
+      - COMPOSE_MANAGER_URL=http://compose-manager:8080
+      - LOG_FORMAT=json
+      - MODEL_NAME=black-forest-labs/FLUX.2-klein-4B
+      - OHTTP_ENABLED=true
+      - TOKEN=${PROXY_TOKEN}${PROXY_TOKEN_NEXT:+,${PROXY_TOKEN_NEXT}}
+      - VLLM_BASE_URL=http://model-sg-flux2-klein-4b-tp1:8000
+      - TLS_CERT_PATH=/etc/letsencrypt/live/completions.near.ai/fullchain.pem
+      - USE_NV_ATTESTATION_SDK=true
+      - WEB_CONTEXT_SEARCH_URL=${WEB_CONTEXT_SEARCH_URL}
+      - WEB_CONTEXT_SEARCH_API_KEY=${WEB_CONTEXT_SEARCH_API_KEY}
+      - VLLM_PROXY_INLINE_MEDIA=${VLLM_PROXY_INLINE_MEDIA:-1}
+      - VLLM_PROXY_REJECTED_CONTENT_PART_TYPES=${VLLM_PROXY_REJECTED_CONTENT_PART_TYPES:-video_url}
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm-proxy","service":"vllm-proxy","tags":["model:black-forest-labs/FLUX.2-klein-4B","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8002"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "inference-proxy"
+      nearai.otel.service: "vllm-proxy"
+      nearai.otel.source: "vllm-proxy"
+      nearai.otel.container_name: "proxy-flux2-klein-4b"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "black-forest-labs/FLUX.2-klein-4B"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-sg-flux2-klein-4b-tp1:
+    <<: *flux-common
+    container_name: model-sg-flux2-klein-4b-tp1
+    networks:
+      - engine-flux2
+    ipc: private
+    shm_size: 16gb
+    depends_on:
+      model-downloader-flux2:
+        condition: service_completed_successfully
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"sglang","service":"sglang","tags":["model:black-forest-labs/FLUX.2-klein-4B","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8002","instance:1"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "sglang"
+      nearai.otel.service: "sglang"
+      nearai.otel.source: "sglang"
+      nearai.otel.container_name: "model-sg-flux2-klein-4b-tp1"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "black-forest-labs/FLUX.2-klein-4B"
+      nearai.otel.served_model: "black-forest-labs/FLUX.2-klein-4B"
+      nearai.otel.model_path: "black-forest-labs/FLUX.2-klein-4B"
+      nearai.otel.engine_image: "2321e3c217f0"
+      nearai.otel.instance: "1"
+      nearai.otel.config_variant: "flux2-klein-resident-offline-secure-r2"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-downloader-qwen3vl:
+    <<: *downloader-common
+    container_name: model-downloader-qwen3vl
+    command:
+      - |
+        set -e
+        uvx --from 'huggingface_hub[hf_xet]' hf download Qwen/Qwen3-VL-30B-A3B-Instruct-FP8 --revision d9748a51ae66354c4dad665aab2c71f26cf2c8cd
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+    environment:
+      - HF_TOKEN=${HUGGING_FACE_HUB_TOKEN}
+
+  proxy-qwen3vl-30b-a3b:
+    <<: *vllm-proxy-common
+    container_name: proxy-qwen3vl-30b-a3b
+    networks:
+      - default
+      - engine-qwen3vl
+    depends_on:
+      engine-egress-probe:
+        condition: service_completed_successfully
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - CLOUD_API_URL=https://cloud-api.near.ai
+      - CLOUD_API_USAGE_TOKEN=${CLOUD_API_USAGE_TOKEN}
+      - COMPOSE_MANAGER_URL=http://compose-manager:8080
+      - LOG_FORMAT=json
+      - MODEL_NAME=Qwen/Qwen3-VL-30B-A3B-Instruct
+      - OHTTP_ENABLED=true
+      - TOKEN=${PROXY_TOKEN}${PROXY_TOKEN_NEXT:+,${PROXY_TOKEN_NEXT}}
+      - VLLM_BASE_URL=http://model-vllm-qwen3vl-30b-a3b-fp8-tp1:8000
+      - TLS_CERT_PATH=/etc/letsencrypt/live/completions.near.ai/fullchain.pem
+      - USE_NV_ATTESTATION_SDK=true
+      - WEB_CONTEXT_SEARCH_URL=${WEB_CONTEXT_SEARCH_URL}
+      - WEB_CONTEXT_SEARCH_API_KEY=${WEB_CONTEXT_SEARCH_API_KEY}
+      - VLLM_PROXY_INLINE_MEDIA=${VLLM_PROXY_INLINE_MEDIA:-1}
+      - VLLM_PROXY_REJECTED_CONTENT_PART_TYPES=${VLLM_PROXY_REJECTED_CONTENT_PART_TYPES:-video_url}
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm-proxy","service":"vllm-proxy","tags":["model:Qwen/Qwen3-VL-30B-A3B-Instruct","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8003"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "inference-proxy"
+      nearai.otel.service: "vllm-proxy"
+      nearai.otel.source: "vllm-proxy"
+      nearai.otel.container_name: "proxy-qwen3vl-30b-a3b"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "Qwen/Qwen3-VL-30B-A3B-Instruct"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  # KV size is pinned with --kv-cache-memory-bytes so a neighbour restart can't change it. The pin ignores the
+  # utilization setting, which only gates the startup free-memory check, and must fit the GPU's free memory.
+  model-vllm-qwen3vl-30b-a3b-fp8-tp1:
+    <<: *vllm-common
+    image: docker.io/nearaidev/vllm@sha256:2d0f065eff326629b3e8938e36b1b31b1541b8b9b9c0f2ae85da68c12be20f05
+    container_name: model-vllm-qwen3vl-30b-a3b-fp8-tp1
+    networks:
+      - engine-qwen3vl
+    ipc: private
+    shm_size: 16gb
+    depends_on:
+      model-downloader-qwen3vl:
+        condition: service_completed_successfully
+    command: >
+        Qwen/Qwen3-VL-30B-A3B-Instruct-FP8
+        --revision d9748a51ae66354c4dad665aab2c71f26cf2c8cd
+        --served-model-name Qwen/Qwen3-VL-30B-A3B-Instruct
+        --enable-prefix-caching
+        --tensor-parallel-size 1
+        --gpu-memory-utilization 0.35
+        --no-enable-log-requests
+        --kv-cache-memory-bytes 17179869184
+        --max-model-len 16384
+        --max-num-seqs 16
+        --max-num-batched-tokens 8K
+        --enable-prompt-tokens-details
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+      - vllm_cache:/root/.cache/vllm
+    environment: *vllm-env-v1-runner
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["3"]
+              capabilities: [gpu]
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm","service":"vllm","tags":["model:Qwen/Qwen3-VL-30B-A3B-Instruct","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8003"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "vllm"
+      nearai.otel.service: "vllm"
+      nearai.otel.source: "vllm"
+      nearai.otel.container_name: "model-vllm-qwen3vl-30b-a3b-fp8-tp1"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "Qwen/Qwen3-VL-30B-A3B-Instruct"
+      nearai.otel.served_model: "Qwen/Qwen3-VL-30B-A3B-Instruct"
+      nearai.otel.model_path: "Qwen/Qwen3-VL-30B-A3B-Instruct-FP8"
+      nearai.otel.engine_image: "2d0f065eff32"
+      nearai.otel.instance: "1"
+      nearai.otel.config_variant: "qwen3vl-kv16g-v1runner-offline-request-bounds"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-downloader-qwen3-embedding:
+    <<: *downloader-common
+    container_name: model-downloader-qwen3-embedding
+    command:
+      - |
+        set -e
+        uvx --from 'huggingface_hub[hf_xet]' hf download Qwen/Qwen3-Embedding-0.6B --revision 97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+    environment:
+      - HF_TOKEN=${HUGGING_FACE_HUB_TOKEN}
+
+  proxy-qwen3-embedding-0.6b:
+    <<: *vllm-proxy-common
+    container_name: proxy-qwen3-embedding-0.6b
+    networks:
+      - default
+      - engine-qwen3-embedding
+    depends_on:
+      engine-egress-probe:
+        condition: service_completed_successfully
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - CLOUD_API_URL=https://cloud-api.near.ai
+      - CLOUD_API_USAGE_TOKEN=${CLOUD_API_USAGE_TOKEN}
+      - COMPOSE_MANAGER_URL=http://compose-manager:8080
+      - LOG_FORMAT=json
+      - MODEL_NAME=Qwen/Qwen3-Embedding-0.6B
+      - OHTTP_ENABLED=true
+      - TOKEN=${PROXY_TOKEN}${PROXY_TOKEN_NEXT:+,${PROXY_TOKEN_NEXT}}
+      - VLLM_BASE_URL=http://model-vllm-qwen3-embedding-0.6b-tp1:8000
+      - TLS_CERT_PATH=/etc/letsencrypt/live/completions.near.ai/fullchain.pem
+      - USE_NV_ATTESTATION_SDK=true
+      - WEB_CONTEXT_SEARCH_URL=${WEB_CONTEXT_SEARCH_URL}
+      - WEB_CONTEXT_SEARCH_API_KEY=${WEB_CONTEXT_SEARCH_API_KEY}
+      - VLLM_PROXY_INLINE_MEDIA=${VLLM_PROXY_INLINE_MEDIA:-1}
+      - VLLM_PROXY_REJECTED_CONTENT_PART_TYPES=${VLLM_PROXY_REJECTED_CONTENT_PART_TYPES:-video_url}
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm-proxy","service":"vllm-proxy","tags":["model:Qwen/Qwen3-Embedding-0.6B","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8004"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "inference-proxy"
+      nearai.otel.service: "vllm-proxy"
+      nearai.otel.source: "vllm-proxy"
+      nearai.otel.container_name: "proxy-qwen3-embedding-0.6b"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "Qwen/Qwen3-Embedding-0.6B"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-vllm-qwen3-embedding-0.6b-tp1:
+    <<: *vllm-common
+    image: docker.io/nearaidev/vllm@sha256:2d0f065eff326629b3e8938e36b1b31b1541b8b9b9c0f2ae85da68c12be20f05
+    container_name: model-vllm-qwen3-embedding-0.6b-tp1
+    networks:
+      - engine-qwen3-embedding
+    ipc: private
+    shm_size: 16gb
+    depends_on:
+      model-downloader-qwen3-embedding:
+        condition: service_completed_successfully
+    command: >
+        Qwen/Qwen3-Embedding-0.6B
+        --revision 97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3
+        --runner pooling
+        --gpu-memory-utilization 0.06
+        --no-enable-log-requests
+        --kv-cache-memory-bytes 8589934592
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+      - vllm_cache:/root/.cache/vllm
+    environment: *vllm-env-v1-runner
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["3"]
+              capabilities: [gpu]
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm","service":"vllm","tags":["model:Qwen/Qwen3-Embedding-0.6B","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8004"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "vllm"
+      nearai.otel.service: "vllm"
+      nearai.otel.source: "vllm"
+      nearai.otel.container_name: "model-vllm-qwen3-embedding-0.6b-tp1"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "Qwen/Qwen3-Embedding-0.6B"
+      nearai.otel.served_model: "Qwen/Qwen3-Embedding-0.6B"
+      nearai.otel.model_path: "Qwen/Qwen3-Embedding-0.6B"
+      nearai.otel.engine_image: "2d0f065eff32"
+      nearai.otel.instance: "1"
+      nearai.otel.config_variant: "embedding-kv8g-v1runner-offline-request-bounds"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-downloader-qwen3-reranker:
+    <<: *downloader-common
+    container_name: model-downloader-qwen3-reranker
+    command:
+      - |
+        set -e
+        uvx --from 'huggingface_hub[hf_xet]' hf download Qwen/Qwen3-Reranker-0.6B --revision e61197ed45024b0ed8a2d74b80b4d909f1255473
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+    environment:
+      - HF_TOKEN=${HUGGING_FACE_HUB_TOKEN}
+
+  proxy-qwen3-reranker-0.6b:
+    <<: *vllm-proxy-common
+    container_name: proxy-qwen3-reranker-0.6b
+    networks:
+      - default
+      - engine-qwen3-reranker
+    depends_on:
+      engine-egress-probe:
+        condition: service_completed_successfully
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - CLOUD_API_URL=https://cloud-api.near.ai
+      - CLOUD_API_USAGE_TOKEN=${CLOUD_API_USAGE_TOKEN}
+      - COMPOSE_MANAGER_URL=http://compose-manager:8080
+      - LOG_FORMAT=json
+      - MODEL_NAME=Qwen/Qwen3-Reranker-0.6B
+      - OHTTP_ENABLED=true
+      - TOKEN=${PROXY_TOKEN}${PROXY_TOKEN_NEXT:+,${PROXY_TOKEN_NEXT}}
+      - VLLM_BASE_URL=http://model-vllm-qwen3-reranker-0.6b-tp1:8000
+      - TLS_CERT_PATH=/etc/letsencrypt/live/completions.near.ai/fullchain.pem
+      - USE_NV_ATTESTATION_SDK=true
+      - WEB_CONTEXT_SEARCH_URL=${WEB_CONTEXT_SEARCH_URL}
+      - WEB_CONTEXT_SEARCH_API_KEY=${WEB_CONTEXT_SEARCH_API_KEY}
+      - VLLM_PROXY_INLINE_MEDIA=${VLLM_PROXY_INLINE_MEDIA:-1}
+      - VLLM_PROXY_REJECTED_CONTENT_PART_TYPES=${VLLM_PROXY_REJECTED_CONTENT_PART_TYPES:-video_url}
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm-proxy","service":"vllm-proxy","tags":["model:Qwen/Qwen3-Reranker-0.6B","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8005"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "inference-proxy"
+      nearai.otel.service: "vllm-proxy"
+      nearai.otel.source: "vllm-proxy"
+      nearai.otel.container_name: "proxy-qwen3-reranker-0.6b"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "Qwen/Qwen3-Reranker-0.6B"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-vllm-qwen3-reranker-0.6b-tp1:
+    <<: *vllm-common
+    image: docker.io/nearaidev/vllm@sha256:2d0f065eff326629b3e8938e36b1b31b1541b8b9b9c0f2ae85da68c12be20f05
+    container_name: model-vllm-qwen3-reranker-0.6b-tp1
+    networks:
+      - engine-qwen3-reranker
+    ipc: private
+    shm_size: 16gb
+    depends_on:
+      model-downloader-qwen3-reranker:
+        condition: service_completed_successfully
+    command: >
+        Qwen/Qwen3-Reranker-0.6B
+        --revision e61197ed45024b0ed8a2d74b80b4d909f1255473
+        --runner pooling
+        --gpu-memory-utilization 0.06
+        --no-enable-log-requests
+        --kv-cache-memory-bytes 7516192768
+        --hf-overrides '{"architectures":["Qwen3ForSequenceClassification"],"classifier_from_token":["no","yes"],"is_original_qwen3_reranker":true}'
+        --chat-template /vllm-workspace/examples/pooling/score/template/qwen3_reranker.jinja
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+      - vllm_cache:/root/.cache/vllm
+    environment: *vllm-env-v1-runner
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["3"]
+              capabilities: [gpu]
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm","service":"vllm","tags":["model:Qwen/Qwen3-Reranker-0.6B","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8005"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "vllm"
+      nearai.otel.service: "vllm"
+      nearai.otel.source: "vllm"
+      nearai.otel.container_name: "model-vllm-qwen3-reranker-0.6b-tp1"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "Qwen/Qwen3-Reranker-0.6B"
+      nearai.otel.served_model: "Qwen/Qwen3-Reranker-0.6B"
+      nearai.otel.model_path: "Qwen/Qwen3-Reranker-0.6B"
+      nearai.otel.engine_image: "2d0f065eff32"
+      nearai.otel.instance: "1"
+      nearai.otel.config_variant: "reranker-kv7g-v1runner-offline-request-bounds"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-downloader-whisper:
+    <<: *downloader-common
+    container_name: model-downloader-whisper
+    command:
+      - |
+        set -e
+        uvx --from 'huggingface_hub[hf_xet]' hf download openai/whisper-large-v3 --revision 06f233fe06e710322aca913c1bc4249a0d71fce1
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+    environment:
+      - HF_TOKEN=${HUGGING_FACE_HUB_TOKEN}
+
+  proxy-whisper-large-v3:
+    <<: *vllm-proxy-common
+    container_name: proxy-whisper-large-v3
+    networks:
+      - default
+      - engine-whisper
+    depends_on:
+      engine-egress-probe:
+        condition: service_completed_successfully
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - CLOUD_API_URL=https://cloud-api.near.ai
+      - CLOUD_API_USAGE_TOKEN=${CLOUD_API_USAGE_TOKEN}
+      - COMPOSE_MANAGER_URL=http://compose-manager:8080
+      - LOG_FORMAT=json
+      - MODEL_NAME=openai/whisper-large-v3
+      - OHTTP_ENABLED=true
+      - TOKEN=${PROXY_TOKEN}${PROXY_TOKEN_NEXT:+,${PROXY_TOKEN_NEXT}}
+      - VLLM_BASE_URL=http://model-vllm-whisper-large-v3-tp1:8000
+      - TLS_CERT_PATH=/etc/letsencrypt/live/completions.near.ai/fullchain.pem
+      - USE_NV_ATTESTATION_SDK=true
+      - WEB_CONTEXT_SEARCH_URL=${WEB_CONTEXT_SEARCH_URL}
+      - WEB_CONTEXT_SEARCH_API_KEY=${WEB_CONTEXT_SEARCH_API_KEY}
+      - VLLM_PROXY_INLINE_MEDIA=${VLLM_PROXY_INLINE_MEDIA:-1}
+      - VLLM_PROXY_REJECTED_CONTENT_PART_TYPES=${VLLM_PROXY_REJECTED_CONTENT_PART_TYPES:-video_url}
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm-proxy","service":"vllm-proxy","tags":["model:openai/whisper-large-v3","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8006"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "inference-proxy"
+      nearai.otel.service: "vllm-proxy"
+      nearai.otel.source: "vllm-proxy"
+      nearai.otel.container_name: "proxy-whisper-large-v3"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "openai/whisper-large-v3"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-vllm-whisper-large-v3-tp1:
+    <<: *vllm-common
+    image: vllm-with-audio-v0330-langfix
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM vllm/vllm-openai@sha256:d825baf9ce4b1b6bfc5ecc7b79880c7e6748c65a72d697ce3d47607aafa84c6e
+        # vLLM v0.33.0 decodes audio with av, scipy, soundfile and soxr (its `audio` extra; mistral_common is
+        # already in the image). None of them is in the image. openai-whisper, librosa and torchaudio are not
+        # imported by v0.33. `pip install vllm[audio]` would also downgrade the image's nvidia-nccl-cu13
+        # 2.31.2 to 2.30.7 while re-resolving vllm's own pins, so the four wheels go in alone, hash-pinned.
+        RUN printf '%s\n' \
+              'av==19.0.2 --hash=sha256:9c1da7aad0fa6c13b4a5c1e7985be0d13f8526a96284573acaf3d55ead6d3fe8' \
+              'scipy==1.18.1 --hash=sha256:f55fa87b6c612ecd6b058f167c53231b1d14e412efe361d3d6e38b3631c73218' \
+              'soundfile==0.14.0 --hash=sha256:1e38bac1853412871318e82a1ba69a8be677619b56025bbfcccdb41b6cafe82d' \
+              'soxr==1.1.0 --hash=sha256:3b033078e86f3c4a658e5697fac8995764fad9e799563616b630136b613167f1' \
+              > /tmp/audio-requirements.txt \
+            && python3 -m pip install --no-cache-dir --no-deps --require-hashes -r /tmp/audio-requirements.txt \
+            && rm /tmp/audio-requirements.txt \
+            && python3 -c 'import av, scipy.signal, soundfile, soxr'
+        # whisper-large-v3 can detect a language vLLM does not list (e.g. <|yue|>); fall back to English instead of HTTP 500.
+        RUN python3 -c 'import pathlib; p = pathlib.Path("/usr/local/lib/python3.12/dist-packages/vllm/model_executor/models/whisper.py"); s = p.read_text(); i = " " * 8; \
+              old = i + "# Whisper language tokens have the form <|xx|>\n" + i + "assert decoded.startswith(\"<|\") and decoded.endswith(\"|>\")\n" + i + "lang_code = decoded[2:-2]\n" + i + "assert lang_code in cls.supported_languages\n" + i + "return lang_code\n"; \
+              new = i + "# Whisper language tokens have the form <|xx|>; fall back to English instead of failing the request.\n" + i + "lang_code = decoded[2:-2] if decoded.startswith(\"<|\") and decoded.endswith(\"|>\") else \"\"\n" + i + "return lang_code if lang_code in cls.supported_languages else \"en\"\n"; \
+              assert s.count(old) == 1, "whisper.py: language-detection block not found exactly once"; p.write_text(s.replace(old, new))' \
+            && grep -qxF '        return lang_code if lang_code in cls.supported_languages else "en"' /usr/local/lib/python3.12/dist-packages/vllm/model_executor/models/whisper.py
+    container_name: model-vllm-whisper-large-v3-tp1
+    networks:
+      - engine-whisper
+    ipc: private
+    shm_size: 16gb
+    depends_on:
+      model-downloader-whisper:
+        condition: service_completed_successfully
+    command: >
+        openai/whisper-large-v3
+        --revision 06f233fe06e710322aca913c1bc4249a0d71fce1
+        --gpu-memory-utilization 0.20
+        --no-enable-log-requests
+        --kv-cache-memory-bytes 25769803776
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+      - vllm_cache:/root/.cache/vllm
+    environment: *vllm-env-v1-runner
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["3"]
+              capabilities: [gpu]
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm","service":"vllm","tags":["model:openai/whisper-large-v3","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8006"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "vllm"
+      nearai.otel.service: "vllm"
+      nearai.otel.source: "vllm"
+      nearai.otel.container_name: "model-vllm-whisper-large-v3-tp1"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "openai/whisper-large-v3"
+      nearai.otel.served_model: "openai/whisper-large-v3"
+      nearai.otel.model_path: "openai/whisper-large-v3"
+      nearai.otel.engine_image: "vllm-with-audio-v0330-langfix"
+      nearai.otel.instance: "1"
+      nearai.otel.config_variant: "whisper-kv24g-v1runner-offline"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-downloader-privacy-filter:
+    <<: *downloader-common
+    container_name: model-downloader-privacy-filter
+    command:
+      - |
+        set -e
+        uvx --from 'huggingface_hub[hf_xet]' hf download openai/privacy-filter --revision 7ffa9a043d54d1be65afb281eddf0ffbe629385b
+    volumes:
+      - hugginface_cache:/root/.cache/huggingface
+    environment:
+      - HF_TOKEN=${HUGGING_FACE_HUB_TOKEN}
+
+  proxy-privacy-filter:
+    <<: *vllm-proxy-common
+    container_name: proxy-privacy-filter
+    networks:
+      - default
+      - engine-privacy-filter
+    depends_on:
+      engine-egress-probe:
+        condition: service_completed_successfully
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - CLOUD_API_URL=https://cloud-api.near.ai
+      - CLOUD_API_USAGE_TOKEN=${CLOUD_API_USAGE_TOKEN}
+      - COMPOSE_MANAGER_URL=http://compose-manager:8080
+      - LOG_FORMAT=json
+      - MODEL_NAME=openai/privacy-filter
+      - OHTTP_ENABLED=true
+      - TOKEN=${PROXY_TOKEN}${PROXY_TOKEN_NEXT:+,${PROXY_TOKEN_NEXT}}
+      - VLLM_BASE_URL=http://model-privacy-filter:8000
+      - TLS_CERT_PATH=/etc/letsencrypt/live/completions.near.ai/fullchain.pem
+      - USE_NV_ATTESTATION_SDK=true
+      - WEB_CONTEXT_SEARCH_URL=${WEB_CONTEXT_SEARCH_URL}
+      - WEB_CONTEXT_SEARCH_API_KEY=${WEB_CONTEXT_SEARCH_API_KEY}
+      - VLLM_PROXY_INLINE_MEDIA=${VLLM_PROXY_INLINE_MEDIA:-1}
+      - VLLM_PROXY_REJECTED_CONTENT_PART_TYPES=${VLLM_PROXY_REJECTED_CONTENT_PART_TYPES:-video_url}
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"vllm-proxy","service":"vllm-proxy","tags":["model:openai/privacy-filter","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8007"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "inference-proxy"
+      nearai.otel.service: "vllm-proxy"
+      nearai.otel.source: "vllm-proxy"
+      nearai.otel.container_name: "proxy-privacy-filter"
+      nearai.otel.port: "8000"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "openai/privacy-filter"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  model-privacy-filter:
+    <<: *privacy-filter-common
+    container_name: model-privacy-filter
+    networks:
+      - engine-privacy-filter
+    ipc: private
+    shm_size: 16gb
+    depends_on:
+      model-downloader-privacy-filter:
+        condition: service_completed_successfully
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"privacy-filter","service":"privacy-filter","tags":["model:openai/privacy-filter","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","port:8007"]}]'
+
+  dcgm-privacy-filter:
+    <<: *dcgm-common
+    container_name: dcgm-privacy-filter
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["2"]
+              capabilities: [gpu]
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"dcgm-exporter","service":"dcgm-exporter","tags":["model:openai/privacy-filter","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "dcgm"
+      nearai.otel.service: "dcgm-exporter"
+      nearai.otel.source: "dcgm-exporter"
+      nearai.otel.container_name: "dcgm-privacy-filter"
+      nearai.otel.port: "9400"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "openai/privacy-filter"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  dcgm-qwen36-35b-a3b:
+    <<: *dcgm-common
+    container_name: dcgm-qwen36-35b-a3b
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["1"]
+              capabilities: [gpu]
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"dcgm-exporter","service":"dcgm-exporter","tags":["model:Qwen/Qwen3.6-35B-A3B-FP8","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "dcgm"
+      nearai.otel.service: "dcgm-exporter"
+      nearai.otel.source: "dcgm-exporter"
+      nearai.otel.container_name: "dcgm-qwen36-35b-a3b"
+      nearai.otel.port: "9400"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "Qwen/Qwen3.6-35B-A3B-FP8"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  dcgm-glm53:
+    <<: *dcgm-common
+    container_name: dcgm-glm53
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["4","5","6","7"]
+              capabilities: [gpu]
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"dcgm-exporter","service":"dcgm-exporter","tags":["model:z-ai/glm-5.3-flash","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}","ppcie:true","gpu_pair:4-7"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "dcgm"
+      nearai.otel.service: "dcgm-exporter"
+      nearai.otel.source: "dcgm-exporter"
+      nearai.otel.container_name: "dcgm-glm53"
+      nearai.otel.port: "9400"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "z-ai/glm-5.3-flash"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+      nearai.otel.ppcie: "true"
+      nearai.otel.gpu_pair: "4-7"
+
+  dcgm-shared-gpu3:
+    <<: *dcgm-common
+    container_name: dcgm-shared-gpu3
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["3"]
+              capabilities: [gpu]
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"dcgm-exporter","service":"dcgm-exporter","tags":["model:shared","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "dcgm"
+      nearai.otel.service: "dcgm-exporter"
+      nearai.otel.source: "dcgm-exporter"
+      nearai.otel.container_name: "dcgm-shared-gpu3"
+      nearai.otel.port: "9400"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "shared"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  sage-dstack:
+    image: nginx@sha256:9e596d26590907ed433eb53c83c4016038025d4e004b15922786ba85c8957264
+    container_name: sage-dstack
+    restart: unless-stopped
+    network_mode: none
+    volumes:
+      - /var/run/dstack.sock:/var/run/dstack.sock
+      - /var/run/sage-dstack:/sock
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        cat > /etc/nginx/nginx.conf <<'EOF'
+        user root;
+        worker_processes 1;
+        events { worker_connections 64; }
+        http {
+          access_log /dev/stdout;
+          server {
+            listen unix:/sock/dstack.sock;
+            location = /Info {
+              limit_except GET { deny all; }
+              proxy_pass http://unix:/var/run/dstack.sock;
+            }
+            location = /GetQuote {
+              limit_except GET { deny all; }
+              proxy_pass http://unix:/var/run/dstack.sock;
+            }
+            location / {
+              return 403;
+            }
+          }
+        }
+        EOF
+        rm -rf /sock/dstack.sock
+        exec nginx -g 'daemon off;'
+    healthcheck:
+      test: ["CMD", "test", "-S", "/sock/dstack.sock"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  sage:
+    image: levantolabs/sage2-hopper-pod@sha256:b5268f0a1bddf96895baf7b38f28cf814eaecc79d832d5660f4155584506009e
+    container_name: sage
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      sage-dstack:
+        condition: service_healthy
+    environment:
+      SAGE_CONFIDENTIAL: required
+      HF_TOKEN: ${SAGE_HF_TOKEN}
+      HUGGING_FACE_HUB_TOKEN: ${SAGE_HF_TOKEN}
+      SERVING_HMAC_SECRET: ${SAGE_SERVING_HMAC_SECRET}
+      SAGE_ACME_AWS_ACCESS_KEY_ID: ${SAGE_ACME_AWS_ACCESS_KEY_ID}
+      SAGE_ACME_AWS_SECRET_ACCESS_KEY: ${SAGE_ACME_AWS_SECRET_ACCESS_KEY}
+      SAGE_ACME_ROUTE53_ZONE_ID: ${SAGE_ACME_ROUTE53_ZONE_ID}
+      SAGE_LOG_AWS_ACCESS_KEY_ID: ${SAGE_LOG_AWS_ACCESS_KEY_ID}
+      SAGE_LOG_AWS_SECRET_ACCESS_KEY: ${SAGE_LOG_AWS_SECRET_ACCESS_KEY}
+      SAGE_ADMIN_TOKEN: ${SAGE_ADMIN_TOKEN}
+      BRAVE_API_KEY: ${SAGE_SEARCH_API_KEY}
+      NVIDIA_VISIBLE_DEVICES: ${SAGE_GPU_UUID:?SAGE_GPU_UUID is required}
+    volumes:
+      - sage-data:/workspace
+      - /var/run/sage-dstack/dstack.sock:/var/run/dstack.sock
+    ports:
+      - "8010:8443"
+    networks:
+      - sage
+    shm_size: 32gb
+    ipc: private
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256g
+    memswap_limit: 256g
+    pids_limit: 8192
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${SAGE_GPU_UUID:?SAGE_GPU_UUID is required}"]
+              capabilities: [gpu]
+
+  dcgm-sage:
+    <<: *dcgm-common
+    container_name: dcgm-sage
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${SAGE_GPU_UUID:?SAGE_GPU_UUID is required}"]
+              capabilities: [gpu]
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"dcgm-exporter","service":"dcgm-exporter","tags":["model:levanto/sage","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}"]}]'
+      nearai.otel.scrape: "true"
+      nearai.otel.job: "dcgm"
+      nearai.otel.service: "dcgm-exporter"
+      nearai.otel.source: "dcgm-exporter"
+      nearai.otel.container_name: "dcgm-sage"
+      nearai.otel.port: "9400"
+      nearai.otel.path: "/metrics"
+      nearai.otel.model: "levanto/sage"
+      nearai.otel.deployment: "pack-small-models"
+      nearai.otel.env: "${ENV}"
+      nearai.otel.host: "${CVM_HOST}"
+      nearai.otel.host_machine: "${CVM_HOST}"
+      nearai.otel.cvm_name: "${CVM_NAME}"
+      nearai.otel.ip: "${HOST_IP}"
+
+  engine-egress-probe:
+    image: curlimages/curl@sha256:d94d07ba9e7d6de898b6d96c1a072f6f8266c687af78a74f380087a0addf5d17
+    container_name: engine-egress-probe
+    restart: "no"
+    networks:
+      - engine-qwen38
+      - engine-qwen36
+      - engine-flux2
+      - engine-qwen3vl
+      - engine-qwen3-embedding
+      - engine-qwen3-reranker
+      - engine-whisper
+      - engine-privacy-filter
+    extra_hosts:
+      - "compose-manager:host-gateway"
+    entrypoint:
+      - sh
+      - -c
+      - |
+        fail=0
+        reached() { echo "engine-egress-probe reached $$1"; fail=1; }
+        if ip -4 route | grep -q '^default'; then echo "engine-egress-probe found a default route"; fail=1; fi
+        subnets=$$(ip -4 route | awk '$$1 ~ "/" {print $$1}')
+        if [ -z "$$subnets" ]; then echo "engine-egress-probe found no network to test"; fail=1; fi
+        hosts=compose-manager
+        for subnet in $$subnets; do
+          base=$${subnet%/*}
+          hosts="$$hosts $${base%.*}.$$(( $${base##*.} + 1 ))"
+        done
+        hits=$$(mktemp)
+        for host in $$hosts; do
+          ( for port in 22 80 8000 8001 8080 8444; do
+              if nc -z -w 2 "$$host" "$$port" 2>/dev/null; then echo "$$host:$$port" >> "$$hits"; fi
+            done ) &
+        done
+        wait
+        while read -r hit; do reached "$$hit"; done < "$$hits"
+        for target in "1.1.1.1 443" "1.1.1.1 53" "169.254.169.254 80"; do
+          if nc -z -w 3 $$target 2>/dev/null; then reached "$$target"; fi
+        done
+        if curl -s -o /dev/null -m 5 https://huggingface.co; then reached https://huggingface.co; fi
+        if nslookup huggingface.co >/dev/null 2>&1; then echo "engine-egress-probe resolved an outside name"; fail=1; fi
+        count=$$(echo "$$subnets" | wc -w)
+        if [ "$$fail" = 0 ]; then echo "engine-egress-probe PASS: no route out of $$count networks"; else echo "engine-egress-probe FAIL"; fi
+        exit "$$fail"
+    logging: *logging-conf
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"engine-egress-probe","service":"engine-egress-probe","tags":["model:Qwen/Qwen3.8-27B","deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}"]}]'
+
+  otelcol-contrib:
+    networks:
+      - default
+      - engine-qwen38
+      - engine-qwen36
+      - engine-flux2
+      - engine-qwen3vl
+      - engine-qwen3-embedding
+      - engine-qwen3-reranker
+      - engine-whisper
+    image: otel/opentelemetry-collector-contrib@sha256:85ac41c2db88d0df9bd6145e608a3cb023f5d8443868adbfbbf66efb51087917
+    container_name: otelcol-contrib
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    user: "0:0"
+    mem_limit: "768m"
+    environment:
+      - MONITORING_INGEST_TOKEN=${MONITORING_INGEST_TOKEN:-}
+      - CVM_NAME=${CVM_NAME:-unknown}
+      - CVM_HOST=${CVM_HOST:-unknown}
+      - DD_HOSTNAME=${DD_HOSTNAME:-unknown}
+      - ENV=${ENV:-unknown}
+      - HOST_IP=${HOST_IP:-unknown}
+    volumes:
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - otelcol_app_storage:/var/lib/otelcol-contrib
+    configs:
+      - source: otelcol_app_config
+        target: /etc/otelcol-contrib/config.yaml
+        mode: 0444
+    restart: unless-stopped
+    logging:
+      driver: "local"
+      options:
+        max-size: "20m"
+        max-file: "3"
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"otelcol-contrib","service":"otelcol-contrib","tags":["deployment:pack-small-models","env:${ENV}","host:${CVM_HOST}","ip:${HOST_IP}"]}]'
+
+volumes:
+  otelcol_app_storage:
+  hugginface_cache:
+  vllm_cache:
+  kernel_cache:
+  ghost:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=1m,mode=0700"
+  qwen38_kernel_cache:
+  qwen38_coloc_kernel_cache:
+  lora_adapter:
+  sage-data:
+  certs:
+    external: true
+    name: certs
+
+networks:
+  sage:
+    name: sage_net
+    driver: bridge
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
+  default:
+    external: true
+    name: dstack_default
+  engine-qwen38:
+    name: engine_qwen38
+    internal: true
+  engine-qwen36:
+    name: engine_qwen36
+    internal: true
+  engine-flux2:
+    name: engine_flux2
+    internal: true
+  engine-qwen3vl:
+    name: engine_qwen3vl
+    internal: true
+  engine-qwen3-embedding:
+    name: engine_qwen3_embedding
+    internal: true
+  engine-qwen3-reranker:
+    name: engine_qwen3_reranker
+    internal: true
+  engine-whisper:
+    name: engine_whisper
+    internal: true
+  engine-privacy-filter:
+    name: engine_privacy_filter
+    internal: true
+
+configs:
+  otelcol_app_config:
+    content: |
+      receivers:
+        otlp:
+          protocols:
+            # Loopback only: nothing in this stack sends OTLP to the collector.
+            grpc:
+              endpoint: 127.0.0.1:4317
+            http:
+              endpoint: 127.0.0.1:4318
+
+        filelog/docker_containers:
+          include: [/var/lib/docker/containers/*/*-json.log]
+          start_at: end
+          storage: file_storage
+          include_file_path: true
+          operators:
+            - type: json_parser
+              parse_from: body
+              parse_to: attributes
+              timestamp:
+                parse_from: attributes.time
+                layout_type: gotime
+                layout: '2006-01-02T15:04:05.999999999Z07:00'
+              on_error: send_quiet
+            - type: move
+              from: attributes.log
+              to: body
+              if: 'attributes.log != nil'
+            - type: move
+              from: attributes.stream
+              to: attributes["log.iostream"]
+              if: 'attributes.stream != nil'
+            - type: remove
+              field: attributes.time
+              if: 'attributes.time != nil'
+            - type: regex_parser
+              parse_from: attributes["log.file.path"]
+              regex: '/var/lib/docker/containers/(?P<container_id>[a-f0-9]{12})[a-f0-9]*/'
+              on_error: send_quiet
+            - type: regex_parser
+              parse_from: attributes["attrs"]["com.datadoghq.ad.logs"]
+              regex: 'model:(?P<model>[^",\]]+)'
+              on_error: send_quiet
+            - type: regex_parser
+              parse_from: attributes["attrs"]["com.datadoghq.ad.logs"]
+              regex: 'model_path:(?P<model_path>[^",\]]+)'
+              on_error: send_quiet
+            - type: regex_parser
+              parse_from: attributes["attrs"]["com.datadoghq.ad.logs"]
+              regex: 'served_model:(?P<served_model>[^",\]]+)'
+              on_error: send_quiet
+            - type: regex_parser
+              parse_from: attributes["attrs"]["com.datadoghq.ad.logs"]
+              regex: 'precision:(?P<precision>[^",\]]+)'
+              on_error: send_quiet
+            - type: regex_parser
+              parse_from: attributes["attrs"]["com.datadoghq.ad.logs"]
+              regex: 'deployment:(?P<deployment>[^",\]]+)'
+              on_error: send_quiet
+            - type: regex_parser
+              parse_from: attributes["attrs"]["com.datadoghq.ad.logs"]
+              regex: 'ip:(?P<ip>[^",\]]+)'
+              on_error: send_quiet
+            - type: regex_parser
+              parse_from: attributes["attrs"]["com.datadoghq.ad.logs"]
+              regex: 'port:(?P<port>[^",\]]+)'
+              on_error: send_quiet
+            - type: regex_parser
+              parse_from: attributes["attrs"]["com.datadoghq.ad.logs"]
+              regex: 'env:(?P<env>[^",\]]+)'
+              on_error: send_quiet
+            - type: regex_parser
+              parse_from: attributes["attrs"]["com.datadoghq.ad.logs"]
+              regex: 'host:(?P<host>[^",\]]+)'
+              on_error: send_quiet
+            - type: regex_parser
+              parse_from: attributes["attrs"]["com.datadoghq.ad.logs"]
+              regex: 'instance:(?P<instance>[^",\]]+)'
+              on_error: send_quiet
+            - type: regex_parser
+              parse_from: attributes["attrs"]["com.datadoghq.ad.logs"]
+              regex: 'replica:(?P<replica>[^",\]]+)'
+              on_error: send_quiet
+            - type: add
+              field: attributes["service.name"]
+              value: cvm-docker
+
+        prometheus/apps:
+          config:
+            scrape_configs:
+              - job_name: sglang-model-sg-qwen36-35b-a3b-fp8-tp1-r1
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['model-sg-qwen36-35b-a3b-fp8-tp1-r1:8000']
+                    labels:
+                      service: "sglang"
+                      source: "sglang"
+                      container_name: "model-sg-qwen36-35b-a3b-fp8-tp1-r1"
+                      model: "Qwen/Qwen3.6-35B-A3B-FP8"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8008"
+                      instance: "1"
+              - job_name: sglang-model-sg-glm53-w4afp8-tp2-r1
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['model-sg-glm53-w4afp8-tp2-r1:8000']
+                    labels:
+                      service: "sglang"
+                      source: "sglang"
+                      container_name: "model-sg-glm53-w4afp8-tp2-r1"
+                      model: "z-ai/glm-5.3-flash"
+                      model_path: "graphistry/GLM-5.3-Flash-W4AFP8"
+                      served_model: "z-ai/glm-5.3-flash"
+                      precision: "int4-weights-fp8-activations-fp8-kv"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8009"
+                      ppcie: "true"
+                      instance: "1"
+                      config_variant: "w4afp8-qsplit-hicacheoff-mamba380-fp8kv-memopt086-mr64-c8192-admission-reserve-v10-pdi2-h200-tp2-ep2-eagle-fixed-4-1-5-strict-budget8192-obs-v1-v0523-glm53-r3"
+                      thinking_budget_policy: "default8192-public-to-native"
+                      request_logging: "disabled"
+                      engine_image: "0ca61f6ab34f"
+              - job_name: sglang-model-sg-glm53-w4afp8-tp2-r2
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['model-sg-glm53-w4afp8-tp2-r2:8000']
+                    labels:
+                      service: "sglang"
+                      source: "sglang"
+                      container_name: "model-sg-glm53-w4afp8-tp2-r2"
+                      model: "z-ai/glm-5.3-flash"
+                      model_path: "graphistry/GLM-5.3-Flash-W4AFP8"
+                      served_model: "z-ai/glm-5.3-flash"
+                      precision: "int4-weights-fp8-activations-fp8-kv"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8009"
+                      ppcie: "true"
+                      instance: "2"
+                      config_variant: "w4afp8-qsplit-hicacheoff-mamba380-fp8kv-memopt086-mr64-c8192-admission-reserve-v10-pdi2-h200-tp2-ep2-eagle-fixed-4-1-5-strict-budget8192-obs-v1-v0523-glm53-r3"
+                      thinking_budget_policy: "default8192-public-to-native"
+                      request_logging: "disabled"
+                      engine_image: "0ca61f6ab34f"
+              - job_name: ghost-aggregator-glm53-ghost-aggregator
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['glm53-ghost-aggregator:9464']
+                    labels:
+                      service: "sglang-ghost-aggregator"
+                      source: "sglang-ghost-aggregator"
+                      container_name: "glm53-ghost-aggregator"
+                      model: "z-ai/glm-5.3-flash"
+                      served_model: "z-ai/glm-5.3-flash"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "9464"
+              - job_name: sglang-model-sg-flux2-klein-4b-tp1
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['model-sg-flux2-klein-4b-tp1:8000']
+                    labels:
+                      service: "sglang"
+                      source: "sglang"
+                      container_name: "model-sg-flux2-klein-4b-tp1"
+                      model: "black-forest-labs/FLUX.2-klein-4B"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8002"
+                      instance: "1"
+              - job_name: vllm-model-vllm-qwen3vl-30b-a3b-fp8-tp1
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['model-vllm-qwen3vl-30b-a3b-fp8-tp1:8000']
+                    labels:
+                      service: "vllm"
+                      source: "vllm"
+                      container_name: "model-vllm-qwen3vl-30b-a3b-fp8-tp1"
+                      model: "Qwen/Qwen3-VL-30B-A3B-Instruct"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8003"
+              - job_name: vllm-model-vllm-qwen3-embedding-0.6b-tp1
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['model-vllm-qwen3-embedding-0.6b-tp1:8000']
+                    labels:
+                      service: "vllm"
+                      source: "vllm"
+                      container_name: "model-vllm-qwen3-embedding-0.6b-tp1"
+                      model: "Qwen/Qwen3-Embedding-0.6B"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8004"
+              - job_name: vllm-model-vllm-qwen3-reranker-0.6b-tp1
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['model-vllm-qwen3-reranker-0.6b-tp1:8000']
+                    labels:
+                      service: "vllm"
+                      source: "vllm"
+                      container_name: "model-vllm-qwen3-reranker-0.6b-tp1"
+                      model: "Qwen/Qwen3-Reranker-0.6B"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8005"
+              - job_name: vllm-model-vllm-whisper-large-v3-tp1
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['model-vllm-whisper-large-v3-tp1:8000']
+                    labels:
+                      service: "vllm"
+                      source: "vllm"
+                      container_name: "model-vllm-whisper-large-v3-tp1"
+                      model: "openai/whisper-large-v3"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8006"
+              - job_name: dcgm-dcgm-privacy-filter
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['dcgm-privacy-filter:9400']
+                    labels:
+                      service: "dcgm-exporter"
+                      source: "dcgm-exporter"
+                      container_name: "dcgm-privacy-filter"
+                      model: "openai/privacy-filter"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "9400"
+              - job_name: dcgm-dcgm-qwen36-35b-a3b
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['dcgm-qwen36-35b-a3b:9400']
+                    labels:
+                      service: "dcgm-exporter"
+                      source: "dcgm-exporter"
+                      container_name: "dcgm-qwen36-35b-a3b"
+                      model: "Qwen/Qwen3.6-35B-A3B-FP8"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "9400"
+              - job_name: dcgm-dcgm-glm53
+                scrape_interval: 15s
+                scrape_timeout: 10s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['dcgm-glm53:9400']
+                    labels:
+                      service: "dcgm-exporter"
+                      source: "dcgm-exporter"
+                      container_name: "dcgm-glm53"
+                      model: "z-ai/glm-5.3-flash"
+                      model_path: "graphistry/GLM-5.3-Flash-W4AFP8"
+                      served_model: "z-ai/glm-5.3-flash"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "9400"
+                      gpu_pair: "4-7"
+                      ppcie: "true"
+              - job_name: dcgm-dcgm-shared-gpu3
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['dcgm-shared-gpu3:9400']
+                    labels:
+                      service: "dcgm-exporter"
+                      source: "dcgm-exporter"
+                      container_name: "dcgm-shared-gpu3"
+                      model: "shared"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "9400"
+              - job_name: dcgm-dcgm-sage
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['dcgm-sage:9400']
+                    labels:
+                      service: "dcgm-exporter"
+                      source: "dcgm-exporter"
+                      container_name: "dcgm-sage"
+                      model: "levanto/sage"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "9400"
+              - job_name: inference-proxy-proxy-qwen36-35b-a3b
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['proxy-qwen36-35b-a3b:8000']
+                    labels:
+                      service: "vllm-proxy"
+                      source: "vllm-proxy"
+                      container_name: "proxy-qwen36-35b-a3b"
+                      model: "Qwen/Qwen3.6-35B-A3B-FP8"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8008"
+              - job_name: sglang-model-sg-qwen38-27b-fp8-tp1-coloc
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['model-sg-qwen38-27b-fp8-tp1-coloc:8000']
+                    labels:
+                      service: "sglang"
+                      source: "sglang"
+                      container_name: "model-sg-qwen38-27b-fp8-tp1-coloc"
+                      model: "Qwen/Qwen3.8-27B-FP8"
+                      served_model: "Qwen/Qwen3.8-27B"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8000"
+                      instance: "0"
+                      gpu_pair: "2"
+                      model_revision: "017b9c7af6b5689d5dd426a76e0bc077eb5ca20a"
+                      config_variant: "qwen38-coloc-fa3-m96-prio-v0523-secure-r2"
+                      quantization: "fp8"
+                      chunk_size: "4096"
+                      max_prefill_tokens: "4096"
+                      mixed_chunk: "0"
+                      mem_fraction_static: "0.50"
+                      max_mamba_cache_size: "96"
+                      max_running_requests: "32"
+                      max_queued_requests: "64"
+                      sglang_revision: "0.5.23-near-secure"
+                      engine_image: "2321e3c217f0"
+              - job_name: inference-proxy-proxy-qwen38-27b
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['proxy-qwen38-27b:8000']
+                    labels:
+                      service: "vllm-proxy"
+                      source: "vllm-proxy"
+                      container_name: "proxy-qwen38-27b"
+                      model: "Qwen/Qwen3.8-27B"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8000"
+                      gpu_pair: "2"
+                      config_variant: "qwen38-coloc-only"
+              - job_name: inference-proxy-proxy-qwen38-27b-abliterated
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['proxy-qwen38-27b-abliterated:8000']
+                    labels:
+                      service: "vllm-proxy"
+                      source: "vllm-proxy"
+                      container_name: "proxy-qwen38-27b-abliterated"
+                      model: "Qwen/Qwen3.8-27B-abliterated"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8000"
+                      gpu_pair: "2"
+                      config_variant: "qwen38-lora"
+              - job_name: inference-proxy-proxy-glm53
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['proxy-glm53:8000']
+                    labels:
+                      service: "vllm-proxy"
+                      source: "vllm-proxy"
+                      container_name: "proxy-glm53"
+                      model: "z-ai/glm-5.3-flash"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8009"
+                      ppcie: "true"
+              - job_name: inference-proxy-proxy-flux2-klein-4b
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['proxy-flux2-klein-4b:8000']
+                    labels:
+                      service: "vllm-proxy"
+                      source: "vllm-proxy"
+                      container_name: "proxy-flux2-klein-4b"
+                      model: "black-forest-labs/FLUX.2-klein-4B"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8002"
+              - job_name: inference-proxy-proxy-qwen3vl-30b-a3b
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['proxy-qwen3vl-30b-a3b:8000']
+                    labels:
+                      service: "vllm-proxy"
+                      source: "vllm-proxy"
+                      container_name: "proxy-qwen3vl-30b-a3b"
+                      model: "Qwen/Qwen3-VL-30B-A3B-Instruct"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8003"
+              - job_name: inference-proxy-proxy-qwen3-embedding-0.6b
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['proxy-qwen3-embedding-0.6b:8000']
+                    labels:
+                      service: "vllm-proxy"
+                      source: "vllm-proxy"
+                      container_name: "proxy-qwen3-embedding-0.6b"
+                      model: "Qwen/Qwen3-Embedding-0.6B"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8004"
+              - job_name: inference-proxy-proxy-qwen3-reranker-0.6b
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['proxy-qwen3-reranker-0.6b:8000']
+                    labels:
+                      service: "vllm-proxy"
+                      source: "vllm-proxy"
+                      container_name: "proxy-qwen3-reranker-0.6b"
+                      model: "Qwen/Qwen3-Reranker-0.6B"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8005"
+              - job_name: inference-proxy-proxy-whisper-large-v3
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['proxy-whisper-large-v3:8000']
+                    labels:
+                      service: "vllm-proxy"
+                      source: "vllm-proxy"
+                      container_name: "proxy-whisper-large-v3"
+                      model: "openai/whisper-large-v3"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8006"
+              - job_name: inference-proxy-proxy-privacy-filter
+                scrape_interval: 15s
+                metrics_path: /metrics
+                static_configs:
+                  - targets: ['proxy-privacy-filter:8000']
+                    labels:
+                      service: "vllm-proxy"
+                      source: "vllm-proxy"
+                      container_name: "proxy-privacy-filter"
+                      model: "openai/privacy-filter"
+                      deployment: "pack-small-models"
+                      env: "${ENV}"
+                      host: "${CVM_HOST}"
+                      host_machine: "${CVM_HOST}"
+                      cvm_name: "${CVM_NAME}"
+                      ip: "${HOST_IP}"
+                      port: "8007"
+
+        prometheus/self:
+          config:
+            scrape_configs:
+              - job_name: otelcol-app
+                scrape_interval: 30s
+                static_configs:
+                  - targets: ['localhost:8888']
+
+      processors:
+        memory_limiter:
+          check_interval: 1s
+          limit_mib: 512
+          spike_limit_mib: 128
+
+        resource:
+          attributes:
+            - key: host.name
+              value: $${env:DD_HOSTNAME}
+              action: upsert
+            - key: cvm.name
+              value: $${env:CVM_NAME}
+              action: upsert
+            - key: host.machine
+              value: $${env:CVM_HOST}
+              action: insert
+            - key: deployment.environment
+              value: $${env:ENV}
+              action: upsert
+            - key: service.namespace
+              value: near-ai
+              action: insert
+
+        transform/docker_metadata:
+          error_mode: ignore
+          log_statements:
+            - context: log
+              statements:
+                - set(attributes["service.name"], attributes["attrs"]["com.docker.compose.service"]) where attributes["attrs"] != nil and attributes["attrs"]["com.docker.compose.service"] != nil
+                - set(attributes["service.name"], ParseJSON(attributes["attrs"]["com.datadoghq.ad.logs"])[0]["service"]) where attributes["attrs"] != nil and attributes["attrs"]["com.datadoghq.ad.logs"] != nil
+                - set(attributes["log.source"], ParseJSON(attributes["attrs"]["com.datadoghq.ad.logs"])[0]["source"]) where attributes["attrs"] != nil and attributes["attrs"]["com.datadoghq.ad.logs"] != nil
+                - set(attributes["service"], attributes["service.name"]) where attributes["attrs"] != nil and attributes["attrs"]["com.datadoghq.ad.logs"] != nil and attributes["service.name"] != nil
+                - set(attributes["source"], attributes["log.source"]) where attributes["attrs"] != nil and attributes["attrs"]["com.datadoghq.ad.logs"] != nil and attributes["log.source"] != nil
+                - set(attributes["container.name"], attributes["attrs"]["com.docker.compose.service"]) where attributes["attrs"] != nil and attributes["attrs"]["com.docker.compose.service"] != nil
+
+        filter/app_logs:
+          error_mode: ignore
+          logs:
+            log_record:
+              - 'attributes["model"] == nil and attributes["deployment"] == nil'
+              - 'attributes["service.name"] == "compose-manager"'
+              - 'attributes["service.name"] == "compose-manager-launcher"'
+              - 'attributes["service.name"] == "otelcol-management"'
+              - 'attributes["service.name"] == "otelcol-contrib"'
+              - 'attributes["service.name"] == "datadog-agent"'
+
+        groupbyattrs/docker_service:
+          keys:
+            - service.name
+            - service
+            - container.name
+            - log.source
+            - source
+            - log.iostream
+            - model
+            - model_path
+            - served_model
+            - precision
+            - deployment
+            - env
+            - host
+            - ip
+            - port
+            - instance
+            - replica
+
+        batch:
+          send_batch_size: 1024
+          send_batch_max_size: 2048
+          timeout: 5s
+
+      exporters:
+        otlphttp/gateway:
+          endpoint: https://telemetry.infra.near.ai
+          headers:
+            Authorization: "Bearer $${env:MONITORING_INGEST_TOKEN}"
+          sending_queue:
+            num_consumers: 1
+            queue_size: 128
+            storage: file_storage
+
+      extensions:
+        file_storage:
+          directory: /var/lib/otelcol-contrib/storage
+          create_directory: true
+
+      service:
+        extensions: [file_storage]
+        pipelines:
+          logs/app:
+            receivers: [filelog/docker_containers]
+            processors: [memory_limiter, resource, transform/docker_metadata, filter/app_logs, groupbyattrs/docker_service, batch]
+            exporters: [otlphttp/gateway]
+          metrics/app:
+            receivers: [prometheus/apps]
+            processors: [memory_limiter, resource, batch]
+            exporters: [otlphttp/gateway]
+          metrics/otlp:
+            receivers: [otlp]
+            processors: [memory_limiter, resource, batch]
+            exporters: [otlphttp/gateway]
+          metrics/self:
+            receivers: [prometheus/self]
+            processors: [memory_limiter, resource, batch]
+            exporters: [otlphttp/gateway]
+          traces:
+            receivers: [otlp]
+            processors: [memory_limiter, resource, batch]
+            exporters: [otlphttp/gateway]
+        telemetry:
+          metrics:
+            address: localhost:8888
+          logs:
+            level: info
+
+  registrar_script:
+    content: |
+      #!/bin/sh
+      PROXY_URL="https://completions.near.ai"
+      TOKEN="$${MODEL_PROXY_TOKEN}"
+      INFERENCE_TOKEN="$${PROXY_TOKEN}"
+
+      if [ -z "$$TOKEN" ] || [ -z "$$INFERENCE_TOKEN" ]; then
+        echo "ERROR: MODEL_PROXY_TOKEN and PROXY_TOKEN are required for model-proxy registration"
+        exit 1
+      fi
+
+      TLS_PORT=8444
+
+      # Track registration state per port
+      for port in 8002 8003 8004 8005 8006 8007 8008 8009; do
+        eval "REG_$$port=false"
+        eval "FAIL_COUNT_$$port=0"
+      done
+
+      register_endpoint() {
+        curl -sS --max-time 10 -X POST "$$PROXY_URL/register/endpoint" \
+          -H "Authorization: Bearer $$TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"endpoint\":\"$$1\",\"routing_port\":$$TLS_PORT}" || true
+      }
+
+      unregister_endpoint() {
+        curl -sS --max-time 10 -X POST "$$PROXY_URL/unregister/endpoint" \
+          -H "Authorization: Bearer $$TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"endpoint\":\"$$1\"}" || true
+      }
+
+      register_model() {
+        curl -sS --max-time 10 -X POST "$$PROXY_URL/register/model" \
+          -H "Authorization: Bearer $$TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"model\":\"$$1\",\"domain\":\"$$2\"}" || true
+      }
+
+      register_alias() {
+        curl -sS --max-time 10 -X POST "$$PROXY_URL/register/alias" \
+          -H "Authorization: Bearer $$TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"from_domain\":\"$$1\",\"to_domain\":\"$$2\"}" || true
+      }
+
+      cleanup() {
+        echo "SIGTERM received, unregistering all endpoints"
+        for port in 8002 8003 8004 8005 8006 8007 8008 8009; do
+          unregister_endpoint "$${HOST_IP}:$$port"
+        done
+        exit 0
+      }
+      trap cleanup TERM INT
+
+      # Health check via the host-published port (HOST_IP:<port>), NOT the
+      # compose service DNS name. A service-name probe fails with curl (6)
+      # "Could not resolve host" if the registrar loses compose-network DNS
+      # (e.g. after a backend container is recreated independently).
+      # HOST_IP:<port> is the endpoint model-proxy routes to. ($1 = host:port)
+      check_chat() {
+        curl -sf --max-time 45 -X POST "http://$$1/v1/chat/completions" \
+          -H "Authorization: Bearer $$INFERENCE_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"model\":\"$$2\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1}" \
+          > /dev/null 2>&1
+      }
+
+      # A bounded engine queue can return 503 or close a connection under load.
+      # Keep the GLM endpoint registered in either case: the OpenRouter gateway and the
+      # proxy's own saturation handling steer around a full replica.
+      check_chat_saturated() {
+        endpoint=$$1
+        model=$$2
+        host_header=$${3:-}
+        set --
+        if [ -n "$$host_header" ]; then
+          set -- -H "Host: $$host_header"
+        fi
+        status=$$(curl -sS --connect-timeout 10 --max-time 45 -o /dev/null -w "%{http_code}" \
+          -X POST "http://$$endpoint/v1/chat/completions" \
+          -H "Authorization: Bearer $$INFERENCE_TOKEN" \
+          -H "Content-Type: application/json" "$$@" \
+          -d "{\"model\":\"$$model\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1}")
+        curl_status=$$?
+        if [ "$$curl_status" -ne 0 ]; then
+          case "$$curl_status" in
+            52|56)
+              echo "Chat probe for $$model via $$endpoint hit connection-level backpressure (curl $$curl_status); treating as alive but saturated"
+              return 0
+              ;;
+            *)
+              echo "Chat probe for $$model via $$endpoint failed (curl exit $$curl_status)"
+              return 1
+              ;;
+          esac
+        fi
+        case "$$status" in
+          2*) return 0 ;;
+          503)
+            echo "Chat probe for $$model via $$endpoint returned HTTP 503; treating as alive but saturated"
+            return 0
+            ;;
+          *)
+            echo "Chat probe for $$model via $$endpoint failed (HTTP $$status)"
+            return 1
+            ;;
+        esac
+      }
+
+      check_tls_route() {
+        domain=$$1
+        tls_status=$$(curl -skS --connect-timeout 10 --max-time 20 -o /dev/null -w "%{http_code}" \
+          --resolve "$$domain:$$TLS_PORT:$${HOST_IP}" \
+          -H "Authorization: Bearer $$INFERENCE_TOKEN" \
+          "https://$$domain:$$TLS_PORT/v1/models")
+        case "$$tls_status" in
+          2*) return 0 ;;
+          *)
+            echo "TLS routing-port check failed for $$domain (https :$$TLS_PORT -> HTTP $$tls_status)"
+            return 1
+            ;;
+        esac
+      }
+
+      # For non-chat backends (embeddings, reranker, flux, whisper, privacy-filter)
+      check_models() {
+        curl -sf --max-time 10 \
+          -H "Authorization: Bearer $$INFERENCE_TOKEN" \
+          "http://$$1/v1/models" > /dev/null 2>&1
+      }
+
+      check_port() {
+        case $$1 in
+          8002) check_models "$${HOST_IP}:8002" ;;
+          8003) check_chat "$${HOST_IP}:8003" "Qwen/Qwen3-VL-30B-A3B-Instruct" ;;
+          8004) check_models "$${HOST_IP}:8004" ;;
+          8005) check_models "$${HOST_IP}:8005" ;;
+          8006) check_models "$${HOST_IP}:8006" ;;
+          8007) check_models "$${HOST_IP}:8007" ;;
+          8008) check_chat "$${HOST_IP}:8008" "Qwen/Qwen3.6-35B-A3B-FP8" ;;
+          8009) check_chat_saturated "$${HOST_IP}:8009" "z-ai/glm-5.3-flash" \
+                  && check_tls_route "glm-5-3-flash.completions.near.ai" ;;
+        esac
+      }
+
+      # Probe the host-published nginx port via HOST_IP instead of the
+      # "nginx" compose DNS name. The wait is bounded; the registration loop
+      # then health-checks each backend directly.
+      READY_URL="http://$${HOST_IP}:8002/v1/models"
+      echo "Waiting for first model to be ready (probing $$READY_URL)..."
+      ready_attempts=0
+      until curl --connect-timeout 5 --max-time 10 -sf \
+        -H "Authorization: Bearer $$INFERENCE_TOKEN" \
+        "$$READY_URL" > /dev/null 2>&1; do
+        ready_attempts=$$((ready_attempts + 1))
+        if [ "$$ready_attempts" -ge 30 ]; then
+          echo "WARN: first model not reachable at $$READY_URL after $$ready_attempts attempts (~20m); entering registration loop anyway (each backend is health-checked directly before registering)"
+          break
+        fi
+        echo "First model not ready yet (attempt $$ready_attempts/30), retrying in 30s..."
+        sleep 30
+      done
+      echo "First model ready, starting registration loop"
+
+      while true; do
+        for port in 8002 8003 8004 8005 8006 8007 8008 8009; do
+          # Liveness marker for the container healthcheck (see service def);
+          # refreshed each port so a slow-but-progressing serial loop (these
+          # probes can take minutes in aggregate) is not falsely marked
+          # unhealthy.
+          date +%s > /tmp/registrar_alive
+          eval "was_reg=\$$REG_$$port"
+          eval "fails=\$$FAIL_COUNT_$$port"
+          if check_port $$port; then
+            eval "FAIL_COUNT_$$port=0"
+            register_endpoint "$${HOST_IP}:$$port" "$$TLS_PORT"
+            if [ "$$was_reg" = false ]; then
+              echo "Registered $${HOST_IP}:$$port"
+            fi
+            eval "REG_$$port=true"
+          else
+            fails=$$((fails + 1))
+            eval "FAIL_COUNT_$$port=$$fails"
+            echo "Health check failed for $${HOST_IP}:$$port (fail count: $$fails)"
+            eval "REG_$$port=false"
+          fi
+        done
+
+        # Model-to-domain mappings
+        register_model "black-forest-labs/FLUX.2-klein-4B" "flux2-klein.completions.near.ai"
+        register_model "Qwen/Qwen3-VL-30B-A3B-Instruct" "qwen3-vl-30b.completions.near.ai"
+        register_model "Qwen/Qwen3-Embedding-0.6B" "qwen3-embedding.completions.near.ai"
+        register_model "Qwen/Qwen3-Reranker-0.6B" "qwen3-reranker.completions.near.ai"
+        register_model "openai/whisper-large-v3" "whisper-large-v3.completions.near.ai"
+        register_model "openai/privacy-filter" "privacy-filter.completions.near.ai"
+        register_model "Qwen/Qwen3.6-35B-A3B-FP8" "qwen3-6-35b.completions.near.ai"
+        # Legacy hostname for the retired Qwen3-30B. model-proxy keeps aliases in memory only and loses them
+        # when every replica restarts, so re-assert it each pass, like the model mappings above.
+        register_alias "qwen3-30b.completions.near.ai" "qwen3-6-35b.completions.near.ai"
+        # GLM-5.3 Flash (:8009, base tier). Registers the base domain, never the long domain.
+        register_model "z-ai/glm-5.3-flash" "glm-5-3-flash.completions.near.ai"
+        # Refresh liveness after the register_model calls, before the long sleep.
+        date +%s > /tmp/registrar_alive
+        sleep 60
+      done
+  nginx_conf:
+    content: |
+      log_format json_combined escape=json
+        '{'  '"time":"$$time_iso8601"'
+        ',"request_id":"$$http_x_request_id"'
+        ',"org_id":"$$http_x_org_id"'
+        ',"workspace_id":"$$http_x_workspace_id"'
+        ',"http_host":"$$host"'
+        ',"method":"$$request_method"'
+        ',"uri":"$$uri"'
+        ',"status":$$status'
+        ',"request_length":$$request_length'
+        ',"bytes_sent":$$bytes_sent'
+        ',"request_time":$$request_time'
+        ',"upstream_addr":"$$upstream_addr"'
+        '}';
+
+      access_log /var/log/nginx/access.log json_combined;
+
+      # Common proxy settings
+      proxy_http_version 1.1;
+      proxy_set_header Host $$host;
+      proxy_set_header X-Real-IP $$remote_addr;
+      proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $$scheme;
+      proxy_set_header Connection '';
+      proxy_buffering off;
+      proxy_cache off;
+      proxy_read_timeout 3600s;
+      client_max_body_size 100m;
+      client_body_buffer_size 1m;
+      server_names_hash_bucket_size 128;
+
+      # :8002 - FLUX (single proxy, 4 backends)
+      server {
+          listen 8002;
+          location / { proxy_pass http://proxy-flux2-klein-4b:8000; }
+      }
+
+      # :8003 - Qwen3-VL
+      server {
+          listen 8003;
+          location / { proxy_pass http://proxy-qwen3vl-30b-a3b:8000; }
+      }
+
+      # :8004 - Embeddings
+      server {
+          listen 8004;
+          location / { proxy_pass http://proxy-qwen3-embedding-0.6b:8000; }
+      }
+
+      # :8005 - Reranker
+      server {
+          listen 8005;
+          location / { proxy_pass http://proxy-qwen3-reranker-0.6b:8000; }
+      }
+
+      # :8006 - Whisper
+      server {
+          listen 8006;
+          location / { proxy_pass http://proxy-whisper-large-v3:8000; }
+      }
+
+      # :8007 - Privacy-filter
+      server {
+          listen 8007;
+          location / { proxy_pass http://proxy-privacy-filter:8000; }
+      }
+
+      # :8008 - Qwen3.6-35B-A3B-FP8
+      server {
+          listen 8008;
+          location / { proxy_pass http://proxy-qwen36-35b-a3b:8000; }
+      }
+
+      # :8009 - GLM-5.3 Flash base tier (proxy-glm53 pools r1 and r2 on GPUs 4-7). model-proxy discovers the
+      # canonical z-ai/glm-5.3-flash here and routes the base domain to :8444; the OpenRouter gateway probes
+      # /healthz and /v1/metrics on this port directly.
+      server {
+          listen 8009;
+          location / { proxy_pass http://proxy-glm53:8000; }
+      }
+
+      # ── TLS server blocks (port 443 = host 8444) ──
+
+      ssl_certificate /etc/letsencrypt/live/completions.near.ai/fullchain.pem;
+      ssl_certificate_key /etc/letsencrypt/live/completions.near.ai/privkey.pem;
+      ssl_protocols TLSv1.2 TLSv1.3;
+
+      # Each model accepts both its canonical SNI and the rotation-SNI form
+      # `<canonical>-i<N>.completions.near.ai` used by cloud-api's discovery,
+      # in both the prod `completions.near.ai` and staging `completions-stg.near.ai` zones.
+
+      server {
+          listen 443 ssl http2;
+          server_name flux2-klein.completions.near.ai
+                      flux2-klein.completions-stg.near.ai
+                      ~^flux2-klein-i\d+\.completions(-stg)?\.near\.ai$$;
+          # Non-streaming endpoint; keep fleet-wide HTTP/2 connection handling uniform.
+          keepalive_timeout 1h;
+          keepalive_requests 1000000;
+          location ^~ /metrics { return 404; }
+          location ^~ /v1/metrics { return 404; }
+          location / { proxy_pass http://proxy-flux2-klein-4b:8000; }
+      }
+
+      server {
+          listen 443 ssl http2;
+          server_name qwen3-vl-30b.completions.near.ai
+                      qwen3-vl-30b.completions-stg.near.ai
+                      ~^qwen3-vl-30b-i\d+\.completions(-stg)?\.near\.ai$$;
+          # cloud-api multiplexes unrelated H2 requests over one bucket-pinned connection.
+          # Raise the request budget so nginx does not close it at 1000 requests and kill
+          # every in-flight SSE stream. Keep it alive across idle gaps so a reconnect does
+          # not open a new TCP through model-proxy's L4 LB, land on a different backend,
+          # and make the signature lookup return 404.
+          keepalive_timeout 1h;
+          keepalive_requests 1000000;
+          location ^~ /metrics { return 404; }
+          location ^~ /v1/metrics { return 404; }
+          location / { proxy_pass http://proxy-qwen3vl-30b-a3b:8000; }
+      }
+
+      server {
+          listen 443 ssl http2;
+          server_name qwen3-embedding.completions.near.ai
+                      qwen3-embedding.completions-stg.near.ai
+                      ~^qwen3-embedding-i\d+\.completions(-stg)?\.near\.ai$$;
+          # Non-streaming endpoint; keep fleet-wide HTTP/2 connection handling uniform.
+          keepalive_timeout 1h;
+          keepalive_requests 1000000;
+          location ^~ /metrics { return 404; }
+          location ^~ /v1/metrics { return 404; }
+          location / { proxy_pass http://proxy-qwen3-embedding-0.6b:8000; }
+      }
+
+      server {
+          listen 443 ssl http2;
+          server_name qwen3-reranker.completions.near.ai
+                      qwen3-reranker.completions-stg.near.ai
+                      ~^qwen3-reranker-i\d+\.completions(-stg)?\.near\.ai$$;
+          # Non-streaming endpoint; keep fleet-wide HTTP/2 connection handling uniform.
+          keepalive_timeout 1h;
+          keepalive_requests 1000000;
+          location ^~ /metrics { return 404; }
+          location ^~ /v1/metrics { return 404; }
+          location / { proxy_pass http://proxy-qwen3-reranker-0.6b:8000; }
+      }
+
+      server {
+          listen 443 ssl http2;
+          server_name whisper-large-v3.completions.near.ai
+                      whisper-large-v3.completions-stg.near.ai
+                      ~^whisper-large-v3-i\d+\.completions(-stg)?\.near\.ai$$;
+          # Non-streaming endpoint; keep fleet-wide HTTP/2 connection handling uniform.
+          keepalive_timeout 1h;
+          keepalive_requests 1000000;
+          location ^~ /metrics { return 404; }
+          location ^~ /v1/metrics { return 404; }
+          location / { proxy_pass http://proxy-whisper-large-v3:8000; }
+      }
+
+      server {
+          listen 443 ssl http2;
+          server_name privacy-filter.completions.near.ai
+                      privacy-filter.completions-stg.near.ai
+                      ~^privacy-filter-i\d+\.completions(-stg)?\.near\.ai$$;
+          # Non-streaming endpoint; keep fleet-wide HTTP/2 connection handling uniform.
+          keepalive_timeout 1h;
+          keepalive_requests 1000000;
+          location ^~ /metrics { return 404; }
+          location ^~ /v1/metrics { return 404; }
+          location / { proxy_pass http://proxy-privacy-filter:8000; }
+      }
+
+      # qwen3-30b.* is a model-proxy domain alias for qwen3-6-35b (retired Qwen3-30B; the
+      # registrar re-asserts it). model-proxy passes the ClientHello through unchanged, so the
+      # legacy SNI must match here.
+      server {
+          listen 443 ssl http2;
+          server_name qwen3-6-35b.completions.near.ai
+                      qwen3-6-35b.completions-stg.near.ai
+                      qwen3-30b.completions.near.ai
+                      qwen3-30b.completions-stg.near.ai
+                      ~^qwen3-6-35b-i\d+\.completions(-stg)?\.near\.ai$$
+                      ~^qwen3-30b-i\d+\.completions(-stg)?\.near\.ai$$;
+          # cloud-api multiplexes unrelated H2 requests over one bucket-pinned connection.
+          # Raise the request budget so nginx does not close it at 1000 requests and kill
+          # every in-flight SSE stream. Keep it alive across idle gaps so a reconnect does
+          # not open a new TCP through model-proxy's L4 LB, land on a different backend,
+          # and make the signature lookup return 404.
+          keepalive_timeout 1h;
+          keepalive_requests 1000000;
+          location ^~ /metrics { return 404; }
+          location ^~ /v1/metrics { return 404; }
+          location / { proxy_pass http://proxy-qwen36-35b-a3b:8000; }
+      }
+
+      server {
+          listen 443 ssl http2;
+          # Base names only (canonical, staging, rotation -i<N>, per-backend -b<hex12>); no -long-* names.
+          server_name glm-5-3-flash.completions.near.ai
+                      glm-5-3-flash.completions-stg.near.ai
+                      ~^glm-5-3-flash-i\d+\.completions(-stg)?\.near\.ai$$
+                      "~^glm-5-3-flash-b[0-9a-f]{12}\.completions(-stg)?\.near\.ai$$";
+          keepalive_timeout 1h;
+          keepalive_requests 1000000;
+          location ^~ /metrics { return 404; }
+          location ^~ /v1/metrics { return 404; }
+          location / { proxy_pass http://proxy-glm53:8000; }
+      }
+
+  nginx_qwen38_conf:
+    content: |
+      log_format json_combined escape=json
+        '{'  '"time":"$$time_iso8601"'
+        ',"request_id":"$$http_x_request_id"'
+        ',"org_id":"$$http_x_org_id"'
+        ',"workspace_id":"$$http_x_workspace_id"'
+        ',"http_host":"$$host"'
+        ',"method":"$$request_method"'
+        ',"uri":"$$uri"'
+        ',"status":$$status'
+        ',"request_length":$$request_length'
+        ',"bytes_sent":$$bytes_sent'
+        ',"request_time":$$request_time'
+        ',"upstream_addr":"$$upstream_addr"'
+        '}';
+
+      access_log /var/log/nginx/access.log json_combined;
+
+      proxy_http_version 1.1;
+      proxy_set_header Host $$host;
+      proxy_set_header X-Real-IP $$remote_addr;
+      proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $$scheme;
+      proxy_set_header Connection '';
+      proxy_buffering off;
+      proxy_cache off;
+      proxy_read_timeout 3600s;
+      client_max_body_size 100m;
+      client_body_buffer_size 1m;
+
+      # :8000 - Qwen3.8-27B (registrar probe + health)
+      server {
+          listen 8000;
+          location / { proxy_pass http://proxy-qwen38-27b:8000; }
+      }
+
+      # :8000 with Host qwen3-8-27b-abliterated - the abliterated registrar's health
+      # checks. The block above stays the default server, so model-proxy's probe
+      # (no Host match) keeps reaching the base proxy, whose engine list also
+      # carries the adapter. The upstream resolves per request, so this nginx
+      # starts and reloads without the abliterated proxy.
+      server {
+          listen 8000;
+          server_name qwen3-8-27b-abliterated.completions.near.ai;
+          location / {
+              resolver 127.0.0.11 valid=5s ipv6=off;
+              set $$proxy_qwen38_abliterated http://proxy-qwen38-27b-abliterated:8000;
+              proxy_pass $$proxy_qwen38_abliterated;
+          }
+      }
+
+      # The abliterated server names outgrow the default 64-byte bucket.
+      server_names_hash_bucket_size 128;
+      ssl_certificate /etc/letsencrypt/live/completions.near.ai/fullchain.pem;
+      ssl_certificate_key /etc/letsencrypt/live/completions.near.ai/privkey.pem;
+      ssl_protocols TLSv1.2 TLSv1.3;
+
+      # :8001 - Qwen3.8-27B TLS routing port (registered with routing_port 8001).
+      # Same SNI forms as the shared nginx: canonical, rotation-SNI (-i<N>) and
+      # the staging zone.
+      server {
+          listen 8001 ssl http2;
+          server_name qwen3-8-27b.completions.near.ai
+                      qwen3-8-27b.completions-stg.near.ai
+                      ~^qwen3-8-27b-i\d+\.completions(-stg)?\.near\.ai$$;
+          keepalive_timeout 1h;
+          keepalive_requests 1000000;
+          location ^~ /metrics { return 404; }
+          location ^~ /v1/metrics { return 404; }
+          location / { proxy_pass http://proxy-qwen38-27b:8000; }
+      }
+
+      # :8001 - Qwen3.8-27B abliterated, selected by SNI on the base routing port:
+      # model-proxy maps the adapter id (listed by the base probe) to HOST_IP:8001.
+      server {
+          listen 8001 ssl http2;
+          server_name qwen3-8-27b-abliterated.completions.near.ai
+                      qwen3-8-27b-abliterated.completions-stg.near.ai
+                      ~^qwen3-8-27b-abliterated-i\d+\.completions(-stg)?\.near\.ai$$;
+          keepalive_timeout 1h;
+          keepalive_requests 1000000;
+          location ^~ /metrics { return 404; }
+          location ^~ /v1/metrics { return 404; }
+          location / {
+              resolver 127.0.0.11 valid=5s ipv6=off;
+              set $$proxy_qwen38_abliterated http://proxy-qwen38-27b-abliterated:8000;
+              proxy_pass $$proxy_qwen38_abliterated;
+          }
+      }
+
+  qwen38_registrar_script:
+    content: |
+      #!/bin/sh
+      PROXY_URL="https://completions.near.ai"
+      TOKEN="$${MODEL_PROXY_TOKEN}"
+      INFERENCE_TOKEN="$${PROXY_TOKEN}"
+
+      if [ -z "$$TOKEN" ] || [ -z "$$INFERENCE_TOKEN" ]; then
+        echo "ERROR: MODEL_PROXY_TOKEN and PROXY_TOKEN are required for model-proxy registration"
+        exit 1
+      fi
+
+      HTTP_PORT="$${HTTP_PORT:-8000}"
+      TLS_PORT="$${TLS_PORT_QWEN38:-8001}"
+      ENDPOINT="$${HOST_IP}:$${HTTP_PORT}"
+      MODEL="Qwen/Qwen3.8-27B"
+      DOMAIN="qwen3-8-27b.completions.near.ai"
+      MAX_RETRIES=3
+      REGISTERED=false
+      FAIL_COUNT=0
+
+      register_endpoint() {
+        curl -sS --max-time 10 -X POST "$$PROXY_URL/register/endpoint" \
+          -H "Authorization: Bearer $$TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"endpoint\":\"$$1\",\"routing_port\":$$2}" || true
+      }
+
+      unregister_endpoint() {
+        curl -sS --max-time 10 -X POST "$$PROXY_URL/unregister/endpoint" \
+          -H "Authorization: Bearer $$TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"endpoint\":\"$$1\"}" || true
+      }
+
+      register_model() {
+        curl -sS --max-time 10 -X POST "$$PROXY_URL/register/model" \
+          -H "Authorization: Bearer $$TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"model\":\"$$1\",\"domain\":\"$$2\"}" || true
+      }
+
+      cleanup() {
+        echo "SIGTERM received, unregistering $$ENDPOINT"
+        unregister_endpoint "$$ENDPOINT"
+        exit 0
+      }
+      trap cleanup TERM INT
+
+      check_chat() {
+        status=$$(curl -sS --connect-timeout 10 --max-time 45 -o /dev/null -w "%{http_code}" \
+          -X POST "http://$$1/v1/chat/completions" \
+          -H "Authorization: Bearer $$INFERENCE_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"model\":\"$$2\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1}")
+        curl_status=$$?
+
+        if [ "$$curl_status" -ne 0 ]; then
+          case "$$curl_status" in
+            52|56)
+              echo "Health probe hit connection-level backpressure (curl $$curl_status); treating as alive but saturated"
+              return 0
+              ;;
+            28)
+              # /v1/models answers from the HTTP layer, so a 2xx means busy, not down.
+              if curl -sf --connect-timeout 5 --max-time 10 \
+                -H "Authorization: Bearer $$INFERENCE_TOKEN" \
+                "http://$$1/v1/models" > /dev/null 2>&1; then
+                echo "Health probe timed out but /v1/models is live; treating as alive but saturated"
+                return 0
+              fi
+              echo "Health probe timed out and /v1/models is unreachable"
+              return 1
+              ;;
+          esac
+          echo "Health probe curl failed with status $$curl_status"
+          return 1
+        fi
+
+        case "$$status" in
+          2*) return 0 ;;
+          503)
+            echo "Backend returned 503; treating as alive but saturated"
+            return 0
+            ;;
+          *)
+            echo "Backend returned HTTP $$status"
+            return 1
+            ;;
+        esac
+      }
+
+      check_tls_route() {
+        tls_status=$$(curl -skS --connect-timeout 10 --max-time 20 -o /dev/null -w "%{http_code}" \
+          --resolve "$$DOMAIN:$$TLS_PORT:$${HOST_IP}" \
+          -H "Authorization: Bearer $$INFERENCE_TOKEN" \
+          "https://$$DOMAIN:$$TLS_PORT/v1/models")
+        case "$$tls_status" in
+          2*) return 0 ;;
+          *)
+            echo "TLS routing-port check failed (https :$$TLS_PORT -> HTTP $$tls_status)"
+            return 1
+            ;;
+        esac
+      }
+
+      READY_URL="http://$${HOST_IP}:$${HTTP_PORT}/v1/models"
+      echo "Waiting for Qwen3.8 replica to be ready (probing $$READY_URL)..."
+      ready_attempts=0
+      until curl --connect-timeout 5 --max-time 10 -sf \
+        -H "Authorization: Bearer $$INFERENCE_TOKEN" \
+        "$$READY_URL" > /dev/null 2>&1; do
+        ready_attempts=$$((ready_attempts + 1))
+        if [ "$$ready_attempts" -ge 30 ]; then
+          echo "WARN: replica not reachable after $$ready_attempts attempts; entering the guarded registration loop"
+          break
+        fi
+        echo "Replica not ready yet (attempt $$ready_attempts/30), retrying in 30s..."
+        sleep 30
+      done
+
+      while true; do
+        date +%s > /tmp/registrar_alive
+        if check_chat "$$ENDPOINT" "$$MODEL" && check_tls_route; then
+          FAIL_COUNT=0
+          register_endpoint "$$ENDPOINT" "$$TLS_PORT"
+          if [ "$$REGISTERED" = false ]; then
+            echo "Registered $$ENDPOINT (routing port $$TLS_PORT)"
+          fi
+          REGISTERED=true
+        else
+          FAIL_COUNT=$$((FAIL_COUNT + 1))
+          echo "Health check failed for $$ENDPOINT (fail count: $$FAIL_COUNT)"
+          if [ "$$REGISTERED" = true ] && [ "$$FAIL_COUNT" -ge "$$MAX_RETRIES" ]; then
+            unregister_endpoint "$$ENDPOINT"
+            REGISTERED=false
+          fi
+        fi
+
+        register_model "$$MODEL" "$$DOMAIN"
+        date +%s > /tmp/registrar_alive
+        sleep 60
+      done
+
+  qwen38_abliterated_registrar_script:
+    content: |
+      #!/bin/sh
+      # Maps the adapter id to its domain; never registers or unregisters an endpoint.
+      # Discovery probes base's HOST_IP:8000 (its /v1/models carries the adapter id) and
+      # routes the domain to HOST_IP:8001, where nginx-qwen38 selects the proxy by SNI.
+      PROXY_URL="https://completions.near.ai"
+      TOKEN="$${MODEL_PROXY_TOKEN}"
+      INFERENCE_TOKEN="$${PROXY_TOKEN}"
+
+      if [ -z "$$TOKEN" ] || [ -z "$$INFERENCE_TOKEN" ]; then
+        echo "ERROR: MODEL_PROXY_TOKEN and PROXY_TOKEN are required for model-proxy registration"
+        exit 1
+      fi
+
+      HTTP_PORT="$${HTTP_PORT:-8000}"
+      TLS_PORT="$${TLS_PORT_QWEN38:-8001}"
+      BASE_PROBE="$${HOST_IP}:$${HTTP_PORT}"
+      MODEL="Qwen/Qwen3.8-27B-abliterated"
+      DOMAIN="qwen3-8-27b-abliterated.completions.near.ai"
+      REGISTERED=false
+      FAIL_COUNT=0
+
+      register_model() {
+        curl -sS --max-time 10 -X POST "$$PROXY_URL/register/model" \
+          -H "Authorization: Bearer $$TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"model\":\"$$1\",\"domain\":\"$$2\"}" || true
+      }
+
+      # No endpoint is owned here, so there is nothing to withdraw.
+      cleanup() {
+        echo "SIGTERM received; leaving model-proxy untouched (no endpoint is owned here)"
+        exit 0
+      }
+      trap cleanup TERM INT
+
+      check_chat() {
+        status=$$(curl -sS --connect-timeout 10 --max-time 45 -o /dev/null -w "%{http_code}" \
+          -X POST "http://$$BASE_PROBE/v1/chat/completions" \
+          -H "Host: $$DOMAIN" \
+          -H "Authorization: Bearer $$INFERENCE_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"model\":\"$$MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1}")
+        curl_status=$$?
+
+        if [ "$$curl_status" -ne 0 ]; then
+          case "$$curl_status" in
+            52|56)
+              echo "Health probe hit connection-level backpressure (curl $$curl_status); treating as alive but saturated"
+              return 0
+              ;;
+          esac
+          echo "Health probe curl failed with status $$curl_status"
+          return 1
+        fi
+
+        case "$$status" in
+          2*) return 0 ;;
+          503)
+            echo "Backend returned 503; treating as alive but saturated"
+            return 0
+            ;;
+          *)
+            echo "Backend returned HTTP $$status"
+            return 1
+            ;;
+        esac
+      }
+
+      check_tls_route() {
+        tls_status=$$(curl -skS --connect-timeout 10 --max-time 20 -o /dev/null -w "%{http_code}" \
+          --resolve "$$DOMAIN:$$TLS_PORT:$${HOST_IP}" \
+          -H "Authorization: Bearer $$INFERENCE_TOKEN" \
+          "https://$$DOMAIN:$$TLS_PORT/v1/models")
+        case "$$tls_status" in
+          2*) return 0 ;;
+          *)
+            echo "TLS routing-port check failed (https :$$TLS_PORT -> HTTP $$tls_status)"
+            return 1
+            ;;
+        esac
+      }
+
+      # The list model-proxy discovery reads: base's probe, no Host override.
+      check_probe_lists_adapter() {
+        if curl -sS --connect-timeout 10 --max-time 20 \
+          -H "Authorization: Bearer $$INFERENCE_TOKEN" \
+          "http://$$BASE_PROBE/v1/models" | grep -qF "\"$$MODEL\""; then
+          return 0
+        fi
+        echo "Base probe http://$$BASE_PROBE/v1/models does not list $$MODEL"
+        return 1
+      }
+
+      READY_URL="http://$${BASE_PROBE}/v1/models"
+      echo "Waiting for Qwen3.8 abliterated route to be ready (probing $$READY_URL with Host $$DOMAIN)..."
+      ready_attempts=0
+      until curl --connect-timeout 5 --max-time 10 -sf \
+        -H "Host: $$DOMAIN" \
+        -H "Authorization: Bearer $$INFERENCE_TOKEN" \
+        "$$READY_URL" > /dev/null 2>&1; do
+        ready_attempts=$$((ready_attempts + 1))
+        if [ "$$ready_attempts" -ge 30 ]; then
+          echo "WARN: route not reachable after $$ready_attempts attempts; entering the guarded registration loop"
+          break
+        fi
+        echo "Route not ready yet (attempt $$ready_attempts/30), retrying in 30s..."
+        sleep 30
+      done
+
+      # The mapping is written only while the route answers, so it is never advertised
+      # before the abliterated proxy serves on both ports.
+      while true; do
+        date +%s > /tmp/registrar_alive
+        if check_chat && check_tls_route && check_probe_lists_adapter; then
+          FAIL_COUNT=0
+          register_model "$$MODEL" "$$DOMAIN"
+          if [ "$$REGISTERED" = false ]; then
+            echo "Registered $$MODEL -> $$DOMAIN (served by base probe $$BASE_PROBE, routing port $$TLS_PORT)"
+          fi
+          REGISTERED=true
+        else
+          FAIL_COUNT=$$((FAIL_COUNT + 1))
+          echo "Health check failed for $$DOMAIN via $$BASE_PROBE (fail count: $$FAIL_COUNT)"
+        fi
+        date +%s > /tmp/registrar_alive
+        sleep 60
+      done

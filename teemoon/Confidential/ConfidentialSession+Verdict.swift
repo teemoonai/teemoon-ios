@@ -18,45 +18,41 @@ extension ConfidentialSession {
             || listedTrustScopes?.contains { $0.binding == .unchecked } == true
     }
 
-    /// A listed enclave's action log, boot log or running file contradicts its hardware: evidence, as the read one's (A4).
+    /// A listed enclave failed (a) or (b), sent no boot log (the SDK's rule), or runs a file that doesn't hash to its
+    /// pin: evidence, as the read one's (A4). No compose-manager attestation passes. Other running rows never reach here.
     var listedScopeBroken: Bool { listedTrustScopes?.contains(where: \.hardBreak) == true }
 
-    /// A listed enclave sent no compose-manager quote or no boot log: couldn't check, soft, never clean (A4).
-    var listedScopeEvidenceAbsent: Bool { listedTrustScopes?.contains(where: \.listedEvidenceAbsent) == true }
-
-    /// A soft state in which the send would still go out sealed (the same peer the send seals to), and it
-    /// isn't the provenance-only case: the "still checking near.ai's hardware" confirm, never "send
-    /// without encryption" (near-send-gate-rule, the maintainer 2026-11-06).
+    /// A soft state in which the send would still go out sealed (the same peer the send seals to): the "still
+    /// checking near.ai's hardware" confirm, never "send without encryption" (near-send-gate-rule, the maintainer 2026-11-06).
     var softButSealed: Bool {
-        !degradeIsHardFailure && !provenanceBlockedButE2EEIntact && canSeal
+        !degradeIsHardFailure && canSeal
     }
 
-    /// near.ai's enclave list failed, it is the cause the send names, and nothing is in flight: the ask offers re-verify (A8).
+    /// near.ai's enclave list failed, came empty or over the cap: no sealed send, the ask offers re-verify or don't send.
     var enclaveListFailedAsks: Bool {
-        let refetching = attestationFetchInFlight && attestationTask?.isCancelled == false
-        guard attestation?.modelCandidatesListFailed == true, !verdictsPending, !refetching else { return false }
-        return softButSealed && e2eeDegradedReason == ListedEnclaveReason.listFailed
+        attestation?.modelCandidatesListFailed == true && !degradeIsHardFailure && !sealedModelWentPlain
+    }
+
+    /// near.ai rejected the key the record was asked with: no send, the ask offers fix key or don't send. A hard break
+    /// outranks it.
+    var keyRejectedAsks: Bool {
+        guard let provider = activeProvider, provider.capabilities.contains(.attestation) else { return false }
+        return (attestationKeyRejected || attestation?.keyRejected == true) && !degradeIsHardFailure && !sealedModelWentPlain
     }
 
     /// The title's "encrypted · hardware not confirmed" (trust-caption-sealed): a soft state that asks, whose
     /// send is still sealed, and whose last request didn't go out plain.
     var sealedButHardwareUnconfirmed: Bool {
-        let asksAboutHardware = sendPolicy == .confirm && !provenanceUncheckedAsks
+        let asksAboutHardware = sendPolicy == .confirm
         let answeredWhileChecking = chipState == .degraded && attestationState == .verifying
         return (asksAboutHardware || answeredWhileChecking) && softButSealed && lastRequestUsedE2EE != false
-    }
-
-    /// The lookup ended inconclusive (T2b) and nothing else degrades: the chip keeps its look, the send asks.
-    var provenanceUncheckedAsks: Bool {
-        provenanceInconclusive && imageProvenance == nil && attestation != nil
-            && attestationState != .degraded && attestationState != .none
     }
 
     /// What the chip reads; the gate reads `attestationState`. Once "send anyway" answered a pending ask for this
     /// record a send may leave while it runs, so the chip must not read verifying (formal/ ChipNeverVerifyingAtSend).
     var chipState: AttestationState {
-        guard attestationState == .verifying, let kind = pendingKind, hasConfirmed(pending: true) else { return attestationState }
-        return kind == .hardware ? .degraded : .ok
+        guard attestationState == .verifying, pendingKind != nil, hasConfirmed(pending: true) else { return attestationState }
+        return .degraded
     }
 
     /// One confirm per (record, reason): the same record and reason don't ask again (near-send-gate-rule).
@@ -65,9 +61,7 @@ extension ConfidentialSession {
         let record = "\(att.fetchedAt.timeIntervalSince1970)|\(att.gatewayNonce ?? att.gpuNonce ?? "")"
         // A couldn't-check already known (policy .confirm) is what the ask answers, even while other checks run:
         // one answer covers the record (F4 strict). "pending" only when nothing is known yet.
-        let pendingReason = pendingKind == .provenance ? "provenancePending" : "pending"
-        let reason = pending && sendPolicy != .confirm ? pendingReason
-            : e2eeDegradedReason ?? (provenanceUncheckedAsks ? "provenanceUnchecked" : "")
+        let reason = pending && sendPolicy != .confirm ? "pending" : e2eeDegradedReason ?? ""
         return "\(record)|\(reason)"
     }
 
@@ -134,23 +128,17 @@ extension ConfidentialSession {
         // Fail-closed: if the manifest we were shown does not match what the
         // enclave actually booted, the code identity is broken regardless of E2EE.
         if attestation.codeIdentityVerified == false { return .degraded }
+        // The gateway's quote doesn't cover the key it serves, or its boot log contradicts its quote (C1, C2).
+        if attestation.gatewayEvidenceBroken { return .degraded }
         // Fail-closed: the running recipe (inner compose) did not match the hash
         // the signed action log pinned — the config that launched the model
         // enclave is unverified/tampered. This is the trust seam's load-bearing
         // check; a transient fetch failure (`.fetchFailed`) deliberately does
         // NOT reach here, so a GitHub blip never masquerades as tamper.
         if modelComposeIntegrityFailed { return .degraded }
-        // The action log, the boot log or a running compose file contradicts the hardware (trust scope).
+        // The action log, the boot log (or its absence) or a running compose file contradicts the hardware (trust scope). Image
+        // provenance is information only (1.1.2): never add it back here.
         if trustScope?.hardBreak == true || listedScopeBroken { return .degraded }
-        // Fail-closed: if an image in the manifest did not trace to a pinned
-        // near.ai workflow, the running code is not provably near.ai's. (A
-        // pending/nil result does not degrade — provenance is still in flight.)
-        // Signature / identity / digest failures degrade. A clean GitHub 404
-        // (unpublished image) does not — E2EE can still be intact. The chip
-        // stays off `.ok` via `unpublishedOnlyButE2EEIntact`, not this gate.
-        if case .incomplete = imageProvenance, imageProvenance?.isUnpublishedOnly != true {
-            return .degraded
-        }
         // Fail-closed: real DCAP verification is the authoritative quote
         // verdict. A hard failure — quote doesn't verify, collateral
         // unavailable, or TCB revoked — breaks the hardware root of trust.
@@ -160,8 +148,9 @@ extension ConfidentialSession {
         // Fail-closed: a quote that does not echo our request nonce may be a
         // replay of an older attestation.
         if attestation.nonceEchoed == false { return .degraded }
-        // C3: a listed enclave holding the same key failed a check.
-        if attestation.candidatesBroken { return .degraded }
+        // C3: a listed enclave holding the same key failed a check, or the read enclave isn't one near.ai lists (or its
+        // report names another instance than its boot log).
+        if attestation.candidatesBroken || attestation.readInstanceBroken { return .degraded }
         // Fail-closed: GPU evidence that didn't verify — whether NVIDIA rejected
         // it (hard) or NRAS was simply unreachable (inconclusive) — breaks the
         // GPU half of the trust chain either way. Both degrade; only a genuine
@@ -176,8 +165,12 @@ extension ConfidentialSession {
         if couldntCheckHardware { return .degraded }
         // near.ai's tier list never came: can't check, soft, the send asks (formal/ TierTimeout).
         if tierGaveUp { return .degraded }
-        // C3: the list of enclaves holding the key never came: can't check, soft, the send asks.
-        if attestation.modelCandidatesListFailed || listedScopeEvidenceAbsent { return .degraded }
+        // C3: the list of enclaves holding the key never came, came empty or over the cap: no sealed send (`sendPolicy`).
+        if attestation.modelCandidatesListFailed { return .degraded }
+        // near.ai rejected the key the record was asked with: soft, and no send (`keyRejectedAsks`).
+        if attestation.keyRejected { return .degraded }
+        // Rule 7: no gateway evidence, so no pin for the chat: soft, the send asks (formal GatewayPin NoSilentUnpinnedSend).
+        if gatewayUnchecked { return .degraded }
         // Fail-closed: a present-but-malformed key is a broken E2EE promise,
         // not "no E2EE expected". Both `e2eeDegradedReason` and
         // `e2eeBindingIntact` require `key.count == 32`; without this gate a
@@ -194,13 +187,8 @@ extension ConfidentialSession {
             if let mqv = attestation.modelQuoteVerification {
                 if !mqv.isVerified { return .degraded }
                 if attestation.e2eeKeyBoundToModelTEE == false { return .degraded }
-                // DCAP, GPU or TLS still in flight: the same predicate the send gate waits on. Before the
-                // unpublished-image case too, which asks nothing at the gate and would read "verified" early.
+                // DCAP, GPU or TLS still in flight: the same predicate the send gate waits on.
                 if verdictsPending { return .verifying }
-                // Sealed, but a digest has no published attestation — not `.ok`.
-                if imageProvenance?.isUnpublishedOnly == true { return .degraded }
-                // Sealed, and provenance is still being fetched: not green yet; the send waits for it (S30).
-                if imageProvenance == nil, !provenanceSettled, provenanceTask != nil { return .verifying }
                 // The near.ai tier is still unknown: it could resolve to third-party and the send go plain, so never
                 // "verified" yet (`verdictsPending` holds the send).
                 if deadline.tier(for: provider.model) == .unknown { return .verifying }
@@ -217,51 +205,46 @@ extension ConfidentialSession {
     /// supports attestation but E2EE cannot be established.
     var e2eeDegradedReason: String? {
         guard let provider = activeProvider, provider.capabilities.contains(.attestation) else { return nil }
+        // The key is the cause, so it is named first; a hard break keeps its own line (`keyRejectedAsks`).
+        if keyRejectedAsks { return KeyRejectedCopy.reason }
         guard let attestation else {
             if directHostMissing { return "near.ai lists no confidential host for this model yet." }
             if attestationFetchFailed { return "couldn't reach the attestation server." }
             return nil // still loading
         }
         if recordIsStaleAndUnrefreshable(attestation) { return "couldn't reach the attestation server." }
+        let listedIDs = attestation.modelCandidates?.enclaves.map(\.instanceID) ?? []
         if let dcap = dcapVerification, dcap.hasHardFailure {
-            let readLegFailed = [dcap.gateway, dcap.model, dcap.gpu].contains { $0?.isHardFailure == true }
-            return readLegFailed ? "the hardware quote failed intel dcap verification." : ListedEnclaveReason.enclaveFailed
+            let readListedFailed = zip(listedIDs, dcap.listed).contains { attestation.isReadInstance($0) && $1.isHardFailure }
+            let readLegFailed = readListedFailed || [dcap.gateway, dcap.model, dcap.gpu].contains { $0?.isHardFailure == true }
+            return readLegFailed ? ReadEnclaveReason.dcap : ListedEnclaveReason.enclaveFailed
         }
         // Mirror every degrade condition in `attestationState` so the alert
         // names the actual cause — an unexplained block gets misattributed to
         // whatever flag happens to be visible (e.g. an out-of-date TCB, which
         // deliberately does NOT degrade).
-        if attestation.codeIdentityVerified == false {
-            return "the running code doesn't match the attested manifest."
-        }
+        if attestation.codeIdentityVerified == false { return ReadEnclaveReason.code }
+        if case .mismatch? = attestation.gatewayTLSBinding { return GatewayTLSBinding.reasonLine }
+        if case .mismatch? = attestation.gatewayBootLog { return GatewayBootLog.reasonLine }
         if modelComposeIntegrityFailed {
             return trustScope?.binding == .bound
                 ? "the running recipe doesn't match the signed action log, so the launched configuration is unverified."
                 : TrustScopeText.runningMismatchUnsignedBanner
         }
-        if let scope = trustScope {
-            if case .mismatch = scope.binding { return TrustScopeText.actionLogBanner }
-            if case .mismatch = scope.boot { return TrustScopeText.bootLogBanner }
-            if scope.runningMismatch {
-                return scope.binding == .bound
-                    ? "the running recipe doesn't match the signed action log, so the launched configuration is unverified."
-                    : TrustScopeText.runningMismatchUnsignedBanner
+        if let reason = trustScope.flatMap(Self.readScopeReason) { return reason }
+        if attestation.readInstanceIDContradicted { return TrustScopeText.bootLogBanner }
+        // Before the listed lines: with the read enclave unnamed or unlisted, no listed entry can be called "another enclave".
+        if attestation.readInstanceUnlisted { return ReadEnclaveReason.notListed }
+        for (i, scope) in (listedTrustScopes ?? []).enumerated() {
+            // The read enclave listed: every line about it is its own, never "another enclave".
+            if i < listedIDs.count, attestation.isReadInstance(listedIDs[i]), let reason = Self.readScopeReason(scope) {
+                return reason
             }
-        }
-        for scope in listedTrustScopes ?? [] {
             if case .mismatch = scope.binding { return ListedEnclaveReason.enclaveFailed }
             if case .mismatch = scope.boot { return ListedEnclaveReason.bootLog }
-            if scope.runningMismatch { return ListedEnclaveReason.enclaveFailed }
+            if scope.hardBreak { return ListedEnclaveReason.enclaveFailed }
         }
-        if unpublishedOnlyButE2EEIntact {
-            return "an image has no published attestation. the send is still sealed."
-        }
-        if case .incomplete = imageProvenance {
-            return "an image couldn't be traced to near.ai's published source."
-        }
-        if attestation.nonceEchoed == false {
-            return "the attestation didn't echo this session's nonce (possible replay)."
-        }
+        if attestation.nonceEchoed == false { return ReadEnclaveReason.nonce }
         if let reason = attestation.candidatesReason { return reason }
         if couldntCheckHardware {
             // Only listed quotes unchecked: name the listed enclaves, never the read one's Intel line.
@@ -294,54 +277,38 @@ extension ConfidentialSession {
             return "the model's encryption key is unavailable."
         }
         if let mqv = attestation.modelQuoteVerification {
-            if !mqv.isVerified { return "the model's hardware attestation failed verification." }
-            if attestation.e2eeKeyBoundToModelTEE == false { return "the encryption key isn't bound to verified hardware." }
+            if !mqv.isVerified { return ReadEnclaveReason.quoteFailed }
+            if attestation.e2eeKeyBoundToModelTEE == false { return ReadEnclaveReason.keyNotBound }
         } else {
-            return "the encryption key isn't bound to verified hardware."
+            return ReadEnclaveReason.keyNotBound
         }
-        // The mildest reason: last, so it never masks a worse one in the hero.
+        // The mildest reasons: last, so they never mask a worse one in the hero. A failed list is no send at all.
         if attestation.modelCandidatesListFailed { return ListedEnclaveReason.listFailed }
-        if listedScopeEvidenceAbsent { return NRASVerification.evidenceAbsent }
+        if gatewayUnchecked { return GatewayNoEvidence.reasonLine }
         if tierGaveUp { return VerdictDeadline.tierReason }
         return nil
     }
 
-    /// True when the ONLY blocking failure is image provenance while E2EE
-    /// itself is fully established — the key is bound to verified hardware, so
-    /// a send would still be sealed end-to-end; the residual risk is an
-    /// unverified image inside the enclave boundary, not plaintext on the
-    /// wire. The confirmation alert uses this to say the truth ("still
-    /// encrypted — code unverified") instead of the misleading "send
-    /// without encryption" (observed: a node-lottery provenance 404 read as an
-    /// encryption failure).
-    var provenanceBlockedButE2EEIntact: Bool {
-        // An unpublished-only image never blocks by itself, so any ask beside it is about something else.
-        guard case .incomplete = imageProvenance, imageProvenance?.isUnpublishedOnly != true else { return false }
-        return e2eeBindingIntact
+    /// The read enclave's trust-scope line, for its own scope and for its listed copy alike: one rule.
+    static func readScopeReason(_ scope: TrustScope) -> String? {
+        if case .mismatch = scope.binding { return TrustScopeText.actionLogBanner }
+        if case .mismatch = scope.boot { return TrustScopeText.bootLogBanner }
+        if scope.boot == .absent { return TrustScopeText.bootRecordMissingBanner }
+        guard scope.runningMismatch else { return nil }
+        return scope.binding == .bound
+            ? "the running recipe doesn't match the signed action log, so the launched configuration is unverified."
+            : TrustScopeText.runningMismatchUnsignedBanner
     }
 
-    /// Clean GitHub 404s only, with the model key bound to verified hardware, and nothing else wrong: the
-    /// exemption covers the unpublished image alone. Never widen it past that; other evidence must still
-    /// block and other outages must still ask (formal/ finding F1, sendgate.json unpublished+… vectors).
-    var unpublishedOnlyButE2EEIntact: Bool {
-        guard imageProvenance?.isUnpublishedOnly == true, e2eeBindingIntact, let attestation else { return false }
-        // Belt (android parity): any hard break beside the image ends the exemption, listed above or not.
-        guard !degradeIsHardFailure else { return false }
-        return !modelComposeIntegrityFailed && trustScope?.hardBreak != true && !listedScopeBroken && !couldntCheckHardware
-            && !recordIsStaleAndUnrefreshable(attestation) && lastRequestUsedE2EE != false && !tierGaveUp
-            && !attestation.modelCandidatesListFailed && !listedScopeEvidenceAbsent
-    }
-
-    /// Key bound to a verified model TEE; GPU/TLS not in an unverified state.
-    ///
-    /// Internal, not private: the attestation sheet's hero copy needs the same
-    /// signal (`AttestationSummary.e2eeIntact`) so a degrade whose send is still
-    /// sealed does not announce "E2EE is unavailable".
+    /// Key bound to a verified model TEE; DCAP checked, GPU/TLS not in an unverified state (formal/ IntactBindingNeedsDcapChecked).
+    /// Never use it as the send's seal predicate: that is `softButSealed` / `canSeal`.
     var e2eeBindingIntact: Bool {
         guard let att = attestation,
               dcapVerification?.hasHardFailure != true,
+              // Not hard is not verified: a quote Intel couldn't check binds nothing (android's rule).
+              !couldntCheckHardware,
               att.codeIdentityVerified != false,
-              att.nonceEchoed != false, !att.candidatesBroken,
+              att.nonceEchoed != false, !att.candidatesBroken, !att.readInstanceBroken,
               let key = att.modelEd25519PubKey, key.count == 32,
               att.modelQuoteVerification?.isVerified == true,
               att.e2eeKeyBoundToModelTEE != false else { return false }
@@ -363,11 +330,12 @@ extension ConfidentialSession {
         #endif
         guard attestationState == .degraded, let att = attestation else { return false }
         if att.codeIdentityVerified == false { return true }
+        if att.gatewayEvidenceBroken { return true }
         if modelComposeIntegrityFailed { return true }
         if trustScope?.hardBreak == true || listedScopeBroken { return true }
         if dcapVerification?.hasHardFailure == true { return true }
         if att.nonceEchoed == false { return true }
-        if att.candidatesBroken { return true }
+        if att.candidatesBroken || att.readInstanceBroken { return true }
         // HARD only for a genuine negative verdict (NVIDIA rejection / nonce
         // replay; TLS fingerprint mismatch / binding failure). An unreachable
         // NRAS/TLS check is `.inconclusive` → soft: it still degrades (above),
@@ -383,8 +351,8 @@ extension ConfidentialSession {
             if !mqv.isVerified { return true }
             if att.e2eeKeyBoundToModelTEE == false { return true }
         }
-        // Remaining degrades — provenance `.incomplete` with E2EE intact, no
-        // Ed25519 key, or model attestation simply unavailable — are advisory.
+        // Remaining degrades — no Ed25519 key, a couldn't-check, or model attestation
+        // simply unavailable — are advisory.
         return false
     }
 
@@ -397,18 +365,17 @@ extension ConfidentialSession {
     var sendPolicy: TrustSendPolicy {
         // Item 1: the capability guard below is exactly where a demoted model falls out, so this comes first.
         if sealedModelWentPlain { return .confirm }
+        if keyRejectedAsks { return .block }
         let policy = TrustVerdict.sendPolicy(requiresConfirmation: requiresE2EEConfirmation,
                                              hardFailure: degradeIsHardFailure)
-        return policy == .allow && provenanceUncheckedAsks ? .confirm : policy
+        // near.ai controls the list and is the party checked: a list that didn't load is never "send anyway" (the SDK's rule).
+        return policy == .confirm && enclaveListFailedAsks ? .block : policy
     }
 
     /// Whether sending a message requires user confirmation because E2EE is expected
     /// but cannot be established.
     var requiresE2EEConfirmation: Bool {
         guard let provider = activeProvider, provider.capabilities.contains(.attestation) else { return false }
-        // Unpublished image + sealed E2EE: no modal. The ladder still names
-        // the digest. Shopping for another CVM's report would be a false verify.
-        if unpublishedOnlyButE2EEIntact { return false }
         return attestationState == .degraded
     }
 }

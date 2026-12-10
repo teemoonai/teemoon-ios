@@ -1,0 +1,1541 @@
+{
+  "fixtureClass" : "exposure",
+  "kitVersion" : "0.4.0",
+  "sourceOfTruth" : "teemoon-ios",
+  "vectors" : {
+    "cases" : [
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-05T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-05T10:00:20Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-20T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-20T09:00:10Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1
+          ]
+        },
+        "expectedWording" : "closed",
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "from-edge-inside",
+        "note" : "a sealed user turn at the widened window's first second",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 1
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-05T09:59:30Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-05T09:59:59Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : false,
+          "marked" : [
+
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "from-edge-outside",
+        "note" : "a sealed turn and its reply one second before the window",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 2
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-09T11:59:59Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-09T12:00:30Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "to-edge-inside",
+        "note" : "a sealed turn at the last second; its reply, after the window, is marked",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 3
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-09T12:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-09T12:00:20Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : false,
+          "marked" : [
+
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "to-edge-outside",
+        "note" : "a sealed turn at the first second after the window",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 4
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-01T08:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-01T08:00:10Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-02T08:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-02T08:00:10Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-03T08:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-03T08:00:10Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-07T08:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T08:00:15Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-12T08:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-12T08:00:10Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "earlier-turns-marked",
+        "note" : "3 plain turns (another provider) before the window, 1 sealed turn in it, a plain turn after",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 5
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-07T08:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T08:00:15Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-10T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-10T09:00:15Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-21T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-21T09:00:15Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "later-turns-not-marked",
+        "note" : "a sealed turn in the window, then sealed turns after it",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 6
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-06T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-06T09:00:15Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-07T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T09:00:15Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-08T20:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-08T20:00:30Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-15T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-15T09:00:15Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "last-in-window-wins",
+        "note" : "two sealed turns in the window, plain turns between, a sealed turn after",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 7
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-07T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T09:00:15Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-08T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-08T09:00:15Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-12T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-12T09:00:15Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : false,
+          "marked" : [
+
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "plain-only-in-window",
+        "note" : "only plain turns in the window (encrypted only); a sealed turn after it",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 8
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-04T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-04T09:00:15Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-07T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T09:00:15Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : false,
+          "marked" : [
+
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "on-device-chat",
+        "note" : "every turn plain, some in the window",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 9
+      },
+      {
+        "chat" : {
+          "imported" : true,
+          "messages" : [
+            {
+              "imported" : true,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-06T09:00:00Z"
+            },
+            {
+              "imported" : true,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-06T09:00:01Z"
+            },
+            {
+              "imported" : true,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-07T09:00:00Z"
+            },
+            {
+              "imported" : true,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T09:00:01Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : false,
+          "marked" : [
+
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "imported-chat",
+        "note" : "imported near.ai rows timed in the window carry isE2EE false",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 10
+      },
+      {
+        "chat" : {
+          "imported" : true,
+          "messages" : [
+            {
+              "imported" : true,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-03T09:00:00Z"
+            },
+            {
+              "imported" : true,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-03T09:00:01Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-07T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T09:00:15Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-12T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-12T09:00:15Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "imported-then-sealed-in-window",
+        "note" : "imported rows, then a teemoon sealed turn in the window: the request carried them",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 11
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-02T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-02T09:00:15Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-07T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-10T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-10T09:00:15Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1,
+            2
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "failed-sealed-send",
+        "note" : "a sealed user turn in the window with no reply, then a user retry later",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 12
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-07T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T10:00:20Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-12T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-12T10:00:20Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "reply-only-sealed",
+        "note" : "a plain user row, then a sealed reply row in the window",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 13
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-18T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-18T10:00:20Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-25T11:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-25T11:00:10Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "open",
+            "window" : {
+              "from" : "2026-11-20",
+              "to" : null
+            }
+          }
+        ],
+        "name" : "open-incident",
+        "note" : "window.to null: up to now",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 14
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-07T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T10:00:20Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : false,
+          "marked" : [
+
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "zai-org/GLM-5.3-Flash",
+                "kind" : "model"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "model-scope-only",
+        "note" : "scoped only to a model id: unknowable, marks nothing (the expert row says so)",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 15
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+
+          ]
+        },
+        "expected" : {
+          "affected" : false,
+          "marked" : [
+
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "empty-chat",
+        "note" : "no messages",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 16
+      },
+      {
+        "expectedFilter" : {
+          "count" : 0,
+          "qualifiedEmpty" : true
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "empty-filter",
+        "note" : "no affected chat in the store: count 0, the qualified empty state",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 17,
+        "store" : [
+          {
+            "imported" : false,
+            "messages" : [
+              {
+                "imported" : false,
+                "isE2EE" : true,
+                "role" : "user",
+                "timestamp" : "2026-11-05T09:59:30Z"
+              },
+              {
+                "imported" : false,
+                "isE2EE" : true,
+                "role" : "assistant",
+                "timestamp" : "2026-11-05T09:59:59Z"
+              }
+            ]
+          },
+          {
+            "imported" : false,
+            "messages" : [
+              {
+                "imported" : false,
+                "isE2EE" : false,
+                "role" : "user",
+                "timestamp" : "2026-11-07T09:00:00Z"
+              },
+              {
+                "imported" : false,
+                "isE2EE" : false,
+                "role" : "assistant",
+                "timestamp" : "2026-11-07T09:00:15Z"
+              }
+            ]
+          },
+          {
+            "imported" : true,
+            "messages" : [
+              {
+                "imported" : true,
+                "isE2EE" : false,
+                "role" : "user",
+                "timestamp" : "2026-11-07T09:00:00Z"
+              },
+              {
+                "imported" : true,
+                "isE2EE" : false,
+                "role" : "assistant",
+                "timestamp" : "2026-11-07T09:00:01Z"
+              }
+            ]
+          },
+          {
+            "imported" : false,
+            "messages" : [
+
+            ]
+          }
+        ]
+      },
+      {
+        "chat" : {
+          "imported" : true,
+          "messages" : [
+            {
+              "imported" : true,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-20T10:00:00Z"
+            },
+            {
+              "imported" : true,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-20T10:00:01Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-07T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T10:00:20Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-22T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-22T10:00:20Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "imported-rows-later-times",
+        "note" : "imported rows lead the conversation but carry near.ai times later than the sealed teemoon turn after them",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 18
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-07T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T10:00:20Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-09T05:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-09T05:00:20Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-10T20:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-10T20:00:15Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-15T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-15T10:00:20Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          },
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-08",
+              "to" : "2026-11-10"
+            }
+          }
+        ],
+        "name" : "two-overlapping-incidents",
+        "note" : "two provider:nearai records with overlapping windows, a sealed turn in each: the furthest reach",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 19
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-07T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T10:00:20Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : false,
+          "marked" : [
+
+          ]
+        },
+        "expectedUnreadableIncidents" : 1,
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "not-a-date",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "unreadable-window-bound",
+        "note" : "window.from is neither a date nor an instant: the record is dropped and counted, nothing is marked",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 20
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-09T11:59:50Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "system",
+              "timestamp" : "2026-11-09T11:59:51Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-09T12:00:30Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-12T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-12T10:00:20Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1,
+            2
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "system-row-before-reply",
+        "note" : "a sealed user row at the window's end, a system row, then the reply after the window: found past the system row",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 21
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-07T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-07T10:05:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T10:05:20Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0
+          ]
+        },
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "closed",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "user-row-before-reply",
+        "note" : "a sealed user row with no reply, then a plain user row and its reply: marked through the sealed row only",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 22
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-07T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T10:00:20Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-20T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-20T09:00:10Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "expectedWording" : "open",
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "open",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "open-with-end-date",
+        "note" : "status open with an end date (index_page.py allows it): the open wording, naming the first day; marked up to now, past the end date",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 23
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-20T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-20T09:00:10Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1
+          ]
+        },
+        "expectedWording" : "open",
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "open",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : null
+            }
+          }
+        ],
+        "name" : "open-without-end-date",
+        "note" : "status open, window.to null: the open wording",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 24
+      },
+      {
+        "chat" : {
+          "imported" : false,
+          "messages" : [
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "user",
+              "timestamp" : "2026-11-07T10:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : false,
+              "role" : "assistant",
+              "timestamp" : "2026-11-07T10:00:20Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "user",
+              "timestamp" : "2026-11-20T09:00:00Z"
+            },
+            {
+              "imported" : false,
+              "isE2EE" : true,
+              "role" : "assistant",
+              "timestamp" : "2026-11-20T09:00:10Z"
+            }
+          ]
+        },
+        "expected" : {
+          "affected" : true,
+          "marked" : [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "expectedWording" : "open",
+        "incidents" : [
+          {
+            "scope" : [
+              {
+                "id" : "nearai",
+                "kind" : "provider"
+              }
+            ],
+            "status" : "open",
+            "window" : {
+              "from" : "2026-11-06",
+              "to" : "2026-11-08"
+            }
+          }
+        ],
+        "name" : "open-sealed-only-after-end-date",
+        "note" : "status open with an end date; the only sealed send is after window.to: still marked (open runs up to now)",
+        "now" : "2026-11-25T12:00:00Z",
+        "number" : 25
+      }
+    ],
+    "harness" : "incidents are read as index.json `incidents` records (a map of page path to record), so an unreadable record is dropped by the decode; when expectedUnreadableIncidents is present, the decode's unreadable count must equal it (absent means 0). For a case with chat: exposure(chat.messages in the given order, the readable incidents, now) must equal expected {affected, marked} exactly; marked is ascending indices. The imported flags describe the case: a port that stores a per-row import marker may use it, but conversation order already puts imported rows first, so the prefix marks them. For case 17: filter(exposure of every chat in store) must give expectedFilter.",
+    "rule" : "1) Incidents in scope: every record, open or closed, whose scope has {kind \"provider\", id \"nearai\"}. A record scoped only to a model or image marks nothing (no message stores either). A record whose window.from, or a non-null window.to, is neither a date (YYYY-MM-DD) nor an ISO 8601 instant is unreadable: it is dropped like any malformed record, marks nothing, and is counted (unreadableIncidents). 2) The widened window: a date-only window.from starts at that date 00:00:00 at UTC+14; a date-only window.to ends at that date 23:59:59 at UTC-12, both inclusive (2026-11-06..2026-11-08 is 2026-11-05T10:00:00Z to 2026-11-09T11:59:59Z; anything before 2026-11-09T12:00:00Z). An open record (status not \"closed\", or window.to null) runs up to now, inclusive, whatever its window.to says: it isn't over, and its copy says new messages may be seen. 3) A sealed turn in the window: isE2EE true and timestamp inside the widened window; plain (isE2EE false) turns never count, whatever their time. 4) Affected: at least one sealed turn in the window of an in-scope incident. 5) Messages are in conversation order (the order the request carried them; imported rows first), and the timestamp is used only for the window test, never to reorder. In an affected chat, every message from index 0 through the last in-window sealed message is marked, and when that message is a user row, its reply too: the first assistant row after it, passing over system (non-turn) rows between, wherever its time falls. If a user row comes before any assistant row, there is no reply: a failed sealed send is marked through itself. 6) Several in-scope incidents: affected if any affects it, marked through the furthest point any reaches. 7) The filter: the count of affected chats; at count 0 it is the qualified empty state (qualifiedEmpty true), never a plain \"none\"."
+  }
+}

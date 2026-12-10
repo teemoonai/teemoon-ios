@@ -43,7 +43,7 @@ struct SchemaMigrationFixtureTests {
         //    exactly what every existing install does on first launch after
         //    adoption.
         let container = try ModelContainer(
-            for: Schema(versionedSchema: TeemoonSchemaV3.self),
+            for: Schema(versionedSchema: TeemoonSchemaV4.self),
             migrationPlan: TeemoonMigrationPlan.self,
             configurations: ModelConfiguration(url: url))
         let context = container.mainContext
@@ -62,7 +62,7 @@ struct SchemaMigrationFixtureTests {
 
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: TeemoonSchemaV3.self),
+                for: Schema(versionedSchema: TeemoonSchemaV4.self),
                 migrationPlan: TeemoonMigrationPlan.self,
                 configurations: ModelConfiguration(url: url))
             let context = container.mainContext
@@ -74,7 +74,7 @@ struct SchemaMigrationFixtureTests {
         }
 
         let container = try ModelContainer(
-            for: Schema(versionedSchema: TeemoonSchemaV3.self),
+            for: Schema(versionedSchema: TeemoonSchemaV4.self),
             migrationPlan: TeemoonMigrationPlan.self,
             configurations: ModelConfiguration(url: url))
         #expect(try container.mainContext.fetch(FetchDescriptor<Message>())
@@ -101,7 +101,7 @@ struct SchemaMigrationFixtureTests {
             try context.save()
         }
         let container = try ModelContainer(
-            for: Schema(versionedSchema: TeemoonSchemaV3.self),
+            for: Schema(versionedSchema: TeemoonSchemaV4.self),
             migrationPlan: TeemoonMigrationPlan.self,
             configurations: ModelConfiguration(url: url))
         let message = try #require(try container.mainContext.fetch(FetchDescriptor<Message>()).first)

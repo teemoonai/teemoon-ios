@@ -39,6 +39,12 @@ struct HTTPTransport: GenerationTransport {
     /// Per-thread routing hint. See `SessionAffinity`.
     let affinityID: String?
     let streamIdle: TimeInterval
+    /// Set only by the title request (`ChatTitleRequest`); a turn sends none, and adding one moves every turn's cache.
+    let maxTokens: Int?
+    /// The title request's lowest level: ignores developer mode's pick (`ReasoningLevel.chosen`).
+    let lowestEffort: Bool
+    /// Which E2EE version a sealed send uses: v4 (v3 only behind the `v3Only()` test seam).
+    let e2eeVersions: E2EEVersionMemory
 
     init(
         provider: Provider,
@@ -48,7 +54,10 @@ struct HTTPTransport: GenerationTransport {
         urlSession: URLSession,
         effort: ReasoningEffort? = nil,
         affinityID: String? = nil,
-        streamIdle: TimeInterval = StreamStallWatchdog.streamIdle
+        streamIdle: TimeInterval = StreamStallWatchdog.streamIdle,
+        maxTokens: Int? = nil,
+        lowestEffort: Bool = false,
+        e2eeVersions: E2EEVersionMemory = .shared
     ) {
         self.provider = provider
         self.apiKey = apiKey
@@ -58,6 +67,9 @@ struct HTTPTransport: GenerationTransport {
         self.effort = effort
         self.affinityID = affinityID
         self.streamIdle = streamIdle
+        self.maxTokens = maxTokens
+        self.lowestEffort = lowestEffort
+        self.e2eeVersions = e2eeVersions
     }
 
     // MARK: - GenerationTransport
@@ -114,9 +126,19 @@ struct HTTPTransport: GenerationTransport {
         // (non-attested providers, which must keep sending normally).
         var isE2EEActive = false
         var bodyToSend = plaintextBody
+        var v4Session: E2EEV4Session?
         if let codec {
-            bodyToSend = try e2eeSealedBody(plaintextBody, codec: codec,
-                                            endpoint: endpoint, request: &request)
+            if e2eeVersions.version == E2EEV4.version {
+                let sealed = try e2eeV4SealedBody(plaintextBody, peer: codec.peer,
+                                                  model: teeContext?.attestation.attestedModelName ?? provider.model,
+                                                  endpoint: endpoint, request: &request)
+                bodyToSend = sealed.body
+                v4Session = sealed.session
+            } else {
+                bodyToSend = try e2eeSealedBody(plaintextBody, codec: codec,
+                                                model: teeContext?.attestation.attestedModelName ?? provider.model,
+                                                endpoint: endpoint, request: &request)
+            }
             isE2EEActive = true
         }
         request.httpBody = bodyToSend
@@ -124,7 +146,14 @@ struct HTTPTransport: GenerationTransport {
         // 4. One plain request. A sealed one arms its model here, before any reply: errors and stops count.
         if isE2EEActive { teeContext?.noteSealedRequest() }
         let sentAt = Date()
-        let (bytes, response) = try await urlSession.bytes(for: request)
+        let refusalsBefore = GatewayPin.refusals(of: urlSession)
+        let bytes: URLSession.AsyncBytes, response: URLResponse
+        do {
+            (bytes, response) = try await urlSession.bytes(for: request)
+        } catch {
+            throw GatewayPin.transportError(error, session: urlSession, refusalsBefore: refusalsBefore,
+                                            provider: provider, url: request.url)
+        }
         let responseAt = Date()
         onResponse()
         guard let http = response as? HTTPURLResponse else {
@@ -159,16 +188,11 @@ struct HTTPTransport: GenerationTransport {
 
         let parser = SSEStreamParser(hasTools: !tools.isEmpty,
                                      tools: tools.map(GenerationEngine.recoverySpec))
-        // The decrypt hook is a non-throwing closure fed to SSEStreamParser;
-        // failure is reported through the box and thrown by the loop.
-        let decryptFailure = LockedBox<Bool>(false)
-        let decrypt: ((String) -> String?)? = (isE2EEActive ? codec : nil).map { codec in
-            { ciphertext in
-                let plaintext = codec.decryptField(ciphertext)
-                if plaintext == nil { decryptFailure.value = true }
-                return plaintext
-            }
-        }
+        // A sealed turn's reply is opened whole, strictly (E2EE v3), before the parser sees it: a protected field of
+        // the wrong type or one that does not open fails the turn. The parser never sees ciphertext.
+        let opener = (isE2EEActive && v4Session == nil ? codec : nil).map { E2EEReplyOpener(peer: $0.peer) }
+        let v4Opener = v4Session.map { E2EEV4StreamOpener(session: $0) }
+        let sealedReply = opener != nil || v4Opener != nil
 
         // The request timeout above covers the wait for headers; from here a
         // stream that stops for `streamIdle` is dead.
@@ -207,10 +231,22 @@ struct HTTPTransport: GenerationTransport {
                 lineBuffer.removeAll(keepingCapacity: true)
                 rawResponseText += line + "\n"
                 guard !line.isEmpty else { return }
-                let (_, detected) = parser.consume(Data((line + "\n\n").utf8), decrypt: decrypt)
-                if decryptFailure.value {
-                    throw decryptionFailedError(endpoint: endpoint, headers: requestHeaders, body: prettyBody)
+                // inference-sdk #169: the stream ends at [DONE]; nothing after it is opened or parsed.
+                if sealedReply, parser.sawDone { return }
+                var opened = line
+                if let opener {
+                    do { opened = try opener.openSSELine(line) } catch {
+                        throw decryptionFailedError(endpoint: endpoint, headers: requestHeaders, body: prettyBody)
+                    }
+                } else if let v4Opener {
+                    do {
+                        guard let plain = try Self.openV4SSELine(line, opener: v4Opener) else { return }
+                        opened = plain
+                    } catch {
+                        throw decryptionFailedError(endpoint: endpoint, headers: requestHeaders, body: prettyBody)
+                    }
                 }
+                let (_, detected) = parser.consume(Data((opened + "\n\n").utf8))
                 if detected { toolCallRoundDetected = true }
                 #if DEBUG
                 WireTrace.record(turn: wireTurn,
@@ -250,6 +286,12 @@ struct HTTPTransport: GenerationTransport {
                 throw URLError(.timedOut)
             }
             if !parser.sawDone, !lineBuffer.isEmpty { try processLine() }
+            // v4: complete only after an authenticated encrypted_end.
+            if let v4Opener {
+                do { try v4Opener.finish() } catch {
+                    throw decryptionFailedError(endpoint: endpoint, headers: requestHeaders, body: prettyBody)
+                }
+            }
             // Stream closed right after `data: [DONE]\n` with no terminator.
             // The signed form still includes the event's blank line.
             if parser.sawDone, !rawResponseText.hasSuffix("\n\n") {
@@ -259,7 +301,7 @@ struct HTTPTransport: GenerationTransport {
             // Stream ended without [DONE]: give the parser a chance to
             // resolve buffered text-based tool calls.
             if !toolCallRoundDetected {
-                let (_, detected) = parser.consume(Data("data: [DONE]\n\n".utf8), decrypt: decrypt)
+                let (_, detected) = parser.consume(Data("data: [DONE]\n\n".utf8))
                 if detected { toolCallRoundDetected = true }
             }
         } else {
@@ -275,9 +317,23 @@ struct HTTPTransport: GenerationTransport {
                 throw URLError(.timedOut)
             }
             rawResponseText = String(decoding: data, as: UTF8.self)
+            var payload = data
+            if let v4Session {
+                do {
+                    guard let outer = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                        throw E2EEV4Error.badFrame
+                    }
+                    payload = try JSONSerialization.data(withJSONObject: try E2EEV4.openResponse(outer, session: v4Session))
+                } catch {
+                    throw decryptionFailedError(endpoint: endpoint, headers: requestHeaders, body: prettyBody)
+                }
+            } else if let opener, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                do { payload = try JSONSerialization.data(withJSONObject: try opener.openChat(json, streaming: false)) } catch {
+                    throw decryptionFailedError(endpoint: endpoint, headers: requestHeaders, body: prettyBody)
+                }
+            }
             let detected = try consumeNonStreamingResponse(
-                data, into: parser, decrypt: decrypt, decryptFailure: decryptFailure,
-                endpoint: endpoint, headers: requestHeaders, body: prettyBody
+                payload, into: parser, endpoint: endpoint, headers: requestHeaders, body: prettyBody
             )
             if detected { toolCallRoundDetected = true }
             if !detected {
@@ -403,12 +459,13 @@ struct HTTPTransport: GenerationTransport {
         for (key, value) in effortFields(for: messages) ?? [:] where body[key] == nil {
             body[key] = value
         }
+        if let maxTokens { body["max_tokens"] = maxTokens }
         // Sorted: a dictionary's order changes the bytes per request, and every prompt cache misses.
         return try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
     }
 
     private func effortFields(for messages: [[String: Any]]) -> [String: Any]? {
-        effort?.bodyFields(for: provider)
+        lowestEffort ? effort?.bodyFields(for: provider, chosen: nil) : effort?.bodyFields(for: provider)
     }
 
     // MARK: - Non-streaming responses
@@ -417,9 +474,7 @@ struct HTTPTransport: GenerationTransport {
     /// so the finish path is identical to streaming. Returns whether a
     /// tool-call round was detected.
     private func consumeNonStreamingResponse(
-        _ data: Data, into parser: SSEStreamParser,
-        decrypt: ((String) -> String?)?, decryptFailure: LockedBox<Bool>,
-        endpoint: URL, headers: [String: String], body: String?
+        _ data: Data, into parser: SSEStreamParser, endpoint: URL, headers: [String: String], body: String?
     ) throws -> Bool {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = json["choices"] as? [[String: Any]],
@@ -442,21 +497,11 @@ struct HTTPTransport: GenerationTransport {
         // Thinking tokens, under whichever key this server uses — the same
         // reasoning-only fallback has to work when the server ignores `stream`.
         if let (_, reasoning) = SSEStreamParser.reasoningChunk(in: message) {
-            parser.accumulatedReasoning = decrypt.flatMap { $0(reasoning) } ?? reasoning
-            // Never hand ciphertext on as reasoning: the engine shows reasoning when content is empty.
-            if decryptFailure.value { throw decryptionFailedError(endpoint: endpoint, headers: headers, body: body) }
+            parser.accumulatedReasoning = reasoning
         }
         if let reason = choice["finish_reason"] as? String, reason != "tool_calls" { parser.lastFinishReason = reason }
         if let content = message["content"] as? String, !content.isEmpty {
-            if let decrypt {
-                if let plaintext = decrypt(content) {
-                    parser.accumulatedContent = plaintext
-                } else {
-                    throw decryptionFailedError(endpoint: endpoint, headers: headers, body: body)
-                }
-            } else {
-                parser.accumulatedContent = content
-            }
+            parser.accumulatedContent = content
         }
 
         if choice["finish_reason"] as? String == "tool_calls",
@@ -466,18 +511,8 @@ struct HTTPTransport: GenerationTransport {
                 var state = ToolCallState()
                 let idx = tc["index"] as? Int ?? fallbackIdx
                 state.id = tc["id"] as? String ?? "tool_\(idx)"
-                let rawName = fn["name"] as? String ?? ""
-                let rawArgs = fn["arguments"] as? String ?? "{}"
-                if let decrypt {
-                    state.name = decrypt(rawName) ?? rawName
-                    state.arguments = decrypt(rawArgs) ?? rawArgs
-                    if decryptFailure.value {
-                        throw decryptionFailedError(endpoint: endpoint, headers: headers, body: body)
-                    }
-                } else {
-                    state.name = rawName
-                    state.arguments = rawArgs
-                }
+                state.name = fn["name"] as? String ?? ""
+                state.arguments = fn["arguments"] as? String ?? "{}"
                 let key = (parser.toolCallStates.keys.max() ?? -1) + 1
                 parser.toolCallStates[key] = state
             }
@@ -502,6 +537,20 @@ struct HTTPTransport: GenerationTransport {
         "return_prompt_token_ids", "return_meta_info",
     ]
 
+    /// The only top-level keys a sealed body may carry: what `makeBody` sends to near.ai. Anything else is refused,
+    /// not sent. conformance/e2ee-request-keys.json `allowedTopLevelKeys` holds the same list; keep them equal.
+    static let sealedRequestKeys: Set<String> = [
+        "model", "messages", "stream", "stream_options", "tools", "reasoning_effort", "max_tokens",
+    ]
+
+    /// Sampling parameters a sealed body may carry, only as a JSON number. conformance: `numericTopLevelKeys`.
+    static let sealedNumericKeys: Set<String> = [
+        "temperature", "top_p", "top_k", "min_p", "seed", "presence_penalty", "frequency_penalty", "repetition_penalty",
+    ]
+
+    /// Keys a sealed body may carry with one of these strings only. conformance: `enumTopLevelKeys`.
+    static let sealedEnumKeys: [String: Set<String>] = ["tool_choice": ["auto", "none"]]
+
     static func asksForPlaintext(_ value: Any) -> Bool {
         switch value {
         case let d as [String: Any]: d.keys.contains(where: plaintextReplyKeys.contains) || d.values.contains(where: asksForPlaintext)
@@ -510,18 +559,40 @@ struct HTTPTransport: GenerationTransport {
         }
     }
 
-    func e2eeSealedBody(_ plaintextBody: Data, codec: E2EEStreamCodec,
+    static func isSealable(_ body: Any?) -> Bool {
+        guard let fields = body as? [String: Any], !asksForPlaintext(fields) else { return false }
+        return fields.allSatisfy { key, value in
+            if sealedRequestKeys.contains(key) { return true }
+            if sealedNumericKeys.contains(key) { return isJSONNumber(value) }
+            if let allowed = sealedEnumKeys[key] { return (value as? String).map(allowed.contains) ?? false }
+            return false
+        }
+    }
+
+    /// A parsed JSON number; a JSON bool also bridges to NSNumber and is not one.
+    private static func isJSONNumber(_ value: Any) -> Bool {
+        guard let n = value as? NSNumber, !(value is String) else { return false }
+        return CFGetTypeID(n) != CFBooleanGetTypeID()
+    }
+
+    func e2eeSealedBody(_ plaintextBody: Data, codec: E2EEStreamCodec, model: String? = nil,
                         endpoint: URL, request: inout URLRequest) throws -> Data {
-        // Sealed only to chat/completions, and never asking for a reply field the proxy returns in the clear.
+        // Sealed only to chat/completions, only with allow-listed keys, never asking for a plaintext reply field.
         let body = try? JSONSerialization.jsonObject(with: plaintextBody)
-        guard endpoint.path.hasSuffix("/chat/completions"), !(body.map(Self.asksForPlaintext) ?? false) else {
-            logger.error("[E2EE] the sealed request would ask for a plaintext reply field — NOT sent")
+        guard endpoint.path.hasSuffix("/chat/completions"), Self.isSealable(body) else {
+            logger.error("[E2EE] the sealed request carries a key outside the allow-list — NOT sent")
             throw encryptionFailedError(endpoint: endpoint, headers: request.allHTTPHeaderFields ?? [:],
                                         plaintextBody: plaintextBody)
         }
+        // Names the attested id like v4; re-encoded only when it differs, so a matching body keeps its bytes.
+        var toSeal = plaintextBody
+        if let model, var inner = body as? [String: Any], inner["model"] as? String != model {
+            inner["model"] = model
+            toSeal = try JSONSerialization.data(withJSONObject: inner, options: .sortedKeys)
+        }
         let sealed: Data?
         do {
-            sealed = try codec.encryptedBodyIfChanged(plaintextBody)
+            sealed = try codec.encryptedBodyIfChanged(toSeal)
         } catch {
             // Mode 1: encryption itself threw (bad key, RNG failure, …).
             logger.error("[E2EE] encryption threw — request NOT sent: \(error)")
@@ -538,6 +609,44 @@ struct HTTPTransport: GenerationTransport {
         }
         for (k, v) in codec.headers { request.setValue(v, forHTTPHeaderField: k) }
         return sealed
+    }
+
+    /// Seals the whole chat body as v4 under `model`, the attested id (v4 refuses aliases). Fails closed like v3:
+    /// a body outside the allow-list, another path, or a seal that throws sends nothing.
+    func e2eeV4SealedBody(_ plaintextBody: Data, peer: E2EEPeer, model: String,
+                          endpoint: URL, request: inout URLRequest) throws -> E2EEV4SealedRequest {
+        let body = try? JSONSerialization.jsonObject(with: plaintextBody)
+        guard endpoint.path == E2EEV4.chatPath, Self.isSealable(body), var inner = body as? [String: Any] else {
+            logger.error("[E2EE] the v4 request is outside the allow-list or path — NOT sent")
+            throw encryptionFailedError(endpoint: endpoint, headers: request.allHTTPHeaderFields ?? [:],
+                                        plaintextBody: plaintextBody)
+        }
+        inner["model"] = model
+        let sealed: E2EEV4SealedRequest
+        do {
+            sealed = try E2EEV4.sealChat(inner, peer: peer)
+        } catch {
+            logger.error("[E2EE] v4 encryption threw — request NOT sent: \(error)")
+            throw encryptionFailedError(endpoint: endpoint, headers: request.allHTTPHeaderFields ?? [:],
+                                        plaintextBody: plaintextBody)
+        }
+        for (k, v) in sealed.headers { request.setValue(v, forHTTPHeaderField: k) }
+        return sealed
+    }
+
+    /// One v4 SSE line, opened into a plaintext `data:` line for the parser; nil for nothing to parse (a comment, the
+    /// end frame). Any other SSE field, a plaintext chunk or an abort throws.
+    static func openV4SSELine(_ line: String, opener: E2EEV4StreamOpener) throws -> String? {
+        if line.hasPrefix(":") { return nil }
+        guard line.hasPrefix("data:") else { throw E2EEV4Error.unexpectedOuter("sse") }
+        var payload = line.dropFirst(5)
+        if payload.first == " " { payload = payload.dropFirst() }
+        switch try opener.open(data: String(payload)) {
+        case nil: return "data: [DONE]"
+        case .end?: return nil
+        case .event(let object)?:
+            return "data: " + String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+        }
     }
 
     // MARK: - Errors

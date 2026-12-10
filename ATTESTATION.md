@@ -30,8 +30,12 @@ what it does not prove. for the product overview and the three places a model ca
 ## Verification
 
 "trust me" is not a security model, so on the near.ai path the app performs the
-checks itself rather than trusting a server that reports them — and a failed
-check blocks the send:
+checks itself rather than trusting a server that reports them. A failed check of
+the hardware, the key, the certificate, the boot log or the action log blocks the
+send, and so does a running file or model recipe that doesn't hash to the pin in
+the action log. Image provenance and a missing compose-manager quote are
+information only: the proof view shows them and the send goes ahead. A
+third-party check that couldn't run (Intel, NVIDIA, the TLS probe) asks first:
 
 <table>
   <tr>
@@ -67,25 +71,42 @@ check blocks the send:
 - **TDX quote** — full DCAP verification via `dcap-qvl` (the same library near.ai's own
   verifier uses), including Quoting-Enclave report binding and TCB-status evaluation
   (`DCAPVerifier`); the hand-rolled `TDXQuoteVerifier` stays on as a display parser and
-  cross-check tripwire. For the **gateway**, the quote's MRCONFIGID is checked against the hash of
-  the compose manifest it serves, which ties the gateway to that launch config. MRTD and the
-  RTMRs are not compared against a published build, and the **model node's** quote is DCAP- and
-  nonce-checked but its measurements are not yet bound to a config.
+  cross-check tripwire. For the **gateway**, each **model node** and the GPU node, the quote's
+  MRCONFIGID must commit to the SHA-256 of the compose manifest that node serves
+  (`QuoteChecks`; `modelNodesBootedTheirCompose` for the model and GPU nodes), which ties each
+  node to that launch config. Each model node's boot event log must replay to its quote's
+  RTMR3, and the log's `compose-hash` and `os-image-hash` events must match the served compose
+  and the reported OS image hash (`BootLogReplay`); a mismatch or a missing boot log blocks the
+  send. The gateway's boot log, when it serves one, is checked the same way, and a mismatch
+  blocks (`GatewayBootLog`). MRTD and RTMR0–2 are not compared against a published build.
 - **GPU evidence** — the `nvidia_payload` is nonce-checked for freshness and submitted to
   NVIDIA's Remote Attestation Service (`NRASService`).
-- **E2EE** — near.ai's E2EE v2 protocol (`E2EEPeer`): ephemeral X25519 ECDH, HKDF-SHA256,
-  XChaCha20-Poly1305 via `XChaChaPoly`. The encryption target is the model's **Ed25519** public
-  key (converted to X25519 for the ECDH); it is bound to the model enclave by matching its full
-  32 bytes against the first 32 bytes of the model quote's `report_data`
-  (`e2eeKeyBoundToModelTEE`). Separately, a 20-byte Ethereum-style address — near.ai's ECDSA
-  *response-signing* key, not the encryption key — is matched against the first 20 bytes of the
-  gateway/GPU quote's `report_data` (`signingKeyBoundToHardware`), and each reply's signature is
-  verified against it. The message fields are sealed in the request body — each sealed field
-  carries its own ephemeral X25519 public key in the wire envelope — while near.ai's custom HTTP
-  headers carry the protocol version and the two Ed25519 identities: `X-Encryption-Version: 2`,
-  `X-Encrypt-All-Fields: true`, and the `X-Client-Pub-Key` / `X-Model-Pub-Key` that bind the
-  seal to the attested model. So the payload is encrypted *to the model*, not just for the TLS
-  hop, and the gateway relays ciphertext it holds no key to open.
+- **E2EE** — near.ai's E2EE v4 (`E2EEV4`), the version every sealed request is sent with
+  (`E2EEVersionMemory`). The encryption target is the model's **Ed25519** public key (converted
+  to X25519 for the ECDH); it is bound to the model enclave by matching its full 32 bytes
+  against the first 32 bytes of the model quote's `report_data` (`e2eeKeyBoundToModelTEE`).
+  Separately, a 20-byte Ethereum-style address — near.ai's ECDSA *response-signing* key, not
+  the encryption key — is bound to the hardware: in the gateway quote's `report_data`, the
+  first 32 bytes must be SHA-256(address ‖ the gateway's TLS key fingerprint) when the gateway
+  reports that fingerprint (`GatewayTLSBinding`), else the first 20 bytes must be the address
+  (`signingKeyBoundToHardware`); in the GPU leg's quote the first 20 bytes must be its address
+  (`gpuSigningKeyBoundToHardware`); and each reply's signature is verified against it. The
+  whole chat request JSON goes in one frame — a version byte, the time, a 16-byte request
+  nonce, the length, the JSON, and zero padding to a Padme bucket — sealed with
+  XChaCha20-Poly1305 under a key from an ephemeral X25519 ECDH with the model key (HKDF-SHA256,
+  `ed25519_encryption`); the AAD binds the client's Ed25519 reply key, the path, the model id
+  and the stream flag. The body carries only `model`, `stream` and `encrypted_request`, and
+  near.ai's custom HTTP headers carry `X-Encryption-Version: 4`, `X-Signing-Algo: ed25519`, and
+  the `X-Client-Pub-Key` / `X-Model-Pub-Key` that bind the seal to the attested model. The
+  request names the model id the enclave's attestation answered with. A reply opens only under
+  a key derived from the same ECDH secret, the reply's salt and the request nonce, with each
+  frame's AAD binding its kind and sequence number; a stream's salt is pinned at its first
+  frame, and the stream is complete only after an authenticated `encrypted_end` with the
+  matching count. A reply that doesn't open, a plaintext chunk, an abort or a stream that ends
+  without that end frame fails the turn. No server answer makes the app send the request again
+  under an older version or in plaintext (`E2EEVersionMemory`). So the
+  payload is encrypted *to the model*, not just for the TLS hop, and the gateway relays
+  ciphertext it holds no key to open.
 
   On the hand-written crypto, three facts up front: **HChaCha20 (XChaCha's key-derivation
   step) is the only cipher primitive on this path implemented in Swift — the AEAD itself is
@@ -96,11 +117,15 @@ check blocks the send:
   operating on public keys only) rejects small-order/degenerate public keys before a peer
   can be built.
 - **Provenance and measured config** — the enclave's image digests are checked
-  against published Sigstore signatures, and its compose is parsed on device
+  against published Sigstore signatures. This is information only: a digest that
+  doesn't trace, or a lookup that fails, shows on the proof view and never blocks or
+  holds a send. The enclave's compose is parsed on device
   (`PlaintextExposure`) to identify which images ever see your message decrypted.
-  The gateway's compose is the measured one (bound by MRCONFIGID). The model node's
-  compose, its hashes and its OS image hash come from the node's report as served and are
-  not yet bound to its quote, so they say what near.ai reports it runs, not what the quote proves.
+  The gateway's compose and each model node's are the measured ones: each is bound to its
+  own node's quote by MRCONFIGID, and a model node's replayed boot log also binds its
+  reported OS image hash (`BootLogReplay`). That OS image hash is traced to a published
+  `nearai/private-ml-sdk` release only when it is in a fixed table of confirmed matches
+  (`GuestOSProvenance`); an unknown hash shows with no source link and doesn't block.
   The measured compose names compose-manager through an overridable default
   (`${COMPOSE_MANAGER_IMAGE:-…}`), so the phone also reads the manager the attested action log
   says was last started (`compose_manager_started`), once that log is bound to the quote
@@ -111,7 +136,13 @@ check blocks the send:
   that the running manager does. The launcher is named by its linux/amd64 digest but near.ai
   attests the multi-platform index that lists it, so the phone finds that index on Docker Hub
   and checks its attestation names near.ai's `compose-manager` build workflow
-  (`LauncherIndex`); a launcher that neither route finds is left unverified.
+  (`LauncherIndex`); a launcher that neither route finds is left unverified. A report
+  with no compose-manager quote leaves the action log unbound, which is information only;
+  an action log its quote contradicts blocks the send (`ActionLogBinding`). So does a
+  running-file mismatch: each compose file the log names as running is fetched at its
+  pinned commit and must hash to the log's `file_sha256` (`RunningPairCheck`), as must the
+  model's recipe. That comparison runs after the hardware and key checks and never holds a
+  send; a mismatch it finds after a send blocks the next one.
 - **Per-response signatures** — the signer is *recovered* from each secp256k1 signature
   (EIP-191 ecrecover), or checked against the attested key for Ed25519, and must be a key the
   model node's quote binds in its report_data. The signed text is compared whole against what
@@ -155,12 +186,16 @@ your conversation. The gaps below are structural, not bugs:
   the measured `allowed_envs` says which variables the outer compose admits, not what the
   proxy actually runs with.
 
-- **Metadata is not sealed, by protocol design.** `encryptRequestBody` seals message content,
-  `name`, `refusal`, `tool_calls`, the tool schemas and `tool_choice`, and passes the rest of
-  the request through (`E2EEPeer.swift:114-192`). Model id, sampling parameters (including the
-  output cap, `max_tokens`, and since 1.0.6 the reasoning level, `reasoning_effort`: "low" by
-  default, "high" on Think Harder), the sequence of roles, and the count and ciphertext length
-  of your messages stay readable to the gateway. Android seals the same set.
+- **Metadata is not sealed, by protocol design.** Under v4 (`E2EEV4.sealChat`, sent on every
+  sealed request by `E2EEVersionMemory`) the whole chat request — the messages and their roles,
+  the tool schemas, and the sampling parameters, including the output cap (`max_tokens`) and the
+  reasoning level (`reasoning_effort`) — is sealed in one envelope, and the body carries only
+  `model`, `stream` and `encrypted_request`. What stays readable to the gateway: the model id,
+  the stream flag, the request path, the `X-Encryption-Version`, `X-Signing-Algo`,
+  `X-Client-Pub-Key` and `X-Model-Pub-Key` headers, when each request is sent, the envelope's
+  length (padded to a Padme bucket, so it shows the request's size roughly, not exactly), and
+  the count, padded size and timing of the reply's frames, and the reply's outer metadata
+  around them (`E2EEV4.outerMetadataKeys`), including its token counts (`usage`).
 - **A per-chat routing id, to three cloud providers.** So that a provider can reuse its cache
   for a chat's next turn, requests to Fireworks (`x-session-affinity`), xAI (`x-grok-conv-id`)
   and OpenRouter (`x-session-id`) carry an id that stays the same for that chat across launches.
@@ -174,17 +209,22 @@ your conversation. The gaps below are structural, not bugs:
 - **Two failures are deliberately not fatal.** An out-of-date TCB — genuine Intel silicon
   behind on patches — is flagged and the session continues. Any other TCB status (revoked,
   configuration or SW-hardening needed, unknown) fails the quote, as near.ai's own SDK does,
-  and so does a quote that fails verification (`DCAPService.swift`, `isAccepted`;
-  `ConfidentialSession+Verdict.swift:66-71`). And an image digest with no published
-  attestation (a clean GitHub 404) keeps the session off green without gating the send,
-  because the seal to the attested key is intact
-  (`ConfidentialSession+Verdict.swift:182-184`, `:256-261`).
+  and so does a quote that fails verification (`DCAPService.swift`, `isAccepted`,
+  `hasHardFailure`). And an image digest with no published attestation is information only:
+  it shows on the proof view and never blocks, asks or holds a send, because the seal to the
+  attested key is intact (`ConfidentialSession+Verdict.swift`, `attestationState`).
 - **The TLS check is about the model's direct host, not the chat connection.** The probe goes to
   the model's direct host, accepts any server certificate, then compares its SPKI hash to the
   fingerprint bound in that host's quote (`TLSAttestationVerifier.swift`), and that quote is
-  DCAP-verified like the others. Chat itself goes to the gateway over ordinary
-  CA-validated TLS, which this check does not cover. Its value is detecting an interceptor in
-  front of the direct host; it prevents nothing, which is why the probe carries no credentials.
+  DCAP-verified like the others. Chat itself goes to the gateway, which this probe does not
+  cover. That connection is pinned instead (`GatewayPin`): the system's certificate and hostname
+  checks run first, and then the leaf certificate's SPKI hash must be the gateway's TLS key
+  fingerprint its quote binds (`GatewayTLSBinding`); a connection that fails either is refused
+  and nothing is sent. A refused connection fails the turn. When
+  the gateway gave no attested key to pin, a sealed send asks first, and 'send anyway' sends it
+  sealed over ordinary TLS. The probe's
+  value is detecting an interceptor in front of the direct host; it prevents nothing, which is
+  why the probe carries no credentials.
 - **Rekor gives an inclusion promise, not an inclusion proof.** The signed entry timestamp
   verifies under the pinned Rekor key; no Merkle proof is fetched
   (`ImageProvenance.swift:25-27`).

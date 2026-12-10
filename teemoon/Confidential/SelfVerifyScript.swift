@@ -384,8 +384,15 @@ extension AttestationSummary {
                    for a in acts if isinstance(a, dict) and a.get("action") == "compose_up"]
             up = ups[-1] if ups else {}
             path, commit, sha = up.get("file"), up.get("commit"), up.get("file_sha256")
+            def plain_commit(c):
+                return isinstance(c, str) and re.fullmatch(r"[0-9a-f]{40}", c) is not None
+            def plain_path(p):
+                return (isinstance(p, str) and re.fullmatch(r"[A-Za-z0-9._+@~/-]+", p) is not None
+                        and not p.startswith("/") and all(s not in ("", ".", "..") for s in p.split("/")))
             if not (path and commit and sha):
                 skip("no compose_up action pinning the model YAML in the attestation")
+            elif not (plain_commit(commit) and plain_path(path)):
+                skip("the action log's commit or path isn't a plain commit and file path, so it isn't fetched")
             else:
                 try:
                     url = f"https://raw.githubusercontent.com/nearai/cvm-compose-files/{commit}/{path}"

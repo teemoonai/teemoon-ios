@@ -19,7 +19,6 @@ import SwiftUI
 struct MacTrustChip: View {
     let state: AttestationState
     let isHardFailure: Bool
-    var unpublishedButSealed: Bool = false
     let provider: Provider?
     let action: () -> Void
 
@@ -42,7 +41,7 @@ struct MacTrustChip: View {
         // returned the same red "not verified" as `isHardFailure`, so the one
         // signal the design has left (the composer banner is unbuilt) told both
         // stories identically, and `isHardFailure` was load-bearing for nothing.
-        case .degraded:  return unpublishedButSealed ? "image unpublished" : "not encrypted"
+        case .degraded:  return "not encrypted"
         case .none:      return "not attestable"
         }
     }
@@ -68,7 +67,7 @@ struct MacTrustChip: View {
         switch state {
         case .ok:        return "lock.fill"
         case .verifying: return "lock.rotation"
-        case .degraded:  return unpublishedButSealed ? "lock.fill" : "lock.open.fill"
+        case .degraded:  return "lock.open.fill"
         case .none:      return "lock.open"
         }
     }

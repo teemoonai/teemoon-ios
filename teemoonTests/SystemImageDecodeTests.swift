@@ -34,6 +34,7 @@ struct SystemImageDecodeTests {
         return image
     }
 
+    #if os(iOS) // PastedImage is iOS-only
     @Test func eachFormatWuffsLacksAttachesAsTeemoonsOwnJPEG() throws {
         let heic = ImageIntakeTests.encode(ImageIntakeTests.quadrants(), as: .heic)
         let tiff = ImageIntakeTests.encode(ImageIntakeTests.quadrants(), as: .tiff)
@@ -49,6 +50,7 @@ struct SystemImageDecodeTests {
             #expect(PastedImage.imported(bytes, as: .image).result == PastedImage.imported(bytes, as: type).result, "\(name)")
         }
     }
+    #endif
 
     @Test func locationCameraAndTimeAreGone() throws {
         for type in [UTType.heic, .tiff] {

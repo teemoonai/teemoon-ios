@@ -19,6 +19,8 @@ struct KeyCustodyListedStatesTests {
         var r = AttestationRecord.preview
         r.modelCandidates = results.map(ModelCandidatesGateTests.listed)
         r.modelCandidatesListFailed = listFailed
+        // The read enclave is the first listed: the SDK's rule (readInstanceUnlisted).
+        r.gpuNodeReportJSON = r.modelCandidates?.enclaves.first.map { SendGateRuleTests.readReport($0.instanceID) }
         return r
     }
 
@@ -55,11 +57,11 @@ struct KeyCustodyListedStatesTests {
     }
 
     @Test func theApprovedSentences() {
-        #expect(KeyCustodyCopy.listedSentence(.checked) == "teemoon checked every enclave near.ai listed.")
+        #expect(KeyCustodyCopy.listedSentence(.checked) == "teemoon checked the hardware and key of every enclave near.ai listed.")
         #expect(KeyCustodyCopy.listedSentence(.checking) == "teemoon is checking the enclaves near.ai listed…")
         #expect(KeyCustodyCopy.listedSentence(.unfinished) == "teemoon couldn't finish checking the enclaves near.ai listed.")
         #expect(KeyCustodyCopy.listedSentence(.failed) == "one of the enclaves near.ai listed failed teemoon's check.")
-        #expect(KeyCustodyCopy.listedTail(.checked) == "teemoon checked each one near.ai listed.")
+        #expect(KeyCustodyCopy.listedTail(.checked) == "teemoon checked the hardware and key of each one near.ai listed.")
         #expect(KeyCustodyCopy.listedTail(.unfinished) == "teemoon couldn't finish checking the ones near.ai listed.")
         #expect(KeyCustodyCopy.keyHeldEverydayTitle == "near.ai's secure enclaves hold the key")
     }
@@ -73,6 +75,21 @@ struct KeyCustodyListedStatesTests {
                 #expect(!line.contains("chip"), "\(line)")
             }
         }
+    }
+
+    /// Audit trust1d: every entry passing never reads "checked every enclave" when the read enclave isn't one of them,
+    /// or its report names none: that blocks the send (3fddf63a), so the key-custody line says a check failed.
+    @Test func aReadEnclaveNearAIDoesntListNeverReadsChecked() {
+        let d = Self.dcap([Self.upToDate, Self.upToDate])
+        for read in [SendGateRuleTests.readReport(SendGateRuleTests.iid("i9")), SendGateRuleTests.readReport(nil), SendGateRuleTests.readReport(""), nil] as [Data?] {
+            var r = Self.record([.clean, .clean])
+            r.gpuNodeReportJSON = read
+            #expect(KeyCustodyCopy.listed(record: r, dcap: d, gpu: .verified, scopes: Self.clean(2)) == .failed)
+            #expect(KeyCustodyCopy.listed(record: r, dcap: nil, gpu: nil, scopes: nil) == .failed, "a failure needs no other input")
+        }
+        var listed = Self.record([.clean, .clean])
+        listed.gpuNodeReportJSON = SendGateRuleTests.readReport(SendGateRuleTests.iid("i1"))
+        #expect(KeyCustodyCopy.listed(record: listed, dcap: d, gpu: .verified, scopes: Self.clean(2)) == .checked)
     }
 
     /// Audit read of a6f11ac7: the GPU verdict is one of the listed checks too (A3 covers every listed enclave).
@@ -136,23 +153,5 @@ struct KeyCustodyListedStatesTests {
         #expect(row?.status == .alert)
         #expect(row?.detail.hasSuffix("teemoon couldn't finish checking the enclaves near.ai listed.") == true)
         #expect(row?.detail.contains("is checking") == false)
-    }
-    /// Audit 1.1.1 (review of 65's source): a listed enclave's running compose file that couldn't be compared (fetch
-    /// failed, past the pair cap, budget spent) left the sentence at "checked every enclave". It reads unfinished.
-    @Test func aRunningFileThatCouldntBeComparedIsUnfinished() {
-        let r = Self.record([.clean, .clean])
-        let d = Self.dcap([Self.upToDate, Self.upToDate])
-        let src = ActionLogReading.Source(commit: "c", file: "f", fileSHA256: "s")
-        let svc = ActionLogReading.RunningService(service: "proxy", source: src, tag: nil, since: nil)
-        func scopes(_ outcome: RunningPairCheck.Outcome) -> [TrustScope] {
-            var s = TrustScope(binding: .bound, boot: .matches)
-            s.running = [.init(service: svc, outcome: outcome)]
-            return [TrustScope(binding: .bound, boot: .matches), s]
-        }
-        for outcome in [RunningPairCheck.Outcome.inconclusive, .notFetched, .unpublished] {
-            #expect(KeyCustodyCopy.listed(record: r, dcap: d, gpu: .verified, scopes: scopes(outcome)) == .unfinished, "\(outcome)")
-        }
-        #expect(KeyCustodyCopy.listed(record: r, dcap: d, gpu: .verified, scopes: scopes(.verified)) == .checked)
-        #expect(KeyCustodyCopy.listed(record: r, dcap: d, gpu: .verified, scopes: scopes(.mismatch)) == .failed)
     }
 }

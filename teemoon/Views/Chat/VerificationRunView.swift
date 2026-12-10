@@ -20,6 +20,7 @@ import SwiftUI
 // placed to run, having a terminal and a filesystem in the same place.
 
 struct VerificationRunView: View {
+    @Environment(\.themeMotion) private var motion
     @Environment(ConfidentialSession.self) private var session
     @Environment(ProviderStore.self) private var providerStore
     @Environment(\.dismiss) private var dismiss
@@ -64,8 +65,21 @@ struct VerificationRunView: View {
             auditState: audit.state, leaksExposure: audit.leaksExposure)
     }
 
+    private var verdict: TrustVerdict {
+        session.trustVerdict(summary: summary, audit: audit,
+                             providerDisplayName: providerStore.activeProvider?.name ?? "the provider",
+                             isLocal: providerStore.activeProvider?.isLocal == true,
+                             isSelfHosted: providerStore.activeProvider?.isSelfHosted == true)
+    }
+
+    /// The hero's title and subtitle: the ladder's verdict hero. Never author a second hero here.
+    static func heroLines(summary: AttestationSummary, verdict: TrustVerdict) -> (title: String, subtitle: String) {
+        (verdict.heroTitle, verdict.heroSubtitle)
+    }
+
     private var reportText: String {
         summary.shareText(
+            verdictOk: verdict.isOk,
             e2eeMessageCount: session.e2eeMessageCount,
             verifiedResponseCount: session.verifiedResponseCount,
             mismatchedResponseCount: session.mismatchedResponseCount,
@@ -100,6 +114,7 @@ struct VerificationRunView: View {
         // PlatformChrome for exactly this — .insetGrouped and .topBarLeading are
         // hard compile errors on macOS, not styles that fall back.
         .groupedListStyle()
+        .themeGroupedGround()
         .navigationTitle("verification")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -109,6 +124,7 @@ struct VerificationRunView: View {
             // The Mac presents this in a window with its own close control.
             ToolbarItem(placement: .barLeading) {
                 Button { dismiss() } label: { Image(systemName: "xmark") }
+                    .sheetControl()
             }
             #endif
             ToolbarItem(placement: .automatic) {
@@ -141,14 +157,15 @@ struct VerificationRunView: View {
     /// shield glyph changes with severity, not just its hue.
     private var heroSection: some View {
         Section {
+            let hero = Self.heroLines(summary: summary, verdict: verdict)
             VStack(spacing: 8) {
                 Image(systemName: summary.headerIcon)
                     .scaledFont(size: 50, weight: .semibold, relativeTo: .title2)
                     .foregroundStyle(heroColor)
-                Text(summary.headerTitle)
+                Text(hero.title)
                     .font(.title2.weight(.bold))
                     .multilineTextAlignment(.center)
-                Text(summary.headerSubtitle)
+                Text(hero.subtitle)
                     .font(.subheadline).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 if summary.state == .verifying && timedOut {
@@ -274,10 +291,10 @@ struct VerificationRunView: View {
                 Spacer(minLength: 8)
                 Button {
                     Clipboard.copy(script)
-                    withAnimation(Motion.swap) { scriptCopied = true }
+                    withAnimation(motion.swap.animation) { scriptCopied = true }
                     Task {
                         try? await Task.sleep(nanoseconds: 1_600_000_000)
-                        await MainActor.run { withAnimation(Motion.swap) { scriptCopied = false } }
+                        await MainActor.run { withAnimation(motion.swap.animation) { scriptCopied = false } }
                     }
                 } label: {
                     HStack(spacing: 6) {
@@ -393,7 +410,7 @@ private struct RunSectionRow: View {
                                     if let destination = URL(string: link.url) {
                                         Link(destination: destination) {
                                             HStack(spacing: 2) {
-                                                Text(link.title)
+                                                Text(link.title).underline()
                                                 Image(systemName: "arrow.up.right")
                                             }
                                             .font(.caption2)
@@ -426,7 +443,7 @@ private struct RunSectionRow: View {
                     ResultChip(result: section.result)
                 }
                 if section.isExtra {
-                    Text("· added by teemoon").font(.caption).foregroundStyle(.tertiary)
+                    Text("· added by teemoon").font(.caption).foregroundStyle(.secondary)
                 }
                 Text(section.why).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -527,6 +544,7 @@ struct GlossarySheet: View {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark")
                     }
+                    .sheetControl()
                 }
             }
             #endif

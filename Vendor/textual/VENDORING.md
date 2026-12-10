@@ -24,7 +24,7 @@ further reasons of its own, recorded in
 
 ## patch register
 
-**Seven deltas from upstream 0.3.1, plus two added files.** One delta is a build
+**Eight deltas from upstream 0.3.1 (8 on design/120-coconut-v4 only), plus two added files.** One delta is a build
 flag; four are the same fix applied at the places upstream defers work past
 the first layout pass; one is list-item spacing on that first pass; one keeps
 code colours while a block changes (7). The added files are the small memo
@@ -90,6 +90,16 @@ Now a changed block keeps its last colours with the new text plain until
 retokenized, and a new view draws its first frame from
 `Internal/Highlighter/HighlightTokenCache.swift` (recent results by
 language, exact or longest prefix). Pinned by `HighlightTokenCacheTests`.
+
+### 8. a run's own font survives bold and italic
+
+`WithInlineStyle.styled` built each run's inline attributes in an empty
+container, so `.bold`/`.italic` read `environment.font` and the merge
+(`.keepNew`) replaced any `font` the parsed string already carried. The coconut
+poster's enlarged numbers (`PosterNumbers`, design/120-coconut-v4) set a per-run
+font; inside `**…**` it was lost. Now the container starts from `run.font`. The
+markdown parser never sets `font`, so every other reply is unchanged
+(`PosterNumbersTests.everyOtherThemeParsesByteForByteAsBefore`).
 
 **Still deferred, deliberately**: table column widths resolve a pass late
 when Overflow's container width is still nil (points, not pages —

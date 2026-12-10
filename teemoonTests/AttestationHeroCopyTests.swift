@@ -2,8 +2,8 @@
 //  AttestationHeroCopyTests.swift
 //  teemoonTests
 //
-//  The attestation sheet's hero is the app's headline security claim. Two ways
-//  it used to overclaim:
+//  The attestation sheet's hero severity and glyph. Its title and subtitle are the verdict's
+//  (VerificationRunView.heroLines, NoVerifiedClaimTests). Two ways the old summary hero overclaimed:
 //
 //  1. `attestationState` degrades when the attestation NEVER ARRIVED
 //     (`attestation == nil && attestationFetchFailed`), and `degradeIsHardFailure`
@@ -50,11 +50,6 @@ struct AttestationHeroCopyTests {
         // no code identity and no key was ever checked.
         let s = summary(attestation: nil, state: .degraded, attestationFetchFailed: true)
 
-        #expect(s.headerTitle == "verification unavailable")
-        #expect(!s.headerTitle.contains("verified hardware"))
-        #expect(s.headerSubtitle.contains("couldn’t reach the attestation service"))
-        // No "tamper-proof hardware verified" claim anywhere in the hero.
-        #expect(!s.headerSubtitle.contains("tamper-proof hardware verified"))
         // Still an advisory, not a red security break — nothing attacked us.
         #expect(s.headerSeverity == .advisory)
         // And no lock glyph picturing a guarantee that was never established.
@@ -68,9 +63,6 @@ struct AttestationHeroCopyTests {
         // verified model TEE, so the bytes on the wire are still encrypted.
         let s = summary(state: .degraded, e2eeIntact: true)
 
-        #expect(s.headerTitle == "verified hardware")
-        #expect(!s.headerSubtitle.contains("E2EE is unavailable"))
-        #expect(s.headerSubtitle.contains("still sealed"))
         #expect(s.headerSeverity == .advisory)
         #expect(s.headerIcon == "lock.trianglebadge.exclamationmark.fill")
     }
@@ -82,8 +74,6 @@ struct AttestationHeroCopyTests {
         // the one case the original copy was written for.
         let s = summary(state: .degraded, e2eeIntact: false)
 
-        #expect(s.headerTitle == "verified hardware")
-        #expect(s.headerSubtitle == "tamper-proof hardware verified, but E2EE is unavailable.")
         #expect(s.headerSeverity == .advisory)
     }
 
@@ -92,10 +82,8 @@ struct AttestationHeroCopyTests {
     @Test func hardFailureDegrade_staysRed() {
         let s = summary(state: .degraded, degradeIsHardFailure: true, e2eeIntact: false)
 
-        #expect(s.headerTitle == "verification failed")
         #expect(s.headerIcon == "xmark.shield.fill")
         #expect(s.headerSeverity == .failed)
-        #expect(s.headerSubtitle.contains("treat this chat as unverified"))
     }
 
     /// A hard break wins over `e2eeIntact` — the flag must never be able to
@@ -103,25 +91,12 @@ struct AttestationHeroCopyTests {
     @Test func hardFailureDegrade_isNotSoftenedByE2EEIntact() {
         let s = summary(state: .degraded, degradeIsHardFailure: true, e2eeIntact: true)
 
-        #expect(s.headerTitle == "verification failed")
         #expect(s.headerSeverity == .failed)
-    }
-
-    /// trust-leaks-wording (the maintainer 2026-11-06): no "only you … can read" over an unreviewed or leaking build.
-    @Test func okState_claimsReadingOnlyOverAReviewedBuild() {
-        for state: EverydayAuditState? in [nil, .incomplete, .reviewedWithCaveat] {
-            #expect(summary(state: .ok, auditState: state).headerSubtitle == AuditedSealText.notReviewed)
-        }
-        #expect(summary(state: .ok, auditState: .leaks).headerSubtitle == AuditedSealText.notReviewed, "no exposure recorded")
-        #expect(summary(state: .ok, auditState: .leaks, leaksExposure: "every prompt is logged.").headerSubtitle
-                == "sealed to the model's hardware on the way in. a review of this exact build found: every prompt is logged.")
     }
 
     @Test func okState_isUnchanged() {
         let s = summary(state: .ok)
 
-        #expect(s.headerTitle == "end-to-end encrypted")
-        #expect(s.headerSubtitle == "sealed to the attested enclave key. near.ai's key service decides which enclaves hold it.")
         #expect(s.headerIcon == "checkmark.shield.fill")
         #expect(s.headerSeverity == .ok)
     }

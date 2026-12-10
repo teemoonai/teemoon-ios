@@ -32,7 +32,7 @@ struct DownloadingModelRow: View {
                     ProgressView(value: f).tint(Color.accentColor)   // app tint = working
                 } else {
                     ProgressView().progressViewStyle(.linear)        // indeterminate (reconnecting / no total yet)
-                        .tint(download.phase == .reconnecting ? .orange : Color.accentColor)   // orange = degraded
+                        .tint(download.phase == .reconnecting ? WarningTone.color : Color.accentColor)   // orange = degraded
                 }
             }
             VStack(alignment: .trailing, spacing: 2) {
@@ -41,7 +41,7 @@ struct DownloadingModelRow: View {
                     Text(b).font(.caption2.monospacedDigit())
                 }
             }
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.secondary)
             .fixedSize()
 
             if let onCancel {
@@ -90,7 +90,7 @@ private func previewInstalledRow(_ name: String, _ sub: String, warm: Bool = fal
         }
         Spacer()
         if selected {
-            Image(systemName: "checkmark").scaledFont(size: 13, weight: .semibold).foregroundStyle(.tint)
+            Image(systemName: "checkmark").scaledFont(size: 13, weight: .semibold).foregroundStyle(.primary)
         }
     }
 }

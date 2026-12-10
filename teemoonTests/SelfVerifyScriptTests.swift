@@ -72,8 +72,9 @@ struct SelfVerifyScriptTests {
     }
 
     @Test func timestampComesFromTheRecordNotNow() throws {
-        let script = try #require(summary().selfVerifyScript)
-        let expected = ISO8601DateFormatter().string(from: AttestationRecord.preview.fetchedAt)
+        let record = AttestationRecord.preview   // one read: `.preview` is stamped when read
+        let script = try #require(summary(attestation: record).selfVerifyScript)
+        let expected = ISO8601DateFormatter().string(from: record.fetchedAt)
         #expect(script.contains(expected))
     }
 
@@ -119,6 +120,17 @@ struct SelfVerifyScriptTests {
         // the hard-failure branch still exists for the case it was written for:
         // live evidence in hand, and neither identity matches
         #expect(script.contains("bad(f\"{label} code identity (compose hash) AND signing key both changed"))
+    }
+
+    /// Audit 1.1.1 B15: the script the user runs checks the action log's commit and path before building a
+    /// raw.githubusercontent URL from them, as the app does (ActionLogReading.rawGitHubURL).
+    @Test func theModelYAMLFetchValidatesCommitAndPathFirst() throws {
+        let script = try #require(summary().selfVerifyScript)
+        let check = try #require(script.range(of: "elif not (plain_commit(commit) and plain_path(path)):"))
+        let fetch = try #require(script.range(of: "url = f\"https://raw.githubusercontent.com/nearai/cvm-compose-files/{commit}/{path}\""))
+        #expect(check.upperBound < fetch.lowerBound)
+        #expect(script.contains(#"re.fullmatch(r"[0-9a-f]{40}", c)"#))
+        #expect(script.contains(#"all(s not in ("", ".", "..") for s in p.split("/"))"#))
     }
 
     @Test func pastesIntoATerminalAsOneBlock() throws {

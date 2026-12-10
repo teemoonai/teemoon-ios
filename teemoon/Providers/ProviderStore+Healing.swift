@@ -273,28 +273,72 @@ extension ProviderStore {
         return providers.first { $0.isNearAI }
     }
 
+    /// A near.ai model that left, and the one its setups move to. Only REVIEWED pairs: the gateway answering
+    /// for an old id with a new one is not a review, and a guess moves someone to a model they never chose.
+    struct NearAIRetirement: Equatable {
+        let retired: String
+        let successor: String
+        let retiredName: String
+        let successorName: String
+    }
+
+    static let nearAIRetirements: [NearAIRetirement] = [
+        // Gone from /v1/models 2026-12-04; its dsv4-flash host no longer answers TLS.
+        NearAIRetirement(retired: "deepseek-ai/DeepSeek-V4-Flash", successor: "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+                         retiredName: "deepseek v4 flash", successorName: "deepseek v4.1 flash 1017"),
+    ]
+
     /// near.ai retires models; a saved setup keeps pointing at one and every
     /// send through it is refused. Given the ids near.ai serves right now,
-    /// move such a setup — and prune its equipped list — to the preset's
-    /// default, or the first served model if the default is gone too.
+    /// move such a setup to its reviewed successor when that is served, else to
+    /// the preset's default, or the first served model if the default is gone
+    /// too; prune its equipped list; say each move once through the notice.
+    /// `names` are the names the browser showed (lowercased by the notice).
     /// Returns the setups it moved; an empty `served` list moves nothing.
     @discardableResult
-    func healRetiredNearAIModels(served ids: [String]) -> [Provider] {
+    func healRetiredNearAIModels(served ids: [String], names: [String: String] = [:], sealed: SealedModels = .app) -> [Provider] {
         guard let first = ids.first else { return [] }
         let served = Set(ids.map { $0.lowercased() })
         let fallback = served.contains(Provider.nearAI.model.lowercased()) ? Provider.nearAI.model : first
+        func name(_ id: String) -> String {
+            (names[id.lowercased()] ?? ModelCatalog.productName(ModelCatalog.displayName(forID: id),
+                                                              vendor: ModelCatalog.vendorLabel(forID: id))).lowercased()
+        }
         var moved: [Provider] = []
+        var notices: [String] = []
+        // A move off a model sent sealed carries the mark (audit 2026-12-09): TierDowngrade asks on the replacement if it
+        // runs outside near.ai's enclaves. An unreadable list already asks, so it needs nothing here.
+        let wasSealed: Set<String> = { if case .ids(let ids) = sealed.read { return ids }; return [] }()
         for p in providers where p.isNearAI && !p.model.isEmpty {
             var healed = p
-            if !served.contains(p.model.lowercased()) { healed.model = fallback }
+            var notice: String?
+            if !served.contains(p.model.lowercased()) {
+                let reviewed = Self.nearAIRetirements.first {
+                    $0.retired.lowercased() == p.model.lowercased() && served.contains($0.successor.lowercased())
+                }
+                healed.model = reviewed?.successor ?? fallback
+                notice = Self.retirementNotice(retiredName: reviewed?.retiredName ?? name(p.model),
+                                               successorName: reviewed?.successorName ?? name(healed.model),
+                                               place: "near.ai")
+            }
             healed.equippedModels = p.equippedModels.map { list in
-                let kept = list.filter { served.contains($0.lowercased()) }
+                var seen = Set<String>()
+                let kept = list
+                    .map { id in
+                        Self.nearAIRetirements.first {
+                            $0.retired.lowercased() == id.lowercased() && served.contains($0.successor.lowercased())
+                        }?.successor ?? id
+                    }
+                    .filter { served.contains($0.lowercased()) && seen.insert($0.lowercased()).inserted }
                 return kept.isEmpty ? [healed.model] : kept
             }
             guard healed != p else { continue }
+            if wasSealed.contains(p.model.lowercased()), healed.model.lowercased() != p.model.lowercased() { sealed.arm(healed.model) }
             updateProvider(healed)
             moved.append(healed)
+            if let notice, !notices.contains(notice) { notices.append(notice) }
         }
+        announceRetirements(notices)
         return moved
     }
 
@@ -306,9 +350,13 @@ extension ProviderStore {
     func healRetiredNearAIModelsFromLive() async -> [Provider] {
         guard let p = nearAIProvider else { return [] }
         let key = credential(for: p)
-        guard !key.isEmpty,
-              let served = await LiveCatalogStore.shared.refresh(p, apiKey: key, maxAge: 0) else { return [] }
-        return healRetiredNearAIModels(served: served.map(\.id))
+        guard !key.isEmpty else { return [] }
+        // Read before the refresh: the saved list is the last place a retired model's name is.
+        let before = LiveCatalogStore.shared.models(for: p, apiKey: key)
+        guard let served = await LiveCatalogStore.shared.refresh(p, apiKey: key, maxAge: 0) else { return [] }
+        var names: [String: String] = [:]
+        for m in before + served { names[m.id.lowercased()] = m.displayName }
+        return healRetiredNearAIModels(served: served.map(\.id), names: names)
     }
 
     /// A Fireworks model that left serverless, and the one that replaces it.
@@ -326,7 +374,7 @@ extension ProviderStore {
 
         var notice: String {
             guard !retiredPrice.isEmpty else {
-                return "\(retiredName) is no longer on \(place), so your \(place) setup now uses \(successorName)."
+                return ProviderStore.retirementNotice(retiredName: retiredName, successorName: successorName, place: place)
             }
             let price = KnownModel.fireworksPrices[successor] ?? ""
             return "\(retiredName) is no longer on \(place), so your \(place) setup now uses \(successorName) (\(price) per 1M tokens, was \(retiredPrice))."
@@ -369,13 +417,22 @@ extension ProviderStore {
             }
             if touched { notices.append(retirement.notice) }
         }
-        if !notices.isEmpty {
-            // On disk too: a Siri turn heals through its own store and shows nothing.
-            let pending = Self.joinNotices(readPendingNotice(), notices.joined(separator: " "))
-            writePendingNotice(pending)
-            mergeNotice = Self.joinNotices(mergeNotice, pending)
-        }
+        announceRetirements(notices)
         return moved
+    }
+
+    /// The approved retirement wording. Do not reword without the maintainer's go: it is user-visible copy.
+    nonisolated static func retirementNotice(retiredName: String, successorName: String, place: String) -> String {
+        "\(retiredName) is no longer on \(place), so your \(place) setup now uses \(successorName)."
+    }
+
+    /// Says retirement moves through the "tidied up" banner, and on disk until dismissed.
+    func announceRetirements(_ notices: [String]) {
+        guard !notices.isEmpty else { return }
+        // On disk too: a Siri turn heals through its own store and shows nothing.
+        let pending = Self.joinNotices(readPendingNotice(), notices.joined(separator: " "))
+        writePendingNotice(pending)
+        mergeNotice = Self.joinNotices(mergeNotice, pending)
     }
 
     /// Beside the config file; nil for an in-memory config.

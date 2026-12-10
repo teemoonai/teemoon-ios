@@ -115,14 +115,19 @@ extension URLSession {
     /// generation opened a new TCP + TLS connection every turn and was never
     /// invalidated. The long idle limit is the wait for headers; the stream's
     /// own idle limit is `StreamStallWatchdog`.
-    static let chat: URLSession = {
+    static let chat: URLSession = URLSession(configuration: .chatLike)
+}
+
+extension URLSessionConfiguration {
+    /// The chat session's configuration, for the sessions beside it (the gateway's capture and pinned sessions).
+    static var chatLike: URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = StreamStallWatchdog.headerWait
         // Authenticated traffic only: nothing is cached, not even in memory.
         config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: config)
-    }()
+        return config
+    }
 }
 
 // MARK: - ConfidentialLanguageModel
@@ -167,7 +172,8 @@ struct ConfidentialLanguageModel: LanguageModel {
         self.priorMessages = priorMessages
         self.events = events
         self.teeContext = context
-        self.urlSession = urlSession ?? .chat
+        // A sealed near.ai request rides the session pinned to the gateway's attested key (C1b); everything else is unchanged.
+        self.urlSession = urlSession ?? context?.pinnedFingerprint.map(GatewayPin.session(for:)) ?? .chat
     }
 
     // MARK: LanguageModel

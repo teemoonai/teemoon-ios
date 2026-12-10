@@ -7,6 +7,7 @@
 //  chip with images attached opens with "reads images" on. Images get in by paste, so the suite is iOS 27+.
 //
 
+#if os(iOS)
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
@@ -134,3 +135,5 @@ final class ChatCantSeeUITests: XCTestCase {
         XCTAssertTrue(filter.label.contains("reads images"), "the where sheet is not filtered: \(filter.label)")
     }
 }
+
+#endif

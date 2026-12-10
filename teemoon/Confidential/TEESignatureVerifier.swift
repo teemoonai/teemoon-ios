@@ -160,6 +160,11 @@ enum TEESignatureVerifier {
 
     private enum Fetched { case success(TEEMessageSignature), failure(ResponseVerification) }
 
+    /// /signature/{id} carries the API key to the gateway host: it rides the chat's pin whenever the context has one.
+    static func session(for ctx: TEEContext) -> URLSession {
+        ctx.pinnedFingerprint.map(GatewayPin.session(for:)) ?? .shared
+    }
+
     private static func fetch(chatID: String, ctx: TEEContext, algo: String) async -> Fetched {
         guard var components = URLComponents(url: ctx.baseURL.appendingPathComponent("signature/\(chatID)"),
                                              resolvingAgainstBaseURL: false) else {
@@ -176,7 +181,7 @@ enum TEESignatureVerifier {
         // 2 attempts: immediately, then after 4s.
         for attempt in 1...2 {
             do {
-                let (data, response) = try await URLSession.shared.data(for: request)
+                let (data, response) = try await session(for: ctx).data(for: request)
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 logger.debug("Attempt \(attempt): HTTP \(status) algo=\(algo, privacy: .public)")
                 if status == 404 {

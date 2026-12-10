@@ -232,7 +232,11 @@ final class LocalEngineResidency {
 /// is not readable from a device without root, and `idevicesyslog` drops the
 /// app's own os_log; this is the one place both timelines line up.
 enum DiagLog {
+    #if DEBUG || TEEMOON_FRAME_LOG
     static let enabled = ProcessInfo.processInfo.environment["TEEMOON_NATIVE_LOG"] == "1"
+    #else
+    static let enabled = false   // a store build never captures diagnostics
+    #endif
     private static let clock = ISO8601DateFormatter()
     static func note(_ line: String) {
         guard enabled else { return }

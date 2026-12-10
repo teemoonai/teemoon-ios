@@ -22,6 +22,7 @@ import ModelBackend
 struct E2EELiveSmokeTests {
 
     private func resolveKey() -> String? {
+        guard liveKeysAllowed else { return nil }
         let env = ProcessInfo.processInfo.environment
         if let v = env["NEAR_AI_API_KEY"], !v.isEmpty { return v }
         let home = env["SIMULATOR_HOST_HOME"] ?? NSHomeDirectory()

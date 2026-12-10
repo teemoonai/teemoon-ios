@@ -67,7 +67,10 @@ final class DeveloperModeLocalUITests: XCTestCase {
         // 1 — turn developer mode on through the UI a user would use.
         app.buttons["chat.settings"].tap()
         let toggle = app.switches["settings.developerMode"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "developer mode toggle not found in settings")
+        // A Form instantiates its rows lazily: once settings grew past a screen the row was not in the tree until scrolled.
+        _ = app.navigationBars.firstMatch.waitForExistence(timeout: 10)
+        for _ in 0..<6 where !toggle.waitForExistence(timeout: 1) { app.swipeUp() }
+        XCTAssertTrue(toggle.exists, "developer mode toggle not found in settings")
         // A Form row can exist while being off-screen, and a tap on a
         // non-hittable element is silently dropped — which reads as "the toggle
         // didn't work". Bring it into view first, then poll: the switch's value

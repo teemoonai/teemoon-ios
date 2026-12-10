@@ -56,6 +56,19 @@ struct TranscriptItemsPolicyTests {
         #expect(lists.transcript == [.message(a), .freshStart(before: b), .message(b)])
         #expect(lists.tailOffer == nil)
     }
+
+    /// D1: the exposure rule follows its message; after the newest one it is the tail's, so the reply stays last.
+    @Test func theExposureDividerFollowsItsMessage() {
+        let a = UUID(), b = UUID(), c = UUID()
+        let mid = TranscriptItemsPolicy.lists(messageIDs: [a, b, c], freshStarts: [], searchConfigured: true,
+                                              exposureAfter: b, offered: { _ in false })
+        #expect(mid.transcript == [.message(a), .message(b), .exposureDivider(after: b), .message(c)])
+        #expect(mid.tailDivider == nil)
+        let last = TranscriptItemsPolicy.lists(messageIDs: [a, b, c], freshStarts: [], searchConfigured: true,
+                                               exposureAfter: c, offered: { _ in false })
+        #expect(last.transcript == [.message(a), .message(b), .message(c)])
+        #expect(last.tailDivider == .exposureDivider(after: c))
+    }
 }
 
 #endif

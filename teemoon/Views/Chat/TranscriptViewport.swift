@@ -65,6 +65,10 @@ struct TranscriptAnchorGeometry: Equatable {
 }
 
 enum TranscriptViewport: Equatable {
+    /// A drag this far from where it started stops the follow; this close to the end re-attaches it. The jump button
+    /// hides at the same distance (`JumpToLatestState.atEnd`): change one, change both.
+    static let interruptionThreshold: CGFloat = 50
+
     /// Leave the offset alone.
     case free
     /// Hold the end of the content. `.throttled` during a live stream so

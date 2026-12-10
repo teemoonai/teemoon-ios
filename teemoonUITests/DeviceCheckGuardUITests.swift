@@ -6,6 +6,7 @@
 //  pasteboard write failed. The guard must refuse when the pasteboard holds anything but the test image.
 //
 
+#if os(iOS)
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
@@ -24,3 +25,5 @@ final class DeviceCheckGuardUITests: XCTestCase {
         XCTAssertTrue(DeviceCheckUITests.pasteboardHolds(fixture, board: board))
     }
 }
+
+#endif

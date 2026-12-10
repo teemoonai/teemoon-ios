@@ -51,6 +51,7 @@ struct InfoPlistParityTests {
         "CFBundleDocumentTypes",
         "LSSupportsOpeningDocumentsInPlace",
         "CFBundleURLTypes",
+        "BGTaskSchedulerPermittedIdentifiers",   // background cloud replies: BGContinuedProcessingTask is iOS-only
     ]
 
     private static func plist(_ name: String, file: String = #filePath) throws -> [String: Any] {

@@ -133,9 +133,13 @@ struct LastRequestDebugInfo {
         if let rate = engineTimings?.decodeRate, rate > 0 { return rate }
         guard let tokens = outputTokens, tokens > 1 else { return nil }
         let window = (thinkingTime ?? 0) + (generationTime ?? 0)
-        guard window > 0 else { return nil }
+        guard window >= Self.minimumRateWindow else { return nil }
         return Double(tokens - 1) / window
     }
+
+    /// Under this the tokens came in one chunk and a rate is noise: 10 over 3 ms printed "4114tok/s"
+    /// (RequestDebugCardTests).
+    static let minimumRateWindow: TimeInterval = 0.1
 
     /// `prefill 2140tok · 1412tok/s` — only from a runtime that timed it, and not
     /// on-device, where `speedLine` already carries the rate.

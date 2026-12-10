@@ -8,7 +8,8 @@
 //  The maintainer's conditions 2026-10-31).
 //
 //  Don't widen it: anonymous pull token only; every request names the one repository below; it runs only
-//  during verification; no credentials or identifiers in any header; no cert pinning on these hosts.
+//  during verification; no credentials or identifiers in any header; no cert pinning on these hosts; its own
+//  session keeps no cookie, cache or credential; at most `requestBudget` requests per lookup.
 //
 
 import CryptoKit
@@ -20,6 +21,8 @@ actor LauncherIndex {
     /// Tags tried before any listing, in this order (the maintainer 2026-10-31: "prod/latest first").
     static let firstTags = ["prod", "latest"]
     static let scanCap = 200
+    /// Twice the 80 requests a real cold lookup made on 2026-11-20 (47 tags, the match 39th); over it is couldn't-check.
+    static let requestBudget = 160
     /// The one signer the index's attestation may carry (org-level trust is not enough here).
     static let builderRepository = "https://github.com/nearai/compose-manager"
     static let builderRef = "refs/heads/master"
@@ -35,17 +38,36 @@ actor LauncherIndex {
         case inconclusive(String)
     }
 
-    private let session: URLSession
+    nonisolated let session: URLSession
     private let defaults: UserDefaults
     private let now: () -> Date
     private static let cacheKey = "launcherIndex.childToIndex"
     private static let negativeKey = "launcherIndex.notFoundAt"
 
+    /// `session` lends only its protocol classes (tests' stubs); the lookup always runs on an isolated session.
     init(session: URLSession = .shared, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) {
-        self.session = session
+        self.session = session === URLSession.shared ? Self.isolated : Self.isolatedSession(from: session)
         self.defaults = defaults
         self.now = now
     }
+
+    private static let isolated = isolatedSession(from: .shared)
+
+    /// Docker's token host sets a cookie; nothing here may keep or send one.
+    nonisolated static func isolatedSession(from base: URLSession) -> URLSession {
+        let c = URLSessionConfiguration.ephemeral
+        c.protocolClasses = base.configuration.protocolClasses
+        c.httpCookieStorage = nil
+        c.httpShouldSetCookies = false
+        c.httpCookieAcceptPolicy = .never
+        c.urlCache = nil
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        c.urlCredentialStorage = nil
+        return URLSession(configuration: c)
+    }
+
+    /// Requests left in one lookup; a class so concurrent lookups on this actor never share one.
+    private final class Budget { var left = LauncherIndex.requestBudget }
 
     /// `child`: 64 hex, the digest the measured compose names.
     func resolve(child: String) async -> Result {
@@ -57,15 +79,17 @@ actor LauncherIndex {
            now().timeIntervalSince1970 - at < Self.negativeTTL {
             return .notFound
         }
-        guard let token = await token() else { return .inconclusive("couldn't get a registry token") }
+        let budget = Budget()
+        let overBudget = Result.inconclusive("too many registry requests for one lookup")
+        guard let token = await token(budget) else { return .inconclusive("couldn't get a registry token") }
         var tried = Set<String>()
         var sawNetworkTrouble = false
         func check(tag: String) async -> String? {
-            switch await head(tag: tag, token: token) {
+            switch await head(tag: tag, token: token, budget) {
             case .digest(let d):
                 guard !tried.contains(d) else { return nil }
                 tried.insert(d)
-                switch await verify(index: d, lists: child, token: token) {
+                switch await verify(index: d, lists: child, token: token, budget) {
                 case .some(true): return d
                 case .some(false): return nil
                 case nil: sawNetworkTrouble = true; return nil
@@ -76,13 +100,15 @@ actor LauncherIndex {
         }
         for tag in Self.firstTags {
             if let d = await check(tag: tag) { return remember(child: child, index: d) }
+            if budget.left <= 0 { return overBudget }
         }
         // Neither prod nor latest resolved to an index listing the child: newest tags first, capped.
-        guard let tags = await listTags(token: token) else {
-            return .inconclusive("couldn't list the launcher's tags")
+        guard let tags = await listTags(token: token, budget) else {
+            return budget.left <= 0 ? overBudget : .inconclusive("couldn't list the launcher's tags")
         }
         for tag in Self.newestFirst(tags).filter({ !Self.firstTags.contains($0) }).prefix(Self.scanCap) {
             if let d = await check(tag: tag) { return remember(child: child, index: d) }
+            if budget.left <= 0 { return overBudget }
         }
         if sawNetworkTrouble { return .inconclusive("some tags couldn't be read") }
         var negative = defaults.dictionary(forKey: Self.negativeKey) as? [String: Double] ?? [:]
@@ -130,6 +156,13 @@ actor LauncherIndex {
 
     private enum Head { case digest(String), missing, trouble }
 
+    /// nil once the lookup has spent its budget, as if the registry had not answered.
+    private func fetch(_ request: URLRequest, _ budget: Budget) async -> (Data, URLResponse)? {
+        guard budget.left > 0 else { return nil }
+        budget.left -= 1
+        return try? await session.data(for: request)
+    }
+
     private func request(_ url: URL, token: String?, method: String = "GET") -> URLRequest {
         var r = URLRequest(url: url)
         r.httpMethod = method
@@ -138,19 +171,19 @@ actor LauncherIndex {
         return r
     }
 
-    private func token() async -> String? {
+    private func token(_ budget: Budget) async -> String? {
         var c = URLComponents(string: "https://auth.docker.io/token")!
         c.queryItems = [.init(name: "service", value: "registry.docker.io"),
                         .init(name: "scope", value: "repository:\(Self.repository):pull")]
-        guard let url = c.url, let (data, response) = try? await session.data(for: URLRequest(url: url)),
+        guard let url = c.url, let (data, response) = await fetch(URLRequest(url: url), budget),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         return json["token"] as? String
     }
 
-    private func head(tag: String, token: String) async -> Head {
+    private func head(tag: String, token: String, _ budget: Budget) async -> Head {
         guard let url = URL(string: "https://registry-1.docker.io/v2/\(Self.repository)/manifests/\(tag)"),
-              let (_, response) = try? await session.data(for: request(url, token: token, method: "HEAD")),
+              let (_, response) = await fetch(request(url, token: token, method: "HEAD"), budget),
               let http = response as? HTTPURLResponse else { return .trouble }
         if http.statusCode == 404 { return .missing }
         guard http.statusCode == 200,
@@ -161,16 +194,16 @@ actor LauncherIndex {
     }
 
     /// nil: the index couldn't be fetched.
-    private func verify(index digest: String, lists child: String, token: String) async -> Bool? {
+    private func verify(index digest: String, lists child: String, token: String, _ budget: Budget) async -> Bool? {
         guard let url = URL(string: "https://registry-1.docker.io/v2/\(Self.repository)/manifests/sha256:\(digest)"),
-              let (data, response) = try? await session.data(for: request(url, token: token)),
+              let (data, response) = await fetch(request(url, token: token), budget),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return Self.indexLists(child: child, bytes: data, digest: digest)
     }
 
-    private func listTags(token: String) async -> [String]? {
+    private func listTags(token: String, _ budget: Budget) async -> [String]? {
         guard let url = URL(string: "https://registry-1.docker.io/v2/\(Self.repository)/tags/list"),
-              let (data, response) = try? await session.data(for: request(url, token: token)),
+              let (data, response) = await fetch(request(url, token: token), budget),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         return json["tags"] as? [String]

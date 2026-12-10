@@ -3,8 +3,8 @@
 //  teemoonTests
 //
 //  One cheap live completion per shipped place. Keys come from host files
-//  (`~/.NEAR_AI_API_KEY` etc.), never from the process environment. A missing
-//  file or unreachable home box skips rather than fails.
+//  (`~/.NEAR_AI_API_KEY` etc.), never from the process environment. The suite runs only with TEEMOON_LIVE=1
+//  (otherwise it is skipped, not passed); with it, a missing key file fails.
 //
 //    xcodebuild test -project teemoon.xcodeproj -scheme teemoon \
 //      -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
@@ -16,31 +16,30 @@ import Testing
 import ModelBackend
 @testable import teemoon
 
-@Suite("Provider smoke", .serialized)
+@Suite("Provider smoke", .serialized, .enabled(if: liveKeysAllowed, "live: spends real keys; set TEEMOON_LIVE=1 (TEST_RUNNER_TEEMOON_LIVE=1)"))
 struct ProviderSmokeTests {
 
     private static let prompt = "Reply with exactly one word: pong"
 
-    @Test @MainActor func nearAIDeepSeekV4Flash() async throws {
-        // Missing file → return, not `#require`. A machine without the key
-        // must skip; failing would contradict this file's own header.
-        guard let key = hostHomeFile(".NEAR_AI_API_KEY") else { return }
+    @Test @MainActor func nearAIDeepSeekV41Flash() async throws {
+        // Skipped without TEEMOON_LIVE (the suite's trait); with it, a missing key is a failure, never a pass.
+        let key = try #require(hostHomeFile(".NEAR_AI_API_KEY"), "TEEMOON_LIVE=1 but no ~/.NEAR_AI_API_KEY")
         var p = Provider.nearAI
-        p.model = "deepseek-ai/DeepSeek-V4-Flash"
+        p.model = "deepseek-ai/DeepSeek-V4.1-Flash-1017"   // V4-Flash left near.ai 2026-12-04
         p.extraParams = ["max_tokens": "32"]
         try await smoke(p, apiKey: key)
     }
 
     /// The preset's model: a pinned id goes stale when Fireworks retires it (gpt-oss-120b, 404 on 2026-11-22).
     @Test @MainActor func fireworksPresetModel() async throws {
-        guard let key = hostHomeFile(".FIREWORKS_API_KEY") else { return }
+        let key = try #require(hostHomeFile(".FIREWORKS_API_KEY"), "TEEMOON_LIVE=1 but no ~/.FIREWORKS_API_KEY")
         var p = Provider.fireworks
         p.extraParams = ["max_tokens": "32"]
         try await smoke(p, apiKey: key)
     }
 
     @Test @MainActor func grokBuild() async throws {
-        guard let key = hostHomeFile(".XAI_API_KEY") else { return }
+        let key = try #require(hostHomeFile(".XAI_API_KEY"), "TEEMOON_LIVE=1 but no ~/.XAI_API_KEY")
         var p = Provider.grok
         p.model = Provider.grok.model   // the preset's own fallback, kept on xAI's live list; grok-build-0.1 was retired 2026-11
         p.extraParams = ["max_tokens": "32"]
@@ -48,7 +47,7 @@ struct ProviderSmokeTests {
     }
 
     @Test @MainActor func openRouterDeepSeekV4Flash() async throws {
-        guard let key = hostHomeFile(".OPENROUTER_API_KEY") else { return }
+        let key = try #require(hostHomeFile(".OPENROUTER_API_KEY"), "TEEMOON_LIVE=1 but no ~/.OPENROUTER_API_KEY")
         var p = Provider.openRouter
         p.model = "deepseek/deepseek-v4-flash"
         p.extraParams = ["max_tokens": "32"]
@@ -57,14 +56,14 @@ struct ProviderSmokeTests {
 
     /// nemotron-3-super 404s since 2026-10; lightning is the preset default now.
     @Test @MainActor func nvidiaNemotronLightning() async throws {
-        guard let key = hostHomeFile(".NVIDIA_API_KEY") else { return }
+        let key = try #require(hostHomeFile(".NVIDIA_API_KEY"), "TEEMOON_LIVE=1 but no ~/.NVIDIA_API_KEY")
         var p = Provider.nvidia
         p.extraParams = ["max_tokens": "512"]
         try await smoke(p, apiKey: key)
     }
 
     @Test @MainActor func braveAnswers() async throws {
-        guard let key = hostHomeFile(".BRAVE_ANSWERS_API_KEY") else { return }
+        let key = try #require(hostHomeFile(".BRAVE_ANSWERS_API_KEY"), "TEEMOON_LIVE=1 but no ~/.BRAVE_ANSWERS_API_KEY")
         var p = Provider.braveAnswers
         try await smoke(p, apiKey: key, prompt: "In one word, what color is a clear daytime sky?")
     }
@@ -74,7 +73,7 @@ struct ProviderSmokeTests {
         // hostname), so like the keys above it lives in a host file, not in
         // the tree: `~/.TEEMOON_HOME_BOX` containing e.g.
         // `https://machine.tailnet-name.ts.net:11434/v1`. Absent → skip.
-        guard let endpoint = hostHomeFile(".TEEMOON_HOME_BOX") else { return }
+        let endpoint = try #require(hostHomeFile(".TEEMOON_HOME_BOX"), "TEEMOON_LIVE=1 but no ~/.TEEMOON_HOME_BOX")
         let p = Provider(
             name: "ollama",
             endpoint: endpoint,
@@ -103,6 +102,7 @@ struct ProviderSmokeTests {
     /// One call; the status when the provider answered "overloaded" (retry), nil when the call is settled.
     @MainActor
     private func smokeOnce(_ provider: Provider, apiKey: String, prompt: String) async throws -> Int? {
+        print("LIVE-REQUEST \(provider.name) \(provider.model)")  // counted by tools/live_smoke.sh
         let callbacks = StreamCallbacks(
             onSourcesFound: { _ in }, onQueriesFound: { _ in },
             onToolExecutionEnded: {}, onSuccess: { _ in }

@@ -144,7 +144,6 @@ struct WhereGetSection<Header: View>: View {
                     } label: {
                         WhereRow(
                             glyph: "magnifyingglass",
-                            glyphTint: Color.accentColor,
                             title: "browse \(policy.browseName(for: provider))",
                             trailingGlyph: "chevron.right",
                             caption: policy.browseCaption(for: provider)
@@ -183,7 +182,6 @@ struct WhereGetSection<Header: View>: View {
             } label: {
                 WhereRow(
                     glyph: "arrow.down.circle",
-                    glyphTint: Color.accentColor,
                     title: "add a model to \(policy.browseName(for: provider))",
                     trailingGlyph: "chevron.right",
                     caption: "pulls it onto the machine — it appears above when it lands"
@@ -205,7 +203,6 @@ struct WhereGetSection<Header: View>: View {
         } label: {
             WhereRow(
                 glyph: glyph,
-                glyphTint: Color.accentColor,
                 title: label,
                 caption: caption
             )
@@ -268,7 +265,6 @@ struct WhereGetSection<Header: View>: View {
                     // row used to carry is the key form's footer now.
                     WhereRow(
                         glyph: WhereLocality.cloud.systemImage,
-                        glyphTint: Color.accentColor,
                         title: preset.name.lowercased(),
                         // "add key" is wrong when there IS one — the tap
                         // opens a sheet that prefills it, and asking for
@@ -308,7 +304,6 @@ struct WhereGetSection<Header: View>: View {
                 // name and caption, so the two screens read as one list.
                 WhereRow(
                     glyph: WhereLocality.cloud.systemImage,
-                    glyphTint: Color.accentColor,
                     title: preset.name.lowercased(),
                     showsE2EETag: preset.claimsEndToEndEncryption,
                     trailingText: trailing,

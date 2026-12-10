@@ -115,7 +115,8 @@ import Testing
         }
     }
 
-    enum Input: String, CaseIterable { case dcap, gpu, tls, trustScope, provenance }
+    /// Image provenance never holds a send (1.1.2), so it is no input here.
+    enum Input: String, CaseIterable { case dcap, gpu, tls, trustScope }
 
     /// Adopts the session's record (arming whatever `adopt` arms), then settles every leg as verified again.
     private func adoptSettled(_ session: ConfidentialSession) {
@@ -172,10 +173,7 @@ import Testing
             session.tlsTask = ownBound { session.tlsAttestation = .inconclusive("timed out") }
         case .trustScope:
             session.trustScope = nil
-            session.trustScopeTask = ownBound { session.trustScope = TrustScope(binding: .unchecked, boot: .absent) }
-        case .provenance:
-            session.imageProvenance = nil; session.provenanceSettled = false
-            session.provenanceTask = ownBound { session.provenanceSettled = true; session.provenanceInconclusive = true }
+            session.trustScopeTask = ownBound { session.trustScope = TrustScope(binding: .unchecked, boot: .matches) }
         }
         #expect(session.sendPending, "precondition: \(input) pending")
         try? await Task.sleep(for: .milliseconds(450))
@@ -266,8 +264,8 @@ import Testing
             #expect(!session.deadlinePassed, "precondition: still checking")
             @MainActor func ask() -> E2EEAsk {
                 E2EEAsk.make(hardFailure: session.degradeIsHardFailure, pendingAsk: nil,
-                             provenanceUnchecked: session.provenanceUncheckedAsks, softButSealed: session.softButSealed,
-                             provenanceBlocked: session.provenanceBlockedButE2EEIntact, cause: session.e2eeDegradedReason,
+                             softButSealed: session.softButSealed,
+                             cause: session.e2eeDegradedReason,
                              deadlinePassed: session.deadlinePassed)
             }
             #expect(ask().title == "still checking near.ai's hardware")

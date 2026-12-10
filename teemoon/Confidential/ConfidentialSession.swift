@@ -47,10 +47,18 @@ final class ConfidentialSession {
         set { attestationStored = newValue }
     }
     /// Backing storage (tracked; the public accessor applies the read gate).
-    private var attestationStored: AttestationRecord?
+    private var attestationStored: AttestationRecord? {
+        didSet {
+            #if TEEMOON_FRAME_LOG
+            RowFrameLog.transcript("trust-result", "attestationStored=\(attestationStored == nil ? "nil" : "set")")
+            #endif
+        }
+    }
 
     /// Set to `true` when the attestation fetch fails, so the UI can stop showing a spinner.
     var attestationFetchFailed = false
+    /// The last fetch threw `AttestationKeyRejected`: near.ai rejected the key and nothing else was learned.
+    var attestationKeyRejected = false
     /// The server answered; near.ai's directory just lists no confidential
     /// host for this model. Distinct from unreachable, and retried.
     var directHostMissing = false
@@ -68,6 +76,8 @@ final class ConfidentialSession {
     var lastRequestUsedE2EE: Bool? = nil
     /// Brief reason when `lastRequestUsedE2EE` is false (e.g. "Server rejected key (HTTP 421)").
     var lastE2EEFailReason: String? = nil
+    /// The E2EE version the last sealed request carried (its X-Encryption-Version); nil when it went out unsealed.
+    var lastSealedE2EEVersion: String? = nil
 
     /// Number of responses in this session whose TEE signature was verified.
     var verifiedResponseCount: Int = 0
@@ -82,14 +92,26 @@ final class ConfidentialSession {
     /// Image-provenance result for the active attestation's manifest.
     /// nil = not yet checked (pending or no manifest); set once verification
     /// completes. A definitive `.incomplete` degrades the security state.
-    var imageProvenance: ProvenanceService.ManifestProvenance?
+    var imageProvenance: ProvenanceService.ManifestProvenance? {
+        didSet {
+            #if TEEMOON_FRAME_LOG
+            RowFrameLog.transcript("trust-result", "imageProvenance=\(imageProvenance == nil ? "nil" : "set")")
+            #endif
+        }
+    }
     /// What `imageProvenance` was computed for: an inconclusive re-check keeps it only for the same record.
     var provenanceKey: String?
     /// Verdict of the model-layer (inner) compose hash check against the action
     /// log's pinned `file_sha256` (nil = not attempted yet). `.hashMismatch` is
     /// an adversarial integrity break and degrades the session (see
     /// `modelComposeIntegrityFailed`); `.fetchFailed` is transient/advisory only.
-    var modelLayerVerification: ModelLayerVerification?
+    var modelLayerVerification: ModelLayerVerification? {
+        didSet {
+            #if TEEMOON_FRAME_LOG
+            RowFrameLog.transcript("trust-result", "modelLayerVerification=\(modelLayerVerification == nil ? "nil" : "set")")
+            #endif
+        }
+    }
 
     /// The running recipe (inner compose) failed its on-device hash check
     /// against the signed action log — the launched config is NOT what was
@@ -116,6 +138,10 @@ final class ConfidentialSession {
     var freezeAttestationFixtures = false
     /// The record-age clock; tests move it.
     var now: () -> Date = Date.init
+    /// When this device first loaded each incident (IncidentFirstSeen); tests pass their own.
+    @ObservationIgnored var incidentFirstSeen: (AuditIndex.Incident) -> Date? = {
+        IncidentFirstSeen.date(for: $0, in: IncidentFirstSeen.store)
+    }
     /// near.ai's direct TEE host for a model, from its `/endpoints` directory.
     var directBase: (String) async -> URL? = { await EndpointDirectory.shared.directBase(forModel: $0) }
 
@@ -128,23 +154,43 @@ final class ConfidentialSession {
 
     /// Real DCAP verification (dcap-qvl) outcome for the active record's
     /// quotes. nil = not yet checked; a hard failure degrades the state.
-    var dcapVerification: RecordDCAPVerification?
+    var dcapVerification: RecordDCAPVerification? {
+        didSet {
+            #if TEEMOON_FRAME_LOG
+            RowFrameLog.transcript("trust-result", "dcapVerification=\(dcapVerification == nil ? "nil" : "set")")
+            #endif
+        }
+    }
 
     /// Verifier used for DCAP (overridable in tests).
     let dcapService: DCAPService
 
     /// NVIDIA NRAS outcome for the record's GPU evidence. nil = not yet
     /// checked or no GPU evidence; .failed degrades the security state.
-    var gpuAttestation: NRASVerification?
+    var gpuAttestation: NRASVerification? {
+        didSet {
+            #if TEEMOON_FRAME_LOG
+            RowFrameLog.transcript("trust-result", "gpuAttestation=\(gpuAttestation == nil ? "nil" : "set")")
+            #endif
+        }
+    }
 
     /// Verifier used for NRAS (overridable in tests).
     let nrasService: NRASService
 
     /// The model node's TLS probe outcome (not the chat's gateway connection).
     /// nil = not yet checked; `.failed` degrades; `.notPerformed` is neutral.
-    var tlsAttestation: TLSAttestation?
+    var tlsAttestation: TLSAttestation? {
+        didSet {
+            #if TEEMOON_FRAME_LOG
+            RowFrameLog.transcript("trust-result", "tlsAttestation=\(tlsAttestation == nil ? "nil" : "set")")
+            #endif
+        }
+    }
     /// near.ai models a request went out sealed to (item 1, TIER_DOWNGRADE.md).
     let sealedModels: SealedModels
+    /// The record whose gateway pin a send refused (C1b): refetched before the next send, never a hard verdict.
+    var pinRefusedRecordKey: String?
 
     /// Verifier used for TLS attestation (overridable in tests).
     let tlsService: TLSAttestationVerifier
@@ -174,13 +220,22 @@ final class ConfidentialSession {
     /// (record, reason) pairs the user has already said "send anyway" to.
     var confirmedDegrades: Set<String> = []
     /// Trust scope (a)(b)(2)(c) for the current record; nil while it runs or when there is no GPU node report.
-    var trustScope: TrustScope?
+    var trustScope: TrustScope? {
+        didSet {
+            #if TEEMOON_FRAME_LOG
+            RowFrameLog.transcript("trust-result", "trustScope=\(trustScope == nil ? "nil" : "set")")
+            #endif
+        }
+    }
     @ObservationIgnored
     var trustScopeTask: Task<Void, Never>?
     /// Trust scope for each enclave near.ai listed, in list order; nil while it runs or when there is no list (A4).
     var listedTrustScopes: [TrustScope]?
     @ObservationIgnored
     var listedTrustScopeTask: Task<Void, Never>?
+    /// (c), the running-code comparison: information only. Never read it in `verdictsPending` or anything that holds a send.
+    @ObservationIgnored
+    var runningComparisonTask: Task<Void, Never>?
     let runningPairCheck: RunningPairCheck
     /// Every check ends in a verdict: the near.ai tier wait and the verifiers' deadline.
     let deadline: VerdictDeadline
@@ -204,10 +259,11 @@ final class ConfidentialSession {
          tlsService: TLSAttestationVerifier = TLSAttestationVerifier(),
          runningPairCheck: RunningPairCheck = RunningPairCheck(),
          deadline: VerdictDeadline? = nil,
-         sealedModels: SealedModels = SealedModels()) {
+         sealedModels: SealedModels = .app) {
         self.providers = providers
         self.runningPairCheck = runningPairCheck
         self.sealedModels = sealedModels
+        sealedModels.moveOutOfDefaults()
         self.deadline = deadline ?? VerdictDeadline()
         self.provenanceService = provenanceService
         self.dcapService = dcapService
@@ -324,30 +380,37 @@ final class ConfidentialSession {
         }
     }
 
-    /// What a send waits for in `prepareTurn`: `.hardware` (a verdict, a stale record's refetch, the near.ai tier)
-    /// asks "still checking near.ai's hardware" at the settle timeout; `.provenance` alone asks its own question.
-    enum PendingKind: Equatable, Sendable { case hardware, provenance }
+    /// What a send waits for in `prepareTurn`: a hardware verdict, a stale record's refetch or the near.ai tier. It asks
+    /// "still checking near.ai's hardware" at the settle timeout. Image provenance and (c) never hold a send (1.1.2).
+    enum PendingKind: Equatable, Sendable { case hardware }
 
-    var pendingKind: PendingKind? { verdictsPending ? .hardware : provenancePending ? .provenance : nil }
-
-    /// Image provenance in flight for the current record. Never drop it from `sendPending`: the chip reads
-    /// verifying until it answers (formal/ ChipNeverVerifyingAtSend).
-    var provenancePending: Bool {
-        guard providers.activeProvider?.capabilities.contains(.attestation) == true else { return false }
-        return imageProvenance == nil && !provenanceSettled && provenanceTask != nil
-    }
+    var pendingKind: PendingKind? { verdictsPending ? .hardware : nil }
 
     /// A record past `attestationMaxAge` whose refetch is in flight: a send now would seal to the old key.
     var staleRefetchPending: Bool {
         guard attestationFetchInFlight, attestationTask?.isCancelled == false, let record = attestation else { return false }
-        return now().timeIntervalSince(record.fetchedAt) > Self.attestationMaxAge
+        return recordNeedsRefetch(record)
+    }
+
+    /// Past `attestationMaxAge`, or the record whose gateway pin a send refused (near.ai renewed its key).
+    func recordNeedsRefetch(_ record: AttestationRecord) -> Bool {
+        now().timeIntervalSince(record.fetchedAt) > Self.attestationMaxAge
+            || pinRefusedRecordKey == SentBeforeConfirmed.recordKey(for: record)
+    }
+
+    /// A send's pin was refused before any byte (formal GatewayPin Send, refused branch): nothing went out, so the
+    /// turn is not "sent unsealed", and the record is refetched before the next send. Never set a hard flag here.
+    func gatewayPinRefused(for place: TurnPlace? = nil) {
+        guard ownsTurn(place) else { return }
+        lastRequestUsedE2EE = nil
+        pinRefusedRecordKey = attestation.map(SentBeforeConfirmed.recordKey(for:))
     }
 
     /// Every pending kind: the gate, the marks and Shortcuts read this, never `verdictsPending` alone.
     var sendPending: Bool { pendingKind != nil }
 
     /// The hardware kind of pending: a DCAP, NVIDIA, TLS or trust-scope verdict not in yet, a stale record's
-    /// refetch, or the near.ai tier still unknown. Provenance is `provenancePending`.
+    /// refetch, or the near.ai tier still unknown.
     var verdictsPending: Bool {
         // Only an attested send has verdicts to wait for; a handle left by a
         // previous session must never count for a plain-TLS provider.
@@ -382,6 +445,7 @@ final class ConfidentialSession {
     func abandonTurn(for place: TurnPlace? = nil, reason: String?) {
         guard ownsTurn(place) else { return }
         lastRequestUsedE2EE = nil
+        lastSealedE2EEVersion = nil
         lastE2EEFailReason = reason
     }
 
@@ -391,6 +455,8 @@ final class ConfidentialSession {
                     verification: ResponseVerification? = nil, countsAsE2EE: Bool = true) {
         guard ownsTurn(place) else { return }
         recordRequestOutcome(debugInfo: debugInfo, error: error, countsAsE2EE: countsAsE2EE)
+        // After the outcome, before the reply row reads `lastRequestUsedE2EE`: a refused pin sent nothing.
+        if error?.underlyingError is GatewayPinRefused { gatewayPinRefused(for: place) }
         if let verification {
             recordVerification(verification)
         } else if let verification = debugInfo?.teeVerification {
@@ -412,6 +478,9 @@ final class ConfidentialSession {
     func recordRequestOutcome(debugInfo: LastRequestDebugInfo?, error: LLMError?, countsAsE2EE: Bool = true) {
         if let debugInfo {
             lastRequestUsedE2EE = debugInfo.isE2EEActive
+            // A failed turn's info has no headers: the error's request is proof only if the server answered it.
+            let sent = debugInfo.requestHeaders ?? (error?.httpStatus != nil ? error?.requestHeaders : nil)
+            lastSealedE2EEVersion = debugInfo.isE2EEActive ? E2EEVersionCopy.version(sentWith: sent) : nil
             // A send that left before its record was confirmed is not counted (Message.sentBeforeConfirmed).
             if debugInfo.isE2EEActive, countsAsE2EE { e2eeMessageCount += 2 }  // one sent + one received
         }
@@ -452,6 +521,8 @@ final class ConfidentialSession {
         let deadline = ContinuousClock.now + timeout
         while ContinuousClock.now < deadline {
             if let key = attestation?.modelEd25519PubKey { return key }
+            // A fetch that failed brings no key: the ask is due now (sendgate.json `sendRefetchRule`).
+            if attestationFetchFailed, !attestationFetchInFlight { return nil }
             try? await Task.sleep(for: .milliseconds(250))
         }
         return attestation?.modelEd25519PubKey
@@ -504,7 +575,10 @@ final class ConfidentialSession {
         var plantsPendingVerifier: Bool = false
     }
 
-    static var seededState: SeededAttestation? {
+    /// Read once: the body reads it many times a frame, and the launch arguments never change.
+    static let seededState: SeededAttestation? = readSeededState()
+
+    private static func readSeededState() -> SeededAttestation? {
         guard ProcessInfo.processInfo.arguments.contains("--uitesting"),
               let raw = ProcessInfo.processInfo.environment["UITEST_SEED_ATTESTATION"]
         else { return nil }

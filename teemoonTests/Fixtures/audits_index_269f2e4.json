@@ -1,0 +1,1092 @@
+{
+ "schema": 1,
+ "updated": "2026-11-25",
+ "images": {
+  "docker.io/nearaidev/vllm-proxy-rs": [
+   "b183677a5d32267539b9b21ec45327a4f3be0a013afeb608c68c4d76e9472e36",
+   "b0c5cd0786b19dfa46144107be15e340b7a338b1c341d02ffa994c9f1ea77dfd",
+   "e665ebb9998fcf333a1611ecb4c49bd209b90aa9e09547ed792bd0436b132f30",
+   "27265f5a10abcacc3fe80604a00ed2ba32c6e082895115e4b652b40525cb554d",
+   "98b57ad7aa4f9afd8ffff3ac9f4773303997f667e1d221be076c2f064e4a1284",
+   "d61357da39918a57126864a451eaf054f06a6989c03fe9a1666f7e6374ba6907",
+   "295f16f892d7e2f7c59e54354007762b5f0054d00467d42183f95d1596d8c916",
+   "e4a42b327523e304c0fc389f656ba7a02fd7b3d4a38cdc822f9288fd193a525a",
+   "4937ad68d86dcc79871bd52341f2030a71e49bcafdf69d82ca287171aeb43c7b",
+   "0be4ee8f40a2bf71a6e2fab1e780ad1a6e738ffb2085553f1ed4b85fcb944207",
+   "c57cd9ea8374fa9134b9b79ede199f21d134dd710826ac94dead4bbf381f57df",
+   "e3a4fbcacdf83f83212d4c6c0ad4d766d602b88c004dc82a2dd4ae147dccde94",
+   "b3a8c6260834231271b4356c56a7aa2718608c8a537b35973916e0a56dc88fba"
+  ],
+  "docker.io/nearaidev/compose-manager": [
+   "b487f39160e9a53c3d98943a9c709d28e12babef75e0bb5a6cd5692abc8b2db6",
+   "5165400d9eb43ab5da36986a85de0ba55f3fb4d05211c4397ecc4bde3ef0113b",
+   "6e035c8fb99c1d31f41760d25af178683a658cca4afd73cd0d366fbb5bf884be",
+   "a320bb4882341c8e19ef1944436f6591ed73303732009ed5db9f6db6c9da756a",
+   "a0c073085684e12e19f31bb279fc8da663a374199bfecc47b04167ae79eaa766",
+   "854e2c6bb3d8f8c7ab216d7de5dffcc53bbb62b782336315160145f44c3235fe",
+   "ae4332fdb0bfccf6410bc153a58d0b72a596a989cbb98fd5b6461fe32e079814"
+  ],
+  "docker.io/nearaidev/compose-manager-launcher": [
+   "78afb82330137c2fd90a9c8c6e452f8f178c15d863f87c079a11c13e92216e00",
+   "91fdff3cfa3543d72656b2368c7d8a0a83d95a0f1087378c897aa1537acdba56",
+   "079a14b41deb11e0e27f9b69648e8b3d89bd6fb9ccf6071643b8f447fa415085",
+   "002e2564491cf8d53f6e77702617e5915fbac5072b33d879878f09f7e23fc641",
+   "69055bd12da3d2f065768a8551e73750f095662212beb4190f3c16859cd7dd9b"
+  ],
+  "docker.io/lmsysorg/sglang": [
+   "aac6b242680daeb74d2ab1d85f70575357552d7d165d2e5d30eb362797db54a1",
+   "9e02c8e1fe2790a1c445bd5f6814305fe43639a4adb01c8ad1e8e21e750bf581",
+   "6bb5fee34b6c4537c09a4775e2292ac40350d5ad1218fcc835b2692142f443b1",
+   "5027e95bf6ec536856b1b52a91d1f35ff5c564ab83e8a94758a169ff09bb8df3",
+   "1c64fde976bdf0d56474a30bccbcfc19667e5b3ab34c826a534c9d6aaca41212",
+   "8ece90ad52faa8b56149f0117227d9009db34513213e35990da468aeb6fe0b75",
+   "984699c298a95b73c469b2191403ddc85fd780506e13c39c4afff3845e27bc6c",
+   "febfb971c7352570fc445c466ebd6ffc9d896024958e544a60f2137fd85856b1",
+   "d6e7288627be8b02be88e4bba38e73f6d50e2826869f753c13a4c4385ab3eda9"
+  ],
+  "docker.io/vllm/vllm-openai": [
+   "960ac5b3fda0547c3ce64d8f69bae9fa242d5ae5382fc74a98cd8ef13950e403",
+   "6766ce0c459e24b76f3e9ba14ffc0442131ef4248c904efdcbf0d89e38be01fe",
+   "ccd6a6dbf4aba4e94c6f7052d1835d6e742082b6a5095276552e9b7a5a47c2e5",
+   "770fe65b2c73ee74a5c42165cf3433de4048cc2cd9c57a937ca4e35aba5aa87b",
+   "d825baf9ce4b1b6bfc5ecc7b79880c7e6748c65a72d697ce3d47607aafa84c6e"
+  ],
+  "docker.io/datadog/agent": [
+   "5556fb80b952832719a76b016f905616c76ee0989a239c4680c6220148e865d6"
+  ],
+  "docker.io/otel/opentelemetry-collector-contrib": [
+   "85ac41c2db88d0df9bd6145e608a3cb023f5d8443868adbfbbf66efb51087917"
+  ],
+  "docker.io/nearaidev/sglang": [
+   "1e335c485bfe064e1b9cdfdcb2765e327235a59fbb65df91be9b429d23e1db08",
+   "ec518148762ea02c23aa8615f69ca79b0c18bcd59b3c21c10229db3df323c615",
+   "5bc4bc0dfd3629af7e57168098b5e76b4206dcb02b8ed8a872aebfd153ff240b",
+   "a7b7136abcf5e07522289d96e96fec9b42a1a30f9dfda57e957f142680d2d67b",
+   "47aff791090003a37f893e998c44794c410d3f7bdfc7fdd2dfab5eb5592b30bb",
+   "9c6ddd4319c4ab00e351d8650459e68b8830e36ffcc029d67fa5e19d0ac3ed17",
+   "fa730e6e62b2ae8058114ce540487ade33ab93bc42b1179ae78edc92bd563fc5",
+   "59700363c0b6885301ea1f344fe3d45c8335597fdef4ffd49def79dca347f91d",
+   "c15a33672ade5a9f2b4f7874a746eb4114952dae7230d5baa563a02eca081b78",
+   "da8d4e4b5ec667499b58a21e56050aae9bcfc4df9669b3ac27e2e20af033d681",
+   "e9d29a1cb1cd65284392c4d62d5f2a36669628057e15c60fe93ea40cfe4fc7e7",
+   "3eccc30709f5719c81084d1264f03ca5354b3059ec4cff62f0c5ff88c309680c",
+   "050b1adf961c8621264d14696d24645f70d1a675509ad400a72ccfb1a3fddcb2",
+   "6de632a5e9422be4b6e84e32cf475679c0f29c4bb6d58984d873ff9f7ba92a65",
+   "0ca61f6ab34faafa41c220ff5eb64c7026b3ada16a87147a0d75680f91a14b50",
+   "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45"
+  ],
+  "nvcr.io/nvidia/k8s/dcgm-exporter": [
+   "ed594cf53fe6942e84b07b0740cdcbb249fa4b39cb21feeebf93881ae51f0b5e",
+   "613ab03c11d442fd960ff515f547e9921537454a712d08160bc8f677f89f1c35"
+  ],
+  "ghcr.io/phala-network/sglang": [
+   "2488ca13aee77ffd24ba2181b1b05dcf5e1c76e6477002c7b2f074b44fa49193"
+  ],
+  "docker.io/nearaidev/vllm": [
+   "5eaa0d4637080c10958b6cd8a371ae2ebb749b7a1e19c85bcb1abb89ee2540e4",
+   "8353a657f8edbc68637e30371ffacb94713d4e844faf3f73a77d820d5dfdfaae",
+   "0956859f52d262fa17084d61320c5b1ea22845825c7aab57d49ed8064cc8a396",
+   "2fe2385152c450c971ff1ac9262298d9f3ed1a09decd4c65b048a6465c1796ea",
+   "0e1f95eddd2247bf1c8ab024876319c2f80aead5d0e4a28dfffc9563e370a253",
+   "2d0f065eff326629b3e8938e36b1b31b1541b8b9b9c0f2ae85da68c12be20f05",
+   "79625e1f04c1bbdfdc98dca41e20de6e2a5f446c6b3ee7595956ec54ab64c0f4",
+   "cc0066b599ab2d2c75a4b06ed7df4711cb181d110d5448dde894e17661e4c405",
+   "8a3762eaca5d5454b73614c2fa4f306cbf364c408aeeb7829fde134773ed77df",
+   "1ed179af333e0bb2c5724858c7e68a6e268e0edd02ddb67f6105157287cd5c9a"
+  ],
+  "ghcr.io/astral-sh/uv": [
+   "4f5d923c9dcea037f57bda425dd209f3ec643da2f0b74227f68d09dab0b3bb36"
+  ],
+  "docker.io/library/docker": [
+   "851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c"
+  ],
+  "docker.io/nearaidev/compose-manager-otelcol": [
+   "3a9ac823d90e24e0f4b6aad8fd4af6a7b914411b8592e4451daa0d17d6271ce3",
+   "ac9b349081fc86413c2e25b44558daa14e8b33669f9e50fc0fec92dc77ce768a"
+  ]
+ },
+ "sources": {
+  "docker.io/lmsysorg/sglang": {
+   "aac6b242680daeb74d2ab1d85f70575357552d7d165d2e5d30eb362797db54a1": {
+    "repo": "sgl-project/sglang",
+    "commit": "8805f4cf166649d0ab7cd728df514ed476690115"
+   },
+   "9e02c8e1fe2790a1c445bd5f6814305fe43639a4adb01c8ad1e8e21e750bf581": {
+    "repo": "sgl-project/sglang",
+    "commit": "127b9e3283f7c2a43234b852ff5c9f1796d53624"
+   },
+   "6bb5fee34b6c4537c09a4775e2292ac40350d5ad1218fcc835b2692142f443b1": {
+    "repo": "sgl-project/sglang",
+    "commit": "7de33ce806c12664b647604d61cf1403d2d18013"
+   },
+   "5027e95bf6ec536856b1b52a91d1f35ff5c564ab83e8a94758a169ff09bb8df3": {
+    "repo": "sgl-project/sglang",
+    "commit": "49e384ce9d304648e9959666ecb8ce8cd98d0deb"
+   },
+   "1c64fde976bdf0d56474a30bccbcfc19667e5b3ab34c826a534c9d6aaca41212": {
+    "repo": "sgl-project/sglang",
+    "commit": "85fd90072d1a9f2432842b03588f63b745e524e4"
+   },
+   "8ece90ad52faa8b56149f0117227d9009db34513213e35990da468aeb6fe0b75": {
+    "repo": "sgl-project/sglang",
+    "commit": "1e309030e309bec523513a01a68e2128963cfb4e"
+   },
+   "984699c298a95b73c469b2191403ddc85fd780506e13c39c4afff3845e27bc6c": {
+    "repo": "sgl-project/sglang",
+    "commit": "fdebc938f7f4d16fe6b9f55dcd9a767cf0899ea1"
+   },
+   "febfb971c7352570fc445c466ebd6ffc9d896024958e544a60f2137fd85856b1": {
+    "repo": "sgl-project/sglang",
+    "commit": "c4271c3fe1262fc2adbd162c33b25de5255251c5"
+   },
+   "d6e7288627be8b02be88e4bba38e73f6d50e2826869f753c13a4c4385ab3eda9": {
+    "repo": "sgl-project/sglang",
+    "commit": "0bcd822377da7b5718e674eaf9c870d349424dd1"
+   }
+  },
+  "docker.io/vllm/vllm-openai": {
+   "960ac5b3fda0547c3ce64d8f69bae9fa242d5ae5382fc74a98cd8ef13950e403": {
+    "repo": "vllm-project/vllm",
+    "commit": "b4c80ec0fd19c13a53d89623bb5957cd5cd631bb"
+   },
+   "6766ce0c459e24b76f3e9ba14ffc0442131ef4248c904efdcbf0d89e38be01fe": {
+    "repo": "vllm-project/vllm",
+    "commit": "4fd9d6a85c00ac0186aa9abbeff73fc2ac6c721e"
+   },
+   "770fe65b2c73ee74a5c42165cf3433de4048cc2cd9c57a937ca4e35aba5aa87b": {
+    "repo": "vllm-project/vllm",
+    "commit": "ffd46bfab2128bb84146050e98b51a617c6575ab"
+   },
+   "d825baf9ce4b1b6bfc5ecc7b79880c7e6748c65a72d697ce3d47607aafa84c6e": {
+    "repo": "vllm-project/vllm",
+    "commit": "4ba787ec9959e566d3b587a796dff07673324da5"
+   }
+  },
+  "docker.io/nearaidev/vllm-proxy-rs": {
+   "b0c5cd0786b19dfa46144107be15e340b7a338b1c341d02ffa994c9f1ea77dfd": {
+    "repo": "nearai/inference-proxy",
+    "commit": "48d7e349f6ea76d6ec5a3ca234c5c254967abf9c"
+   },
+   "e665ebb9998fcf333a1611ecb4c49bd209b90aa9e09547ed792bd0436b132f30": {
+    "repo": "nearai/inference-proxy",
+    "commit": "101aa49f9aab655bbece4335bf8017ed4b378d95"
+   },
+   "27265f5a10abcacc3fe80604a00ed2ba32c6e082895115e4b652b40525cb554d": {
+    "repo": "nearai/inference-proxy",
+    "commit": "c59ea60e658f33c3b4d63ccd615de9395013559e"
+   },
+   "98b57ad7aa4f9afd8ffff3ac9f4773303997f667e1d221be076c2f064e4a1284": {
+    "repo": "nearai/inference-proxy",
+    "commit": "ee53bec349c799c1316a5adaf985fafab94e743f"
+   },
+   "d61357da39918a57126864a451eaf054f06a6989c03fe9a1666f7e6374ba6907": {
+    "repo": "nearai/inference-proxy",
+    "commit": "0f37728af5387d4805a12db133662d769a679373"
+   },
+   "295f16f892d7e2f7c59e54354007762b5f0054d00467d42183f95d1596d8c916": {
+    "repo": "nearai/inference-proxy",
+    "commit": "1f0cfb71cdb3191da74c7f919274a687fe31c840"
+   },
+   "e4a42b327523e304c0fc389f656ba7a02fd7b3d4a38cdc822f9288fd193a525a": {
+    "repo": "nearai/inference-proxy",
+    "commit": "f18298f4974686cfa173f27bb764c1e3af2ff4b8"
+   },
+   "4937ad68d86dcc79871bd52341f2030a71e49bcafdf69d82ca287171aeb43c7b": {
+    "repo": "nearai/inference-proxy",
+    "commit": "5faff1bbbeef0c70efc345cc07c706e82e4412bd"
+   },
+   "0be4ee8f40a2bf71a6e2fab1e780ad1a6e738ffb2085553f1ed4b85fcb944207": {
+    "repo": "nearai/inference-proxy",
+    "commit": "53d79441487089b069de775b63cfe975cd1abb4d"
+   },
+   "c57cd9ea8374fa9134b9b79ede199f21d134dd710826ac94dead4bbf381f57df": {
+    "repo": "nearai/inference-proxy",
+    "commit": "3f7e979827065848bd26b71a85a40f29c2d27a60"
+   },
+   "e3a4fbcacdf83f83212d4c6c0ad4d766d602b88c004dc82a2dd4ae147dccde94": {
+    "repo": "nearai/inference-proxy",
+    "commit": "3b47be98f19b01adbea639ecba252180ee89ee47"
+   },
+   "b3a8c6260834231271b4356c56a7aa2718608c8a537b35973916e0a56dc88fba": {
+    "repo": "nearai/inference-proxy",
+    "commit": "283419639786775d38d514ac6fc2939b55dab4c0"
+   }
+  },
+  "docker.io/nearaidev/compose-manager": {
+   "5165400d9eb43ab5da36986a85de0ba55f3fb4d05211c4397ecc4bde3ef0113b": {
+    "repo": "nearai/compose-manager",
+    "commit": "69c363ea0f0d313a5324b207b2905072656e8c40"
+   },
+   "6e035c8fb99c1d31f41760d25af178683a658cca4afd73cd0d366fbb5bf884be": {
+    "repo": "nearai/compose-manager",
+    "commit": "f91a204549b64218a92c9bada84f8129de3c1f45"
+   },
+   "a320bb4882341c8e19ef1944436f6591ed73303732009ed5db9f6db6c9da756a": {
+    "repo": "nearai/compose-manager",
+    "commit": "be649f8808429317c9a3006115c6d2d7cf001317"
+   },
+   "a0c073085684e12e19f31bb279fc8da663a374199bfecc47b04167ae79eaa766": {
+    "repo": "nearai/compose-manager",
+    "commit": "c7fbaaf5f8a993c6a3c53ac3748ed3b28bafcea3"
+   },
+   "854e2c6bb3d8f8c7ab216d7de5dffcc53bbb62b782336315160145f44c3235fe": {
+    "repo": "nearai/compose-manager",
+    "commit": "595123fc3cf9e0a57e5244d27433795b5b379b99"
+   },
+   "ae4332fdb0bfccf6410bc153a58d0b72a596a989cbb98fd5b6461fe32e079814": {
+    "repo": "nearai/compose-manager",
+    "commit": "77abaec8bd6822462714855e1a39c33bf0ff542d"
+   }
+  },
+  "docker.io/nearaidev/compose-manager-launcher": {
+   "91fdff3cfa3543d72656b2368c7d8a0a83d95a0f1087378c897aa1537acdba56": {
+    "repo": "nearai/compose-manager",
+    "commit": "8e07c3583909c9ab9da94d883e87add1ae90832d"
+   },
+   "079a14b41deb11e0e27f9b69648e8b3d89bd6fb9ccf6071643b8f447fa415085": {
+    "repo": "nearai/compose-manager",
+    "commit": "8e07c3583909c9ab9da94d883e87add1ae90832d"
+   },
+   "002e2564491cf8d53f6e77702617e5915fbac5072b33d879878f09f7e23fc641": {
+    "repo": "nearai/compose-manager",
+    "commit": "595123fc3cf9e0a57e5244d27433795b5b379b99"
+   },
+   "69055bd12da3d2f065768a8551e73750f095662212beb4190f3c16859cd7dd9b": {
+    "repo": "nearai/compose-manager",
+    "commit": "77abaec8bd6822462714855e1a39c33bf0ff542d"
+   }
+  },
+  "docker.io/nearaidev/sglang": {
+   "a7b7136abcf5e07522289d96e96fec9b42a1a30f9dfda57e957f142680d2d67b": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "ea48a48b3bfcaa57099252a19143efc414adff5b"
+   },
+   "47aff791090003a37f893e998c44794c410d3f7bdfc7fdd2dfab5eb5592b30bb": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "b996e382492b0b19e801d70b8d357e2c9d8160d1"
+   },
+   "9c6ddd4319c4ab00e351d8650459e68b8830e36ffcc029d67fa5e19d0ac3ed17": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "678a6b5ee3e4e7b83340f810c76530958eecc499"
+   },
+   "fa730e6e62b2ae8058114ce540487ade33ab93bc42b1179ae78edc92bd563fc5": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "29a7db96822caedff38c571dfef8942110702a23"
+   },
+   "59700363c0b6885301ea1f344fe3d45c8335597fdef4ffd49def79dca347f91d": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "650932aefec133ba47e7bce681c04a86734965ba"
+   },
+   "c15a33672ade5a9f2b4f7874a746eb4114952dae7230d5baa563a02eca081b78": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "913d6995be03562fbad6ef9c7f498343cfbaf449"
+   },
+   "da8d4e4b5ec667499b58a21e56050aae9bcfc4df9669b3ac27e2e20af033d681": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "79de066bbdce973b442242d44d3046791a059f2e"
+   },
+   "e9d29a1cb1cd65284392c4d62d5f2a36669628057e15c60fe93ea40cfe4fc7e7": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "0244bab81cc0ec42f0aa24d5de57b804650c9cfa"
+   },
+   "3eccc30709f5719c81084d1264f03ca5354b3059ec4cff62f0c5ff88c309680c": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "0244bab81cc0ec42f0aa24d5de57b804650c9cfa"
+   },
+   "050b1adf961c8621264d14696d24645f70d1a675509ad400a72ccfb1a3fddcb2": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "2cf337c2c5fc3fa78570a5ae0e3dd432abaefde8"
+   },
+   "6de632a5e9422be4b6e84e32cf475679c0f29c4bb6d58984d873ff9f7ba92a65": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "a07dea8faf1523d85f20e328031977b7964be3e4"
+   },
+   "0ca61f6ab34faafa41c220ff5eb64c7026b3ada16a87147a0d75680f91a14b50": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "feae0581f9b6d8effe8ed85d6ba3d41b115b0041"
+   },
+   "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "75c77e5c2d10f5842cca84a030b59fd135c62671"
+   }
+  },
+  "docker.io/nearaidev/vllm": {
+   "5eaa0d4637080c10958b6cd8a371ae2ebb749b7a1e19c85bcb1abb89ee2540e4": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "c87715224cc5712f5f302ac0e486f533c99ce5c5"
+   },
+   "8353a657f8edbc68637e30371ffacb94713d4e844faf3f73a77d820d5dfdfaae": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "95e8e305caed074ca033eb683cf1d16e47a02162"
+   },
+   "0956859f52d262fa17084d61320c5b1ea22845825c7aab57d49ed8064cc8a396": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "0086ccbb5f3f7623df6cd897a702e56a4653cd47"
+   },
+   "2fe2385152c450c971ff1ac9262298d9f3ed1a09decd4c65b048a6465c1796ea": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "494e2854a811ae563c29058c811250b7cc756f8a"
+   },
+   "0e1f95eddd2247bf1c8ab024876319c2f80aead5d0e4a28dfffc9563e370a253": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "cbe1dd569bd7ba31c569bd72b5c0142e2b9cbfcd"
+   },
+   "2d0f065eff326629b3e8938e36b1b31b1541b8b9b9c0f2ae85da68c12be20f05": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "75c77e5c2d10f5842cca84a030b59fd135c62671"
+   },
+   "79625e1f04c1bbdfdc98dca41e20de6e2a5f446c6b3ee7595956ec54ab64c0f4": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "df1fcd7afd8ca44c402472e3d93621c107c32090"
+   },
+   "cc0066b599ab2d2c75a4b06ed7df4711cb181d110d5448dde894e17661e4c405": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "230a9d1aa5b072eb3463c7dfc5705fc82d4978f0"
+   },
+   "8a3762eaca5d5454b73614c2fa4f306cbf364c408aeeb7829fde134773ed77df": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "3573018aecf28802c3cc2018786576fd7d485ef5"
+   },
+   "1ed179af333e0bb2c5724858c7e68a6e268e0edd02ddb67f6105157287cd5c9a": {
+    "repo": "nearai/cvm-compose-files",
+    "commit": "678739637875637ce49c89f177c673498e2ca6ac"
+   }
+  },
+  "ghcr.io/astral-sh/uv": {
+   "4f5d923c9dcea037f57bda425dd209f3ec643da2f0b74227f68d09dab0b3bb36": {
+    "repo": "astral-sh/uv",
+    "commit": "ea4560831e503c6ce34d18739476a71ac6e9a9de"
+   }
+  },
+  "docker.io/library/docker": {
+   "851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c": {
+    "repo": "docker-library/docker",
+    "commit": "2738fa1f226f9ca12b0202bd2267da2f0817c6ae"
+   }
+  },
+  "docker.io/nearaidev/compose-manager-otelcol": {
+   "3a9ac823d90e24e0f4b6aad8fd4af6a7b914411b8592e4451daa0d17d6271ce3": {
+    "repo": "nearai/compose-manager",
+    "commit": "595123fc3cf9e0a57e5244d27433795b5b379b99"
+   },
+   "ac9b349081fc86413c2e25b44558daa14e8b33669f9e50fc0fec92dc77ce768a": {
+    "repo": "nearai/compose-manager",
+    "commit": "77abaec8bd6822462714855e1a39c33bf0ff542d"
+   }
+  }
+ },
+ "projects": {
+  "docker.io/otel/opentelemetry-collector-contrib": {
+   "name": "OpenTelemetry Collector Contrib",
+   "repo": "open-telemetry/opentelemetry-collector-contrib",
+   "status": "1 build reviewed by digest",
+   "note": "open source \u00b7 shipped build not source-audited"
+  },
+  "docker.io/datadog/agent": {
+   "name": "Datadog Agent",
+   "repo": "DataDog/datadog-agent",
+   "status": "1 build reviewed by digest",
+   "note": "proprietary \u00b7 shipped build not source-audited"
+  },
+  "nvcr.io/nvidia/k8s/dcgm-exporter": {
+   "name": "NVIDIA DCGM Exporter",
+   "repo": "NVIDIA/dcgm-exporter",
+   "status": "2 builds reviewed by digest; tag page 4.5.2-4.8.1-distroless \u2014 a tag can drift",
+   "note": "pinned by tag \u00b7 can drift \u00b7 not source-audited"
+  }
+ },
+ "tagAudits": {
+  "nvcr.io/nvidia/k8s/dcgm-exporter": [
+   "4.5.2-4.8.1-distroless"
+  ],
+  "docker.io/pytorch/pytorch": [
+   "2.5.1-cuda12.4-cudnn9-runtime"
+  ]
+ },
+ "manifests": {
+  "nearai/cvm-compose-files/prod/GLM-5.1-SGL-AWQ-TP4.yaml": [
+   "eb00b404e3218e2e8c8ab8da5845af10ce79929fd232fe8ac3d2f688582817be",
+   "3c5f8891d1e47a2762ae3172c0ce88899a11987df5c8531bfa0ce04f10881067",
+   "ae05e203532562170e62e7ec7f9c7e271b1e5bfc3cdc9bd658d5dcc6c7814eb1"
+  ],
+  "nearai/cvm-compose-files/prod/small-models.yaml": [
+   "a385f19a51054767b8be49a64ebc3111e0e62f721a861e54c78984b186904599",
+   "2443fde49e26f83d931c443501544fa0c510c658360c45324190c3d243dfefa3",
+   "ce39ea4cfe0ddf4dc2e4fbb96b6c66ab9f72954444d5419b196d06940db5e297",
+   "cb9040a3e32a0e9157baf26b804d95a3ec55b91d9ae87383e0acd4300490078e",
+   "a03816ba0c737f1ed438bd595bbd6fba6ed1657bff4283c02655e06f1729df60",
+   "65724b385465af96a1062c2524cf78d791ebd54051d61e63008353a8f5416284",
+   "9ee0d8a6353fb8200e5f43cc3b3b1de30d7aa07b08c7a5d93154be3d1641f379",
+   "addbc5fc3d3c43a455f44178c1525dd21f6c84dedf26ed9b4c725ac384ee980d",
+   "254ac8b3c655126390b6038d96e9c9e378f8e2421585a5fd0f46f211d6822cd4",
+   "23e17f384a872c8fd7a378469ad18498ea804d3868e5509952523557b9e13868",
+   "2afeafa24b31df9e56923659f106d17f04c1a182c52d576768456c005811720f",
+   "320afade84f1606bda2c473ec0d09d3b6cd745038133bf353252f2683cc24eba",
+   "68b80451c141f21eab9f80302e60f48857ddf2d6304b485327c23abe8c9423b2",
+   "79f6fe9c746b5e1f7b4da882c49b434bdd1acbb603616266fc80d640361f6fd3",
+   "88e8371122f7a4039ebb24e680658c2df5e77a4cea5464180f3bcf1ea8b72552",
+   "b54823e53b28f662f7066da173b32e54a3d85663a76cf39137aab371b256cc71",
+   "dfac289866183c8fdd21606a0c431f7a5e8b240f2aeeb939461b823aec9541ac",
+   "e2f4aac22eeaa63d21764d93a73fd067613f348a0487c4f4e0414a21507526dc",
+   "f146e3604ba9367781c41aea6d34199213ea2ac6537867b338817bd69dab1615",
+   "5cd125c74f2316ec2028691cf561df7f18fa4e9726b98d7133113ccef071ebdd",
+   "c9bcfb9f090a984ec722aed2769f02c26eac54890388b16c784d3282c047d320",
+   "d3f4100b84116659babfc6ce21e38c3f4af1bfaf737141ba8a0b2c5d98fa3de3",
+   "f5455af6fbf7763f0aaefd6a6aa31fd3632526aa2b3918dd6c11a560410eb6f8",
+   "4d75088c7a9349c405f859ee84ba6a27d0c07a64ed30bcbcb444d20fc3777896"
+  ],
+  "nearai/cvm-compose-files/prod/GLM-5.2-W4AFP8-SGL-2xTP4.yaml": [
+   "f408de5c89d7e7f8b4715b1f62409f67cadf52e232cfdce663f94482a134bba2",
+   "5b8fd687ad6fa58747fcb5731fc28b2d1e91dac121c7843df525f6a93252fa34",
+   "71d005a45c5be89ab60b1b8f6142903b9a504e3ad67e80db3db8b737db7c9651"
+  ],
+  "nearai/cvm-compose-files/prod/GLM-5.2-W4AFP8-SGL-TP8.yaml": [
+   "db6f4e8ffd0324fcc3b2c3ef51ec2a4735b888bd9293057295d9161c9585bf38",
+   "ff35ebb9cbf87c28145635ab348155274adb2d4be584da9dcde7be58a0493a70",
+   "d11837e869090731b1420553bb321ac596b47e92c498bf36890d2963b4be85b1",
+   "09791d872e3f59f0aa341c45a0e5fb33cbfe2c0d8197ce32b6768cfb487a50c9"
+  ],
+  "nearai/cvm-compose-files/prod/qwen35-dsv4-flash.yaml": [
+   "5be223d330932d118eb8ceee6414304af43c98d9a0f43b8195c8d86dfb77d000",
+   "11da948ba44faae3f0fd7419197495fe82cbeb221bec5f5f03ea6caf580e9964",
+   "d1cdff7016b9b1fef4ad1662678404eca67c07c4e2ca8993795a0f8dbe15af1c",
+   "14ae94e403ce6de638054b6421f105ab01563521aa150e605440b92e71bfea0f",
+   "cb190fcba6b49ca2dd5092ed59e61cf1c26370aac50dc78416f8b50492858695"
+  ],
+  "nearai/cvm-compose-files/prod/dsv4-qwen36-gemma4.yaml": [
+   "cf11b98ccd81a738e051e8c743a67ded88af181648ab05d44d647409c5127d5e",
+   "795aab8598653d4f74e3826d662d35d0040a71bca6e6256e5e3646bd5738d5c8",
+   "52ef39d9746c0c4ac961c881c75efa2893257d2a10cb247f9af364302299a658",
+   "99892545ebf1f31c53b3239dc24e3ecf6a2add3366e70b3792496485c9b5e7b3",
+   "c6ef1271ffdaed7e936b271d371da944644d63f0c277fe84e29582f334119fec"
+  ],
+  "nearai/cvm-compose-files/prod/dsv4-flash-glm51.yaml": [
+   "d085dcfc4ee0fbb13b183d52cf3a140cbc075e5e3de44fc039df961a4913ca4c"
+  ],
+  "nearai/cvm-compose-files/prod/dsv4-qwen38-glm51.yaml": [
+   "46edfb72e0d15618429cedde9fb527bc4d4c4c4073eac08099e854b43c44bc96",
+   "c27ed3b357f44673e4a84ef89f4625e1009de619d83ffdaae27c1265f676f4bb",
+   "0c1c6841eeaa837f2083660327b34c70df8c69501189f14508aa4fe052692e40"
+  ],
+  "nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4.yaml": [
+   "d1cc22eb8a25890e42a090d2c309b5045cdf374e000ed7228d9394f36f7f96d1",
+   "d76413cd231a4e871a515e4fa829c6510a374fe335e77fae3ea5a6dccf783909",
+   "2878b9c4c6db512a7538dc4e8981fd5acae72cdaace7794509f48161bcce08e3",
+   "e5d80ab6e1a1188fdf8cd3e7bc2f74da5d4767da15b0644acf07dad08a3b461b",
+   "a2d3f073aa2f01864bb8eac72ba1f4292ad8391aebdc28e29b84fe8cde48afab",
+   "dac8e7bd277ba8f6dbf51201a859374f956e92d2546637e17c73608911e65bf4",
+   "0844864e1ba1b477cd0e57a1f98e01bbfef9f3dd535e3b8bbbacf2cac97a570f",
+   "b2d8b87cf185ff809f662ce276c2487da852e9903fe5fe0f0dbc3980af49f4ba"
+  ],
+  "nearai/cvm-compose-files/prod/GLM-5.1-DSV4-Migration.yaml": [
+   "2db74d72aea666868a778a4e5c3635ac8940cf0d53095c42d3282f60b115b8d7"
+  ],
+  "nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8.yaml": [
+   "5745db6b0d3e4a4f1ff6872acbf90da254ef83ca834c0bfd4cffb86f540ff781",
+   "e3c487c72189010f5afadc486c8c04ffb3a49a4d485827844e7c8fd105729359",
+   "a49d9c15e866c6f569655fb506a0c60cf97e70c01a6de580c1a4fac0a1e334be"
+  ],
+  "nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-W4AFP8-LongContext.yaml": [
+   "09cbbffd508d7f0037f34fde22cbda57a45c950c1f91ac86ccff4e57cf7055fe",
+   "b4006c232e5d5820ebcd73789f2a2afd684071c11e43cc92512182b618e0045d",
+   "f77f4b5dd41f4e322d2194a3d0774235a2686c5d7105e24bc1b800b4a4842196",
+   "94580ae74c8a903cf3ca7c039d8e2465c05692bc7e283de6459eb9061ddb10a7",
+   "e8142ee2a1ef5340bcee2ec41e1d3e1b1fe49ed9b79fadd52521a6bc68b81bab",
+   "7a64c33b10b7a420824a8c46973b36749ef0ba6a22fa5803c75100b8e77d3627",
+   "2115ee607d6292e31f95fe6399b8b881f93ba4cf7a7bb3b22732c14f4637d901",
+   "467f74f0d12c8bb05875dd8cc088731f84141300b12858e57b6257b188c87f98",
+   "62cf83d0849b19400640900fc19a892bba64de376948b024bedb53a9cdb0d5a6",
+   "933f971ffdb2069a8e8d3519c7f613751fad4286f53300c31a1fa219628434ee"
+  ],
+  "nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8-V8KdaCanary.yaml": [
+   "c7c1bf4d82e137b8d2e0788f41cd6637b38bd08fdc74f38e87b4571ce0c8562e",
+   "2a4865b227a6908f5a50e20c3f5e7a4e8222c2c6da0d25359b11e78d86e9e1c0",
+   "9f1981bc7bec1477af24bf51bab2959e376cde8a350b35b95fe18d7fd8ac6329"
+  ],
+  "nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x3-W4AFP8-gpu04.yaml": [
+   "6dacc0c5300babc48ccef99cc86c9cfdea6b8cae1603f21c0c567e684cb0fcb4"
+  ],
+  "nearai/cvm-compose-files/prod/DeepSeek-V4.1-Flash-1017-vLLM-DEP8-Abliterated.yaml": [
+   "ce0dbf705aa950db96e6c5cb169b13d1feb1716b02968418a3b5b43606e26440",
+   "048f54e8ed740216bbe6e5ecf0e65b59433c1754da5b26e9e68228cd6c5039ff",
+   "594648eec0c19759ea2f595a8ac21fa84ef0c98023127ce24db95cf0c3370335",
+   "80ab61cebfe424f79c981493176b27e4964a26daeac81b7ef3e4d1017f5819f6",
+   "d1694166ae0e5c443da61b98fb52c728d1a65d45446b88bbbae0430df6798718"
+  ],
+  "nearai/cvm-compose-files/prod/qwen38-27b-abliterated-cc-1gpu.yaml": [
+   "91214155335ad44fcc4f0cd091dd5bb85c5e10172a1c74bc006ff2e55ed6fddd",
+   "815dd63f872e42066ba4f7ff0e5dacb0947d6d8de09c5821675e11c8b54d6102",
+   "81d8c1265b5132c716a8a78c47fa78ce5f1a2a6fcd0170079c85fcba9c80b832",
+   "cd58c977f2fbb98e4a242fe83a5d2911355b78247c3dac875012534adc1e49d4"
+  ],
+  "nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8-V12Q8.yaml": [
+   "904054f502ccdb2f913d6b80f156ea658b8bc5cb6f8af06082723581d62a45c0",
+   "309c07af98ff96349716dde078158ee021cf0eed33cd8690aa638f2e61546dd1",
+   "08a56ab2437cd75ba613c8f4dc6022747e59311b571844b0d3da42003188911a",
+   "2d10ba2c3dbcf021ccf888f180c23454c3209736f00836093c583af0f2f742df",
+   "1e6c6d128cd22ebaa49f58a9b2e0cd612e32d41b1c5220a30b9b5959da1c3bd8",
+   "589665319589566bc3a9fd6ece1e068bd07f131604e3399cda4581e548759f9f"
+  ],
+  "nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8-V12Q8-gpu04-3B1L.yaml": [
+   "6ce091c9c12d2024263fa54d3ccc2a9a54ecf04d13de203989ed0b1fe344ff1a"
+  ],
+  "nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-LongContext.yaml": [
+   "8ab2a4520716cb06b6c3f6764ddbeeaeebdef0ebb89a82c235a598ee68a7a8de"
+  ],
+  "nearai/cvm-compose-files/experiments/GLM-5.3-gpu23-local-engine-bench.yaml": [
+   "a509edf733e54a3cb433c0b5d910d2df8fddd0dcbda0dc87424b7ae4257eefe4",
+   "dab6a4a4bd927136b20851908dce43ea2f5e245906beb850324200c621219b42"
+  ],
+  "nearai/cvm-compose-files/prod/rotate-compose-manager-token.yaml": [
+   "0d1263e5169ebacdb1da157857aafff9a5bb5645aabbd921b3bd7e18d60a8ee2"
+  ],
+  "nearai/cvm-compose-files/prod/deepseek-v4.1-flash-1017-vllm-dep4x2.yaml": [
+   "11928bb62184067aaec222cce18dae034696e29d285d66882258f2efd876e8aa",
+   "d4cbe817f102d7c06eb81da306030197a6ac731b7a05e0e952bc0f8725d121f9",
+   "f392013b5e0bf8a2574875df042e6745fe40cbd874793925772a687e61bf72a9",
+   "ddd3773b7fac6b85c9697b7b54085c6e8e23340d73d41fefa40e94daa9976fce",
+   "0faf0a037c662094be342a5c128fc531bc0145c869e27dc55bab7b1192d605e6"
+  ],
+  "nearai/cvm-compose-files/prod/pack-small-models.yaml": [
+   "4f4c6c18ad2b9f877dc5144c67a61a403314a219b10b357db81fb7688cd61140",
+   "bbc809427267b2efa784a2e51c65ac8f4f3d1efdd6ff28ca2a43c15dcff91118",
+   "b6eeef7569051d07578968f852d57edeec4ddecbb72e1930e03def3add6dec5e",
+   "f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4"
+  ],
+  "nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-PD-W4AFP8.yaml": [
+   "1229cea053163a5e524690135232765de384ba00076b7675044a3f5470937569"
+  ],
+  "nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-W4AFP8.yaml": [
+   "bcd313cf7117b82f0f850f9b93da06a4129a3073ae4a58c017a3723eb30a7255"
+  ],
+  "nearai/cvm-compose-files/prod/glm-5.3-flash-vllm-pd2x2.yaml": [
+   "6bcb69e3c65a4bdd4741c8d1ad6c3e45d3cf5b7295226c527c334626ebd64634",
+   "b293e27a110083d437934040a46913f59269ed9ea822583691a4614acfc31317"
+  ],
+  "nearai/cvm-compose-files/prod/pack-glm-53-flash-pd2-long.yaml": [
+   "6a4001e90fd5fdfea26d999f23e6db2d3ef315b0e6d0d1388e3481c5550d2f18",
+   "c9c477286e5132f5ff0ddb2cce5187ce1db6028108ae52a959f68f264faefbac"
+  ]
+ },
+ "measured": [
+  "2c650eae81601afade86d1aa5ad898473b992081998026bb42ee1524ce99ee38",
+  "db6943f37a4f54bd12144ecbf9f8c780ca14c0c44600a5a9ca09a041d92ba5ca",
+  "fb3d47e5ae94ddfd43721002b127ce07d3828b05687e4e5a394a7a827d0ec55c",
+  "9385918de0a73b861ae833d99fb5be6f7e1c8a50487a835df4f277497c206825",
+  "002b406e4770df733eba8f7dfce066f1c8e8d041d972cc02da8b9e3756ebca9a",
+  "66007399f064f058af68771c552bcae150c9f88622305631b5141da1aa2f7b7e",
+  "d98a2568546afce9ab53f7eb4d4b2058e5497e1efd05a8ad0934793043240ed7",
+  "0fccab4eb7ffc4c9ec1be8e2851e7b820efef0485cfd21ac027bf1408dc836b0",
+  "d4c89033fb55cdac9db00c775fbbbeff6319fba7249344b2dca99b23ff048479",
+  "546161bcde5ef901652e7b5b774322e790748e725fbfb158d0f394153271bc86",
+  "5c027cc86ab48fa98550f5be9be0621adff811fa231d955653396f6e13f85bd2",
+  "341313aed4336a5fb592cef58004b3abc82f2ba751df32be69f3169eeba40c14",
+  "c82b1a2eaf6996154a5f39ae621643f034b082d5e51edd3d2ba6009273881d86",
+  "533e43fd215d56ec6cd719adb5defe6615f7ba6ae0b018e832f7c8dadf2e25d4",
+  "55db164f4f8c6a837c2217c601c21bba4758f908536a6cd5b2978550205a9179",
+  "945bcfade2aec53a19da7638774a99caea11395ec03e572a13357a0c63b152b4",
+  "5e513dbd72e1c0f291f748ad06d4dbc1df55659869e649376213ac7b3c9d2e29",
+  "a0e3c6f4f21a60ea3f5c96bc7ef319b03a184ca2049605399275fbcea74e8c5f",
+  "ae66f844658a7aee331dcb9fb59bd40323d71d192d37719e022cc4af8389265b",
+  "5f7ebd85cf1f480a118f75dd10fd0cb277e4ddbb23845f1c20d8ea0f1e87efa6",
+  "ae0c5a6586c82aa891f3a487c932a440f09758dca530cff5009d8e48e7089784",
+  "cc846c45cbdd7a5ba126ae2b362f359307a1dea05468c8f1a3f064f0bb3173d6",
+  "31d3b2389e06a4450e342f3a45fdbb5d7ce4c607c359f5b291635548b0b80007",
+  "e8416a02d6f7ce47baaa52e3925b934fd30834b04fc9086b363db9b1d12c729d",
+  "c900dc7304663b73b623cd5d941fbdab6f02858017b371ae28de445a16d2e2d0",
+  "a7de0bba194b6466c5c7b8dcfb907b6b60404ab2ba6de8b5d0cf63c2145d6868",
+  "bd0a5446d21ec08b1e2dd4c138a07ac149c9230f63079293ae4a2da5b5c89bc2",
+  "08f91377a955c85de93c1abf4d4e1322dc44ad601996bbdc27393e52818b1d58",
+  "e3902667a26282dd8b4015a901848c521b20243a155a457148f88acf48a45959",
+  "fb81c6f2c1eae762ece8912e1f50e80697964cc93a112da03834369fa1ab5b0b",
+  "e4b83d924284eece9b972d8e18bd88dac4dd529031b00311ef5044eaa60ba8d9",
+  "edabf8039210336d90fe966dfc4e48216551dfd8b05d54e96d3f3f0e0da850d4",
+  "d7871cce53c04f1ceae14ec277e2c33b83d275ce0ee8158bac3362113d67f19b"
+ ],
+ "os": [
+  "9b69bb1698bacbb6985409a2c272bcb892e09cdcea63d5399c6768b67d3ff677",
+  "a6eafc5f007f642d8ea90c7fa8881f1e6715720ccb531941a28218f4f26d7b02",
+  "91fd5d69ccee3e5ea4f2aeb8c9b632c4358c4ecfc29ba1aa6fb1e402af209829",
+  "3bb7d262416f47db06855d7b7cf7d380538747206014b3c0adcddfef9b7c4ef2"
+ ],
+ "verdictClass": {
+  "images/docker.io/datadog/agent/sha256-5556fb80b952832719a76b016f905616c76ee0989a239c4680c6220148e865d6.md": "qualified-pass",
+  "images/docker.io/levantolabs/sage2-hopper-pod/sha256-b5268f0a1bddf96895baf7b38f28cf814eaecc79d832d5660f4155584506009e.md": "inconclusive",
+  "images/docker.io/library/docker/sha256-851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c.md": "qualified-pass",
+  "images/docker.io/lmsysorg/sglang/sha256-1c64fde976bdf0d56474a30bccbcfc19667e5b3ab34c826a534c9d6aaca41212.md": "private",
+  "images/docker.io/lmsysorg/sglang/sha256-5027e95bf6ec536856b1b52a91d1f35ff5c564ab83e8a94758a169ff09bb8df3.md": "private",
+  "images/docker.io/lmsysorg/sglang/sha256-6bb5fee34b6c4537c09a4775e2292ac40350d5ad1218fcc835b2692142f443b1.md": "private",
+  "images/docker.io/lmsysorg/sglang/sha256-8ece90ad52faa8b56149f0117227d9009db34513213e35990da468aeb6fe0b75.md": "leaks",
+  "images/docker.io/lmsysorg/sglang/sha256-984699c298a95b73c469b2191403ddc85fd780506e13c39c4afff3845e27bc6c.md": "private",
+  "images/docker.io/lmsysorg/sglang/sha256-9e02c8e1fe2790a1c445bd5f6814305fe43639a4adb01c8ad1e8e21e750bf581.md": "private",
+  "images/docker.io/lmsysorg/sglang/sha256-aac6b242680daeb74d2ab1d85f70575357552d7d165d2e5d30eb362797db54a1.md": "private",
+  "images/docker.io/lmsysorg/sglang/sha256-d6e7288627be8b02be88e4bba38e73f6d50e2826869f753c13a4c4385ab3eda9.md": "qualified-pass",
+  "images/docker.io/lmsysorg/sglang/sha256-febfb971c7352570fc445c466ebd6ffc9d896024958e544a60f2137fd85856b1.md": "private",
+  "images/docker.io/nearaidev/compose-manager-launcher/sha256-002e2564491cf8d53f6e77702617e5915fbac5072b33d879878f09f7e23fc641.md": "compromisable",
+  "images/docker.io/nearaidev/compose-manager-launcher/sha256-079a14b41deb11e0e27f9b69648e8b3d89bd6fb9ccf6071643b8f447fa415085.md": "compromisable",
+  "images/docker.io/nearaidev/compose-manager-launcher/sha256-69055bd12da3d2f065768a8551e73750f095662212beb4190f3c16859cd7dd9b.md": "compromisable",
+  "images/docker.io/nearaidev/compose-manager-launcher/sha256-78afb82330137c2fd90a9c8c6e452f8f178c15d863f87c079a11c13e92216e00.md": "compromisable",
+  "images/docker.io/nearaidev/compose-manager-launcher/sha256-91fdff3cfa3543d72656b2368c7d8a0a83d95a0f1087378c897aa1537acdba56.md": "compromisable",
+  "images/docker.io/nearaidev/compose-manager-launcher/sha256-d652f92b64f57ef8aa086bd77a4cf932c1976965b3cea2814a7ee82fe73aa993.md": "inconclusive",
+  "images/docker.io/nearaidev/compose-manager-otelcol/sha256-3a9ac823d90e24e0f4b6aad8fd4af6a7b914411b8592e4451daa0d17d6271ce3.md": "qualified-pass",
+  "images/docker.io/nearaidev/compose-manager-otelcol/sha256-ac9b349081fc86413c2e25b44558daa14e8b33669f9e50fc0fec92dc77ce768a.md": "qualified-pass",
+  "images/docker.io/nearaidev/compose-manager/sha256-5165400d9eb43ab5da36986a85de0ba55f3fb4d05211c4397ecc4bde3ef0113b.md": "compromisable",
+  "images/docker.io/nearaidev/compose-manager/sha256-6e035c8fb99c1d31f41760d25af178683a658cca4afd73cd0d366fbb5bf884be.md": "compromisable",
+  "images/docker.io/nearaidev/compose-manager/sha256-854e2c6bb3d8f8c7ab216d7de5dffcc53bbb62b782336315160145f44c3235fe.md": "compromisable",
+  "images/docker.io/nearaidev/compose-manager/sha256-a0c073085684e12e19f31bb279fc8da663a374199bfecc47b04167ae79eaa766.md": "compromisable",
+  "images/docker.io/nearaidev/compose-manager/sha256-a320bb4882341c8e19ef1944436f6591ed73303732009ed5db9f6db6c9da756a.md": "compromisable",
+  "images/docker.io/nearaidev/compose-manager/sha256-ae4332fdb0bfccf6410bc153a58d0b72a596a989cbb98fd5b6461fe32e079814.md": "compromisable",
+  "images/docker.io/nearaidev/compose-manager/sha256-b487f39160e9a53c3d98943a9c709d28e12babef75e0bb5a6cd5692abc8b2db6.md": "compromisable",
+  "images/docker.io/nearaidev/sglang/sha256-050b1adf961c8621264d14696d24645f70d1a675509ad400a72ccfb1a3fddcb2.md": "private",
+  "images/docker.io/nearaidev/sglang/sha256-0ca61f6ab34faafa41c220ff5eb64c7026b3ada16a87147a0d75680f91a14b50.md": "private",
+  "images/docker.io/nearaidev/sglang/sha256-1e335c485bfe064e1b9cdfdcb2765e327235a59fbb65df91be9b429d23e1db08.md": "private",
+  "images/docker.io/nearaidev/sglang/sha256-2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45.md": "leaks",
+  "images/docker.io/nearaidev/sglang/sha256-3eccc30709f5719c81084d1264f03ca5354b3059ec4cff62f0c5ff88c309680c.md": "private",
+  "images/docker.io/nearaidev/sglang/sha256-47aff791090003a37f893e998c44794c410d3f7bdfc7fdd2dfab5eb5592b30bb.md": "private",
+  "images/docker.io/nearaidev/sglang/sha256-59700363c0b6885301ea1f344fe3d45c8335597fdef4ffd49def79dca347f91d.md": "private",
+  "images/docker.io/nearaidev/sglang/sha256-5bc4bc0dfd3629af7e57168098b5e76b4206dcb02b8ed8a872aebfd153ff240b.md": "private",
+  "images/docker.io/nearaidev/sglang/sha256-6de632a5e9422be4b6e84e32cf475679c0f29c4bb6d58984d873ff9f7ba92a65.md": "leaks",
+  "images/docker.io/nearaidev/sglang/sha256-9c6ddd4319c4ab00e351d8650459e68b8830e36ffcc029d67fa5e19d0ac3ed17.md": "private",
+  "images/docker.io/nearaidev/sglang/sha256-a7b7136abcf5e07522289d96e96fec9b42a1a30f9dfda57e957f142680d2d67b.md": "private",
+  "images/docker.io/nearaidev/sglang/sha256-c15a33672ade5a9f2b4f7874a746eb4114952dae7230d5baa563a02eca081b78.md": "private",
+  "images/docker.io/nearaidev/sglang/sha256-da8d4e4b5ec667499b58a21e56050aae9bcfc4df9669b3ac27e2e20af033d681.md": "private",
+  "images/docker.io/nearaidev/sglang/sha256-e9d29a1cb1cd65284392c4d62d5f2a36669628057e15c60fe93ea40cfe4fc7e7.md": "private",
+  "images/docker.io/nearaidev/sglang/sha256-ec518148762ea02c23aa8615f69ca79b0c18bcd59b3c21c10229db3df323c615.md": "private",
+  "images/docker.io/nearaidev/sglang/sha256-fa730e6e62b2ae8058114ce540487ade33ab93bc42b1179ae78edc92bd563fc5.md": "private",
+  "images/docker.io/nearaidev/vllm-proxy-rs/sha256-0be4ee8f40a2bf71a6e2fab1e780ad1a6e738ffb2085553f1ed4b85fcb944207.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm-proxy-rs/sha256-27265f5a10abcacc3fe80604a00ed2ba32c6e082895115e4b652b40525cb554d.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm-proxy-rs/sha256-295f16f892d7e2f7c59e54354007762b5f0054d00467d42183f95d1596d8c916.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm-proxy-rs/sha256-4937ad68d86dcc79871bd52341f2030a71e49bcafdf69d82ca287171aeb43c7b.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm-proxy-rs/sha256-98b57ad7aa4f9afd8ffff3ac9f4773303997f667e1d221be076c2f064e4a1284.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm-proxy-rs/sha256-b0c5cd0786b19dfa46144107be15e340b7a338b1c341d02ffa994c9f1ea77dfd.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm-proxy-rs/sha256-b183677a5d32267539b9b21ec45327a4f3be0a013afeb608c68c4d76e9472e36.md": "private",
+  "images/docker.io/nearaidev/vllm-proxy-rs/sha256-b3a8c6260834231271b4356c56a7aa2718608c8a537b35973916e0a56dc88fba.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm-proxy-rs/sha256-c57cd9ea8374fa9134b9b79ede199f21d134dd710826ac94dead4bbf381f57df.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm-proxy-rs/sha256-d61357da39918a57126864a451eaf054f06a6989c03fe9a1666f7e6374ba6907.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm-proxy-rs/sha256-e3a4fbcacdf83f83212d4c6c0ad4d766d602b88c004dc82a2dd4ae147dccde94.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm-proxy-rs/sha256-e4a42b327523e304c0fc389f656ba7a02fd7b3d4a38cdc822f9288fd193a525a.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm-proxy-rs/sha256-e665ebb9998fcf333a1611ecb4c49bd209b90aa9e09547ed792bd0436b132f30.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm/sha256-0956859f52d262fa17084d61320c5b1ea22845825c7aab57d49ed8064cc8a396.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm/sha256-0e1f95eddd2247bf1c8ab024876319c2f80aead5d0e4a28dfffc9563e370a253.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm/sha256-1ed179af333e0bb2c5724858c7e68a6e268e0edd02ddb67f6105157287cd5c9a.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm/sha256-2d0f065eff326629b3e8938e36b1b31b1541b8b9b9c0f2ae85da68c12be20f05.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm/sha256-2fe2385152c450c971ff1ac9262298d9f3ed1a09decd4c65b048a6465c1796ea.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm/sha256-5eaa0d4637080c10958b6cd8a371ae2ebb749b7a1e19c85bcb1abb89ee2540e4.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm/sha256-79625e1f04c1bbdfdc98dca41e20de6e2a5f446c6b3ee7595956ec54ab64c0f4.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm/sha256-8353a657f8edbc68637e30371ffacb94713d4e844faf3f73a77d820d5dfdfaae.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm/sha256-8a3762eaca5d5454b73614c2fa4f306cbf364c408aeeb7829fde134773ed77df.md": "qualified-pass",
+  "images/docker.io/nearaidev/vllm/sha256-cc0066b599ab2d2c75a4b06ed7df4711cb181d110d5448dde894e17661e4c405.md": "private",
+  "images/docker.io/otel/opentelemetry-collector-contrib/sha256-85ac41c2db88d0df9bd6145e608a3cb023f5d8443868adbfbbf66efb51087917.md": "qualified-pass",
+  "images/docker.io/vllm/vllm-openai/sha256-6766ce0c459e24b76f3e9ba14ffc0442131ef4248c904efdcbf0d89e38be01fe.md": "qualified-pass",
+  "images/docker.io/vllm/vllm-openai/sha256-770fe65b2c73ee74a5c42165cf3433de4048cc2cd9c57a937ca4e35aba5aa87b.md": "private",
+  "images/docker.io/vllm/vllm-openai/sha256-960ac5b3fda0547c3ce64d8f69bae9fa242d5ae5382fc74a98cd8ef13950e403.md": "private",
+  "images/docker.io/vllm/vllm-openai/sha256-ccd6a6dbf4aba4e94c6f7052d1835d6e742082b6a5095276552e9b7a5a47c2e5.md": "private",
+  "images/docker.io/vllm/vllm-openai/sha256-d825baf9ce4b1b6bfc5ecc7b79880c7e6748c65a72d697ce3d47607aafa84c6e.md": "qualified-pass",
+  "images/ghcr.io/astral-sh/uv/sha256-4f5d923c9dcea037f57bda425dd209f3ec643da2f0b74227f68d09dab0b3bb36.md": "qualified-pass",
+  "images/ghcr.io/phala-network/sglang/sha256-2488ca13aee77ffd24ba2181b1b05dcf5e1c76e6477002c7b2f074b44fa49193.md": "leaks",
+  "images/nvcr.io/nvidia/k8s/dcgm-exporter/sha256-613ab03c11d442fd960ff515f547e9921537454a712d08160bc8f677f89f1c35.md": "qualified-pass",
+  "images/nvcr.io/nvidia/k8s/dcgm-exporter/sha256-ed594cf53fe6942e84b07b0740cdcbb249fa4b39cb21feeebf93881ae51f0b5e.md": "qualified-pass",
+  "images/docker.io/pytorch/pytorch/tag-2.5.1-cuda12.4-cudnn9-runtime.md": "qualified-pass",
+  "images/nvcr.io/nvidia/k8s/dcgm-exporter/tag-4.5.2-4.8.1-distroless.md": "qualified-pass",
+  "manifests/measured/sha256-002b406e4770df733eba8f7dfce066f1c8e8d041d972cc02da8b9e3756ebca9a.md": "qualified-pass",
+  "manifests/measured/sha256-08f91377a955c85de93c1abf4d4e1322dc44ad601996bbdc27393e52818b1d58.md": "qualified-pass",
+  "manifests/measured/sha256-0fccab4eb7ffc4c9ec1be8e2851e7b820efef0485cfd21ac027bf1408dc836b0.md": "qualified-pass",
+  "manifests/measured/sha256-2c650eae81601afade86d1aa5ad898473b992081998026bb42ee1524ce99ee38.md": "qualified-pass",
+  "manifests/measured/sha256-31d3b2389e06a4450e342f3a45fdbb5d7ce4c607c359f5b291635548b0b80007.md": "qualified-pass",
+  "manifests/measured/sha256-341313aed4336a5fb592cef58004b3abc82f2ba751df32be69f3169eeba40c14.md": "qualified-pass",
+  "manifests/measured/sha256-533e43fd215d56ec6cd719adb5defe6615f7ba6ae0b018e832f7c8dadf2e25d4.md": "qualified-pass",
+  "manifests/measured/sha256-546161bcde5ef901652e7b5b774322e790748e725fbfb158d0f394153271bc86.md": "qualified-pass",
+  "manifests/measured/sha256-55db164f4f8c6a837c2217c601c21bba4758f908536a6cd5b2978550205a9179.md": "qualified-pass",
+  "manifests/measured/sha256-5c027cc86ab48fa98550f5be9be0621adff811fa231d955653396f6e13f85bd2.md": "qualified-pass",
+  "manifests/measured/sha256-5e513dbd72e1c0f291f748ad06d4dbc1df55659869e649376213ac7b3c9d2e29.md": "qualified-pass",
+  "manifests/measured/sha256-5f7ebd85cf1f480a118f75dd10fd0cb277e4ddbb23845f1c20d8ea0f1e87efa6.md": "qualified-pass",
+  "manifests/measured/sha256-66007399f064f058af68771c552bcae150c9f88622305631b5141da1aa2f7b7e.md": "qualified-pass",
+  "manifests/measured/sha256-9385918de0a73b861ae833d99fb5be6f7e1c8a50487a835df4f277497c206825.md": "qualified-pass",
+  "manifests/measured/sha256-945bcfade2aec53a19da7638774a99caea11395ec03e572a13357a0c63b152b4.md": "qualified-pass",
+  "manifests/measured/sha256-a0e3c6f4f21a60ea3f5c96bc7ef319b03a184ca2049605399275fbcea74e8c5f.md": "qualified-pass",
+  "manifests/measured/sha256-a7de0bba194b6466c5c7b8dcfb907b6b60404ab2ba6de8b5d0cf63c2145d6868.md": "qualified-pass",
+  "manifests/measured/sha256-ae0c5a6586c82aa891f3a487c932a440f09758dca530cff5009d8e48e7089784.md": "qualified-pass",
+  "manifests/measured/sha256-ae66f844658a7aee331dcb9fb59bd40323d71d192d37719e022cc4af8389265b.md": "qualified-pass",
+  "manifests/measured/sha256-bd0a5446d21ec08b1e2dd4c138a07ac149c9230f63079293ae4a2da5b5c89bc2.md": "qualified-pass",
+  "manifests/measured/sha256-c82b1a2eaf6996154a5f39ae621643f034b082d5e51edd3d2ba6009273881d86.md": "qualified-pass",
+  "manifests/measured/sha256-c900dc7304663b73b623cd5d941fbdab6f02858017b371ae28de445a16d2e2d0.md": "qualified-pass",
+  "manifests/measured/sha256-cc846c45cbdd7a5ba126ae2b362f359307a1dea05468c8f1a3f064f0bb3173d6.md": "qualified-pass",
+  "manifests/measured/sha256-d4c89033fb55cdac9db00c775fbbbeff6319fba7249344b2dca99b23ff048479.md": "qualified-pass",
+  "manifests/measured/sha256-d7871cce53c04f1ceae14ec277e2c33b83d275ce0ee8158bac3362113d67f19b.md": "qualified-pass",
+  "manifests/measured/sha256-d98a2568546afce9ab53f7eb4d4b2058e5497e1efd05a8ad0934793043240ed7.md": "qualified-pass",
+  "manifests/measured/sha256-db6943f37a4f54bd12144ecbf9f8c780ca14c0c44600a5a9ca09a041d92ba5ca.md": "qualified-pass",
+  "manifests/measured/sha256-e3902667a26282dd8b4015a901848c521b20243a155a457148f88acf48a45959.md": "qualified-pass",
+  "manifests/measured/sha256-e4b83d924284eece9b972d8e18bd88dac4dd529031b00311ef5044eaa60ba8d9.md": "qualified-pass",
+  "manifests/measured/sha256-e8416a02d6f7ce47baaa52e3925b934fd30834b04fc9086b363db9b1d12c729d.md": "qualified-pass",
+  "manifests/measured/sha256-edabf8039210336d90fe966dfc4e48216551dfd8b05d54e96d3f3f0e0da850d4.md": "qualified-pass",
+  "manifests/measured/sha256-fb3d47e5ae94ddfd43721002b127ce07d3828b05687e4e5a394a7a827d0ec55c.md": "qualified-pass",
+  "manifests/measured/sha256-fb81c6f2c1eae762ece8912e1f50e80697964cc93a112da03834369fa1ab5b0b.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/experiments/GLM-5.3-gpu23-local-engine-bench/sha256-a509edf733e54a3cb433c0b5d910d2df8fddd0dcbda0dc87424b7ae4257eefe4.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/experiments/GLM-5.3-gpu23-local-engine-bench/sha256-dab6a4a4bd927136b20851908dce43ea2f5e245906beb850324200c621219b42.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/DeepSeek-V4.1-Flash-1017-vLLM-DEP8-Abliterated/sha256-048f54e8ed740216bbe6e5ecf0e65b59433c1754da5b26e9e68228cd6c5039ff.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/DeepSeek-V4.1-Flash-1017-vLLM-DEP8-Abliterated/sha256-594648eec0c19759ea2f595a8ac21fa84ef0c98023127ce24db95cf0c3370335.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/DeepSeek-V4.1-Flash-1017-vLLM-DEP8-Abliterated/sha256-80ab61cebfe424f79c981493176b27e4964a26daeac81b7ef3e4d1017f5819f6.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/DeepSeek-V4.1-Flash-1017-vLLM-DEP8-Abliterated/sha256-ce0dbf705aa950db96e6c5cb169b13d1feb1716b02968418a3b5b43606e26440.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/DeepSeek-V4.1-Flash-1017-vLLM-DEP8-Abliterated/sha256-d1694166ae0e5c443da61b98fb52c728d1a65d45446b88bbbae0430df6798718.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.1-DSV4-Migration/sha256-2db74d72aea666868a778a4e5c3635ac8940cf0d53095c42d3282f60b115b8d7.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.1-SGL-AWQ-TP4/sha256-3c5f8891d1e47a2762ae3172c0ce88899a11987df5c8531bfa0ce04f10881067.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.1-SGL-AWQ-TP4/sha256-ae05e203532562170e62e7ec7f9c7e271b1e5bfc3cdc9bd658d5dcc6c7814eb1.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.1-SGL-AWQ-TP4/sha256-eb00b404e3218e2e8c8ab8da5845af10ce79929fd232fe8ac3d2f688582817be.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.2-W4AFP8-SGL-2xTP4/sha256-5b8fd687ad6fa58747fcb5731fc28b2d1e91dac121c7843df525f6a93252fa34.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.2-W4AFP8-SGL-2xTP4/sha256-71d005a45c5be89ab60b1b8f6142903b9a504e3ad67e80db3db8b737db7c9651.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.2-W4AFP8-SGL-2xTP4/sha256-f408de5c89d7e7f8b4715b1f62409f67cadf52e232cfdce663f94482a134bba2.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.2-W4AFP8-SGL-TP8/sha256-09791d872e3f59f0aa341c45a0e5fb33cbfe2c0d8197ce32b6768cfb487a50c9.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.2-W4AFP8-SGL-TP8/sha256-d11837e869090731b1420553bb321ac596b47e92c498bf36890d2963b4be85b1.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.2-W4AFP8-SGL-TP8/sha256-db6f4e8ffd0324fcc3b2c3ef51ec2a4735b888bd9293057295d9161c9585bf38.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.2-W4AFP8-SGL-TP8/sha256-ff35ebb9cbf87c28145635ab348155274adb2d4be584da9dcde7be58a0493a70.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-PD-W4AFP8/sha256-1229cea053163a5e524690135232765de384ba00076b7675044a3f5470937569.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x3-W4AFP8-gpu04/sha256-6dacc0c5300babc48ccef99cc86c9cfdea6b8cae1603f21c0c567e684cb0fcb4.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8-V12Q8-gpu04-3B1L/sha256-6ce091c9c12d2024263fa54d3ccc2a9a54ecf04d13de203989ed0b1fe344ff1a.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8-V12Q8/sha256-08a56ab2437cd75ba613c8f4dc6022747e59311b571844b0d3da42003188911a.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8-V12Q8/sha256-1e6c6d128cd22ebaa49f58a9b2e0cd612e32d41b1c5220a30b9b5959da1c3bd8.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8-V12Q8/sha256-2d10ba2c3dbcf021ccf888f180c23454c3209736f00836093c583af0f2f742df.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8-V12Q8/sha256-309c07af98ff96349716dde078158ee021cf0eed33cd8690aa638f2e61546dd1.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8-V12Q8/sha256-589665319589566bc3a9fd6ece1e068bd07f131604e3399cda4581e548759f9f.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8-V12Q8/sha256-904054f502ccdb2f913d6b80f156ea658b8bc5cb6f8af06082723581d62a45c0.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8-V8KdaCanary/sha256-2a4865b227a6908f5a50e20c3f5e7a4e8222c2c6da0d25359b11e78d86e9e1c0.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8-V8KdaCanary/sha256-9f1981bc7bec1477af24bf51bab2959e376cde8a350b35b95fe18d7fd8ac6329.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8-V8KdaCanary/sha256-c7c1bf4d82e137b8d2e0788f41cd6637b38bd08fdc74f38e87b4571ce0c8562e.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8/sha256-5745db6b0d3e4a4f1ff6872acbf90da254ef83ca834c0bfd4cffb86f540ff781.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8/sha256-a49d9c15e866c6f569655fb506a0c60cf97e70c01a6de580c1a4fac0a1e334be.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP2x4-W4AFP8/sha256-e3c487c72189010f5afadc486c8c04ffb3a49a4d485827844e7c8fd105729359.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-LongContext/sha256-8ab2a4520716cb06b6c3f6764ddbeeaeebdef0ebb89a82c235a598ee68a7a8de.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-W4AFP8-LongContext/sha256-09cbbffd508d7f0037f34fde22cbda57a45c950c1f91ac86ccff4e57cf7055fe.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-W4AFP8-LongContext/sha256-2115ee607d6292e31f95fe6399b8b881f93ba4cf7a7bb3b22732c14f4637d901.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-W4AFP8-LongContext/sha256-467f74f0d12c8bb05875dd8cc088731f84141300b12858e57b6257b188c87f98.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-W4AFP8-LongContext/sha256-62cf83d0849b19400640900fc19a892bba64de376948b024bedb53a9cdb0d5a6.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-W4AFP8-LongContext/sha256-7a64c33b10b7a420824a8c46973b36749ef0ba6a22fa5803c75100b8e77d3627.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-W4AFP8-LongContext/sha256-933f971ffdb2069a8e8d3519c7f613751fad4286f53300c31a1fa219628434ee.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-W4AFP8-LongContext/sha256-94580ae74c8a903cf3ca7c039d8e2465c05692bc7e283de6459eb9061ddb10a7.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-W4AFP8-LongContext/sha256-b4006c232e5d5820ebcd73789f2a2afd684071c11e43cc92512182b618e0045d.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-W4AFP8-LongContext/sha256-e8142ee2a1ef5340bcee2ec41e1d3e1b1fe49ed9b79fadd52521a6bc68b81bab.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-W4AFP8-LongContext/sha256-f77f4b5dd41f4e322d2194a3d0774235a2686c5d7105e24bc1b800b4a4842196.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4-W4AFP8/sha256-bcd313cf7117b82f0f850f9b93da06a4129a3073ae4a58c017a3723eb30a7255.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4/sha256-0844864e1ba1b477cd0e57a1f98e01bbfef9f3dd535e3b8bbbacf2cac97a570f.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4/sha256-2878b9c4c6db512a7538dc4e8981fd5acae72cdaace7794509f48161bcce08e3.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4/sha256-a2d3f073aa2f01864bb8eac72ba1f4292ad8391aebdc28e29b84fe8cde48afab.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4/sha256-b2d8b87cf185ff809f662ce276c2487da852e9903fe5fe0f0dbc3980af49f4ba.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4/sha256-d1cc22eb8a25890e42a090d2c309b5045cdf374e000ed7228d9394f36f7f96d1.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4/sha256-d76413cd231a4e871a515e4fa829c6510a374fe335e77fae3ea5a6dccf783909.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4/sha256-dac8e7bd277ba8f6dbf51201a859374f956e92d2546637e17c73608911e65bf4.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4/sha256-e5d80ab6e1a1188fdf8cd3e7bc2f74da5d4767da15b0644acf07dad08a3b461b.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/deepseek-v4.1-flash-1017-vllm-dep4x2/sha256-0faf0a037c662094be342a5c128fc531bc0145c869e27dc55bab7b1192d605e6.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/deepseek-v4.1-flash-1017-vllm-dep4x2/sha256-11928bb62184067aaec222cce18dae034696e29d285d66882258f2efd876e8aa.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/deepseek-v4.1-flash-1017-vllm-dep4x2/sha256-d4cbe817f102d7c06eb81da306030197a6ac731b7a05e0e952bc0f8725d121f9.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/deepseek-v4.1-flash-1017-vllm-dep4x2/sha256-ddd3773b7fac6b85c9697b7b54085c6e8e23340d73d41fefa40e94daa9976fce.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/deepseek-v4.1-flash-1017-vllm-dep4x2/sha256-f392013b5e0bf8a2574875df042e6745fe40cbd874793925772a687e61bf72a9.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/dsv4-flash-glm51/sha256-d085dcfc4ee0fbb13b183d52cf3a140cbc075e5e3de44fc039df961a4913ca4c.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/dsv4-qwen36-gemma4/sha256-52ef39d9746c0c4ac961c881c75efa2893257d2a10cb247f9af364302299a658.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/dsv4-qwen36-gemma4/sha256-795aab8598653d4f74e3826d662d35d0040a71bca6e6256e5e3646bd5738d5c8.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/dsv4-qwen36-gemma4/sha256-99892545ebf1f31c53b3239dc24e3ecf6a2add3366e70b3792496485c9b5e7b3.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/dsv4-qwen36-gemma4/sha256-c6ef1271ffdaed7e936b271d371da944644d63f0c277fe84e29582f334119fec.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/dsv4-qwen36-gemma4/sha256-cf11b98ccd81a738e051e8c743a67ded88af181648ab05d44d647409c5127d5e.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/dsv4-qwen38-glm51/sha256-0c1c6841eeaa837f2083660327b34c70df8c69501189f14508aa4fe052692e40.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/dsv4-qwen38-glm51/sha256-46edfb72e0d15618429cedde9fb527bc4d4c4c4073eac08099e854b43c44bc96.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/dsv4-qwen38-glm51/sha256-c27ed3b357f44673e4a84ef89f4625e1009de619d83ffdaae27c1265f676f4bb.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/glm-5.3-flash-vllm-pd2x2/sha256-6bcb69e3c65a4bdd4741c8d1ad6c3e45d3cf5b7295226c527c334626ebd64634.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/glm-5.3-flash-vllm-pd2x2/sha256-b293e27a110083d437934040a46913f59269ed9ea822583691a4614acfc31317.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/pack-glm-53-flash-pd2-long/sha256-6a4001e90fd5fdfea26d999f23e6db2d3ef315b0e6d0d1388e3481c5550d2f18.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/pack-glm-53-flash-pd2-long/sha256-c9c477286e5132f5ff0ddb2cce5187ce1db6028108ae52a959f68f264faefbac.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/pack-small-models/sha256-4f4c6c18ad2b9f877dc5144c67a61a403314a219b10b357db81fb7688cd61140.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/pack-small-models/sha256-b6eeef7569051d07578968f852d57edeec4ddecbb72e1930e03def3add6dec5e.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/pack-small-models/sha256-bbc809427267b2efa784a2e51c65ac8f4f3d1efdd6ff28ca2a43c15dcff91118.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/pack-small-models/sha256-f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/qwen35-dsv4-flash/sha256-11da948ba44faae3f0fd7419197495fe82cbeb221bec5f5f03ea6caf580e9964.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/qwen35-dsv4-flash/sha256-14ae94e403ce6de638054b6421f105ab01563521aa150e605440b92e71bfea0f.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/qwen35-dsv4-flash/sha256-5be223d330932d118eb8ceee6414304af43c98d9a0f43b8195c8d86dfb77d000.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/qwen35-dsv4-flash/sha256-cb190fcba6b49ca2dd5092ed59e61cf1c26370aac50dc78416f8b50492858695.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/qwen35-dsv4-flash/sha256-d1cdff7016b9b1fef4ad1662678404eca67c07c4e2ca8993795a0f8dbe15af1c.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/qwen38-27b-abliterated-cc-1gpu/sha256-815dd63f872e42066ba4f7ff0e5dacb0947d6d8de09c5821675e11c8b54d6102.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/qwen38-27b-abliterated-cc-1gpu/sha256-81d8c1265b5132c716a8a78c47fa78ce5f1a2a6fcd0170079c85fcba9c80b832.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/qwen38-27b-abliterated-cc-1gpu/sha256-91214155335ad44fcc4f0cd091dd5bb85c5e10172a1c74bc006ff2e55ed6fddd.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/qwen38-27b-abliterated-cc-1gpu/sha256-cd58c977f2fbb98e4a242fe83a5d2911355b78247c3dac875012534adc1e49d4.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/rotate-compose-manager-token/sha256-0d1263e5169ebacdb1da157857aafff9a5bb5645aabbd921b3bd7e18d60a8ee2.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-23e17f384a872c8fd7a378469ad18498ea804d3868e5509952523557b9e13868.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-2443fde49e26f83d931c443501544fa0c510c658360c45324190c3d243dfefa3.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-254ac8b3c655126390b6038d96e9c9e378f8e2421585a5fd0f46f211d6822cd4.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-2afeafa24b31df9e56923659f106d17f04c1a182c52d576768456c005811720f.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-320afade84f1606bda2c473ec0d09d3b6cd745038133bf353252f2683cc24eba.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-4d75088c7a9349c405f859ee84ba6a27d0c07a64ed30bcbcb444d20fc3777896.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-5cd125c74f2316ec2028691cf561df7f18fa4e9726b98d7133113ccef071ebdd.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-65724b385465af96a1062c2524cf78d791ebd54051d61e63008353a8f5416284.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-68b80451c141f21eab9f80302e60f48857ddf2d6304b485327c23abe8c9423b2.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-79f6fe9c746b5e1f7b4da882c49b434bdd1acbb603616266fc80d640361f6fd3.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-88e8371122f7a4039ebb24e680658c2df5e77a4cea5464180f3bcf1ea8b72552.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-9ee0d8a6353fb8200e5f43cc3b3b1de30d7aa07b08c7a5d93154be3d1641f379.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-a03816ba0c737f1ed438bd595bbd6fba6ed1657bff4283c02655e06f1729df60.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-a385f19a51054767b8be49a64ebc3111e0e62f721a861e54c78984b186904599.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-addbc5fc3d3c43a455f44178c1525dd21f6c84dedf26ed9b4c725ac384ee980d.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-b54823e53b28f662f7066da173b32e54a3d85663a76cf39137aab371b256cc71.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-c9bcfb9f090a984ec722aed2769f02c26eac54890388b16c784d3282c047d320.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-cb9040a3e32a0e9157baf26b804d95a3ec55b91d9ae87383e0acd4300490078e.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-ce39ea4cfe0ddf4dc2e4fbb96b6c66ab9f72954444d5419b196d06940db5e297.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-d3f4100b84116659babfc6ce21e38c3f4af1bfaf737141ba8a0b2c5d98fa3de3.md": "qualified-pass",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-dfac289866183c8fdd21606a0c431f7a5e8b240f2aeeb939461b823aec9541ac.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-e2f4aac22eeaa63d21764d93a73fd067613f348a0487c4f4e0414a21507526dc.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-f146e3604ba9367781c41aea6d34199213ea2ac6537867b338817bd69dab1615.md": "leaks",
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-f5455af6fbf7763f0aaefd6a6aa31fd3632526aa2b3918dd6c11a560410eb6f8.md": "qualified-pass",
+  "os/sha256-3bb7d262416f47db06855d7b7cf7d380538747206014b3c0adcddfef9b7c4ef2.md": "qualified-pass",
+  "os/sha256-91fd5d69ccee3e5ea4f2aeb8c9b632c4358c4ecfc29ba1aa6fb1e402af209829.md": "qualified-pass",
+  "os/sha256-9b69bb1698bacbb6985409a2c272bcb892e09cdcea63d5399c6768b67d3ff677.md": "private",
+  "os/sha256-a6eafc5f007f642d8ea90c7fa8881f1e6715720ccb531941a28218f4f26d7b02.md": "qualified-pass"
+ },
+ "exposure": {
+  "images/docker.io/lmsysorg/sglang/sha256-8ece90ad52faa8b56149f0117227d9009db34513213e35990da468aeb6fe0b75.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service running this image is written verbatim to the container log at INFO, which the deploying recipe enrolls for collection and ships to a telemetry backend, and every image it generates is saved to the container's disk and never deleted; this happens on every request, unconditionally, at the deployed flags.",
+   "scope_kind": "image"
+  },
+  "images/docker.io/nearaidev/sglang/sha256-2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45.md": {
+   "scope": "conditional",
+   "summary": "FLUX image generation only (Qwen chat is not affected): each generated image, and each image sent in for editing, is also kept on the server's disk inside the confidential VM.",
+   "scope_kind": "image",
+   "scoped_by": "recipe"
+  },
+  "images/docker.io/nearaidev/sglang/sha256-6de632a5e9422be4b6e84e32cf475679c0f29c4bb6d58984d873ff9f7ba92a65.md": {
+   "scope": "conditional",
+   "summary": "Qwen models: when the model uses a tool and writes one of the tool's values in the wrong format (for example words where a number is expected), that value is copied into a server log that near.ai's telemetry collects. FLUX: each generated image is also kept on the server's disk.",
+   "scope_kind": "image"
+  },
+  "images/ghcr.io/phala-network/sglang/sha256-2488ca13aee77ffd24ba2181b1b05dcf5e1c76e6477002c7b2f074b44fa49193.md": {
+   "scope": "conditional",
+   "summary": "One model-written tool-argument value leaks per occurrence, and only when a tool parameter the schema types as a number receives a non-numeric value: that one value is printed to the engine's stdout at WARNING and shipped to telemetry.infra.near.ai.",
+   "scope_kind": "image"
+  },
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4/sha256-d1cc22eb8a25890e42a090d2c309b5045cdf374e000ed7228d9394f36f7f96d1.md": {
+   "scope": "conditional",
+   "summary": "One model-written tool-argument value leaks per occurrence, and only when a tool parameter the schema types as a number receives a non-numeric value: the glm47 parser this file selects prints that one value to engine stdout at WARNING and the log pipeline this file builds ships it unscrubbed to telemetry.infra.near.ai.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-glm53-fp8-tp4-r1",
+    "model-sg-glm53-fp8-tp4-r2"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/GLM-5.3-Flash-SGL-TP4/sha256-d76413cd231a4e871a515e4fa829c6510a374fe335e77fae3ea5a6dccf783909.md": {
+   "scope": "conditional",
+   "summary": "One model-written tool-argument value leaks per occurrence, and only when a tool parameter the schema types as a number receives a non-numeric value: the glm47 parser this file selects prints that one value to engine stdout at WARNING and the log pipeline this file builds ships it unscrubbed to telemetry.infra.near.ai, which this revision's memory-fraction and label edits do not touch.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-glm53-fp8-tp4-r1",
+    "model-sg-glm53-fp8-tp4-r2"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/pack-small-models/sha256-4f4c6c18ad2b9f877dc5144c67a61a403314a219b10b357db81fb7688cd61140.md": {
+   "scope": "conditional",
+   "summary": "Qwen models: when the model writes a tool-call value that does not fit the type the tool expects (for example text where a number belongs), that value is copied into a server log that is sent to near.ai's telemetry. FLUX: each generated image is also kept on the server's disk.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-qwen36-35b-a3b-fp8-tp1-r1",
+    "model-sg-qwen38-27b-fp8-tp1-coloc",
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/pack-small-models/sha256-b6eeef7569051d07578968f852d57edeec4ddecbb72e1930e03def3add6dec5e.md": {
+   "scope": "conditional",
+   "summary": "FLUX image generation only: each generated image, and each image sent in for editing, is also kept on the server's disk inside the confidential VM. Chat with the Qwen and GLM models is not affected.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/pack-small-models/sha256-bbc809427267b2efa784a2e51c65ac8f4f3d1efdd6ff28ca2a43c15dcff91118.md": {
+   "scope": "conditional",
+   "summary": "Qwen models: when the model writes a tool-call value that does not fit the type the tool expects (for example text where a number belongs), that value is copied into a server log that is sent to near.ai's telemetry. FLUX: each generated image is also kept on the server's disk.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-qwen36-35b-a3b-fp8-tp1-r1",
+    "model-sg-qwen38-27b-fp8-tp1-coloc",
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/pack-small-models/sha256-f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4.md": {
+   "scope": "conditional",
+   "summary": "FLUX image generation only: each generated image, and each image sent in for editing, is also kept on the server's disk inside the confidential VM. Chat with the Qwen and GLM models, and the privacy filter this revision rebuilt, are not affected.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-23e17f384a872c8fd7a378469ad18498ea804d3868e5509952523557b9e13868.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-2443fde49e26f83d931c443501544fa0c510c658360c45324190c3d243dfefa3.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-254ac8b3c655126390b6038d96e9c9e378f8e2421585a5fd0f46f211d6822cd4.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-2afeafa24b31df9e56923659f106d17f04c1a182c52d576768456c005811720f.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-320afade84f1606bda2c473ec0d09d3b6cd745038133bf353252f2683cc24eba.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-65724b385465af96a1062c2524cf78d791ebd54051d61e63008353a8f5416284.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-68b80451c141f21eab9f80302e60f48857ddf2d6304b485327c23abe8c9423b2.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-79f6fe9c746b5e1f7b4da882c49b434bdd1acbb603616266fc80d640361f6fd3.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-88e8371122f7a4039ebb24e680658c2df5e77a4cea5464180f3bcf1ea8b72552.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by the small-models otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-9ee0d8a6353fb8200e5f43cc3b3b1de30d7aa07b08c7a5d93154be3d1641f379.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-a03816ba0c737f1ed438bd595bbd6fba6ed1657bff4283c02655e06f1729df60.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-addbc5fc3d3c43a455f44178c1525dd21f6c84dedf26ed9b4c725ac384ee980d.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-b54823e53b28f662f7066da173b32e54a3d85663a76cf39137aab371b256cc71.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk, on every image request, unconditionally and confined to FLUX users; on the glm-5-3-flash-long CVM this ran from 2026-10-23T18:50:49Z to 2026-10-24T04:15:10Z and no serving container of this revision exists there today.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-c9bcfb9f090a984ec722aed2769f02c26eac54890388b16c784d3282c047d320.md": {
+   "scope": "conditional",
+   "summary": "When the model writes a tool-call value that does not fit the type the tool expects (for example text where a number belongs), that value is copied into a server log that is sent to near.ai's telemetry.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-qwen38-27b-fp8-tp1-coloc"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-cb9040a3e32a0e9157baf26b804d95a3ec55b91d9ae87383e0acd4300490078e.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-ce39ea4cfe0ddf4dc2e4fbb96b6c66ab9f72954444d5419b196d06940db5e297.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-dfac289866183c8fdd21606a0c431f7a5e8b240f2aeeb939461b823aec9541ac.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by the small-models otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-e2f4aac22eeaa63d21764d93a73fd067613f348a0487c4f4e0414a21507526dc.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  },
+  "manifests/nearai/cvm-compose-files/prod/small-models/sha256-f146e3604ba9367781c41aea6d34199213ea2ac6537867b338817bd69dab1615.md": {
+   "scope": "wholesale",
+   "summary": "Every prompt a user sends to the FLUX image-generation service in this file is written verbatim to its log at INFO and shipped by this file's otelcol pipeline, unredacted, to near.ai's telemetry backend at telemetry.infra.near.ai, and every image it generates is saved to that container's disk and never deleted; this happens on every image request, unconditionally, and is confined to FLUX users, since chat requests to the other models in this file do not pass through that service.",
+   "scope_kind": "recipe",
+   "services": [
+    "model-sg-flux2-klein-4b-tp1"
+   ]
+  }
+ },
+ "incidents": {
+  "incidents/2026-11-06-nearai-sglang.md": {
+   "status": "closed",
+   "summary": "Between 6 and 8 November 2026, an attacker ran code inside one near.ai server through a flaw in its SGLang engine and could see requests in progress there, encrypted ones included; near.ai says it is fixed.",
+   "scope": [
+    {
+     "kind": "provider",
+     "id": "nearai"
+    }
+   ],
+   "window": {
+    "from": "2026-11-06",
+    "to": "2026-11-08"
+   },
+   "sources": [
+    "https://near.ai/blog/security-incident-report-sglang-vulnerability",
+    "https://github.com/nearai/cvm-compose-files/commit/ab7eeee2e3b480d4f5644d7988586e8f5765a969",
+    "https://github.com/nearai/cvm-compose-files/commit/3ea271967dc297e0a2b7a3c37a00c55f8bab55b6",
+    "https://github.com/nearai/cvm-compose-files/commit/dc31c385e99d5caaa04acfd8b426bf4943ef46b5",
+    "https://github.com/nearai/cvm-compose-files/commit/48310b813d207170247786a50265485967e76b14",
+    "https://github.com/nearai/cvm-compose-files/commit/aeef5070890ff8447c98db0afbce997edc529019",
+    "https://labs.cloudsecurityalliance.org/research/csa-research-note-near-ai-sglang-confidential-inference-brea/"
+   ]
+  }
+ }
+}

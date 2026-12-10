@@ -24,7 +24,6 @@ struct ProviderPresetSection: View {
                 } label: {
                     WhereRow(
                         glyph: glyph(for: preset),
-                        glyphTint: Color.accentColor,
                         title: preset.name.lowercased(),
                         showsE2EETag: preset.claimsEndToEndEncryption,
                         caption: WhereProviderPresentation.presetCaption(for: preset),
@@ -39,7 +38,6 @@ struct ProviderPresetSection: View {
             } label: {
                 WhereRow(
                     glyph: "server.rack",
-                    glyphTint: Color.accentColor,
                     title: "custom",
                     caption: "any endpoint serving /v1/chat/completions",
                     isSelected: form.selectedPresetName.isEmpty

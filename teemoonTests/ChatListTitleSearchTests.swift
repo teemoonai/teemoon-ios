@@ -68,10 +68,62 @@ struct ChatListTitleSearchTests {
         #expect(shown.map(\.chat) == [camera, zebra, opera, untitled, groceries])
     }
 
+    /// A chat with no stored title and no user text has no title to match: "image"/"untitled" are not its words.
     @Test func aChatWithNoTitleIsMatchedOnlyByTheIndex() {
-        #expect(rows("groceries", hits: [(untitled.id, "\(open)groceries\(close) list")]).map(\.chat)
-                == [groceries, untitled])
+        let searchTitle: (Chat) -> String? = { ChatListTitleSearch.searchTitle(stored: $0.title, firstUserText: nil) }
+        let shown = ChatListTitleSearch.rows(list, id: \.id, title: searchTitle, query: "groceries",
+                                             hits: [(untitled.id, "\(open)groceries\(close) list")])
+        #expect(shown.map(\.chat) == [groceries, untitled])
+        #expect(ChatListTitleSearch.rows(list, id: \.id, title: searchTitle, query: "untitled", hits: []).isEmpty)
+        #expect(ChatListTitleSearch.rows(list, id: \.id, title: searchTitle, query: "image", hits: []).isEmpty)
         #expect(rows("nothing here", hits: []).isEmpty)
+    }
+
+    // MARK: - The displayed title (pm features/chat-titles.md, 2026-11-30; Android ChatListTitleSearchTest)
+
+    private let fresh = Chat(title: nil)
+    private func searchTitle(_ chat: Chat, first: String?) -> String? {
+        ChatListTitleSearch.searchTitle(stored: chat.title, firstUserText: first)
+    }
+
+    /// A never-renamed chat stores no title; it is found by the words its row shows: first line, 60 characters.
+    @Test func aNeverRenamedChatIsFoundByItsFirstWords() throws {
+        let first = "Why is the sky blue?\nOne sentence."
+        #expect(searchTitle(fresh, first: first) == "Why is the sky blue?")
+        let shown = ChatListTitleSearch.rows([fresh] + list, id: \.id,
+                                             title: { $0 == fresh ? searchTitle($0, first: first) : $0.title },
+                                             query: "SKY BLUE", hits: [])
+        #expect(shown.map(\.chat) == [fresh])
+        let marked = try #require(shown.first?.markedTitle)
+        #expect(ChatSearchHighlight.segments(marked).filter(\.isMatch).map { $0.text.lowercased() } == ["sky blue"])
+
+        let long = String(repeating: "a", count: 80) + "\nsecond line"
+        #expect(searchTitle(fresh, first: long) == String(repeating: "a", count: 60))
+        #expect(ChatListTitleSearch.rows([fresh], id: \.id, title: { searchTitle($0, first: long) },
+                                         query: "second line", hits: []).isEmpty)
+        // Leading blank lines are not the first line; the line itself is kept as Android cuts it.
+        #expect(searchTitle(fresh, first: "\n  \n  hello there \nmore") == "hello there ")
+    }
+
+    /// A renamed chat matches its new name; its old first words are found only where a message holds them.
+    @Test func aRenamedChatIsFoundByItsNewNameAndNotByTheOldOne() {
+        let renamed = Chat(title: "lisbon weekend")
+        let first = "Why is the sky blue?"
+        #expect(searchTitle(renamed, first: first) == "lisbon weekend")
+        let title: (Chat) -> String? = { searchTitle($0, first: first) }
+        #expect(ChatListTitleSearch.rows([renamed], id: \.id, title: title, query: "lisbon", hits: []).map(\.chat) == [renamed])
+        #expect(ChatListTitleSearch.rows([renamed], id: \.id, title: title, query: "sky blue", hits: []).isEmpty)
+        // Cleared (no stored title): the first words are its title again.
+        #expect(ChatListTitleSearch.rows([fresh], id: \.id, title: title, query: "sky blue", hits: []).map(\.chat) == [fresh])
+    }
+
+    /// A stored title (imported, generated, renamed) wins; a chat with no user text has no title.
+    @Test func aStoredTitleStillWinsAndAChatWithNoTextHasNone() {
+        #expect(ChatListTitleSearch.searchTitle(stored: "trip to Montréal", firstUserText: "hello") == "trip to Montréal")
+        #expect(ChatListTitleSearch.searchTitle(stored: "  ", firstUserText: "hello") == "hello")
+        #expect(ChatListTitleSearch.searchTitle(stored: nil, firstUserText: nil) == nil)
+        #expect(ChatListTitleSearch.searchTitle(stored: "", firstUserText: nil) == nil)
+        #expect(ChatListTitleSearch.searchTitle(stored: nil, firstUserText: " \n ") == nil)
     }
 
     @Test func aRowMatchingTitleAndMessageKeepsBothHighlights() throws {

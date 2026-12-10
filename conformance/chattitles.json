@@ -1,0 +1,340 @@
+{
+  "fixtureClass" : "chattitles",
+  "kitVersion" : "0.1.0",
+  "sourceOfTruth" : "teemoon-ios",
+  "vectors" : {
+    "prompt" : {
+      "cut" : 1500,
+      "examples" : [
+        {
+          "firstReply" : "Start in Alfama.",
+          "firstUserText" : "  two days in lisbon?  ",
+          "name" : "text",
+          "user" : "two days in lisbon?\n\n---\n\nStart in Alfama."
+        },
+        {
+          "firstReply" : "A red bicycle.",
+          "firstUserText" : "",
+          "name" : "image-only",
+          "user" : "[image]\n\n---\n\nA red bicycle."
+        },
+        {
+          "firstReply" : "<think>rayleigh</think>Rayleigh scattering.",
+          "firstUserText" : "why is the sky blue",
+          "name" : "reasoning-removed",
+          "user" : "why is the sky blue\n\n---\n\nRayleigh scattering."
+        },
+        {
+          "firstReply" : "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "firstUserText" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "name" : "cut",
+          "user" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n---\n\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ],
+      "imageOnly" : "[image]",
+      "maxTokens" : 24,
+      "separator" : "\n\n---\n\n",
+      "system" : "Write a title for this chat in at most 6 words. Use the language the user wrote in. Lowercase. No quotes, no emoji, no ending punctuation. Reply with the title only."
+    },
+    "rules" : {
+      "prompt" : "messages: [{system: prompt.system}, {user: firstUserText trimmed (\"[image]\" when empty), cut to prompt.cut characters, + prompt.separator + the first reply's answer with <think> removed, cut to prompt.cut characters}]. max_tokens prompt.maxTokens. No tools, no images, no user system prompt.",
+      "sanitise" : "1) Drop <think>…</think>; a reply with no answer after it is no title (reasoning never becomes the title). 2) The first non-empty line, trimmed. 3) Drop a leading \"chat title:\", \"title:\" or \"subject:\" (any case), then leading #, -, *, > and spaces. 4) Trim surrounding \" ' “ ” ‘ ’ 「 」 « » ` * _ and whitespace. 5) Remove every scalar with the Unicode Emoji property above U+00FF, emoji modifiers, U+FE00–FE0F, U+200D and U+20E3. 6) Collapse whitespace to one space; drop trailing . ! ? : ; , … and spaces; trim step 4's set again. 7) Lowercase. 8) If it has no space and is longer than 60 characters: no title. 9) With spaces: the first 6 words; without: the first 20 characters. Then at most 60 characters: words up to the first that would pass 60. 10) No letter or digit, or exactly title / untitled / new chat / chat / image: no title.",
+      "trigger" : "Request a title only when the turn ended complete, it is the thread's first completed reply, the thread has no stored title text and no source (a title with no source reads as imported), the setting is on, the send policy would send without asking or blocking, and no title was tried for this thread since launch.",
+      "write" : "A generated title is stored, with source generated, only when at write time the thread has no title text and no effective source. Otherwise nothing changes (manual and imported win, and so does an earlier generated title)."
+    },
+    "sanitise" : [
+      {
+        "name" : "plain",
+        "reply" : "two days in lisbon",
+        "title" : "two days in lisbon"
+      },
+      {
+        "name" : "capitalised",
+        "reply" : "Two Days In Lisbon",
+        "title" : "two days in lisbon"
+      },
+      {
+        "name" : "quoted",
+        "reply" : "\"Lisbon Weekend Plan\"",
+        "title" : "lisbon weekend plan"
+      },
+      {
+        "name" : "label-and-period",
+        "reply" : "Title: Lisbon weekend plan.",
+        "title" : "lisbon weekend plan"
+      },
+      {
+        "name" : "chat-title-label",
+        "reply" : "CHAT TITLE: Lisbon weekend",
+        "title" : "lisbon weekend"
+      },
+      {
+        "name" : "heading",
+        "reply" : "## Lisbon weekend",
+        "title" : "lisbon weekend"
+      },
+      {
+        "name" : "list-mark",
+        "reply" : "- lisbon trip",
+        "title" : "lisbon trip"
+      },
+      {
+        "name" : "bold",
+        "reply" : "  **Lisbon weekend**  ",
+        "title" : "lisbon weekend"
+      },
+      {
+        "name" : "guillemets",
+        "reply" : "«Week-end à Lisbonne»",
+        "title" : "week-end à lisbonne"
+      },
+      {
+        "name" : "reasoning-then-title",
+        "reply" : "<think>the user wants lisbon</think>\nLisbon weekend",
+        "title" : "lisbon weekend"
+      },
+      {
+        "name" : "reasoning-only",
+        "reply" : "<think>still thinking about lisbon"
+      },
+      {
+        "name" : "empty",
+        "reply" : ""
+      },
+      {
+        "name" : "whitespace",
+        "reply" : "   \n  "
+      },
+      {
+        "name" : "flag-and-castle",
+        "reply" : "🇵🇹 Lisbon weekend 🏰",
+        "title" : "lisbon weekend"
+      },
+      {
+        "name" : "emoji-only",
+        "reply" : "😀😀"
+      },
+      {
+        "name" : "keycap",
+        "reply" : "1️⃣ lisbon tips",
+        "title" : "1 lisbon tips"
+      },
+      {
+        "name" : "nine-words",
+        "reply" : "Planning a relaxed two day trip around Lisbon Portugal",
+        "title" : "planning a relaxed two day trip"
+      },
+      {
+        "name" : "cjk",
+        "reply" : "里斯本两日游",
+        "title" : "里斯本两日游"
+      },
+      {
+        "name" : "cjk-long",
+        "reply" : "关于里斯本两日游的详细行程安排和美食推荐以及交通",
+        "title" : "关于里斯本两日游的详细行程安排和美食推荐"
+      },
+      {
+        "name" : "url",
+        "reply" : "https://example.com/very/long/path/that/goes/on/and/on/forever/and/ever"
+      },
+      {
+        "name" : "untitled",
+        "reply" : "Untitled"
+      },
+      {
+        "name" : "new-chat",
+        "reply" : "New chat."
+      },
+      {
+        "name" : "first-line-only",
+        "reply" : "Lisbon weekend\nHere is why I chose this title.",
+        "title" : "lisbon weekend"
+      },
+      {
+        "name" : "bangs",
+        "reply" : "Lisbon weekend!!!",
+        "title" : "lisbon weekend"
+      },
+      {
+        "name" : "symbols-kept",
+        "reply" : "C++ vs Rust",
+        "title" : "c++ vs rust"
+      },
+      {
+        "name" : "digits",
+        "reply" : "1984",
+        "title" : "1984"
+      },
+      {
+        "name" : "punctuation-only",
+        "reply" : "...!!!"
+      },
+      {
+        "name" : "sixty-cap",
+        "reply" : "supercalifragilistic expialidocious antidisestablishmentarianism pneumonoultramicroscopic word list",
+        "title" : "supercalifragilistic expialidocious"
+      }
+    ],
+    "trigger" : [
+      {
+        "completedReplies" : 1,
+        "name" : "first-reply",
+        "request" : true,
+        "sendClear" : true,
+        "settingOn" : true,
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 2,
+        "name" : "second-reply",
+        "request" : false,
+        "sendClear" : true,
+        "settingOn" : true,
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 1,
+        "name" : "failed",
+        "request" : false,
+        "sendClear" : true,
+        "settingOn" : true,
+        "triedThisLaunch" : false,
+        "turnEnd" : "failed"
+      },
+      {
+        "completedReplies" : 1,
+        "name" : "cancelled",
+        "request" : false,
+        "sendClear" : true,
+        "settingOn" : true,
+        "triedThisLaunch" : false,
+        "turnEnd" : "cancelled"
+      },
+      {
+        "completedReplies" : 1,
+        "name" : "imported-title-no-source",
+        "request" : false,
+        "sendClear" : true,
+        "settingOn" : true,
+        "storedTitle" : "Two days in Lisbon",
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 1,
+        "name" : "manual",
+        "request" : false,
+        "sendClear" : true,
+        "settingOn" : true,
+        "source" : "manual",
+        "storedTitle" : "my trip",
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 1,
+        "name" : "manual-cleared",
+        "request" : false,
+        "sendClear" : true,
+        "settingOn" : true,
+        "source" : "manual",
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 1,
+        "name" : "already-generated",
+        "request" : false,
+        "sendClear" : true,
+        "settingOn" : true,
+        "source" : "generated",
+        "storedTitle" : "lisbon weekend",
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 1,
+        "name" : "whitespace-title-no-source",
+        "request" : true,
+        "sendClear" : true,
+        "settingOn" : true,
+        "storedTitle" : "  ",
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 1,
+        "name" : "setting-off",
+        "request" : false,
+        "sendClear" : true,
+        "settingOn" : false,
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 1,
+        "name" : "send-would-ask",
+        "request" : false,
+        "sendClear" : false,
+        "settingOn" : true,
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 1,
+        "name" : "tried-this-launch",
+        "request" : false,
+        "sendClear" : true,
+        "settingOn" : true,
+        "triedThisLaunch" : true,
+        "turnEnd" : "complete"
+      }
+    ],
+    "write" : [
+      {
+        "generated" : "lisbon weekend",
+        "name" : "untitled-chat",
+        "resultSource" : "generated",
+        "resultTitle" : "lisbon weekend"
+      },
+      {
+        "generated" : "lisbon weekend",
+        "name" : "manual-wins",
+        "source" : "manual",
+        "storedTitle" : "my trip"
+      },
+      {
+        "generated" : "lisbon weekend",
+        "name" : "manual-cleared-wins",
+        "source" : "manual"
+      },
+      {
+        "generated" : "lisbon weekend",
+        "name" : "imported-wins",
+        "source" : "imported",
+        "storedTitle" : "Two days in Lisbon"
+      },
+      {
+        "generated" : "lisbon weekend",
+        "name" : "legacy-import-wins",
+        "storedTitle" : "Two days in Lisbon"
+      },
+      {
+        "generated" : "lisbon trip",
+        "name" : "first-generated-stays",
+        "source" : "generated",
+        "storedTitle" : "lisbon weekend"
+      },
+      {
+        "generated" : "lisbon weekend",
+        "name" : "empty-title-no-source",
+        "resultSource" : "generated",
+        "resultTitle" : "lisbon weekend",
+        "storedTitle" : ""
+      }
+    ]
+  }
+}

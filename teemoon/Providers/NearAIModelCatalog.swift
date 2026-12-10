@@ -339,9 +339,8 @@ enum NearAIModelCatalog {
         for m in live where !isNonChat(m.id) {
             let key = m.id.lowercased()
             guard seen.insert(key).inserted else { continue }
-            // The directory, never a rule. These are deployment hostnames:
-            // `deepseek-ai/DeepSeek-V4-Flash` is served by `dsv4-flash`, and one
-            // host serves two ids, so nothing can compute them.
+            // The directory, never a rule: hosts are deployment names, one host
+            // can serve two ids, and a host goes when its model does.
             var direct: String?
             if confidentiality(forID: m.id) == .teeOwn {
                 direct = (await EndpointDirectory.shared.directBase(forModel: m.id))?.absoluteString

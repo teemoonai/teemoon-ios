@@ -2,14 +2,13 @@
 //  E2EEPeer.swift
 //  teemoon
 //
-//  Implements the near.ai E2EE v2 protocol on top of XChaChaPoly.
+//  near.ai E2EE v3 on top of XChaChaPoly (docs/E2EE_V3.md). Requests bind each field to its label and the reply
+//  key (E2EEV3.swift); replies use the same envelope with empty AAD.
 //
-//  Protocol: https://docs.near.ai/cloud/guides/e2ee-chat-completions/
-//
-//  Encryption (E2EEEnvelope):
+//  Envelope (E2EEEnvelope):
 //    1. Ephemeral X25519 ECDH → shared secret
 //    2. HKDF-SHA256(shared, info: "ed25519_encryption") → 32-byte key
-//    3. XChaCha20-Poly1305 (see XChaChaPoly.swift)
+//    3. XChaCha20-Poly1305 (see XChaChaPoly.swift), AAD = the v3 field AAD for a request field, empty for a reply
 //    4. Wire format: ephemeral_pub (32) || nonce (24) || ciphertext+tag
 //
 //  Ed25519→X25519 conversion (Ed25519ToX25519 + Fe) uses GF(2^255-19)
@@ -32,6 +31,8 @@ final class E2EEPeer: @unchecked Sendable {
     let agreementKey: Curve25519.KeyAgreement.PrivateKey
     /// Model's X25519 public key (converted from Ed25519).
     let modelX25519PubKey: Curve25519.KeyAgreement.PublicKey
+    /// The v3 request AAD over this peer's reply key: the key in X-Client-Pub-Key.
+    let requestAAD: E2EERequestAAD
 
     /// Ed25519 public key hex for the X-Client-Pub-Key header.
     var clientPubKeyHex: String {
@@ -41,13 +42,18 @@ final class E2EEPeer: @unchecked Sendable {
     /// Model's Ed25519 public key hex for the X-Model-Pub-Key header.
     let modelPubKeyHex: String
 
-    init(modelEd25519PubKey: Data) throws {
-        self.signingKey = Curve25519.Signing.PrivateKey()
+    /// TEST SEAM: a fixed ephemeral key and nonce for the field at a JSON pointer (conformance/e2ee-v3.json).
+    /// nil, or a nil answer, draws fresh ones. Production never passes it.
+    typealias FieldSeal = (String) -> (Curve25519.KeyAgreement.PrivateKey, XChaChaPoly.Nonce)?
+
+    init(modelEd25519PubKey: Data, clientSigningKey: Curve25519.Signing.PrivateKey = .init()) throws {
+        self.signingKey = clientSigningKey
         self.agreementKey = try Ed25519ToX25519.privateKey(
             seed: signingKey.rawRepresentation
         )
         self.modelX25519PubKey = try Ed25519ToX25519.publicKey(edPub: modelEd25519PubKey)
         self.modelPubKeyHex = modelEd25519PubKey.hexString
+        self.requestAAD = try E2EERequestAAD(suite: .ed25519, replyPublicKey: clientSigningKey.publicKey.rawRepresentation)
     }
 
     /// TEST SEAM (internal): a peer around a raw X25519 model key, BYPASSING
@@ -63,28 +69,28 @@ final class E2EEPeer: @unchecked Sendable {
         )
         self.modelX25519PubKey = modelKey
         self.modelPubKeyHex = modelPubKeyHex
+        self.requestAAD = try E2EERequestAAD(suite: .ed25519, replyPublicKey: signingKey.publicKey.rawRepresentation)
     }
 
-    /// HTTP headers for E2EE requests.
+    /// HTTP headers for E2EE requests. The version is always E2EEV3.version: never compute it from a server answer.
     var headers: [String: String] {
         [
             "X-Signing-Algo": "ed25519",
             "X-Client-Pub-Key": clientPubKeyHex,
             "X-Model-Pub-Key": modelPubKeyHex,
-            "X-Encryption-Version": "2",
+            "X-Encryption-Version": E2EEV3.version,
             "X-Encrypt-All-Fields": "true",
+            "X-No-Aliasing": "true",
         ]
     }
 
-    /// Encrypts plaintext for the model. Returns hex-encoded wire format.
-    func encrypt(_ plaintext: String) throws -> String {
-        try E2EEEnvelope.seal(
-            plaintext: Data(plaintext.utf8),
-            recipientPubKey: modelX25519PubKey
-        ).hexString
+    /// Seals one request field for the model under its v3 label. Returns hex-encoded wire format.
+    func encrypt(_ plaintext: String, field label: E2EEFieldLabel) throws -> String {
+        try E2EEEnvelope.sealRequestField(Data(plaintext.utf8), to: modelX25519PubKey,
+                                          aad: requestAAD.field(label)).hexString
     }
 
-    /// Decrypts hex-encoded wire format from the model.
+    /// Decrypts one reply field (empty AAD). Strictness lives in `E2EEReplyOpener`.
     func decrypt(_ hex: String) throws -> String {
         let data = try Data(hexString: hex)
         let decrypted = try E2EEEnvelope.open(wireFormat: data, privateKey: agreementKey)
@@ -94,118 +100,124 @@ final class E2EEPeer: @unchecked Sendable {
         return text
     }
 
-    /// Encrypts every field near.ai's E2EE spec puts behind
-    /// `X-Encrypt-All-Fields: true`, which this client always sends.
-    ///
-    /// Per docs.near.ai/cloud/guides/e2ee-chat-completions, the flag covers, on
-    /// the request side: `tools[].function.{name, description, parameters}`,
-    /// `tool_choice.function.name`, message `name` and `refusal`, and
-    /// `tool_calls[].function.{name, arguments}`.
-    ///
-    /// This used to seal only `tools[].function.name`, which bought nothing:
-    /// `description` went out in the clear reading "Search the web for current,
-    /// real-time information…", so the gateway could identify the tool exactly
-    /// despite the encrypted name. Asserting the header while leaving the
-    /// fields it names in plaintext is the worst of both — it claims a property
-    /// it does not have.
-    ///
-    /// `parameters` is a JSON schema, not a string: the spec says to serialize
-    /// it and encrypt it whole, so that is what happens here.
-    func encryptRequestBody(_ body: Data) throws -> Data {
+    /// Seals every request field the v3 table names (docs/E2EE_V3.md), each under its own label. A protected field of
+    /// a type with no sealed form throws: never send it in the clear. "" and null go as they are.
+    /// Returns `body` unchanged when it is not a chat body; the transport refuses that (nothing sealed, nothing sent).
+    func encryptRequestBody(_ body: Data, sealing seam: FieldSeal? = nil) throws -> Data {
         guard var json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
               let messages = json["messages"] as? [[String: Any]]
         else { return body }
 
-        let encrypted: [[String: Any]] = try messages.map { msg in
+        func seal(_ text: String, _ label: E2EEFieldLabel, at pointer: String) throws -> String {
+            let fixed = seam?(pointer)
+            return try E2EEEnvelope.sealRequestField(Data(text.utf8), to: modelX25519PubKey, aad: requestAAD.field(label),
+                                                     ephemeral: fixed?.0, nonce: fixed?.1).hexString
+        }
+        func sealJSON(_ value: Any, _ label: E2EEFieldLabel, at pointer: String) throws -> String {
+            let data = try JSONSerialization.data(withJSONObject: value,
+                                                  options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed])
+            return try seal(String(decoding: data, as: UTF8.self), label, at: pointer)
+        }
+        func sealString(_ object: inout [String: Any], _ key: String, _ label: E2EEFieldLabel, at path: String) throws {
+            switch object[key] {
+            case nil, is NSNull: return
+            case let text as String: if !text.isEmpty { object[key] = try seal(text, label, at: "\(path)/\(key)") }
+            default: throw E2EEError.unsealableContent
+            }
+        }
+        func objectField(_ object: [String: Any], _ key: String) throws -> [String: Any]? {
+            switch object[key] {
+            case nil, is NSNull: return nil
+            case let o as [String: Any]: return o
+            default: throw E2EEError.unsealableContent
+            }
+        }
+        func sealFunction(_ fn: [String: Any], name: E2EEFieldLabel, arguments: E2EEFieldLabel?,
+                          at path: String) throws -> [String: Any] {
+            var f = fn
+            try sealString(&f, "name", name, at: path)
+            if let arguments { try sealString(&f, "arguments", arguments, at: path) }
+            return f
+        }
+
+        json["messages"] = try messages.enumerated().map { i, msg -> [String: Any] in
+            let path = "/messages/\(i)"
             var m = msg
             switch msg["content"] {
-            case let content as String:
-                if !content.isEmpty { m["content"] = try encrypt(content) }
+            case let text as String:
+                if !text.isEmpty { m["content"] = try seal(text, .messagesContent, at: "\(path)/content") }
             case let parts as [Any]:
-                // Text and image parts: serialized whole and sealed as one string, as near's SDK
-                // does (inference-sdk 4bb1de0, e2ee-chat.ts:271-273). Only a string was sealed
-                // before, so an array would have gone out in the clear.
-                guard let data = try? JSONSerialization.data(withJSONObject: parts, options: [.sortedKeys]),
-                      let text = String(data: data, encoding: .utf8)
-                else { throw E2EEError.unsealableContent }
-                m["content"] = try encrypt(text)
+                // Text and image parts are serialized whole and sealed as one string.
+                m["content"] = try sealJSON(parts, .messagesContent, at: "\(path)/content")
             case nil, is NSNull:
                 break
             default:
                 throw E2EEError.unsealableContent
             }
-            // `name` identifies the speaker and `refusal` is model-authored
-            // prose; the spec lists both.
-            if let name = msg["name"] as? String, !name.isEmpty {
-                m["name"] = try encrypt(name)
+            try sealString(&m, "reasoning_content", .messagesReasoningContent, at: path)
+            try sealString(&m, "reasoning", .messagesReasoning, at: path)
+            try sealString(&m, "name", .messagesName, at: path)
+            try sealString(&m, "refusal", .messagesRefusal, at: path)
+            if var audio = try objectField(msg, "audio") {
+                try sealString(&audio, "data", .messagesAudioData, at: "\(path)/audio")
+                m["audio"] = audio
             }
-            if let refusal = msg["refusal"] as? String, !refusal.isEmpty {
-                m["refusal"] = try encrypt(refusal)
-            }
-            // Encrypt tool_calls[].function.name and .arguments.
-            if let toolCalls = msg["tool_calls"] as? [[String: Any]] {
-                m["tool_calls"] = try toolCalls.map { tc in
-                    var t = tc
-                    if var fn = tc["function"] as? [String: Any] {
-                        if let name = fn["name"] as? String, !name.isEmpty {
-                            fn["name"] = try encrypt(name)
-                        }
-                        if let args = fn["arguments"] as? String, !args.isEmpty {
-                            fn["arguments"] = try encrypt(args)
-                        }
-                        t["function"] = fn
+            switch msg["tool_calls"] {
+            case nil, is NSNull: break
+            case let calls as [Any]:
+                m["tool_calls"] = try calls.enumerated().map { j, raw -> [String: Any] in
+                    guard var call = raw as? [String: Any] else { throw E2EEError.unsealableContent }
+                    if let fn = try objectField(call, "function") {
+                        call["function"] = try sealFunction(fn, name: .toolCallName, arguments: .toolCallArguments,
+                                                            at: "\(path)/tool_calls/\(j)/function")
                     }
-                    return t
+                    return call
                 }
+            default: throw E2EEError.unsealableContent
+            }
+            if let fn = try objectField(msg, "function_call") {
+                m["function_call"] = try sealFunction(fn, name: .messageFunctionCallName,
+                                                      arguments: .messageFunctionCallArguments, at: "\(path)/function_call")
             }
             return m
         }
-        json["messages"] = encrypted
 
-        // Tool definitions: name, description, and the parameters schema.
-        if let tools = json["tools"] as? [[String: Any]] {
-            json["tools"] = try tools.map { tool in
-                var t = tool
-                if var fn = tool["function"] as? [String: Any] {
-                    if let name = fn["name"] as? String, !name.isEmpty {
-                        fn["name"] = try encrypt(name)
+        // Tool definitions: name, description, and the parameters schema serialized whole (key-by-key would leave
+        // its shape readable, which is most of what it discloses).
+        switch json["tools"] {
+        case nil, is NSNull: break
+        case let tools as [Any]:
+            json["tools"] = try tools.enumerated().map { i, raw -> [String: Any] in
+                guard var tool = raw as? [String: Any] else { throw E2EEError.unsealableContent }
+                if var fn = try objectField(tool, "function") {
+                    let path = "/tools/\(i)/function"
+                    try sealString(&fn, "name", .toolName, at: path)
+                    try sealString(&fn, "description", .toolDescription, at: path)
+                    if let parameters = fn["parameters"], !(parameters is NSNull) {
+                        fn["parameters"] = try sealJSON(parameters, .toolParameters, at: "\(path)/parameters")
                     }
-                    if let description = fn["description"] as? String, !description.isEmpty {
-                        fn["description"] = try encrypt(description)
-                    }
-                    // Serialized whole, then encrypted as one string — the
-                    // schema is an object, and encrypting it key-by-key would
-                    // leave its shape (property names, required list) readable,
-                    // which is most of what it discloses.
-                    //
-                    // `.sortedKeys` so the ciphertext is not gratuitously
-                    // different per request for an identical schema.
-                    if let parameters = fn["parameters"] as? [String: Any], !parameters.isEmpty,
-                       let data = try? JSONSerialization.data(withJSONObject: parameters,
-                                                             options: [.sortedKeys]),
-                       let text = String(data: data, encoding: .utf8) {
-                        fn["parameters"] = try encrypt(text)
-                    }
-                    t["function"] = fn
+                    tool["function"] = fn
                 }
-                return t
+                return tool
             }
+        default: throw E2EEError.unsealableContent
         }
 
-        // tool_choice, when the caller pinned a specific function.
-        if var choice = json["tool_choice"] as? [String: Any],
-           var fn = choice["function"] as? [String: Any],
-           let name = fn["name"] as? String, !name.isEmpty {
-            fn["name"] = try encrypt(name)
-            choice["function"] = fn
+        // A named choice (an object); "auto"/"none" strings stay as they are.
+        if var choice = json["tool_choice"] as? [String: Any], let fn = try objectField(choice, "function") {
+            choice["function"] = try sealFunction(fn, name: .toolChoiceName, arguments: nil, at: "/tool_choice/function")
             json["tool_choice"] = choice
+        }
+        // The legacy named function choice: its name only.
+        if let fn = json["function_call"] as? [String: Any] {
+            json["function_call"] = try sealFunction(fn, name: .functionCallName, arguments: nil, at: "/function_call")
         }
 
         return try JSONSerialization.data(withJSONObject: json)
     }
 }
 
-enum E2EEError: Error, LocalizedError {
+enum E2EEError: Error, LocalizedError, Equatable {
     case invalidHex
     case invalidUTF8
     case invalidKeyLength
@@ -221,6 +233,10 @@ enum E2EEError: Error, LocalizedError {
     /// A message `content` that is neither a string, an array of parts nor null: there is no
     /// sealed form for it, so the request is not sent.
     case unsealableContent
+    /// A v3 request field was about to be sealed without the v3 field AAD (the v2 path). Nothing is sent.
+    case missingRequestAAD
+    /// A protected reply container of the wrong type (v3 strictness). The reply is refused, not shown.
+    case malformedReply(String)
 
     var errorDescription: String? {
         switch self {
@@ -231,29 +247,63 @@ enum E2EEError: Error, LocalizedError {
         case .decryptionFailed: "Decryption failed"
         case .encryptionFailed: "Encryption failed — the request was not sent"
         case .unsealableContent: "A message could not be sealed — the request was not sent"
+        case .missingRequestAAD: "A request field had no v3 binding — the request was not sent"
+        case .malformedReply(let path): "The encrypted answer is malformed at \(path)"
         }
     }
 }
 
+
 // MARK: - E2EE envelope (wire format)
 
-/// The near.ai v2 wire envelope: ephemeral-key hybrid encryption around
+/// The near.ai wire envelope: ephemeral-key hybrid encryption around
 /// XChaChaPoly. `ephemeral_pub (32) || nonce (24) || ciphertext+tag`.
 enum E2EEEnvelope {
 
+    /// No AAD: the reply side's envelope (tests seal model replies with it). Never use it for a request field:
+    /// a request field goes through `sealRequestField`, which refuses to seal without the v3 field AAD.
     static func seal(plaintext: Data, recipientPubKey: Curve25519.KeyAgreement.PublicKey) throws -> Data {
-        let ephemeral = Curve25519.KeyAgreement.PrivateKey()
-        let shared = try ephemeral.sharedSecretFromKeyAgreement(with: recipientPubKey)
+        try seal(plaintext, to: recipientPubKey, aad: Data(), ephemeral: nil, nonce: nil)
+    }
+
+    /// One v3 request field. `aad` must be a v3 field AAD (domain ‖ suite ‖ reply key ‖ 0x00 ‖ a label);
+    /// anything else — empty, the request prefix alone, another domain — throws before anything is sealed.
+    static func sealRequestField(_ plaintext: Data, to recipient: Curve25519.KeyAgreement.PublicKey, aad: Data,
+                                 ephemeral: Curve25519.KeyAgreement.PrivateKey? = nil,
+                                 nonce: XChaChaPoly.Nonce? = nil) throws -> Data {
+        guard isV3FieldAAD(aad) else { throw E2EEError.missingRequestAAD }
+        return try seal(plaintext, to: recipient, aad: aad, ephemeral: ephemeral, nonce: nonce)
+    }
+
+    static func isV3FieldAAD(_ aad: Data) -> Bool {
+        let bytes = [UInt8](aad), domain = E2EEV3.domain.count
+        guard bytes.count > domain, aad.starts(with: E2EEV3.domain) else { return false }
+        let keyLength: Int
+        switch E2EESuite(rawValue: bytes[domain]) {
+        case .ed25519: keyLength = 32
+        case .ecdsa: keyLength = 65
+        case nil: return false
+        }
+        let separator = domain + 1 + keyLength
+        return bytes.count > separator + 1 && bytes[separator] == 0
+    }
+
+    private static func seal(_ plaintext: Data, to recipient: Curve25519.KeyAgreement.PublicKey, aad: Data,
+                             ephemeral: Curve25519.KeyAgreement.PrivateKey?, nonce: XChaChaPoly.Nonce?) throws -> Data {
+        let ephemeral = ephemeral ?? Curve25519.KeyAgreement.PrivateKey()
+        let shared = try ephemeral.sharedSecretFromKeyAgreement(with: recipient)
         let key = deriveKey(from: shared)
 
         // XChaChaPoly.seal draws its nonce from the system CSPRNG and throws
         // on RNG failure — a predictable nonce is unrepresentable.
-        let box = try XChaChaPoly.seal(plaintext, using: key)
+        let box = try XChaChaPoly.seal(plaintext, using: key, nonce: nonce, authenticating: aad)
 
         return ephemeral.publicKey.rawRepresentation + box.combined
     }
 
-    static func open(wireFormat data: Data, privateKey: Curve25519.KeyAgreement.PrivateKey) throws -> Data {
+    /// `aad` empty for a reply; a request field opens only under its own v3 field AAD.
+    static func open(wireFormat data: Data, privateKey: Curve25519.KeyAgreement.PrivateKey,
+                     authenticating aad: Data = Data()) throws -> Data {
         guard data.count >= 32 + 24 + 16 else { throw E2EEError.decryptionFailed }
         let ephPub = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: data.prefix(32))
         let box = try XChaChaPoly.SealedBox(combined: data.dropFirst(32))
@@ -261,7 +311,7 @@ enum E2EEEnvelope {
         let shared = try privateKey.sharedSecretFromKeyAgreement(with: ephPub)
         let key = deriveKey(from: shared)
         do {
-            return try XChaChaPoly.open(box, using: key)
+            return try XChaChaPoly.open(box, using: key, authenticating: aad)
         } catch {
             throw E2EEError.decryptionFailed
         }

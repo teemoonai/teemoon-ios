@@ -88,6 +88,7 @@ struct ChatImportWriter {
         let thread = Thread()
         thread.id = threadID
         thread.title = chat.title
+        if ChatTitleTrigger.hasText(chat.title) { thread.titleSource = .imported }
         thread.timestamp = lastRow.2
         context.insert(thread)
         for (m, text, date, sources, images) in rows {

@@ -23,6 +23,8 @@ struct TrustScope: Equatable, Sendable {
     var running: [RunningRow] = []
     /// Which running services this chat's requests pass through, from the host the app connected to.
     var chatPath: ChatPath.Result? = nil
+    /// The image every running service runs, from the same files; nil when any is unread (`IncidentWarning`).
+    var runningImages: [ProvenanceService.ImageRef]? = nil
 
     /// The sheet's "running now" list: what the log vouches for plus this chat's path; with no path, every row.
     /// Display only: hash checks and the hard break read `running`.
@@ -51,13 +53,15 @@ struct TrustScope: Equatable, Sendable {
     /// A running file that doesn't match its pinned hash.
     var runningMismatch: Bool { running.contains { $0.outcome == .mismatch } }
 
-    /// A listed enclave's log teemoon couldn't check: no compose-manager quote, or no boot log. Soft, never clean (A4).
+    /// No compose-manager quote or no boot log: the audit rollup's coverage only. The gate reads `boot` itself.
     var listedEvidenceAbsent: Bool { binding == .notBound || boot == .absent }
 
-    /// Fail closed, like a replayed quote: the send is blocked.
+    /// Fail closed, like a replayed quote: the send is blocked. No boot log is evidence too, read or listed (the SDK's
+    /// rule). A running mismatch is evidence; every other running outcome is information only and must never reach the gate.
     var hardBreak: Bool {
         if case .mismatch = binding { return true }
         if case .mismatch = boot { return true }
+        if boot == .absent { return true }
         return runningMismatch
     }
 
@@ -106,11 +110,30 @@ struct TrustScope: Equatable, Sendable {
         return x == y ? .agree : .differ
     }
 
-    /// Runs every check that needs no network except DCAP and the compose-file fetch, both passed in.
+    /// (a)(b)(2) and then (c), in one call. The session never awaits this: it runs `checkBound`, then `withRunning`.
     static func run(reportJSON: Data, nodeQuoteHex: String?, nonceHex: String?,
                     dcap: (String) async -> DCAPVerification?,
                     nodeDCAP: DCAPVerification?,
                     pairs: RunningPairCheck, host: String? = nil) async -> TrustScope? {
+        guard let scope = await checkBound(reportJSON: reportJSON, nodeQuoteHex: nodeQuoteHex, nonceHex: nonceHex,
+                                           dcap: dcap, nodeDCAP: nodeDCAP) else { return nil }
+        return await withRunning(scope, reportJSON: reportJSON, pairs: pairs, host: host)
+    }
+
+    /// (c) added to an answered scope: GitHub fetches only, so nothing that holds a send may wait on it.
+    static func withRunning(_ scope: TrustScope, reportJSON: Data, pairs: RunningPairCheck, host: String? = nil) async -> TrustScope {
+        guard let report = try? JSONSerialization.jsonObject(with: reportJSON) as? [String: Any],
+              let actions = (report["compose_manager_attestation"] as? [String: Any])?["actions"] as? [[String: Any]] else { return scope }
+        var scope = scope
+        (scope.running, scope.chatPath, scope.runningImages) = await running(
+            actions: actions, bound: scope.binding == .bound, model: report["model_name"] as? String, host: host, pairs: pairs)
+        return scope
+    }
+
+    /// (a)(b)(2): every check that needs no network except DCAP, passed in. No GitHub.
+    static func checkBound(reportJSON: Data, nodeQuoteHex: String?, nonceHex: String?,
+                           dcap: (String) async -> DCAPVerification?,
+                           nodeDCAP: DCAPVerification?) async -> TrustScope? {
         guard let report = try? JSONSerialization.jsonObject(with: reportJSON) as? [String: Any] else { return nil }
         let cma = report["compose_manager_attestation"] as? [String: Any]
         let actions = cma?["actions"] as? [[String: Any]]
@@ -146,23 +169,31 @@ struct TrustScope: Equatable, Sendable {
         if binding == .bound, let actions, let declared = (tcb?["app_compose"] as? String).flatMap(declaredComposeManager(in:)) {
             scope.composeManager = ActionLogReading.composeManager(actions: actions, declared: declared)
         }
-        // (c)
-        if let actions {
-            (scope.running, scope.chatPath) = await running(actions: actions, bound: binding == .bound,
-                                                            model: report["model_name"] as? String, host: host, pairs: pairs)
-        }
         return scope
     }
 
     /// (c): the compose files one action log names, every fetch out of one budget for that log.
     static func running(actions: [[String: Any]], bound: Bool, model: String?, host: String?, pairs: RunningPairCheck,
-                        budget: RunningPairCheck.Budget = .init()) async -> ([RunningRow], ChatPath.Result?) {
+                        budget: RunningPairCheck.Budget = .init()) async -> ([RunningRow], ChatPath.Result?, [ProvenanceService.ImageRef]?) {
         let sources = Set(ActionLogReading.wholeFileSources(actions: actions) + ActionLogReading.upRevisionSources(actions: actions))
         let names = await pairs.serviceNames(for: Array(sources), budget: budget)
         let services = ActionLogReading.runningServices(actions: actions) { names[$0] }
         let outcomes = await pairs.check(pairs: ActionLogReading.pairsToCheck(services), budget: budget)
         let texts = bound ? await pairs.bodies(for: services.map(\.source), budget: budget) : [:]
-        return runningSection(actions: actions, services: services, names: names, texts: texts,
-                              outcomes: outcomes, model: model, host: bound ? host : nil)
+        let (rows, path) = runningSection(actions: actions, services: services, names: names, texts: texts,
+                                          outcomes: outcomes, model: model, host: bound ? host : nil)
+        return (rows, path, runningImages(services, texts: texts))
+    }
+
+    /// Every running service's image from its revision's file; nil when there are none or any is unread.
+    static func runningImages(_ services: [ActionLogReading.RunningService],
+                              texts: [ActionLogReading.Source: String]) -> [ProvenanceService.ImageRef]? {
+        guard !services.isEmpty else { return nil }
+        var images: [ProvenanceService.ImageRef] = []
+        for s in services {
+            guard let image = texts[s.source].flatMap({ ChatPath.Compose($0).services[s.service]?.image }) else { return nil }
+            images.append(image)
+        }
+        return images
     }
 }

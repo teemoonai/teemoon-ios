@@ -60,6 +60,10 @@ final class EmbeddedFakeSSEServer: @unchecked Sendable {
     /// Distinct bodies let a two-turn test prove the second reply is new.
     var replies: [String] = []
 
+    /// If set, a chat-title request (docs/CHAT_TITLES.md: its system text starts "Write a title for this chat") streams
+    /// this instead of a turn's reply, so a tour can wait for the generated title. Nil: answered like any turn.
+    var titleReply: String?
+
     /// `/v1/models` ids. Home-server probe copies this into the equipped set.
     var modelIDs: [String] = ["fake-model"]
 
@@ -320,7 +324,8 @@ final class EmbeddedFakeSSEServer: @unchecked Sendable {
 
         // A dedicated thread, so `Thread.sleep` paces the words without tying
         // up the listener queue.
-        let scripted = scriptedReply(for: requestBody)
+        let scripted = titleReply.flatMap { requestBody.contains("Write a title for this chat") ? $0 : nil }
+            ?? scriptedReply(for: requestBody)
         let emitTool = emitToolRound
         let followUp = toolFollowUpReply
         let isFollowUp = Self.isToolFollowUp(requestBody)

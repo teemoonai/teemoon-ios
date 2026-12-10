@@ -35,23 +35,41 @@ extension AttestationState {
 /// The system symbol effects own both, so the pulse cannot outlive the state (a `repeatForever` keyed to a value that
 /// never changed again could). Reduce Motion: a still, secondary lock while verifying.
 struct VerifyingLock: View {
+    /// teemoon's set under every theme: the lock is a trust mark.
+    private var motion: ThemeMotion { .trustMark(reduceMotion: reduceMotion) }
     let state: AttestationState
     var size: CGFloat = 12
     var sealedDespiteDegrade: Bool = false
+    /// The near.ai incident's lock (IncidentSheetRule.lockOrange): orange, still pulsing while it verifies.
+    var orange: Bool = false
+    /// The pill's chip, for TitleLockTint.
+    var chip: TrustChipMode? = nil
+    /// The trust page hero's severity (TrustHero): the verified lock is green only when the hero is.
+    var hero: AttestationSummary.HeaderSeverity = .ok
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // degraded shows an OPEN lock — never a closed lock next to
     // "E2EE unavailable" (design review: glyph must match the words)
     private var glyph: String { (state == .degraded && !sealedDespiteDegrade) ? "lock.open.fill" : "lock.fill" }
 
+    private var tint: AnyShapeStyle {
+        switch TitleLockTint.of(chip: chip, state: state, incidentOrange: orange, hero: hero) {
+        case .red: AnyShapeStyle(.red)
+        case .orange: AnyShapeStyle(.orange)
+        case .grey: AnyShapeStyle(.secondary)
+        case .green: AnyShapeStyle(teeVerified)
+        case .label: AnyShapeStyle(.primary)
+        }
+    }
+
     var body: some View {
         Image(systemName: glyph)
             .scaledFont(size: size, weight: .semibold)
-            .foregroundStyle(state == .verifying ? .secondary : .primary)
+            .foregroundStyle(tint)
             .symbolEffect(.pulse, options: .repeating, isActive: state == .verifying && !reduceMotion)
             .contentTransition(.symbolEffect(.replace))
-            .animation(Motion.swap, value: glyph)
-            .animation(Motion.swap, value: state == .verifying)
+            .animation(motion.swap.animation, value: glyph)
+            .animation(motion.swap.animation, value: state == .verifying)
     }
 }
 
@@ -60,6 +78,10 @@ struct VerifyingLock: View {
 /// Two-line nav bar title: lock + title row, then a tiny status caption.
 /// Tapping always opens the unified attestation sheet.
 struct E2EETitleBlock: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.chatTitleLetteringHidden) private var letteringHidden
+    /// teemoon's set under every theme: the lock is a trust mark.
+    private var motion: ThemeMotion { .trustMark(reduceMotion: reduceMotion) }
     let title: String
     let state: AttestationState
     var provider: Provider? = nil
@@ -67,13 +89,15 @@ struct E2EETitleBlock: View {
     /// hard-blocked. Drives the RED header tier the plain `state` (orange at most)
     /// can't express, so a break never reads like a benign "no E2EE" model.
     var isHardFailure: Bool = false
-    /// GitHub 404s only, send still sealed. Caption must not say unencrypted.
-    var unpublishedButSealed: Bool = false
     /// A hardware check couldn't run, the send is still sealed: "encrypted · hardware not confirmed".
     var hardwareUnconfirmedButSealed: Bool = false
     /// Replies whose signature failed to verify this session. A red header cue:
     /// the session is still sealed, but a delivered reply couldn't be authenticated.
     var mismatchCount: Int = 0
+    /// The near.ai incident (IncidentSheetRule.lockOrange): until its sheet is seen, and while it is open. Red still wins.
+    var incidentLockOrange: Bool = false
+    /// The trust page hero's severity (TrustHero.severity), for the lock's colour.
+    var heroSeverity: AttestationSummary.HeaderSeverity = .ok
     /// Whether line 2 names the model.
     ///
     /// False wherever the Where chip is on screen, which is every chat. The
@@ -84,31 +108,24 @@ struct E2EETitleBlock: View {
     /// the division of labour is legible: the chip is identity you can change,
     /// this is the verdict you can only inspect.
     var showsModel: Bool = true
+    /// A long-press offers "rename" (the chat's own sheet); nil without a chat. The tap stays the trust sheet's.
+    var onRename: (() -> Void)? = nil
 
     @State private var showSheet = false
 
+    /// The packed poster's title block instead of the plain one; its date cell.
+    var poster: PosterStyle? = nil
+    var date: String? = nil
+    /// The room between the bar's two round controls (ChatTitleSlot); nil: unbounded.
+    var slotWidth: CGFloat? = nil
+
     private var chipMode: TrustChipMode {
-        TrustVerdict.chipMode(.init(
-            attestationState: state,
-            requiresConfirmation: false,
-            degradeIsHardFailure: isHardFailure,
-            mismatchedResponseCount: mismatchCount,
-            modelName: "",
-            isLocal: provider?.isLocal == true,
-            isSelfHosted: provider?.isSelfHosted == true,
-            provenanceDetail: "",
-            hasSigningAddress: false,
-            quantDrift: false,
-            deviceBoundary: "",
-            deviceSubject: "",
-            unpublishedButSealed: unpublishedButSealed,
-            hardwareUnconfirmedButSealed: hardwareUnconfirmedButSealed
-        ))
+        PosterTrust.chipMode(state: state, provider: provider, isHardFailure: isHardFailure,
+                             hardwareUnconfirmedButSealed: hardwareUnconfirmedButSealed, mismatchCount: mismatchCount)
     }
 
     private var displayCaption: String {
         TrustVerdict.chipCaption(mode: chipMode, state: state,
-                                 unpublishedButSealed: unpublishedButSealed,
                                  hardwareUnconfirmedButSealed: hardwareUnconfirmedButSealed)
     }
 
@@ -142,7 +159,7 @@ struct E2EETitleBlock: View {
     /// Model styling: medium weight throughout, but it dims out of the way once
     /// the status has something urgent to say.
     private var modelStyle: AnyShapeStyle {
-        isAlert ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary)
+        isAlert ? AnyShapeStyle(.secondary) : AnyShapeStyle(.secondary)
     }
 
     /// Status styling: the same `.secondary` as the model beside it while
@@ -198,9 +215,13 @@ struct E2EETitleBlock: View {
                     .foregroundStyle(modelStyle)
             }
             if chipMode != .none {
-                Text(displayCaption)
+                Text(TrustVerdict.drawn(displayCaption))
                     .scaledFont(size: 11, weight: isAlert ? .semibold : .regular)
                     .foregroundStyle(statusStyle)
+                    // alone on the line it wraps inside the pill, never truncates (TitleCaptionWrapTests: 375 pt)
+                    .lineLimit(showModel ? 1 : 2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .lineLimit(1)
@@ -228,6 +249,10 @@ struct E2EETitleBlock: View {
         case .mismatch:
             Image(systemName: "lock.fill")
                 .scaledFont(size: 12, weight: .semibold).foregroundStyle(.red)
+        case .none:
+            // a plain chat (Kimi K3 on near.ai) draws no lock, except the open one in orange for the incident
+            Image(systemName: "lock.open.fill")
+                .scaledFont(size: 12, weight: .semibold).foregroundStyle(.orange)
         case .onDevice:
             // A phone, not a laptop and not a padlock. The distinction is the
             // whole point: "on your own machine" is a machine glyph because the
@@ -244,15 +269,65 @@ struct E2EETitleBlock: View {
                 .scaledFont(size: 12, weight: .semibold).foregroundStyle(.primary)
         default:
             VerifyingLock(state: state, size: 12,
-                          sealedDespiteDegrade: unpublishedButSealed || hardwareUnconfirmedButSealed)
+                          sealedDespiteDegrade: hardwareUnconfirmedButSealed, orange: incidentLockOrange, chip: chipMode, hero: heroSeverity)
         }
     }
 
     var body: some View {
-        Button { showSheet = true } label: {
+        Button {
+            #if TEEMOON_FRAME_LOG
+            RowFrameLog.transcript("trust-tap", "")
+            #endif
+            showSheet = true
+        } label: {
+            if let poster {
+                // the same button: the tap is the trust ladder, the long-press and VoiceOver's "rename" below
+                CanTitleBar(poster: poster, title: title, caption: chipMode == .none ? nil : TrustVerdict.drawn(displayCaption),
+                            captionAlert: isAlert || state == .degraded || incidentLockOrange, captionColor: displayColor,
+                            captionInBanner: CanCaption.inBanner(chipMode, incidentOrange: incidentLockOrange),
+                            stamp: CanStamp.shows(chipMode, incidentOrange: incidentLockOrange),
+                            place: provider?.name, date: date)
+                    .contentShape(Rectangle())
+            } else {
+                // Three lines fill the bar's 44 pt at .large; one step up rides into the SE's clock (TitlePillSEClipUITests).
+                plainLabel.dynamicTypeSize(...TitlePill.largestTextSize)
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            if let onRename {
+                Button(action: onRename) { Label(ChatRename.title, systemImage: "pencil") }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityActions {
+            if let onRename { Button(ChatRename.title, action: onRename) }
+        }
+        // The block collapses to ONE accessibility element, so a UI test can't
+        // reach line 2 separately — the identifier addresses the whole control
+        // and the label carries the text. Tests assert on the label.
+        .accessibilityIdentifier("chat.titleBlock")
+        // Capped above, so at the accessibility sizes a long press shows the title and the whole caption large.
+        .accessibilityShowsLargeContentViewer {
+            Text(title)
+            if chipMode != .none { Text(displayCaption) }
+        }
+        .sheet(isPresented: $showSheet) {
+            // The trust-ladder redesign (Direction D). The former
+            // VerificationRunView is retained for the marketing screenshot and
+            // design-tour routes.
+            NavigationStack { TrustLadderView() }.trustSurface()
+                #if os(iOS)
+                .presentationDragIndicator(.hidden)
+                #endif
+        }
+    }
+
+    private var plainLabel: some View {
             VStack(spacing: 1) {
                 HStack(spacing: 6) {
-                    if chipMode != .none {
+                    if chipMode != .none || incidentLockOrange {
                         lockView
                     }
                     // Chevron rides INLINE on the title line (iMessage-style) —
@@ -262,9 +337,9 @@ struct E2EETitleBlock: View {
                     // caption) it is the only hint the title is tappable.
                     // Affordance only: caption-grey, never a status color.
                     HStack(spacing: 4) {
-                        Text(title)
-                            .font(.headline)
-                            .foregroundStyle(.primary)
+                        // The theme's display title; the coconut can's word-art is this title's alone (the maintainer, pm
+                        // 2026-11-29: "Add word-art title"). The default draws the headline it always drew.
+                        ThemeTitle(text: title, place: .chat, sticker: false)
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Image(systemName: "chevron.down")
@@ -277,31 +352,69 @@ struct E2EETitleBlock: View {
                     secondaryLine
                         // Checking → verified: the caption fades from one verdict to the next (motion audit #4).
                         .contentTransition(.opacity)
-                        .animation(Motion.fade, value: state)
+                        .animation(motion.fade.animation, value: state)
                 }
             }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            .opacity(letteringHidden ? 0 : 1)
+            .padding(.vertical, TitlePill.verticalPadding)
+            .padding(.horizontal, TitlePill.sidePadding)
+            .frame(minHeight: TitlePill.minHeight)
+            // Both lines in one frosted pill, the round buttons' glass (pm 2026-12-04, Claude's title).
+            .background { TitlePillBackground() }
+            .contentShape(RoundedRectangle(cornerRadius: TitlePill.cornerRadius, style: .continuous))
+            // The bar places its title at the title's own width, even past the gear: the slot caps it here.
+            .frame(maxWidth: slotWidth ?? .infinity)
             // A new title cuts in place: the first send's motion carries the title change and slid the block.
             .transaction(value: title) { $0.animation = nil }
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText)
-        // The block collapses to ONE accessibility element, so a UI test can't
-        // reach line 2 separately — the identifier addresses the whole control
-        // and the label carries the text. Tests assert on the label.
-        .accessibilityIdentifier("chat.titleBlock")
-        .sheet(isPresented: $showSheet) {
-            // The trust-ladder redesign (Direction D). The former
-            // VerificationRunView is retained for the marketing screenshot and
-            // design-tour routes.
-            NavigationStack { TrustLadderView() }
-                #if os(iOS)
-                .presentationDragIndicator(.hidden)
-                #endif
+    }
+}
+
+/// The chat title's pill: the bar's round buttons' glass with the chat's ground on top (pm 2026-12-04: variant C, "Just copy
+/// claude"). The frost keeps both lines at 4.5:1 over the chat in every shown theme (TitlePillTests).
+enum TitlePill {
+    static let minHeight: CGFloat = 44
+    static let sidePadding: CGFloat = 16
+    static let verticalPadding: CGFloat = 3
+    static let cornerRadius: CGFloat = 22
+    /// The largest text the bar's pill draws: title plus a two-line caption fit inside the bar on the SE (pm 2026-12-05).
+    static let largestTextSize: DynamicTypeSize = .large
+    /// The ground over the glass. Lighter lets the chat through in dark (85% is the lightest passing every theme).
+    static let frost: Double = 0.85
+
+    /// Reduce Transparency: the solid ground, no glass.
+    static func frostOpacity(reduceTransparency: Bool) -> Double { reduceTransparency ? 1 : frost }
+}
+
+/// The pill's fill. The frost sits on the glass, never inside it: glass composites its content and lightened a dark fill.
+struct TitlePillBackground: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: TitlePill.cornerRadius, style: .continuous)
+        let frost = shape.fill(theme.tokens(dark: scheme == .dark).ground.color
+            .opacity(TitlePill.frostOpacity(reduceTransparency: reduceTransparency)))
+        if reduceTransparency {
+            frost
+        } else if #available(iOS 26.0, macOS 26.0, *) {
+            ZStack { Color.clear.glassEffect(.regular, in: shape); frost }
+        } else {
+            ZStack { shape.fill(.ultraThinMaterial); frost }
         }
     }
+}
+
+extension EnvironmentValues {
+    /// The title's contrast test hides the lettering only, so what stays is what is behind the letters.
+    @Entry var chatTitleLetteringHidden = false
+}
+
+/// The bar's centred title slot: the width less a 16 pt margin, a 44 pt round control and a 12 pt gap on each side.
+enum ChatTitleSlot {
+    static let inset: CGFloat = 16 + 44 + 12
+
+    static func width(bar: CGFloat) -> CGFloat? { bar > inset * 2 ? bar - inset * 2 : nil }
 }
 
 #Preview("title block · model line") {

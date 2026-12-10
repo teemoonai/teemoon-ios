@@ -10,7 +10,12 @@ import Foundation
 ///
 /// Live suites must treat `nil` as skip (`guard let … else { return }`),
 /// never `#require` — a machine without the file is not a failed test.
+/// Live calls spend the maintainer's keys: only with TEEMOON_LIVE=1 (TEST_RUNNER_TEEMOON_LIVE=1 via xcodebuild).
+/// Gates never set it; a release live smoke sets it for the one provider it names.
+var liveKeysAllowed: Bool { ProcessInfo.processInfo.environment["TEEMOON_LIVE"] == "1" }
+
 func hostHomeFile(_ name: String) -> String? {
+    guard liveKeysAllowed else { return nil }
     let home = ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"]
         ?? NSHomeDirectory()
     let url = URL(fileURLWithPath: home).appendingPathComponent(name)

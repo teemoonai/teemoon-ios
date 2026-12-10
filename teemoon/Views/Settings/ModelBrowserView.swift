@@ -79,7 +79,8 @@ struct ModelBrowserView: View {
             }
             .overlay { emptyState(listing) }
             .searchable(text: $query.text, prompt: "search models")
-            .navigationTitle("browse models")
+            .themePage()
+            .themeNavigationTitle("browse models", place: .page)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -114,7 +115,7 @@ struct ModelBrowserView: View {
                 #if os(iOS) || os(visionOS)
                 if embedsNavigationStack {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("cancel") { dismiss() }
+                        Button("cancel") { dismiss() }.sheetControl()
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -307,7 +308,7 @@ struct ModelBrowserView: View {
         if row.isSelected {
             Image(systemName: "checkmark")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(.primary)
                 .fixedSize()
         }
     }
@@ -325,7 +326,7 @@ struct ModelBrowserView: View {
         // show: a model on its way out is the more decision-relevant
         // fact, and two badges is where the name starts truncating.
         if model.isRetiring {
-            badge("retiring", .orange)
+            badge("retiring", WarningTone.color)
         } else if model.isNew {
             badge("new", Color.accentColor)
         }

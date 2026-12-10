@@ -123,6 +123,7 @@ struct OllamaModelDownloadView: View {
                 if let d = current, d.phase != .done { progressSection(d) }
             }
             .formStyle(.grouped)
+            .themePage()
             .navigationTitle("download a model")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -131,7 +132,7 @@ struct OllamaModelDownloadView: View {
                 #if os(iOS) || os(visionOS)
                 if embedsNavigationStack {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button(isPulling ? "close" : "cancel") { dismiss() }
+                        Button(isPulling ? "close" : "cancel") { dismiss() }.sheetControl()
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -297,7 +298,7 @@ struct OllamaModelDownloadView: View {
                         // the model, so both belong on the model's caption line.
                         if trimmedRef == model.tag {
                             Image(systemName: "checkmark").scaledFont(size: 13, weight: .semibold)
-                                .foregroundStyle(.tint)
+                                .foregroundStyle(.primary)
                         }
                     }
                 }

@@ -49,7 +49,7 @@ struct CachedMarkdownParser: MarkupParser {
     func attributedString(for input: String) throws -> AttributedString {
         let key = input as NSString
         if let hit = Self.cache.object(forKey: key) { return hit.value }
-        let parsed = Self.withoutRemoteImages(try parser.attributedString(for: input))
+        let parsed = Self.withoutRemoteImages(try parser.attributedString(for: MarkdownTildes.escapingAllButPairs(input)))
         #if DEBUG
         Self.parseCount += 1
         #endif
@@ -70,6 +70,65 @@ struct CachedMarkdownParser: MarkupParser {
         let ranges = attributed.runs.filter { $0.imageURL != nil }.map(\.range)
         for range in ranges { attributed[range].imageURL = nil }
         return attributed
+    }
+}
+
+/// Only `~~text~~` strikes through: every other run of `~` outside code is escaped to text. Apple's parser takes a single
+/// `~` pair as strikethrough, and models write "~15%" for "about 15%" (pins: MarkdownStrikethroughTests).
+enum MarkdownTildes {
+    static func escapingAllButPairs(_ markdown: String) -> String {
+        guard markdown.contains("~") else { return markdown }
+        var out = ""
+        out.reserveCapacity(markdown.count + 8)
+        var fence: (char: Character, count: Int)?
+        for (i, line) in markdown.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            if i > 0 { out.append("\n") }
+            let body = line.drop { $0 == " " }
+            if line.count - body.count <= 3, let c = body.first, c == "`" || c == "~" {
+                let n = body.prefix { $0 == c }.count
+                if n >= 3 {
+                    if let f = fence {
+                        if f.char == c, n >= f.count, body.dropFirst(n).allSatisfy({ $0 == " " }) { fence = nil }
+                    } else {
+                        fence = (c, n)
+                    }
+                    out += line
+                    continue
+                }
+            }
+            if fence != nil { out += line; continue }
+            out += inline(Array(line))
+        }
+        return out
+    }
+
+    private static func inline(_ chars: [Character]) -> String {
+        var out = ""
+        var i = 0
+        while i < chars.count {
+            let c = chars[i]
+            if c == "\\", i + 1 < chars.count {
+                out.append(c); out.append(chars[i + 1]); i += 2; continue
+            }
+            let run = chars[i...].prefix { $0 == c }.count
+            if c == "`" {
+                // A code span: the same run closes it on this line; its tildes stay as written.
+                var j = i + run, close: Int?
+                while j < chars.count {
+                    let r = chars[j...].prefix { $0 == "`" }.count
+                    if r == run { close = j; break }
+                    j += max(r, 1)
+                }
+                let end = (close ?? i) + run
+                out += String(chars[i..<min(end, chars.count)]); i = min(end, chars.count); continue
+            }
+            if c == "~" {
+                out += run == 2 ? "~~" : String(repeating: "\\~", count: run)
+                i += run; continue
+            }
+            out.append(c); i += 1
+        }
+        return out
     }
 }
 

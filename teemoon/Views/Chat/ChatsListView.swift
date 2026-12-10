@@ -11,7 +11,7 @@ import SwiftUI
 
 // MARK: - Date Bucketing
 
-private enum DateBucket: String, CaseIterable {
+enum DateBucket: String, CaseIterable {
     case today = "today"
     case yesterday = "yesterday"
     case earlierThisWeek = "earlier this week"
@@ -27,16 +27,22 @@ private enum DateBucket: String, CaseIterable {
     }
 }
 
+private struct FirstWordsRequest: Equatable {
+    let searching: Bool
+    let generation: Int
+}
+
 private struct BucketedSection: Identifiable {
     let title: String
     let rows: [ChatListTitleSearch.Row<Thread>]
     var id: String { title }
 }
 
-// MARK: - ChatRowView
+// MARK: - ChatListRow
 
-private struct ChatRowView: View {
+struct ChatListRow: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
     let thread: Thread
     let bucket: DateBucket
@@ -46,11 +52,12 @@ private struct ChatRowView: View {
     var matchSnippet: String? = nil
     /// The title with its matched run delimited, when the search matched it.
     var markedTitle: String? = nil
-    /// Every row of a search's results, whatever part of it matched.
-    var isSearchResult = false
+    /// 4A: the orange capsule, while the warning runs; never on an unmarked chat.
+    var exposed = false
 
     private var title: String {
-        ThreadListTitle.text(title: thread.title, firstMessage: thread.sortedMessages.first?.content)
+        ThreadListTitle.text(title: thread.title,
+                             messages: thread.sortedMessages.lazy.map { (role: $0.role, content: $0.content) })
     }
 
     private var preview: String? {
@@ -83,15 +90,14 @@ private struct ChatRowView: View {
                 Text(markedTitle.map {
                     ChatSearchHighlight.attributed($0)
                 } ?? AttributedString(title))
-                    .scaledFont(size: ControlMetrics.sidebarTitleSize,
-                                weight: ChatSearchHighlight.titleWeight(isSearchResult: isSearchResult))
+                    .themeBodyFont(size: ControlMetrics.sidebarTitleSize)
                     .foregroundStyle(.primary)
                     .lineLimitGrowing(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(compactTime)
                     .monospacedDigit()
-                    .scaledFont(size: ControlMetrics.sidebarDateSize)
-                    .foregroundStyle(.secondary.opacity(0.7))
+                    .themeBodyFont(size: ControlMetrics.sidebarDateSize)
+                    .foregroundStyle(theme.color(\.ink2))
             }
             // A search result shows WHY it matched. The ordinary list shows the
             // last assistant reply — the old behaviour, unchanged when the
@@ -101,15 +107,35 @@ private struct ChatRowView: View {
                 // and this label is measured in lines, so a late match gets
                 // truncated away. See ChatSearchHighlight.centred.
                 Text(ChatSearchHighlight.attributed(ChatSearchHighlight.centred(matchSnippet)))
-                    .scaledFont(size: ControlMetrics.sidebarPreviewSize)
-                    .foregroundStyle(.secondary)
+                    .themeBodyFont(size: ControlMetrics.sidebarPreviewSize)
+                    .foregroundStyle(theme.color(\.ink2))
                     .lineLimitGrowing(2)
             } else if let preview, !preview.isEmpty {
                 Text(preview)
-                    .scaledFont(size: ControlMetrics.sidebarPreviewSize)
-                    .foregroundStyle(.secondary)
+                    .themeBodyFont(size: ControlMetrics.sidebarPreviewSize)
+                    .foregroundStyle(theme.color(\.ink2))
                     .lineLimitGrowing(1)
             }
+            if exposed { ExposureCapsule() }
+        }
+    }
+}
+
+/// A date bucket's or the results' header.
+struct ChatListSectionHeader: View {
+    let title: String
+    let poster: PosterStyle?
+
+    var body: some View {
+        if let poster {
+            // the section as a poster banner, square
+            Text(title).font(poster.face(20)).foregroundStyle(poster.faceCaption.ink.color)
+                .padding(.horizontal, 10).padding(.vertical, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(poster.faceCaption.fill.color)
+                .textCase(nil)
+        } else {
+            Text(title).listSectionHeader()
         }
     }
 }
@@ -118,6 +144,9 @@ private struct ChatRowView: View {
 
 struct ChatsListView: View {
     @Environment(AppSettings.self) private var settings
+    private var poster: PosterStyle? { Themes.of(settings.appTheme).poster }
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) var dismiss
     @Binding var currentThread: Thread?
     @FocusState.Binding var isPromptFocused: Bool
@@ -139,9 +168,17 @@ struct ChatsListView: View {
     /// how a row appears whose term is nowhere in the thread and whose snippet
     /// highlights a word the user is no longer looking for.
     @State private var hitsQuery = ""
+    /// A never-renamed chat's first words, for title matches; rebuilt by `refreshFirstWords`, never in body.
+    @State private var firstWords = ChatListFirstWords()
     @State var selection: Thread?
     /// Non-nil while the confirmation for a destructive delete is up.
     @State private var threadPendingDeletion: Thread?
+    /// The chat whose rename sheet is up.
+    @State private var threadRenaming: Thread?
+    @Environment(ExposureWatch.self) private var exposureWatch: ExposureWatch?
+    /// Chat filter B: the active filter's id; the menu and the search token change it (ChatFilterBar).
+    @State private var activeFilterID: String?
+    @State private var confirmDeleteExposed = false
     #if os(macOS)
     /// Driven by Edit ▸ find (⌘F).
     @FocusState private var isSearchFocused: Bool
@@ -151,21 +188,47 @@ struct ChatsListView: View {
 
     var body: some View {
         let sections = bucketedSections
+        let bar = filterBar
         NavigationStack {
             ZStack {
                 List(selection: $selection) {
                     #if os(macOS)
                     Section {} // adds some space below the search bar on mac
                     #endif
+                    // the active filter's approved qualifier and link, word for word; kept nothing, they are the result
+                    if let qualifier = bar.qualifier {
+                        let result = bar.emptyResult(threads, id: \.id)
+                        Section {
+                            VStack(alignment: .leading, spacing: result ? 8 : 4) {
+                                Text(qualifier).font(result ? Font.body : Font.footnote)
+                                    .foregroundStyle(result ? AnyShapeStyle(theme.color(\.ink)) : AnyShapeStyle(.secondary))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("threads.filterQualifier")
+                                    .accessibilityAction(named: ChatFilterCopy.removeFilter) { activeFilterID = nil }
+                                if let link = bar.link {
+                                    // the incident sheet's link colour, underlined (android 11e7d36c); a List draws a bare Link in ink
+                                    Link(destination: link.url) { Text(link.label).underline() }
+                                        .font(result ? Font.body.weight(.semibold) : Font.footnote.weight(.medium))
+                                        .foregroundStyle(LiftTone.of(IncidentSheetColors.link(theme, dark: scheme == .dark)))
+                                        .accessibilityIdentifier("threads.filterLink")
+                                }
+                            }
+                            .padding(.vertical, result ? 6 : 0)
+                            .accessibilityElement(children: .contain)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 4, leading: TrustUi112Layout.chipsSide,
+                                                      bottom: 8, trailing: TrustUi112Layout.chipsSide))
+                        }
+                    }
                     ForEach(sections) { section in
                         Section {
                             ForEach(section.rows, id: \.chat.id) { row in
                                 let thread = row.chat
-                                ChatRowView(thread: thread,
+                                ChatListRow(thread: thread,
                                             bucket: DateBucket.bucket(for: thread.timestamp),
                                             matchSnippet: row.snippet,
                                             markedTitle: row.markedTitle,
-                                            isSearchResult: !search.isEmpty)
+                                            exposed: bar.showsExposureBadges && exposure.badge(thread.id, filtering: false))
                                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                         // The swipe ROUTES THROUGH the same
                                         // confirmation as every other door:
@@ -180,23 +243,34 @@ struct ChatsListView: View {
                                         }
                                         .tint(.red)
                                     }
-                                    #if os(macOS)
+                                    // rename, then delete through its confirm (android 25e438ac's row menu)
                                     .contextMenu {
-                                        Button {
-                                            threadPendingDeletion = thread
-                                        } label: {
+                                        Button { threadRenaming = thread } label: {
+                                            Label(ChatRename.title, systemImage: "pencil")
+                                        }
+                                        Button(role: .destructive) { threadPendingDeletion = thread } label: {
+                                            #if os(macOS)
                                             Text("delete…")
+                                            #else
+                                            Label("delete", systemImage: "trash")
+                                            #endif
                                         }
                                     }
-                                    #endif
                                     .tag(thread)
+                                    #if os(iOS)
+                                    .modifier(PosterListRow(squared: poster != nil))
+                                    #endif
                             }
                         } header: {
-                            Text(section.title)
-                                .scaledFont(size: 11, weight: .semibold)
-                                .foregroundStyle(.secondary.opacity(0.7))
-                                .textCase(.uppercase)
-                                .kerning(0.6)
+                            ChatListSectionHeader(title: section.title, poster: poster)
+                        }
+                    }
+                    // 4A: a separate, deliberate action, offered only while filtered, behind a confirm.
+                    if bar.deleteOffered, !exposedIDs.isEmpty {
+                        Section {
+                            Button(ExposureFilterCopy.deleteThese, role: .destructive) { confirmDeleteExposed = true }
+                                .frame(maxWidth: .infinity)
+                                .accessibilityIdentifier("threads.deleteExposed")
                         }
                     }
                 }
@@ -242,18 +316,33 @@ struct ChatsListView: View {
                 } message: { _ in
                     Text("this conversation is removed from this device. it cannot be undone.")
                 }
+                .sheet(item: $threadRenaming) { RenameChatSheet(thread: $0) }
+                .confirmationDialog(ExposureFilterCopy.deleteTitle(exposedIDs.count), isPresented: $confirmDeleteExposed,
+                                    titleVisibility: .visible) {
+                    Button(ExposureFilterCopy.delete, role: .destructive) { deleteExposed(exposedIDs) }
+                    Button(ExposureFilterCopy.cancel, role: .cancel) {}
+                } message: {
+                    Text(ExposureFilterCopy.deleteMessage(exposedIDs.count))
+                }
                 #if os(iOS)
-                .listStyle(.insetGrouped)
+                .modifier(PosterListStyle(squared: poster != nil))
                 #elseif os(macOS) || os(visionOS)
                 .listStyle(.sidebar)
                 #endif
-                if sections.isEmpty {
+                .themePage()
+                #if os(iOS)
+                // the token's own .accessibilityAction never reaches VoiceOver; the field carries it
+                .background(SearchFieldActions(actions: bar.active == nil ? [] : [
+                    .init(name: ChatFilterCopy.removeFilter) { activeFilterID = nil }]))
+                #endif
+                // Filtered with nothing marked, the qualifier's empty state answers; "no results" would overclaim.
+                if sections.isEmpty, !(bar.active != nil && search.isEmpty) {
                     ContentUnavailableView {
                         Label(threads.count == 0 ? "no chats yet" : "no results", systemImage: "message")
                     }
                 }
             }
-            .navigationTitle("chats")
+            .themeNavigationTitle("chats", place: .chatsList)
                 .task {
                     // Restore the sheet's last query — @State dies with the
                     // sheet on iPhone; the session's search should not.
@@ -271,12 +360,26 @@ struct ChatsListView: View {
                     search = restored
                 }
                 .task(id: search) { await runSearch(search) }
+                .task(id: threads.count) { exposureWatch?.refresh(context: modelContext) }
+                // Q1: the expert row's way in opens filtered; on iPad the list is already up.
+                .onAppear { if exposureWatch?.takeOpenFiltered() == true { activeFilterID = ExposureFilter.chatFilterID } }
+                .onChange(of: exposureWatch?.openFilteredRequested) { _, requested in
+                    if requested == true, exposureWatch?.takeOpenFiltered() == true { activeFilterID = ExposureFilter.chatFilterID }
+                }
+                // an active filter that left the list resets it to none (ChatFilters.resolve)
+                .onChange(of: bar.activeID) { _, now in if now == nil { activeFilterID = nil } }
                 .onChange(of: search) { _, now in ChatListSearchMemory.shared.query = now }
+                .task(id: FirstWordsRequest(searching: !search.isEmpty, generation: firstWords.generation)) {
+                    await refreshFirstWords()
+                }
+                .onChange(of: threads.count) { firstWordsStoreChanged() }
+                .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)
+                    .receive(on: DispatchQueue.main)) { _ in firstWordsStoreChanged() }
             #if os(iOS) || os(visionOS)
                 .navigationBarTitleDisplayMode(.inline)
-                .searchable(text: $search, prompt: "search")
+                .searchable(text: $search, tokens: filterTokens, prompt: "search") { filterToken($0) }
             #elseif os(macOS)
-                .searchable(text: $search, placement: .sidebar, prompt: "search")
+                .searchable(text: $search, tokens: filterTokens, placement: .sidebar, prompt: "search") { filterToken($0) }
                 // ⌘F lands here. The command is declared in the App scene, which
                 // cannot reach this view's focus state, so it arrives by
                 // notification — the same route File ▸ New Chat uses.
@@ -292,9 +395,13 @@ struct ChatsListView: View {
                             Button(action: { dismiss() }) {
                                 Image(systemName: "xmark")
                             }
+                            .sheetControl()
                         }
                     }
 
+                    if bar.buttonShown {
+                        ToolbarItem(placement: .topBarTrailing) { filterMenu(bar) }
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: {
                             selection = nil
@@ -315,6 +422,9 @@ struct ChatsListView: View {
                         #endif
                     }
                     #elseif os(macOS)
+                    if bar.buttonShown {
+                        ToolbarItem(placement: .primaryAction) { filterMenu(bar) }
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button(action: {
                             selection = nil
@@ -341,9 +451,59 @@ struct ChatsListView: View {
                 }
         }
         #if !os(visionOS)
-        .tint(settings.appTintColor.getColor())
+        .tint(Themes.of(settings.appTheme).accentColor)
+        .modifier(ThemeMotionScope())
+        .environment(\.theme, Themes.of(settings.appTheme))
         #endif
         .appTextSize(settings.appFontSize)
+    }
+
+    private var exposure: ExposureFilter.State { exposureWatch?.state ?? .none }
+
+    /// The marked chats still in the store: what "delete these chats" deletes.
+    private var exposedIDs: Set<UUID> { exposure.marked.intersection(threads.map(\.id)) }
+
+    /// B: the list's filters; the exposure filter is the only one.
+    private var filterBar: ChatFilterBar { ChatFilterBar(filters: [exposure.chatFilter()], activeID: activeFilterID) }
+
+    /// The active filter narrows the list, and search works inside it.
+    private var listed: [Thread] { filterBar.listed(threads, id: \.id) }
+
+    /// The search field's token is the active filter; the field handing back none removes it.
+    private var filterTokens: Binding<[ChatFilterBar.Token]> {
+        Binding(get: { filterBar.tokens }, set: { activeFilterID = filterBar.activeID(afterTokens: $0) })
+    }
+
+    private func filterToken(_ token: ChatFilterBar.Token) -> some View {
+        // UIKit draws the token from the label and the icon as a template: a foregroundStyle here never reaches it
+        Label {
+            Text(token.label)
+        } icon: {
+            if token.warn { Image(systemName: "exclamationmark.triangle.fill") }
+        }
+    }
+
+    /// B's button: shown while any filter is offered, filled while one is on; its menu is "all", then each filter and count.
+    private func filterMenu(_ bar: ChatFilterBar) -> some View {
+        Menu {
+            // toggles, not a Picker: a Picker's row drops its second Text, so the count never showed (pm 2026-12-07)
+            ForEach(bar.menu) { item in
+                Toggle(isOn: Binding(get: { item.checked }, set: { on in if on { activeFilterID = bar.picking(item.id) } })) {
+                    // a menu row reads its label's Texts as title then subtitle, and its Image as the icon
+                    Text(item.label)
+                    if let count = item.count { Text("\(count)") }
+                    if item.warn { Image(systemName: "exclamationmark.triangle.fill") }
+                }
+                .accessibilityIdentifier("threads.filterMenu." + (item.id ?? "all"))
+            }
+        } label: {
+            Image(systemName: bar.buttonTinted ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+        }
+        // "all" first as the kit orders it, even where the list's sheet sits low and the menu opens upward
+        .menuOrder(.fixed)
+        .accessibilityLabel(ChatFilterCopy.button)
+        .accessibilityIdentifier("threads.filterButton")
+        .accessibilityAddTraits(bar.buttonTinted ? .isSelected : [])
     }
 
     /// nil while the index has not answered the first query: show the list
@@ -360,14 +520,31 @@ struct ChatsListView: View {
         } else {
             return nil
         }
-        return ChatListTitleSearch.rows(threads, id: \.id, title: \.title, query: search, hits: hits)
+        let firstWords = firstWords.titles
+        return ChatListTitleSearch.rows(listed, id: \.id,
+                                        title: { ChatListTitleSearch.searchTitle(stored: $0.title,
+                                                                                 firstUserText: firstWords[$0.id]) },
+                                        query: search, hits: hits)
+    }
+
+    private func firstWordsStoreChanged() {
+        if firstWords.noticesChange(searching: !search.isEmpty) { firstWords.storeChanged() }
+    }
+
+    /// Off the main thread: 500 chats × 40 messages is ~165 ms (PerformanceBenchmarks).
+    private func refreshFirstWords() async {
+        guard firstWords.needsRefresh(searching: !search.isEmpty) else { return }
+        let generation = firstWords.generation
+        let built = await ChatListFirstWords.build(container: modelContext.container)
+        guard !Task.isCancelled else { return }
+        firstWords.store(built, builtAt: generation)
     }
 
     /// The degraded path when the index cannot answer: faults every message of
     /// every thread, so it never runs while the index can. Each row carries an
     /// excerpt so it still shows why it matched.
     private var fallbackHits: [(threadID: UUID, snippet: String?)] {
-        threads.compactMap { thread in
+        listed.compactMap { thread in
             guard thread.messages.contains(where: {
                 $0.content.localizedCaseInsensitiveContains(search)
             }) else { return nil }
@@ -399,11 +576,11 @@ struct ChatsListView: View {
         // recent ones. Buckets are for browsing; they return the moment the
         // query clears.
         if !search.isEmpty {
-            let rows = searchRows ?? threads.map { .init(chat: $0, markedTitle: nil, snippet: nil) }
+            let rows = searchRows ?? listed.map { .init(chat: $0, markedTitle: nil, snippet: nil) }
             return rows.isEmpty ? [] : [BucketedSection(title: "results", rows: rows)]
         }
         var grouped: [DateBucket: [ChatListTitleSearch.Row<Thread>]] = [:]
-        for thread in threads {
+        for thread in listed {
             let bucket = DateBucket.bucket(for: thread.timestamp)
             grouped[bucket, default: []].append(.init(chat: thread, markedTitle: nil, snippet: nil))
         }
@@ -442,6 +619,22 @@ struct ChatsListView: View {
         }
     }
 
+    /// Each chat goes as a single delete does: the open chat is let go and the index rows dropped first.
+    private func deleteExposed(_ ids: Set<UUID>) {
+        activeFilterID = nil
+        let container = modelContext.container
+        Task {
+            await ExposureDelete.run(ids, tellOpen: { id in
+                if currentThread?.id == id { currentThread = nil }
+                ChatSearchService.shared.didDeleteThread(id)
+            }, settle: DeviceLayout.current == .phone ? .seconds(1) : .zero,
+               delete: { ExposureDelete.delete($0, in: container) })
+            await LiteRTTransport.forgetKeptConversations()
+            StoreCompaction.requestAfterDelete()
+            exposureWatch?.refresh(context: modelContext)
+        }
+    }
+
     private func setCurrentThread(_ thread: Thread? = nil) {
         // Opened from a live search: hand the matching message to the
         // transcript, so it lands ON the passage the snippet promised
@@ -465,9 +658,23 @@ struct ChatsListView: View {
 
 #Preview {
     @FocusState var isPromptFocused: Bool
-    ChatsListView(currentThread: .constant(nil), isPromptFocused: $isPromptFocused)
+    let container = try! ModelContainer(for: Thread.self, Message.self, ImageAttachment.self,
+                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    // An image-first chat, an image-only chat and an ordinary one: no row may be blank.
+    for turns in [[(Role.user, ""), (.assistant, "A red bicycle."), (.user, "what colour is the bell?")],
+                  [(Role.user, ""), (.assistant, "A red bicycle.")],
+                  [(Role.user, "What should I see in Lisbon?"), (.assistant, "Start at Belém.")]] {
+        let thread = Thread()
+        container.mainContext.insert(thread)
+        for (offset, turn) in turns.enumerated() {
+            let message = Message(role: turn.0, content: turn.1, thread: thread)
+            message.timestamp = thread.timestamp.addingTimeInterval(Double(offset))
+            container.mainContext.insert(message)
+        }
+    }
+    return ChatsListView(currentThread: .constant(nil), isPromptFocused: $isPromptFocused)
         .environment(AppSettings())
-        .modelContainer(for: [Thread.self, Message.self, ImageAttachment.self], inMemory: true)
+        .modelContainer(container)
 }
 
 /// The row in search-result mode. It needs a live FTS index to reach in the
@@ -480,21 +687,46 @@ struct ChatsListView: View {
     let thread = Thread()
     return List {
         Section("results") {
-            ChatRowView(thread: thread, bucket: .today,
+            ChatListRow(thread: thread, bucket: .today,
                         matchSnippet: "…booked the \(open)appliance\(close) repair for Tuesday…")
-            ChatRowView(thread: thread, bucket: .yesterday,
+            ChatListRow(thread: thread, bucket: .yesterday,
                         matchSnippet: "\(open)Applianc\(close)es were delivered before the \(open)applianc\(close)e fitter arrived…")
-            ChatRowView(thread: thread, bucket: .earlier,
+            ChatListRow(thread: thread, bucket: .earlier,
                         matchSnippet: "no delimiters in this one at all")
             // THE SUSPECTED FAILURE: snippet() returns up to 18 tokens, but the
             // row is lineLimit(2). When the match lands late in that window it
             // is truncated off-screen and the row reads as an unhighlighted,
             // unrelated result — while the STRING is perfectly correct, which is
             // why every string-level test passes.
-            ChatRowView(thread: thread, bucket: .today,
+            ChatListRow(thread: thread, bucket: .today,
                         matchSnippet: "…the engineer confirmed the parts were ordered and the warranty covers labour but not call-out fees so the \(open)appliance\(close)…")
         }
     }
     .environment(AppSettings())
     .modelContainer(for: [Thread.self, Message.self, ImageAttachment.self], inMemory: true)
+}
+
+/// 4A: two sealed near.ai chats inside the 6–8 november window carry the capsule; the third doesn't.
+#Preview("exposure filter") {
+    @Previewable @FocusState var isPromptFocused: Bool
+    let container = try! ModelContainer(for: Thread.self, Message.self, ImageAttachment.self,
+                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    let inWindow = ISO8601DateFormatter().date(from: "2026-11-07T10:00:00Z")!
+    for (title, sealed) in [("lisbon trip", true), ("tax letter", true), ("bread recipe", false)] {
+        let thread = Thread()
+        thread.title = title
+        container.mainContext.insert(thread)
+        for (offset, role) in [Role.user, .assistant].enumerated() {
+            let message = Message(role: role, content: role == .user ? title : "an answer about \(title).", thread: thread)
+            message.timestamp = inWindow.addingTimeInterval(Double(offset))
+            message.isE2EE = sealed
+            container.mainContext.insert(message)
+        }
+    }
+    let watch = ExposureWatch(audit: previewIncidentAudit())
+    watch.refresh(context: container.mainContext)
+    return ChatsListView(currentThread: .constant(nil), isPromptFocused: $isPromptFocused)
+        .environment(AppSettings())
+        .environment(watch)
+        .modelContainer(container)
 }

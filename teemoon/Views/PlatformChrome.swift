@@ -83,6 +83,15 @@ enum PlatformTone {
         #endif
     }
 
+    /// A card on a plain (systemBackground) screen: grey in light mode, raised in dark.
+    static var secondaryBackground: Color {
+        #if os(macOS)
+        Color(nsColor: .underPageBackgroundColor)
+        #else
+        Color(.secondarySystemBackground)
+        #endif
+    }
+
     static var groupedBackground: Color {
         #if os(macOS)
         Color(nsColor: .controlBackgroundColor)
@@ -363,4 +372,79 @@ extension View {
         return listSectionSpacing(.compact)
         #endif
     }
+}
+
+/// Our grouped pages stand on the theme's ground: in light always (#F5F4F2 for the default, android groupedBackground, not
+/// the system's cool #F2F2F7), in dark for a theme of its own (mochi's plum). The default's dark keeps the system
+/// grounds, so a sheet keeps its elevated pair. The row panels stay the system's. Never on a system sheet's own chrome.
+/// `pattern`: the theme's tiled pattern too, full bleed under the bars (a page of ours: pm 2026-11-30, "every view is
+/// themed except trust surfaces"); never a placed element (the palm is the chat's), never on a trust surface.
+struct ThemeGroupedGround: ViewModifier {
+    var pattern = false
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+
+    static func ground(_ theme: ThemeTokens, dark: Bool) -> LiftRGB? { dark && theme.isDefault ? nil : theme.tokens(dark: dark).ground }
+
+    func body(content: Content) -> some View {
+        let ground = Self.ground(theme, dark: colorScheme == .dark)
+        content
+            .scrollContentBackground(ground != nil ? .hidden : .automatic)
+            .background {
+                ZStack {
+                    ground?.color ?? .clear
+                    if pattern { ThemePattern(tiledOnly: true) }
+                }
+                .ignoresSafeArea()
+            }
+    }
+}
+
+/// A sheet's close or cancel control (kit `contrast.sheetControl`): on a theme's own dark ground the system glass reads
+/// 1.50-1.53:1, neither a surface tone nor an edge, so there it is the theme's card glass with the theme's ink. Pinned by
+/// SheetControlContrastTests.
+struct SheetControlDisc: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// The disc's tint, or nil for the system's glass (light, and the default's dark on the system's grounds).
+    static func tint(_ theme: ThemeTokens, dark: Bool) -> LiftRGB? {
+        dark && ThemeGroupedGround.ground(theme, dark: true) != nil ? theme.tokens(dark: true).card : nil
+    }
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if #available(iOS 26, *), let tint = Self.tint(theme, dark: colorScheme == .dark) {
+            content.buttonStyle(SheetControlStyle(card: tint.color, ink: theme.tokens(dark: true).ink.color))
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+#if os(iOS)
+/// The ink goes on the label itself: glassProminent picks its own label colour (black on a dark card) over any
+/// foregroundStyle set outside the style.
+@available(iOS 26, *)
+private struct SheetControlStyle: PrimitiveButtonStyle {
+    let card: Color, ink: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button(role: configuration.role, action: configuration.trigger) { configuration.label.foregroundStyle(ink) }
+            .buttonStyle(.glassProminent).tint(card)
+    }
+}
+#endif
+
+extension View {
+    /// A sheet's close or cancel button in its bar.
+    func sheetControl() -> some View { modifier(SheetControlDisc()) }
+
+    /// The theme's ground only: trust surfaces (the ladder, verification) and the sources sheet.
+    func themeGroupedGround() -> some View { modifier(ThemeGroupedGround()) }
+    /// A page of ours (the chats list, settings and its pages, where, rename, the model browser): ground and tiled pattern.
+    func themePage() -> some View { modifier(ThemeGroupedGround(pattern: true)) }
 }

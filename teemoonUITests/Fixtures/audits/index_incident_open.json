@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "images": {},
+  "manifests": {},
+  "measured": [],
+  "incidents": {
+    "incidents/2026-11-06-nearai-sglang.md": {
+      "status": "open",
+      "summary": "Between 6 and 8 November 2026, an attacker ran code inside one near.ai server through a flaw in its SGLang engine and could see requests in progress there, encrypted ones included; near.ai says it is fixed.",
+      "scope": [
+        {
+          "kind": "provider",
+          "id": "nearai"
+        }
+      ],
+      "window": {
+        "from": "2026-11-06"
+      },
+      "sources": [
+        "https://near.ai/blog/security-incident-report-sglang-vulnerability",
+        "https://github.com/nearai/cvm-compose-files/commit/ab7eeee2e3b480d4f5644d7988586e8f5765a969",
+        "https://github.com/nearai/cvm-compose-files/commit/3ea271967dc297e0a2b7a3c37a00c55f8bab55b6",
+        "https://github.com/nearai/cvm-compose-files/commit/dc31c385e99d5caaa04acfd8b426bf4943ef46b5",
+        "https://github.com/nearai/cvm-compose-files/commit/48310b813d207170247786a50265485967e76b14",
+        "https://github.com/nearai/cvm-compose-files/commit/aeef5070890ff8447c98db0afbce997edc529019",
+        "https://labs.cloudsecurityalliance.org/research/csa-research-note-near-ai-sglang-confidential-inference-brea/"
+      ]
+    }
+  }
+}

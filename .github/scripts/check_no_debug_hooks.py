@@ -35,6 +35,8 @@ APP_RULES = [
     ("UITEST_", re.compile(r"UITEST_")),
     ("isUITesting", re.compile(r"isUITesting")),
     ("test env read", re.compile(r"\[\s*\"(TEST_|SIMULATOR_)[A-Za-z0-9_]*\"\s*\]")),
+    # the app's own env knobs (bench, logging): inert in a store launch, which takes no environment (audit 2026-12-08)
+    ("TEEMOON_ env read", re.compile(r"environment\[\s*\"TEEMOON_")),
     ("seededState", re.compile(r"seededState")),
     ("DesignTour", re.compile(r"DesignTour")),
 ]

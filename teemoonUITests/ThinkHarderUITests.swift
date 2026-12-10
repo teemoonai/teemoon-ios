@@ -99,7 +99,7 @@ final class ThinkHarderUITests: XCTestCase {
         let paste = app.menuItems.matching(NSPredicate(format: "label ==[c] %@", "paste")).firstMatch
         XCTAssertTrue(paste.waitForExistence(timeout: 5), "the composer offered no paste")
         paste.tap()
-        let filled = NSPredicate(format: "value != nil AND value != '' AND value != 'message'")
+        let filled = NSPredicate(format: "value != nil AND value != '' AND value != 'ask anything'")
         _ = XCTWaiter.wait(for: [expectation(for: filled, evaluatedWith: composer)], timeout: 5)
         let pasted = (composer.value as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         XCTAssertFalse(pasted.isEmpty, "nothing was selected")

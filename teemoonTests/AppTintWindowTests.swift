@@ -20,17 +20,20 @@ import SwiftUI
 @MainActor
 struct AppTintWindowTests {
 
-    @Test func theChosenTintIsTheWindowsTint() throws {
+    /// 1.2.0: the theme's accent text is the window's tint (the tints retired with the theme cards).
+    @Test func theChosenThemesAccentIsTheWindowsTint() throws {
         let window = try #require(UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first, "the test host has no window")
         let before = window.tintColor
         defer { window.tintColor = before }
 
-        AppTintColor.green.applyToWindows()
-        #expect(window.tintColor == UIColor(Color.green))
-
-        AppTintColor.monochrome.applyToWindows()
-        #expect(window.tintColor == UIColor.label, "monochrome follows the text colour in light and dark")
+        for theme in [Themes.napCat, Themes.mono] {
+            theme.applyToWindows()
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                let t = UITraitCollection(userInterfaceStyle: style)
+                #expect(window.tintColor.resolvedColor(with: t) == theme.uiColor(\.accentText).resolvedColor(with: t), "\(theme.id) \(style.rawValue)")
+            }
+        }
     }
 }
 #endif

@@ -71,9 +71,8 @@ extension AttestationService {
 
     /// One model-attestation source: the retry loop against a single endpoint.
     /// `includeModelParam` adds the `?model=` param (gateway); omit it for a
-    /// direct host. `expectedModel` is verified against the response's
-    /// `model_name` when present — a mismatch (wrong or stale direct host)
-    /// is rejected so E2EE never binds to the wrong model.
+    /// direct host. The response's `model_name` must be `expectedModel`; a
+    /// missing, empty or other name gives no key, so E2EE never binds to the wrong model.
     ///
     /// Retry taxonomy, shared with `fetchGatewayAttestation`: a thrown
     /// transport error or a 5xx is retried; a 4xx is final — a 401 cannot
@@ -132,17 +131,20 @@ extension AttestationService {
                 logger.warning("[\(label, privacy: .public)] model attestation attempt \(attempt+1) HTTP \(status): decode failed — \(data.previewForLog(), privacy: .private)")
                 continue
             }
-            // Reject a host serving a different model than requested — otherwise
-            // E2EE would encrypt to the wrong model's key. near.ai's direct
-            // hosts can be repurposed (a stale mapping is a live example), so
-            // this gate is what makes hardcoded and derived hosts alike safe.
-            if let served = report.resolvedModelName, served.caseInsensitiveCompare(expectedModel) != .orderedSame {
+            // A host serving another model is rejected at once: E2EE would encrypt to the wrong model's key.
+            let served = report.resolvedModelName ?? ""
+            if !served.isEmpty, served.caseInsensitiveCompare(expectedModel) != .orderedSame {
                 logger.warning("[\(label, privacy: .public)] model attestation: host serves \(served, privacy: .public), expected \(expectedModel, privacy: .public) — rejected")
                 return nil
             }
             guard let hex = report.resolvedKey else {
                 logger.warning("[\(label, privacy: .public)] model attestation attempt \(attempt+1) HTTP \(status): signing_public_key missing — \(data.previewForLog(), privacy: .private)")
                 continue
+            }
+            // A key with no model name proves nothing about which model holds it (sendgate.json modelNameRule).
+            guard !served.isEmpty else {
+                logger.warning("[\(label, privacy: .public)] model attestation: no model_name beside the key, expected \(expectedModel, privacy: .public) — rejected")
+                return nil
             }
             guard let keyData = try? Data(hexString: hex), keyData.count == 32 else {
                 logger.warning("[\(label, privacy: .public)] model attestation attempt \(attempt+1) HTTP \(status): invalid key hex (\(hex.prefix(20))..., \(hex.count/2) bytes)")
@@ -175,7 +177,8 @@ extension AttestationService {
                 nvidiaPayload: report.resolvedNvidiaPayload,
                 osImageHash: report.resolvedOSImageHash,
                 advertisedReportData: Ed25519Report.quoteLegString(["report_data"], in: data),
-                appCompose: Ed25519Report.quoteLegString(["info", "tcb_info", "app_compose"], in: data)
+                appCompose: Ed25519Report.quoteLegString(["info", "tcb_info", "app_compose"], in: data),
+                servedModel: served
             )
         }
         logger.error("[\(label, privacy: .public)] model attestation: Ed25519 key unavailable after \(max(1, maxAttempts)) attempt(s)")

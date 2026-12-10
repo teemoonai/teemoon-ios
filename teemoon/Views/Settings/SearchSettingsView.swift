@@ -56,6 +56,7 @@ struct SearchSettingsView: View {
         }
         .formStyle(.grouped)
         .accessibilityIdentifier("settings.search")
+        .themePage()
         .navigationTitle("web search")
         .navigationBarBackButtonHidden(onDone != nil)
         .toolbar {
@@ -64,6 +65,7 @@ struct SearchSettingsView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("done", action: onDone)
                         .accessibilityIdentifier("search.done")
+                        .sheetControl()
                 }
                 #endif
             }
@@ -371,7 +373,7 @@ private struct KeyField: View {
                     #endif
             } else {
                 SecureField("api key", text: $key)
-                    .textContentType(.password)
+                    .textContentType(.oneTimeCode) // not .password: that offers Passwords save and fill on an API key
                     .autocorrectionDisabled()
                     #if !os(macOS)
                     .autocapitalization(.none)
@@ -425,6 +427,7 @@ private struct PreviewShell: View {
                                     showKey: $showKey, copied: $copied)
             }
             .formStyle(.grouped)
+            .themePage()
             .navigationTitle("web search")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -493,6 +496,7 @@ private struct PreviewShell: View {
             }
         }
         .formStyle(.grouped)
+        .themePage()
         .navigationTitle("key check")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -505,6 +509,7 @@ private struct PreviewShell: View {
     NavigationStack {
         Form { BuiltInGroundingSection() }
             .formStyle(.grouped)
+            .themePage()
             .navigationTitle("web search")
     }
     .environment(\.colorScheme, .dark)

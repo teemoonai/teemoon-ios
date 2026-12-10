@@ -145,6 +145,25 @@ enum BootLogReplay {
         entries.filter { $0.imr == 3 }.reduce(Data(count: 48)) { Data(SHA384.hash(data: $0 + $1.digest)) }
     }
 
+    /// The enclave's instance id as dstack measured it: the RTMR3 `instance-id` event's payload (hex), only when the IMR3
+    /// log replays to the quote's RTMR3 and the event hashes to its digest. nil is no id. Never read `info.instance_id` for this.
+    static func instanceID(entries: [Entry]?, nodeRTMR3: Data) -> String? {
+        guard let entries, replay(entries) == nodeRTMR3,
+              let event = entries.last(where: { $0.imr == 3 && $0.event == "instance-id" }),
+              !event.payload.isEmpty, digest(of: event) == event.digest else { return nil }
+        return event.payload.hexString
+    }
+
+    /// The instance id from a report's `info` (its `tcb_info.event_log`, object or JSON string) against the node's quote.
+    static func instanceID(info: [String: Any]?, nodeQuoteHex: String?) -> String? {
+        guard let quote = nodeQuoteHex.flatMap({ try? Data(hexString: $0) }), let node = TDReport(quote: quote) else { return nil }
+        var tcb = info?["tcb_info"] as? [String: Any]
+        if tcb == nil, let s = info?["tcb_info"] as? String, let d = s.data(using: .utf8) {
+            tcb = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        }
+        return instanceID(entries: entries(from: tcb?["event_log"]), nodeRTMR3: node.rtmr3)
+    }
+
     static func check(entries: [Entry]?, nodeRTMR3: Data, appCompose: String?, osImageHash: Data?) -> Result {
         guard let entries, !entries.isEmpty,
               let compose = entries.last(where: { $0.imr == 3 && $0.event == "compose-hash" }) else { return .absent }

@@ -43,7 +43,7 @@ struct ListedTrustScopeTests {
     }
 
     static func scopes(_ listed: ModelCandidates.Listed, asked: Asked = Asked()) async -> [TrustScope] {
-        await ModelCandidates.trustScopes(listed, dcap: { q, l in asked.add(q, l); return Self.ok }, pairs: offlinePairs())
+        await ModelCandidates.trustScopes(listed, dcap: { q, l in asked.add(q, l); return Self.ok })
     }
 
     /// The gate's baseline (everything verified, every listed enclave's own checks clean), with these listed scopes.
@@ -99,15 +99,82 @@ struct ListedTrustScopeTests {
         #expect(s.degradeIsHardFailure)
     }
 
-    @Test func aListedEntryWithNoBootLogIsCouldntCheck() async throws {
+    /// 1.1.2 (the SDK's event_log.rs: no IMR3 events is an error): a listed entry with no boot log blocks.
+    @Test func aListedEntryWithNoBootLogBlocks() async throws {
         let c = try LiveCandidates.load()
         let bare = LiveCandidates.editTcb(c.list[2]) { $0.removeValue(forKey: "event_log") }
         let listed = try Self.listed([c.list[0], bare], nonce: c.nonce, key: c.key)
         let scopes = await Self.scopes(listed)
-        #expect(scopes[1].boot == .absent && scopes[1].listedEvidenceAbsent && !scopes[1].hardBreak)
+        #expect(scopes[1].boot == .absent)
         let s = Self.session(scopes)
-        #expect(s.sendPolicy == .confirm, "no boot log read as clean")
-        #expect(!s.degradeIsHardFailure)
+        #expect(s.sendPolicy == .block, "no boot log read as clean or as couldn't-check")
+        #expect(s.e2eeDegradedReason == ListedEnclaveReason.enclaveFailed)
+    }
+
+    /// 1.1.2: (a)(b) answer the gate while (c)'s GitHub fetches still run, so the running comparison never holds a
+    /// send; its rows land on the same scopes afterwards.
+    @Test func theRunningComparisonNeverHoldsTheSend() async throws {
+        let c = try LiveCandidates.load()
+        let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
+                                    dcapService: DCAPService(collateral: ForgedSiblingQuoteTests.RecordingCollateral()),
+                                    runningPairCheck: Self.hangingPairs())
+        s.attestationTask?.cancel()
+        var record = AttestationRecord.preview
+        record.modelCandidates = try Self.listed(c.list, nonce: c.nonce, key: c.key)
+        s.verifyTrustScope(for: record)
+        defer { s.listedTrustScopeTask?.cancel(); s.trustScopeTask?.cancel() }
+        // The scopes answer while GitHub hangs; the comparison's first request can come just after, so wait for both.
+        await waitFor(timeout: .seconds(20)) { s.listedTrustScopes != nil && HangingGitHub.started.value > 0 }
+        #expect(s.listedTrustScopes?.count == 3, "the listed scopes answered without waiting on GitHub")
+        #expect(s.listedTrustScopes?.allSatisfy { $0.binding != .notBound } == true)
+        #expect(HangingGitHub.started.value > 0, "precondition: the running comparison asked GitHub")
+    }
+
+    /// 1.1.2: a running-file mismatch computed for record R that lands after record R2 arrived is dropped. A new record
+    /// cancels R's runningComparisonTask, so R's rows never reach R2's scope or its gate.
+    @Test func aLateRunningMismatchForAnOlderRecordIsDropped() async throws {
+        guard let f = try ActionLogBindingTests.fixture() else { return }
+        HeldGitHub.reset()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [HeldGitHub.self]
+        let pairs = RunningPairCheck(session: URLSession(configuration: config),
+                                     defaults: UserDefaults(suiteName: "listed-late-\(UUID().uuidString)")!, timeout: .seconds(120))
+        let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
+                                    dcapService: DCAPService(collateral: EnclaveListAskTests.Offline()), runningPairCheck: pairs)
+        s.attestationTask?.cancel()
+        var r = AttestationRecord.preview
+        r.modelCandidates = nil
+        r.gpuNodeReportJSON = try JSONSerialization.data(withJSONObject: f.report)
+        r.gpuIntelQuote = f.report["intel_quote"] as? String
+        r.gpuNonce = f.expected["request_nonce_sent"] as? String
+        s.verifyTrustScope(for: r)
+        await waitFor(timeout: .seconds(20)) { HeldGitHub.started.value > 0 }
+        #expect(HeldGitHub.started.value > 0, "precondition: R's running comparison asked GitHub")
+        let rComparison = try #require(s.runningComparisonTask)
+        // R2: the same enclave with no action log, so its own comparison adds no rows.
+        var report2 = f.report
+        report2.removeValue(forKey: "compose_manager_attestation")
+        var r2 = r
+        r2.gpuNodeReportJSON = try JSONSerialization.data(withJSONObject: report2)
+        s.verifyTrustScope(for: r2)
+        await s.trustScopeTask?.value
+        await s.runningComparisonTask?.value
+        #expect(s.trustScope?.running.isEmpty == true, "precondition: R2's scope, no running rows")
+        // R's files answer now, none hashing to its pin: a mismatch, for R.
+        HeldGitHub.release()
+        await rComparison.value
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(s.trustScope?.running.isEmpty == true, "R's rows reached R2's scope: \(s.trustScope?.running.map(\.outcome) ?? [])")
+        #expect(s.trustScope?.runningMismatch == false)
+        s.clearDerivedState(resetCounts: true)
+    }
+
+    /// GitHub never answers.
+    static func hangingPairs() -> RunningPairCheck {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [HangingGitHub.self]
+        return RunningPairCheck(session: URLSession(configuration: config),
+                                defaults: UserDefaults(suiteName: "listed-hang-\(UUID().uuidString)")!, timeout: .seconds(120))
     }
 
     // MARK: the gate
@@ -121,7 +188,7 @@ struct ListedTrustScopeTests {
         #expect(s.attestationState == .degraded)
         #expect(s.degradeIsHardFailure)
         #expect(s.sendPolicy == .block)
-        #expect(s.e2eeDegradedReason == "another enclave near.ai lists for this model failed verification.")
+        #expect(s.e2eeDegradedReason == "an enclave near.ai lists for this model failed verification.")
         s.trustScope = TrustScope(binding: .mismatch(.actionsHash), boot: .matches)
         #expect(s.e2eeDegradedReason == TrustScopeText.actionLogBanner, "the read enclave's own line is unchanged")
     }
@@ -142,13 +209,14 @@ struct ListedTrustScopeTests {
         #expect(s.softButSealed)
     }
 
-    @Test func aListedEnclaveWithNoBootLogOrNoManagerQuoteAsks() {
-        for scope in [TrustScope(binding: .bound, boot: .absent), TrustScope(binding: .notBound, boot: .matches)] {
-            let s = Self.session([Self.clean, scope])
-            #expect(!s.degradeIsHardFailure)
-            #expect(s.sendPolicy == .confirm, "\(scope)")
-            #expect(s.e2eeDegradedReason == NRASVerification.evidenceAbsent)
-        }
+    /// 1.1.2: no boot log blocks (the SDK's rule); no compose-manager attestation passes (the SDK's rule).
+    @Test func aListedEnclaveWithNoBootLogBlocksAndNoManagerQuotePasses() {
+        let noBoot = Self.session([Self.clean, TrustScope(binding: .bound, boot: .absent)])
+        #expect(noBoot.sendPolicy == .block)
+        #expect(noBoot.e2eeDegradedReason == ListedEnclaveReason.enclaveFailed)
+        let noManager = Self.session([Self.clean, TrustScope(binding: .notBound, boot: .matches)])
+        #expect(noManager.sendPolicy == .allow)
+        #expect(noManager.e2eeDegradedReason == nil)
     }
 
     @Test func listedScopesStillRunningHoldTheSend() {
@@ -209,9 +277,9 @@ struct ListedTrustScopeTests {
         #expect(state([Self.clean, Self.clean]) == .checked)
         #expect(state(nil) == .checking)
         #expect(state([Self.clean]) == .checking)
-        #expect(state([Self.clean, TrustScope(binding: .bound, boot: .absent)]) == .unfinished)
+        #expect(state([Self.clean, TrustScope(binding: .bound, boot: .absent)]) == .failed)
         #expect(state([Self.clean, TrustScope(binding: .unchecked, boot: .matches)]) == .unfinished)
-        #expect(state([Self.clean, TrustScope(binding: .notBound, boot: .matches)]) == .unfinished)
+        #expect(state([Self.clean, TrustScope(binding: .notBound, boot: .matches)]) == .checked)
         #expect(state([Self.clean, TrustScope(binding: .mismatch(.nonce), boot: .matches)]) == .failed)
         #expect(state([TrustScope(binding: .bound, boot: .mismatch(.composeHash)), Self.clean]) == .failed)
     }
@@ -224,6 +292,42 @@ private final class ListedOffline: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!,
                             cacheStoragePolicy: .notAllowed)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+private final class HangingGitHub: URLProtocol, @unchecked Sendable {
+    static let started = LockedBox(0)
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() { Self.started.value += 1 }
+}
+
+/// GitHub holds every request until `release()`, then answers 200 with a body that hashes to no pin.
+private final class HeldGitHub: URLProtocol, @unchecked Sendable {
+    static let started = LockedBox(0)
+    private static let state = LockedBox<(released: Bool, held: [HeldGitHub])>((false, []))
+    static func reset() { started.value = 0; state.value = (false, []) }
+    static func release() {
+        let held = state.withValue { s -> [HeldGitHub] in s.released = true; defer { s.held = [] }; return s.held }
+        held.forEach { $0.answer() }
+    }
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() { Self.state.withValue { s in s.held.removeAll { $0 === self } } }
+    override func startLoading() {
+        Self.started.value += 1
+        let now = Self.state.withValue { s -> Bool in
+            if !s.released { s.held.append(self) }
+            return s.released
+        }
+        if now { answer() }
+    }
+    private func answer() {
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("tampered".utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 }

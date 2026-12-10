@@ -2,60 +2,12 @@
 //  AppTextSizeTests.swift
 //  teemoonTests
 //
-//  1.1.0 (the maintainer, 2026-10-30): the size setting follows Dynamic Type. Each choice is a step relative to the phone's
-//  size; "large" became "system" and keeps its stored name; an install that never chose gets system. Before 1.1.0
-//  a fixed size replaced the phone's, so the accessibility sizes never reached the app.
+//  Fixed design sizes scale like the nearest Dynamic Type text style.
 //
 
 import SwiftUI
 import Testing
 @testable import teemoon
-
-@Suite("Text size follows the phone")
-struct AppTextSizeTests {
-    @Test func onADefaultPhoneEachChoiceDrawsAsBefore() {
-        #expect(AppFontSize.xsmall.dynamicTypeSize(phone: .large) == .xSmall)
-        #expect(AppFontSize.small.dynamicTypeSize(phone: .large) == .small)
-        #expect(AppFontSize.medium.dynamicTypeSize(phone: .large) == .medium)
-        #expect(AppFontSize.system.dynamicTypeSize(phone: .large) == .large)
-        #expect(AppFontSize.xlarge.dynamicTypeSize(phone: .large) == .xLarge)
-    }
-
-    @Test func systemIsThePhonesSize() {
-        for phone in DynamicTypeSize.allCases {
-            #expect(AppFontSize.system.dynamicTypeSize(phone: phone) == phone)
-        }
-    }
-
-    @Test func aChoiceRidesOnTheAccessibilitySizes() {
-        #expect(AppFontSize.medium.dynamicTypeSize(phone: .accessibility3) == .accessibility2)
-        #expect(AppFontSize.xlarge.dynamicTypeSize(phone: .accessibility3) == .accessibility4)
-    }
-
-    @Test func theStepsClampAtBothEnds() {
-        #expect(AppFontSize.xsmall.dynamicTypeSize(phone: .small) == .xSmall)
-        #expect(AppFontSize.xlarge.dynamicTypeSize(phone: .accessibility5) == .accessibility5)
-    }
-
-    @Test func theListReadsInSizeOrder() {
-        #expect(AppFontSize.allCases.map { String(describing: $0) } == ["xsmall", "small", "medium", "system", "xlarge"])
-    }
-
-    @Test func aStoredLargeIsSystem() {
-        #expect(AppFontSize(rawValue: "large") == .system)
-        #expect(AppFontSize.system.rawValue == "large")
-    }
-
-    @MainActor @Test func anInstallThatNeverChoseGetsSystem() {
-        let key = UserDefaultsKey.appFontSize
-        let saved = UserDefaults.standard.object(forKey: key)
-        defer { UserDefaults.standard.set(saved, forKey: key) }
-        UserDefaults.standard.removeObject(forKey: key)
-        #expect(AppSettings().appFontSize == .system)
-        UserDefaults.standard.set("small", forKey: key)
-        #expect(AppSettings().appFontSize == .small)
-    }
-}
 
 @Suite("Fixed design sizes scale like the nearest text style")
 struct ScaledTextTests {

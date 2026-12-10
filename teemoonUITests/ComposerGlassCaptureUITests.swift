@@ -7,6 +7,7 @@
 //  carries the panel's frame so the script measures inside it. A capture rig: run with TEEMOON_CAPTURE=1.
 //
 
+#if os(iOS)
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
@@ -112,3 +113,5 @@ final class ComposerGlassCaptureUITests: XCTestCase {
         shot(app, "4-ax5")
     }
 }
+
+#endif

@@ -24,20 +24,28 @@ enum TranscriptItemsPolicy {
         var transcript: [TranscriptItem]
         /// The newest message's offer, or nil. Goes first in the tail.
         var tailOffer: TranscriptItem?
+        /// D1's rule when it follows the newest message: the tail's, so the reply stays the transcript's last item.
+        var tailDivider: TranscriptItem? = nil
     }
 
     static func lists(messageIDs: [UUID],
                       freshStarts: Set<Int>,
                       searchConfigured: Bool,
+                      exposureAfter: UUID? = nil,
                       offered: (UUID) -> Bool) -> Lists {
         var transcript: [TranscriptItem] = []
         transcript.reserveCapacity(messageIDs.count + 1)
         var tailOffer: TranscriptItem?
+        var tailDivider: TranscriptItem?
         for (index, id) in messageIDs.enumerated() {
             if freshStarts.contains(index) {
                 transcript.append(.freshStart(before: id))
             }
             transcript.append(.message(id))
+            if id == exposureAfter {
+                if index == messageIDs.indices.last { tailDivider = .exposureDivider(after: id) }
+                else { transcript.append(.exposureDivider(after: id)) }
+            }
             guard !searchConfigured, offered(id) else { continue }
             if index == messageIDs.indices.last {
                 tailOffer = .offer(id)
@@ -45,7 +53,7 @@ enum TranscriptItemsPolicy {
                 transcript.append(.offer(id))
             }
         }
-        return Lists(transcript: transcript, tailOffer: tailOffer)
+        return Lists(transcript: transcript, tailOffer: tailOffer, tailDivider: tailDivider)
     }
 }
 

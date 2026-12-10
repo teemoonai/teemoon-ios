@@ -19,16 +19,7 @@ extension TrustLadderView {
         )
     }
 
-    var grouping: EnclaveGrouping {
-        EnclaveGrouping(
-            attestation: session.attestation,
-            imageProvenance: session.imageProvenance,
-            modelLayerManifest: session.modelLayerManifest,
-            modelLayerVerification: session.modelLayerVerification,
-            hardwarePending: session.verdictsPending,
-            dcapVerification: session.dcapVerification
-        )
-    }
+    var grouping: EnclaveGrouping { TrustHero.grouping(session, audit: audit) }
 
 
     /// The running images, grouped by the enclave whose quote measures them.
@@ -43,9 +34,11 @@ extension TrustLadderView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("known code").font(.subheadline).fontWeight(.semibold)
-                    Text("running \(modelName)'s pinned, published build — its operator can't swap in a version that logs your chats.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if TrustVerdict.knownCodeCaptionShows(provenance: summary.provenanceState, auditState: modelNodeAuditState) {
+                        Text("running \(modelName)'s pinned, published build — its operator can't swap in a version that logs your chats.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 ForEach(enclaveGroups) { group in
                     EnclaveGroupView(group: group, rung: rung, scope: group.primary ? session.trustScope : nil)
@@ -63,12 +56,78 @@ extension TrustLadderView {
                     Text(stamp.text)
                         .font(.caption2)
                         .foregroundStyle(stamp.stale ? AnyShapeStyle(Color.orange)
-                                                     : AnyShapeStyle(.tertiary))
+                                                     : AnyShapeStyle(.secondary))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .id("known code")
         }
+    }
+
+    /// One section of the proof under the picker; each gates itself by rung.
+    @ViewBuilder func section(_ s: TrustLadderSection, _ proxy: ScrollViewProxy, _ incidents: [IncidentNotice.Notice]) -> some View {
+        switch s {
+        case .chain: chainSection(proxy)
+        case .knownCode: knownCodeSection
+        case .hardware: hardwareSection
+        case .transport: transportSection
+        case .incidents: incidentsSection(incidents)
+        case .limits: disclosedLimitsSection
+        case .trust: residualTrustSection
+        case .reverify: reverifySection
+        }
+    }
+
+    var incidents: [IncidentNotice.Notice] { session.incidentNotices(audit: audit) }
+
+    /// Q1: dismiss and open the chats list filtered, while any published incident can mark a chat.
+    var showExposed: (() -> Void)? {
+        guard let exposureWatch, exposureWatch.state.reachableFromExpert else { return nil }
+        return {
+            exposureWatch.openFilteredRequested = true
+            dismiss()
+        }
+    }
+
+    /// The near.ai incidents on this chat (the maintainer, "Yes to all three", 2026-11-25), in 1.1.1's card and row
+    /// style. Orange while it warns everyday, then information (Q1). Do not turn it into a check or a verdict.
+    @ViewBuilder func incidentsSection(_ incidents: [IncidentNotice.Notice]) -> some View {
+        if rung == .expert, !incidents.isEmpty {
+            EvidenceCard(title: IncidentNoticeCopy.expertSection) {
+                ForEach(incidents, id: \.page) { incidentRow($0) }
+            }
+            .accessibilityIdentifier("expert.incidents")
+            .id("incidents")
+        }
+    }
+
+    func incidentRow(_ n: IncidentNotice.Notice) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: n.everyday ? "exclamationmark.triangle.fill" : "info.circle")
+                .font(.body).foregroundStyle(n.everyday ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
+                .glyphColumn(18, relativeTo: .body)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(IncidentNoticeCopy.title(n)).font(.callout).fontWeight(.medium)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let summary = n.summary {
+                    Text(summary).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                IncidentLinkLine(text: IncidentExposureCopy.dividerLink, url: n.url)
+                if let showExposed {
+                    Button(action: showExposed) {
+                        HStack(spacing: 2) {
+                            Text(IncidentNoticeCopy.showAffected)
+                            Image(systemName: "chevron.right")
+                        }
+                        .font(.caption.weight(.medium))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                    .accessibilityIdentifier("incident.showExposed")
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Model enclave first, then gateway. See EnclaveGroupingTests.
@@ -131,8 +190,8 @@ extension TrustLadderView {
             EvidenceCard(
                 title: "disclosed limits",
                 subtitle: "what this build does not do — named, not hidden.") {
-                limitRow("gateway domain — standard WebPKI only",
-                         "the completions.near.ai domain is not certificate-pinned; a mis-issued public cert would be accepted.")
+                limitRow("gateway — pinned only once attested",
+                         "your chats to near.ai's gateway are pinned to the key the gateway's attestation binds. near.ai's attestation requests, model and enclave lists, the key check, and a send after \"send anyway\" use standard WebPKI.")
                 limitRow("no oblivious-HTTP relay",
                          "requests are not routed through a third-party OHTTP relay, so \(providerDisplayName)'s gateway can correlate requests to your source address.")
                 limitRow("metadata visible",

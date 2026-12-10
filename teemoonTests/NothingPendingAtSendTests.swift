@@ -3,9 +3,8 @@
 //  teemoonTests
 //
 //  S30 (the maintainer 2026-11-07): "the user feels like the e2ee is theater if status show verifying and the message
-//  still goes out". Nothing leaves while anything is pending: a hard verdict, a stale record's refetch, image
-//  provenance, the near.ai tier. At the settle timeout the send asks; provenance alone asks its own question. An
-//  inconclusive provenance lookup (T2b) asks too. formal/ NothingPendingAtSend, ChipNeverVerifyingAtSend.
+//  still goes out". Nothing leaves while anything is pending: a hard verdict, a stale record's refetch,
+//  the near.ai tier. At the settle timeout the send asks. 1.1.2: image provenance never holds or asks. formal/ NothingPendingAtSend, ChipNeverVerifyingAtSend.
 //
 //  The Pixel log behind it: a record past attestationMaxAge sent at once, sealed to the old key, while its refetch
 //  ran; the new record landed ~0.7 s later and the chip read "verifying" for the rest of the reply.
@@ -194,33 +193,22 @@ import Testing
         }
     }
 
-    /// (b) Provenance alone still running at the settle timeout: nothing goes out; the send asks "couldn't confirm
-    /// near.ai's software yet"; "send anyway" sends sealed, and the chip has left verifying.
-    @Test func provenanceInFlightAtTheTimeoutAsksItsOwnQuestion() async throws {
+    /// 1.1.2: image provenance in flight never holds a send and never asks: it goes out sealed at once.
+    @Test func provenanceInFlightNeverHoldsTheSend() async throws {
         let (store, session) = verifiedSession(model: "zai-org/S30-PROVENANCE-PROBE")
         session.imageProvenance = nil
         session.provenanceSettled = false
         let never = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
         defer { never.cancel() }
         session.provenanceTask = never
+        #expect(!session.sendPending && session.sendPolicy == .allow)
         try await withSettleTimeout(.milliseconds(300)) {
             let chat = try Chat(store, session)
             chat.send("hello")
             try await chat.idle()
-            #expect(chat.transport.calls.value == 0, "sent while provenance was in flight")
-            #expect(chat.vm.hardwareConfirmRequested && chat.vm.pendingAskKind == .provenance)
-            let ask = E2EEAsk.make(hardFailure: false, pendingAsk: chat.vm.pendingAskKind,
-                                   provenanceUnchecked: session.provenanceUncheckedAsks,
-                                   softButSealed: session.softButSealed,
-                                   provenanceBlocked: session.provenanceBlockedButE2EEIntact, cause: nil)
-            #expect(ask.title == E2EESendChoice.provenancePendingTitle)
-
-            chat.sendAnyway()
-            try await chat.idle()
-            #expect(chat.transport.calls.value == 1)
+            #expect(chat.transport.calls.value == 1, "provenance held the send")
             #expect(chat.sent.map(\.sealed) == [true])
-            #expect(chat.sent.allSatisfy { $0.chip != .verifying }, "the chip read verifying as the request left")
-            #expect(session.hasConfirmed(pending: true), "the answer is remembered for this record")
+            #expect(!chat.vm.hardwareConfirmRequested)
         }
     }
 
@@ -286,40 +274,16 @@ import Testing
         }
     }
 
-    /// T2b now asks: an inconclusive provenance lookup keeps the chip's look and asks "couldn't confirm near.ai's
-    /// software" with the provenance-only choices. Repeat rule: once per (record, reason), so a new record asks again.
-    @Test func anInconclusiveProvenanceLookupAsksOncePerRecord() async throws {
+    /// 1.1.2: an inconclusive provenance lookup is information only: no question, the send goes out sealed.
+    @Test func anInconclusiveProvenanceLookupNeverAsks() async throws {
         let (store, session) = verifiedSession(model: "zai-org/S30-T2B-PROBE")
         session.imageProvenance = nil
         session.provenanceInconclusive = true
-        #expect(session.chipState == .ok, "T2b keeps its approved look")
-        #expect(session.sendPolicy == .confirm, "an inconclusive lookup sent with no question")
-        let ask = E2EEAsk.make(hardFailure: false, pendingAsk: nil, provenanceUnchecked: session.provenanceUncheckedAsks,
-                               softButSealed: session.softButSealed,
-                               provenanceBlocked: session.provenanceBlockedButE2EEIntact, cause: session.e2eeDegradedReason)
-        #expect(ask == E2EEAsk(title: E2EESendChoice.provenanceUncheckedTitle,
-                               message: E2EESendChoice.provenanceUncheckedMessage,
-                               choices: E2EESendChoice.choices(hardFailure: false, provenanceOnly: true)))
-
+        #expect(session.chipState == .ok)
+        #expect(session.sendPolicy == .allow, "an inconclusive lookup asked")
         let chat = try Chat(store, session)
-        chat.send("unanswered")
-        try await chat.idle()
-        #expect(chat.transport.calls.value == 0, "the gate sent past an unanswered question")
-
-        chat.vm.prompt = "hello"   // the composer as ChatView's "send anyway (still encrypted)" finds it
-        chat.sendAnyway()
+        chat.send("hello")
         try await chat.idle()
         #expect(chat.transport.calls.value == 1)
-        session.lastRequestUsedE2EE = true   // the test transport reports no seal on the wire
-        #expect(session.sendPolicyAfterConfirmations == .allow, "the same record asked twice")
-        chat.send("again")
-        try await chat.idle()
-        #expect(chat.transport.calls.value == 2, "a confirmed record's next send went nowhere")
-        session.lastRequestUsedE2EE = true
-
-        var next = try #require(session.attestation)
-        next.gpuNonce = "s30-next-record"
-        session.attestation = next
-        #expect(session.sendPolicyAfterConfirmations == .confirm, "a new record did not ask again")
     }
 }

@@ -27,13 +27,14 @@ func everydayAuditState(classes: [AuditIndex.VerdictClass?],
 
 /// trust-provenance-unchecked (the maintainer 2026-11-06): GitHub didn't answer, so the running code wasn't checked.
 enum ProvenanceUncheckedText {
-    static let header = "sealed to the model's hardware on the way in. teemoon couldn't check the running code against public source just now."
     static let step = "couldn't check the running code right now \u{2014} github didn't answer. teemoon will try again."
 }
 
 /// trust-leaks-wording (the maintainer 2026-11-06): "only you … can read" is claimed only over a reviewed build.
 enum AuditedSealText {
     static let notReviewed = "sealed to the model's hardware on the way in. not everything that handles it inside has been reviewed \u{2014} see below."
+    /// A COMPROMISABLE review: it was reviewed, so never reuse `notReviewed` for it.
+    static let compromisable = "sealed to the model's hardware on the way in. teemoon's review found code inside that could expose it \u{2014} see below."
     static let leaksLead = "sealed to the model's hardware on the way in. a review of this exact build found:"
 }
 
@@ -129,9 +130,10 @@ extension ModelNodeAudit {
             }
             let path = Set(hops.map(\.service))
             out = out.filter { url in
-                guard audit.verdictClass(for: url) == .leaks, let e = audit.exposure(for: url), e.scope_kind == "recipe",
-                      let services = e.services else { return true }
-                return !path.isDisjoint(with: services)
+                guard audit.verdictClass(for: url) == .leaks, let e = audit.exposure(for: url) else { return true }
+                if e.scope_kind == "recipe", let services = e.services { return !path.isDisjoint(with: services) }
+                if e.scope_kind == "image", e.scoped_by == "recipe" { return recipeCarries(url, hops: hops, audit: audit) }
+                return true
             }
         case .ambiguous?:
             for source in Set(runningSources) {
@@ -143,6 +145,35 @@ extension ModelNodeAudit {
         var seen = Set<URL>()
         return out.filter { seen.insert($0).inserted }
     }
+
+    /// A recipe-scoped image page judges the path through a hop on that image whose creating revision (the hop's
+    /// attributing up entry) has a gated LEAKS page naming the hop, or no gated page at all. A resolved path none of
+    /// whose hops runs the image, and none of whose hops names a service that runs it, is off it (the maintainer
+    /// 2026-12-09, kit exposurescope 0.2.0 cases 5 and 6); only reached for `.path`, so an ambiguous or unknown path
+    /// still counts the page.
+    static func recipeCarries(_ image: URL, hops: [ChatPath.Hop], audit: AuditIndex) -> Bool {
+        let runners = hops.filter { hop in
+            hop.image.flatMap { audit.imageAuditURL(image: $0.image, digest: "sha256:\($0.digest)") } == image
+        }
+        guard !runners.isEmpty else {
+            // Off the path only when no service a hop names runs it, or might: an engine behind a router is named on
+            // the router's command line, not walked (option a, 1.2.1). An unreadable named image keeps the page.
+            return hops.flatMap(\.named).contains { ref in
+                guard let ref else { return true }
+                return audit.imageAuditURL(image: ref.image, digest: "sha256:\(ref.digest)") == image
+            }
+        }
+        return runners.contains { hop in
+            guard let page = audit.manifestAuditURL(path: hop.source.file, fileSHA256: hop.source.fileSHA256) else { return true }
+            return audit.verdictClass(for: page) == .leaks && audit.exposure(for: page)?.services?.contains(hop.service) == true
+        }
+    }
+}
+
+/// 1B's neutral pointer. Approved: the maintainer 2026-11-27, typed in android ("go on the strings, orange for both").
+enum EverydayPointerCopy {
+    static let title = "what runs inside the enclave"
+    static let detail = "the running code and teemoon's reviews of it are in expert view. they don't change who holds the key."
 }
 
 /// One everyday chain claim. The view maps this onto `ChainNode`.
@@ -167,7 +198,7 @@ enum TrustSendPolicy: Equatable {
 
 /// Title-block / chip display mode. Richer than `AttestationState` so a red
 /// integrity break never collapses into the same orange as a benign degrade.
-enum TrustChipMode: Equatable {
+enum TrustChipMode: Equatable, CaseIterable {
     case verified, verifying, softDegrade, hardBlock, mismatch
     case onDevice, selfHosted, none
 }
@@ -181,6 +212,10 @@ struct TrustVerdict: Equatable {
     var chipCaption: String
     var everydayClaims: [TrustClaim]
     var chainHalted = false
+    /// 1.1.2 everyday rung (1B): the chain without the running-code comparison; a FAILED code check stays (fail loud).
+    var everydayLadder: [TrustClaim] = []
+    /// The one slot under the chain (1B): a LEAKS or COMPROMISABLE review, else the pointer. Never the incident (that's the card, 3A).
+    var everydayFoot: TrustClaim? = nil
 
     struct Input: Equatable {
         var attestationState: AttestationState
@@ -205,15 +240,20 @@ struct TrustVerdict: Equatable {
         var deviceBoundary: String = ""
         var deviceSubject: String = ""
         var e2eeDegradedReason: String? = nil
-        /// Clean GitHub 404s only, E2EE intact. Send is allowed; not fully verified.
-        var unpublishedButSealed: Bool = false
         /// `ConfidentialSession.softButSealed`: a hardware check couldn't run, the send is still sealed.
         var hardwareUnconfirmedButSealed: Bool = false
         /// A LEAKS review's own exposure summary (`ModelNodeAudit`); nil when the index has none.
         var leaksExposure: String? = nil
         /// `ConfidentialSession.recordIsStaleAndUnrefreshable`: halts the chain like a block.
         var recordStale = false
+        /// `AttestationSummary.allChecksPassed` and a passed run. Defaults false: an input that never said so is not ok.
+        var everyCheckPassed = false
+        /// `ConfidentialSession.lastSealedE2EEVersion`: the E2EE version the chat's last sealed send used.
+        var sealedE2EEVersion: String? = nil
     }
+
+    /// Every check passed: the only verdict under which any "verified" claim may show (formal/ NoVerifiedClaimUnlessOk).
+    var isOk = false
 
     /// Under a block or a stale record nothing reads green, and every step after the first failure is not checked.
     static func settleChain(_ statuses: [TrustClaim.Status], halted: Bool) -> [TrustClaim.Status] {
@@ -270,8 +310,13 @@ struct TrustVerdict: Equatable {
         }
     }
 
+    /// The caption as drawn: "end-to-end" never breaks across the pill's two lines (U+2011, pm 2026-12-05).
+    /// VoiceOver and UI tests read the plain caption; don't pass the drawn one to an accessibility label.
+    static func drawn(_ caption: String) -> String {
+        caption.replacingOccurrences(of: "end-to-end", with: "end\u{2011}to\u{2011}end")
+    }
+
     static func chipCaption(mode: TrustChipMode, state: AttestationState,
-                            unpublishedButSealed: Bool = false,
                             hardwareUnconfirmedButSealed: Bool = false) -> String {
         switch mode {
         case .hardBlock:  return "verification failed \u{2014} sending blocked"
@@ -282,7 +327,6 @@ struct TrustVerdict: Equatable {
         case .verifying:  return state.caption
         case .softDegrade:
             if hardwareUnconfirmedButSealed { return "encrypted \u{00B7} hardware not confirmed" }
-            if unpublishedButSealed { return "encrypted \u{2014} image unpublished" }
             return state.caption
         case .none:       return state.caption
         }
@@ -294,23 +338,58 @@ struct TrustVerdict: Equatable {
             hardFailure: input.degradeIsHardFailure
         )
         let mode = chipMode(input)
+        let claims = settled(everydayClaims(input), halted: chainHalted(input))
         return TrustVerdict(
             sendPolicy: policy,
             heroTitle: heroTitle(input, paused: input.requiresConfirmation),
             heroSubtitle: heroSubtitle(input, paused: input.requiresConfirmation),
             chipMode: mode,
             chipCaption: chipCaption(mode: mode, state: input.attestationState,
-                                     unpublishedButSealed: input.unpublishedButSealed,
                                      hardwareUnconfirmedButSealed: input.hardwareUnconfirmedButSealed),
-            everydayClaims: settled(everydayClaims(input), halted: chainHalted(input)),
-            chainHalted: chainHalted(input)
+            everydayClaims: claims,
+            chainHalted: chainHalted(input),
+            everydayLadder: claims.filter { $0.id == "identity" ? $0.status == .fail : $0.id != "audit" },
+            everydayFoot: everydayFoot(input),
+            isOk: isOk(input, mode: mode, policy: policy, claims: claims)
         )
+    }
+
+    /// Green chip, nothing asked or halted, every check passed and no chain step short of ok (info is a note, not a check).
+    static func isOk(_ input: Input, mode: TrustChipMode, policy: TrustSendPolicy, claims: [TrustClaim]) -> Bool {
+        mode == .verified && policy == .allow && !chainHalted(input) && input.everyCheckPassed
+            && claims.allSatisfy { [.origin, .ok, .info].contains($0.status) }
+    }
+
+    /// 1B's slot: the review warning (alone in the slot, COMPROMISABLE warns too), else the pointer.
+    private static func everydayFoot(_ input: Input) -> TrustClaim? {
+        if input.attestationState == .none || input.isLocal || input.isSelfHosted { return nil }
+        if reviewWarns(input.auditState), var claim = auditClaim(input.auditState, leaksExposure: input.leaksExposure) {
+            claim.status = .alert
+            return claim
+        }
+        return TrustClaim(id: "pointer", status: .info, title: EverydayPointerCopy.title, detail: EverydayPointerCopy.detail,
+                          jumpTitle: "see the proof", jumpTarget: "expert", jumpAtEveryday: true)
+    }
+
+    /// The hero shield's tint: a warning review, unchecked code or an everyday incident (an open one always is) demotes
+    /// green to orange, never red. The view maps the result to a colour.
+    static func heroSeverity(_ severity: AttestationSummary.HeaderSeverity, auditState: EverydayAuditState?,
+                             provenanceUnchecked: Bool = false, incidentEveryday: Bool) -> AttestationSummary.HeaderSeverity {
+        severity == .ok && (reviewWarns(auditState) || provenanceUnchecked || incidentEveryday) ? .advisory : severity
     }
 
     private static func settled(_ claims: [TrustClaim], halted: Bool) -> [TrustClaim] {
         var out = claims
         for (i, status) in settleChain(claims.map(\.status), halted: halted).enumerated() { out[i].status = status }
         return out
+    }
+
+    /// The one review result the everyday headline still reads (owner, 2026-11-24): never provenance, running files or "reviewed".
+    static func reviewWarns(_ state: EverydayAuditState?) -> Bool { state == .leaks || state == .reviewedWithCaveat }
+
+    /// The known-code caption claims the operator can't swap in a logging build; never show it before that is shown.
+    static func knownCodeCaptionShows(provenance: StepState?, auditState: EverydayAuditState?) -> Bool {
+        provenance == .done && !reviewWarns(auditState)
     }
 
     private static func heroTitle(_ input: Input, paused: Bool) -> String {
@@ -322,13 +401,8 @@ struct TrustVerdict: Equatable {
                 : "\(input.mismatchedResponseCount) replies didn't check out"
         }
         let label = input.quant.map { "\(input.modelName) · \($0)" } ?? input.modelName
-        // A reviewed leak outranks a provenance gap: "your words are copied"
-        // is the stronger claim, and an unpublished image must not hide it.
-        if input.unpublishedButSealed, input.auditState != .leaks {
-            return "encrypted to \(label) — one image unpublished"
-        }
-        // The enclave-key tail only over a reviewed build whose code was checked (trust-leaks-wording).
-        guard input.auditState == .reviewed, input.provenanceState != .unchecked else { return "encrypted to \(label)" }
+        // 1.1.2: the headline speaks for hardware and key only. A LEAKS or COMPROMISABLE review keeps its warning.
+        if Self.reviewWarns(input.auditState) { return "encrypted to \(label)" }
         // The possessive goes on the model, never the quant ("GLM-5.1 · AWQ's enclave key").
         return "encrypted to \(input.modelName)'s enclave key" + (input.quant.map { " · \($0)" } ?? "")
     }
@@ -351,11 +425,7 @@ struct TrustVerdict: Equatable {
         if input.auditState == .leaks {
             return input.leaksExposure.map { "\(AuditedSealText.leaksLead) \($0)" } ?? AuditedSealText.notReviewed
         }
-        if input.provenanceState == .unchecked { return ProvenanceUncheckedText.header }
-        if input.unpublishedButSealed {
-            return "your message is still sealed to \(input.modelName)'s hardware key. one running image has no published attestation — see the ladder."
-        }
-        guard input.auditState == .reviewed else { return AuditedSealText.notReviewed }
+        if input.auditState == .reviewedWithCaveat { return AuditedSealText.compromisable }
         return "sealed to \(input.modelName)'s enclave key. near.ai's key service decides which secure enclaves hold it."
     }
 
@@ -371,11 +441,16 @@ struct TrustVerdict: Equatable {
             nodes.append(TrustClaim(id: "sealed",
                 status: sealedStatus(hardwareChecksPending: input.hardwareChecksPending, listed: input.listedEnclaves),
                 title: "sealed to \(input.modelName)'s enclave key",
-                detail: KeyCustodyCopy.sealedDetail(device: input.deviceBoundary, model: input.modelName, listed: input.listedEnclaves)))
+                detail: KeyCustodyCopy.sealedDetail(device: input.deviceBoundary, model: input.modelName, listed: input.listedEnclaves,
+                                                    e2eeVersion: input.sealedE2EEVersion)))
         case .some(false):
             nodes.append(TrustClaim(id: "sealed", status: .fail,
                 title: "couldn't seal this chat",
                 detail: "\(input.deviceSubject) couldn't confirm \(input.modelName) holds the key — so nothing has been sent."))
+        case .none where input.attestationState == .degraded:
+            // Nothing in flight: never a spinner beside "could not verify".
+            nodes.append(TrustClaim(id: "sealed", status: .alert,
+                title: KeyCustodyCopy.lockFailed, detail: KeyCustodyCopy.keyUnavailable(model: input.modelName)))
         case .none:
             nodes.append(TrustClaim(id: "sealed", status: .pending,
                 title: "sealing this chat to \(input.modelName)",
@@ -454,5 +529,62 @@ struct TrustVerdict: Equatable {
                 title: "not everything here has been reviewed yet",
                 detail: "some of the software that can see your unlocked message hasn't been reviewed — a gap in the checking, not an all-clear.")
         }
+    }
+}
+
+/// The screens' verdict builder. Kept out of ConfidentialSession+Verdict.swift: the send gate never names the audits
+/// (SendGateRuleTests.theGateNeverReadsTheAuditsIndex).
+@MainActor
+extension ConfidentialSession {
+    /// The everyday verdict every trust screen reads (the ladder and the re-check run); the views pass only what
+    /// they own. Never build a second `TrustVerdict.Input` in a view.
+    func trustVerdict(summary: AttestationSummary, audit: (state: EverydayAuditState?, leaksExposure: String?),
+                      providerDisplayName: String, isLocal: Bool, isSelfHosted: Bool) -> TrustVerdict {
+        TrustVerdict.make(trustVerdictInput(summary: summary, audit: audit, providerDisplayName: providerDisplayName,
+                                            isLocal: isLocal, isSelfHosted: isSelfHosted))
+    }
+
+    func trustVerdictInput(summary: AttestationSummary, audit: (state: EverydayAuditState?, leaksExposure: String?),
+                           providerDisplayName: String, isLocal: Bool, isSelfHosted: Bool) -> TrustVerdict.Input {
+        .init(
+            attestationState: attestationState,
+            requiresConfirmation: requiresE2EEConfirmation,
+            degradeIsHardFailure: degradeIsHardFailure,
+            mismatchedResponseCount: effectiveMismatchCount,
+            modelName: trustModelName,
+            quant: modelArtifact?.quant,
+            providerDisplayName: providerDisplayName,
+            isLocal: isLocal,
+            isSelfHosted: isSelfHosted,
+            e2eeKeyBound: summary.e2eeKeyBound,
+            hardwareChecksPending: summary.hardwareChecksPending,
+            listedEnclaves: summary.listedEnclaves,
+            provenanceState: summary.provenanceState,
+            provenanceDetail: summary.provenanceDetail,
+            responseSigState: summary.responseSigState,
+            hasSigningAddress: attestation?.signingAddress != nil,
+            quantDrift: modelArtifact?.quantDrift == true,
+            auditState: audit.state,
+            deviceBoundary: DeviceNoun.boundary,
+            deviceSubject: DeviceNoun.subject,
+            e2eeDegradedReason: e2eeDegradedReason,
+            leaksExposure: audit.leaksExposure,
+            recordStale: attestation.map(recordIsStaleAndUnrefreshable) ?? false,
+            everyCheckPassed: summary.allChecksPassed && summary.runResult == .passed,
+            sealedE2EEVersion: lastSealedE2EEVersion
+        )
+    }
+
+    /// Short display name for the model: the pinned artifact's clean name ("GLM-5.1") over the served alias, which
+    /// can misstate the model; a downloaded model's catalog name, never its repo id.
+    var trustModelName: String {
+        // The artifact names the model only while its record passes the session's read gate.
+        if attestation != nil, let base = modelArtifact?.baseModelName, !base.isEmpty { return base }
+        if let provider = activeProvider, let localID = provider.localModelID,
+           let model = LocalModelCatalog.model(id: localID) {
+            return model.displayName
+        }
+        let raw = activeProvider?.model ?? "the model"
+        return raw.split(separator: "/").last.map(String.init) ?? raw
     }
 }

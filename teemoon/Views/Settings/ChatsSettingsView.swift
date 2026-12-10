@@ -46,6 +46,15 @@ struct ChatsSettingsView: View {
             }
             
             Section {
+                Toggle("generate chat titles", isOn: $settings.generatedTitlesEnabled)
+                    .tint(.green)
+                    .accessibilityIdentifier("chats.generatedTitles")
+            } footer: {
+                // Final wording (the maintainer 2026-11-30, pm features/chat-titles.md): change it only with his go.
+                Text("after the first reply, the app asks your chosen model for a short title.")
+            }
+
+            Section {
                 Button {
                     importSheetUp = true
                     showingImport = true
@@ -90,6 +99,7 @@ struct ChatsSettingsView: View {
                 #endif
         }
         .chatImportDeleteOffer(importer, fromOutside: false, sheetUp: importSheetUp)
+        .themePage()
         .navigationTitle("chats")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

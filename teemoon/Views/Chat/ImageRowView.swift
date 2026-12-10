@@ -13,30 +13,9 @@ struct ImageRowView: View {
     /// Trust scope's lines for this image, e.g. the compose manager's running digest.
     var scopeLines: [TrustScopeLine] = []
 
-    /// 1 = sees plaintext (data path), 2 = can reach it by privilege, 3 = holds
-    /// device privilege (SYS_ADMIN / GPU), 4 = reads logs. nil = ordinary row.
-    /// Derived from the live capability tags — plus the guest OS, which is
-    /// tier 1 by architecture: as the kernel it manages every container's
-    /// memory, so it has the most complete view of plaintext of anything in
-    /// the enclave (strictly above any docker.sock/log tier). This one tag is
-    /// asserted, not compose-derived — see `capNote`.
-    private var tier: Int? {
-        if image.kind == .guestOS { return 1 }
-        if image.plaintextRole != nil { return 1 }
-        switch image.capability {
-        case .processAccess:   return 2
-        case .devicePrivilege: return 3
-        case .logAccess:       return 4
-        case nil:              return nil
-        }
-    }
-    /// Green capsule label — unified "sees your message" for touchers (the
-    /// specific role moves to the note below), the capability phrase otherwise.
-    private var capsuleLabel: String? {
-        if image.kind == .guestOS { return "sees your message" }
-        if image.plaintextRole != nil { return "sees your message" }
-        return image.capability?.capsule
-    }
+    /// Tier, capsule and note are ImageRowPresentation's; "who can read your message" reads the same three.
+    private var tier: Int? { ImageRowPresentation.tier(image) }
+    private var capsuleLabel: String? { ImageRowPresentation.capsuleLabel(image) }
     private var capsuleGlyph: String {
         switch tier {
         case 2:  return "cpu"
@@ -45,22 +24,10 @@ struct ImageRowView: View {
         default: return "eye"
         }
     }
-    /// The specific plaintext relationship, demoted to a note under the unified
-    /// tier-1 capsule (only the touchers carry one).
-    private var capNote: String? {
-        // The guest OS sees plaintext for a DIFFERENT reason than the app
-        // touchers: not because decrypting/serving is its job, but because it's
-        // the platform they all run on — unavoidable for any OS, which is
-        // exactly why its image is measured into the quote.
-        if image.kind == .guestOS {
-            return "as the kernel it manages every container\u{2019}s memory, so your plaintext is unavoidably visible to it — intrinsic to any OS, which is why its image is measured into the quote."
-        }
-        switch image.plaintextRole {
-        case .e2eeTerminator: return "decrypts your request sealed to the model key."
-        case .modelServer:    return "runs the model over your plaintext tokens."
-        case nil:             return nil
-        }
-    }
+    private var capNote: String? { ImageRowPresentation.capNote(image) }
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+    private var tokens: ColorTokens { theme.tokens(for: colorScheme) }
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             FlowLayout(spacing: 6) {
@@ -75,28 +42,23 @@ struct ImageRowView: View {
                 // a tag-pinned image gave none).
                 let unverified = image.kind == .unverified
                 let tagPinned = image.kind == .tagPinned
-                if image.kind != .local {
+                if unverified || tagPinned {
+                    CapsuleTag(text: image.kind.label, tone: unverified ? .danger : .warning, weight: .regular)
+                } else if image.kind != .local {
                     Text(image.kind.label)
                         .font(.caption2)
                         .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(unverified ? AnyShapeStyle(Color.red.opacity(0.15))
-                                    : tagPinned ? AnyShapeStyle(Color.orange.opacity(0.15))
-                                                : AnyShapeStyle(Color(.tertiarySystemFill)), in: Capsule())
-                        .foregroundStyle(unverified ? AnyShapeStyle(Color.red)
-                                         : tagPinned ? AnyShapeStyle(Color.orange)
-                                                     : AnyShapeStyle(.secondary))
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .foregroundStyle(.secondary)
                 }
             }
-            // Green plaintext-tier capsule — one soft teeVerified register at
-            // every tier: these facts are the design working, not warnings.
+            // The exposure, a plain ink2 caption with its glyph (q14 "B", pm 2026-11-29): what the image can see is a
+            // fact, not a good sign, so not a green capsule.
             if let capsuleLabel {
                 HStack(spacing: 5) {
-                    Image(systemName: capsuleGlyph).font(.caption2)
-                    Text(capsuleLabel).font(.caption2).fontWeight(.medium)
+                    Image(systemName: capsuleGlyph).font(.caption2).foregroundStyle(ExpertColors.exposureGlyph(tokens).color)
+                    Text(capsuleLabel).font(.caption2).foregroundStyle(ExpertColors.exposureText(tokens).color)
                 }
-                .padding(.horizontal, 7).padding(.vertical, 2)
-                .background(teeVerified.opacity(0.15), in: Capsule())
-                .foregroundStyle(teeVerified)
             }
             if let capNote {
                 Text(capNote).font(.caption2).foregroundStyle(.secondary)
@@ -167,7 +129,7 @@ struct ImageRowView: View {
                             Link(destination: url) {
                                 HStack(spacing: 4) {
                                     Image(systemName: "shippingbox")
-                                    Text("\(src.tag) · \(src.commit.prefix(7))")
+                                    Text("\(src.tag) · \(src.commit.prefix(7))").underline()
                                     Image(systemName: "arrow.up.right")
                                 }
                                 .font(.caption2.weight(.medium))
@@ -175,7 +137,7 @@ struct ImageRowView: View {
                             .foregroundStyle(.secondary)
                         }
                         Text("recorded match, not a live check: this measured hash equals the image digest that release publishes — reproducible by anyone (download it, compare digest.txt), unlike the per-image provenance links which the app re-derives each session.")
-                            .font(.caption2).foregroundStyle(.tertiary)
+                            .font(.caption2).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.top, 1)
@@ -219,7 +181,7 @@ struct ImageRowView: View {
                                             if let url = URL(string: link.url) {
                                                 Link(destination: url) {
                                                     HStack(spacing: 3) {
-                                                        Text(link.title)
+                                                        Text(link.title).underline()
                                                         Image(systemName: "arrow.up.right")
                                                     }
                                                     .font(.caption2.weight(.medium))
@@ -250,7 +212,7 @@ struct ImageRowView: View {
                     Link(destination: pp.url) {
                         HStack(spacing: 4) {
                             Image(systemName: "shippingbox")
-                            Text("upstream · \(pp.name)")
+                            Text("upstream · \(pp.name)").underline()
                             Image(systemName: "arrow.up.right")
                         }
                         .font(.caption2.weight(.medium))
@@ -269,7 +231,7 @@ struct ImageRowView: View {
                         if let url = URL(string: link.url) {
                             Link(destination: url) {
                                 HStack(spacing: 3) {
-                                    Text(link.title)
+                                    Text(link.title).underline()
                                     Image(systemName: "arrow.up.right")
                                 }
                                 .font(.caption2.weight(.medium))

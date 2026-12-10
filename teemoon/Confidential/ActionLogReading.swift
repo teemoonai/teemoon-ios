@@ -41,6 +41,33 @@ enum ActionLogReading {
         return hex.count == 64 && hex.allSatisfy(\.isHexDigit) ? hex.lowercased() : nil
     }
 
+    /// The raw file at a log-named commit, or nil when the commit or path could point anywhere else. Every
+    /// raw.githubusercontent.com URL built from a log or attestation string goes through here.
+    static func rawGitHubURL(repo: String, commit: String, file: String) -> URL? {
+        guard isFullCommit(commit), isPlainRelativePath(file) else { return nil }
+        return URL(string: "https://raw.githubusercontent.com/\(repo)/\(commit)/\(file)")
+    }
+
+    /// Exactly 40 lowercase hex.
+    static func isFullCommit(_ s: String) -> Bool {
+        s.utf8.count == 40 && s.utf8.allSatisfy { (0x30...0x39).contains($0) || (0x61...0x66).contains($0) }
+    }
+
+    private static let pathBytes = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-+@~/".utf8)
+
+    /// Relative, no `.`/`..`/empty segment, and no byte that could carry a scheme, query, fragment or escape.
+    static func isPlainRelativePath(_ s: String) -> Bool {
+        !s.isEmpty && s.utf8.allSatisfy(pathBytes.contains)
+            && s.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
+    }
+
+    /// A plain tag name such as v0.0.296: [A-Za-z0-9._-], not "." or "..".
+    static func isPlainTag(_ s: String) -> Bool {
+        !s.isEmpty && s != "." && s != ".." && s.utf8.allSatisfy(tagBytes.contains)
+    }
+
+    private static let tagBytes = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-".utf8)
+
     struct Source: Hashable, Sendable {
         let commit: String
         let file: String

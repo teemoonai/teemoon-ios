@@ -29,7 +29,11 @@ import Foundation
 ///
 /// The copy case is NOT scoped, and must not be: see `copyValue`.
 enum DebugHeaderRedaction {
+    #if DEBUG
     private static let active = ProcessInfo.processInfo.arguments.contains("--uitesting")
+    #else
+    private static let active = false   // a store launch is never a test capture
+    #endif
 
     /// Header names whose values are credentials. Matched case-insensitively
     /// because header casing is not guaranteed.

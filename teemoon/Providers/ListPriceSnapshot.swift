@@ -2,7 +2,7 @@
 //  ListPriceSnapshot.swift
 //  teemoon
 //
-//  GENERATED from OpenRouter's public /api/v1/models on 2026-11-19 by the
+//  GENERATED from OpenRouter's public /api/v1/models on 2026-11-28 by the
 //  maintainers' release refresh — do not edit by hand; it is regenerated
 //  before every release.
 //
@@ -18,7 +18,7 @@ import Foundation
 
 enum ListPriceSnapshot {
 
-    static let snapshotDate = "2026-11-19"
+    static let snapshotDate = "2026-11-28"
 
     /// Vendor host → the namespace its ids live under below.
     static let hosts: [String: String] = [
@@ -48,19 +48,19 @@ enum ListPriceSnapshot {
         "anthropic/claude-sonnet-5":                   "$2.00/$10.00",
         "anthropic/claude-sonnet-5.5":                 "$2.00/$10.00",
         "deepseek/deepseek-chat":                      "$0.26/$1.03",
-        "deepseek/deepseek-chat-v3-0324":              "$0.29/$1.14",
+        "deepseek/deepseek-chat-v3-0324":              "$0.25/$1.00",
         "deepseek/deepseek-chat-v3.1":                 "$0.25/$0.95",
         "deepseek/deepseek-r1-0528":                   "$0.57/$2.29",
         "deepseek/deepseek-v3.1-terminus":             "$0.27/$1.00",
         "deepseek/deepseek-v3.2":                      "$0.26/$0.38",
         "deepseek/deepseek-v3.2-exp":                  "$0.27/$0.41",
         "deepseek/deepseek-v4-flash":                  "$0.09/$0.18",
-        "deepseek/deepseek-v4-flash-0731":             "$0.07/$0.30",
-        "deepseek/deepseek-v4-flash-vision-exp":       "$0.44/$1.32",
-        "deepseek/deepseek-v4-pro":                    "$0.90/$1.50",
-        "deepseek/deepseek-v4-pro-0813":               "$0.11/$4.44",
-        "deepseek/deepseek-v4.1-flash":                "$0.30/$1.20",
-        "deepseek/deepseek-v4.1-flash-1017":           "$0.30/$1.20",
+        "deepseek/deepseek-v4-flash-0731":             "$0.05/$0.30",
+        "deepseek/deepseek-v4-flash-vision-exp":       "$0.22/$0.65",
+        "deepseek/deepseek-v4-pro":                    "$0.32/$1.54",
+        "deepseek/deepseek-v4-pro-0813":               "$0.10/$5.00",
+        "deepseek/deepseek-v4.1-flash":                "$0.05/$0.57",
+        "deepseek/deepseek-v4.1-flash-1017":           "$0.15/$0.60",
         "google/gemini-2.5-flash":                     "$0.30/$2.50",
         "google/gemini-2.5-flash-image":               "$0.30/$2.50",
         "google/gemini-2.5-flash-lite":                "$0.10/$0.40",
@@ -91,8 +91,8 @@ enum ListPriceSnapshot {
         "google/gemma-2-27b-it":                       "$0.65/$0.65",
         "google/gemma-3-12b-it":                       "$0.05/$0.15",
         "google/gemma-3-27b-it":                       "$0.08/$0.16",
-        "google/gemma-3-4b-it":                        "$0.05/$0.10",
-        "google/gemma-4-26b-a4b-it":                   "$0.09/$0.30",
+        "google/gemma-3-4b-it":                        "$0.04/$0.05",
+        "google/gemma-4-26b-a4b-it":                   "$0.07/$0.23",
         "google/gemma-4-31b-it":                       "$0.20/$0.40",
         "mistralai/codestral-2508":                    "$0.30/$0.90",
         "mistralai/devstral-2512":                     "$0.40/$2.00",
@@ -103,9 +103,7 @@ enum ListPriceSnapshot {
         "mistralai/mistral-large-2407":                "$2.00/$6.00",
         "mistralai/mistral-large-2512":                "$0.50/$1.50",
         "mistralai/mistral-large-4-0":                 "$0.70/$2.10",
-        "mistralai/mistral-medium-3":                  "$0.44/$2.20",
         "mistralai/mistral-medium-3-5":                "$1.50/$7.50",
-        "mistralai/mistral-medium-3.1":                "$0.44/$2.20",
         "mistralai/mistral-nemo":                      "$0.03/$0.03",
         "mistralai/mistral-saba":                      "$0.20/$0.60",
         "mistralai/mistral-small-24b-instruct-2501":   "$0.05/$0.08",
@@ -113,6 +111,7 @@ enum ListPriceSnapshot {
         "mistralai/mistral-small-3.1-24b-instruct":    "$0.35/$0.56",
         "mistralai/mistral-small-3.2-24b-instruct":    "$0.08/$0.20",
         "mistralai/mixtral-8x22b-instruct":            "$2.00/$6.00",
+        "mistralai/pixtral-large-2502":                "$2.00/$6.00",
         "mistralai/voxtral-small-24b-2507":            "$0.10/$0.30",
         "openai/gpt-3.5-turbo-0613":                   "$1.00/$2.00",
         "openai/gpt-3.5-turbo-16k":                    "$3.00/$4.00",
@@ -171,8 +170,8 @@ enum ListPriceSnapshot {
         "openai/gpt-audio":                            "$2.50/$10.00",
         "openai/gpt-audio-mini":                       "$0.60/$2.40",
         "openai/gpt-chat-latest":                      "$5.00/$30.00",
-        "openai/gpt-oss-120b":                         "$0.15/$0.60",
-        "openai/gpt-oss-20b":                          "$0.02/$0.09",
+        "openai/gpt-oss-120b":                         "$0.05/$0.25",
+        "openai/gpt-oss-20b":                          "$0.03/$0.13",
         "openai/gpt-oss-safeguard-20b":                "$0.08/$0.30",
         "openai/o3":                                   "$2.00/$8.00",
         "openai/o3-pro":                               "$20.00/$80.00",

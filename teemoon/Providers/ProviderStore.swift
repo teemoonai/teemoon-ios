@@ -54,12 +54,17 @@ final class ProviderStore {
     /// without this store depending on the attestation layer.
     @ObservationIgnored
     var onActiveProviderChanged: ((Provider?) -> Void)?
+    /// Called with the endpoint whenever its stored key is deleted.
+    var onKeyRemoved: ((String) -> Void)?
 
     /// False for in-memory stores: nothing is read from or written to disk.
     /// Previews MUST use in-memory stores — the preview host is one shared
     /// sandbox, so a persisting store leaks providers into every other preview.
     @ObservationIgnored
     let persists: Bool
+    /// Cleared when near.ai is deleted; tests swap in their own.
+    @ObservationIgnored
+    var sealedModels: SealedModels = .app
     @ObservationIgnored
     private var selectedProviderID: String?
     @ObservationIgnored
@@ -186,11 +191,12 @@ final class ProviderStore {
     /// nothing referenced any more — unreachable, unremovable, and still a secret.
     func removeProvider(_ provider: Provider) {
         providers.removeAll { $0.id == provider.id }
-        if provider.isNearAI { SealedModels().clear() }
+        if provider.isNearAI { sealedModels.clear() }
         // Both accounts: the endpoint one this record uses, and any legacy UUID copy
         // that never got migrated. Leaving either behind is an unreachable secret.
         if let account = Self.keyAccount(for: provider) { try? Keychain.delete(for: account) }
         try? Keychain.delete(for: provider.id.uuidString)
+        onKeyRemoved?(provider.endpoint)
         if currentProviderID == provider.id.uuidString {
             currentProviderID = providers.first?.id.uuidString
         }
@@ -234,8 +240,9 @@ final class ProviderStore {
     }
 
     /// Keeps equipped capabilities on each server's saved list: once now (a list saved before this ran is
-    /// already newer than the rows), then on every list recorded.
+    /// already newer than the rows), then on every list recorded. A deleted key takes its saved list with it.
     func followCapabilities(of catalogue: LiveCatalogStore) {
+        onKeyRemoved = { [weak catalogue] endpoint in catalogue?.forgetAccount(endpoint: endpoint) }
         catalogue.onRecorded = { [weak self] provider, models in
             self?.adoptCapabilities(from: models, forServer: provider.id)
         }

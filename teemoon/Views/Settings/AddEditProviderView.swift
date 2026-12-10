@@ -186,6 +186,13 @@ struct AddEditProviderView: View {
                     form.model = ref
                     form.autofillPlaceLabel()
                 }))
+            .alert(AddEditProviderModel.KeySaveCopy.uncheckedTitle,
+                   isPresented: Binding(get: { form.keyUncheckedNotice != nil },
+                                        set: { if !$0 { form.keyUncheckedNotice = nil; dismiss() } })) {
+                Button("ok", role: .cancel) {}
+            } message: {
+                Text(form.keyUncheckedNotice ?? "")
+            }
             .modifier(ProviderConfirmations(
                 showDeleteConfirm: $form.showDeleteConfirm,
                 pendingDelete: $form.pendingDelete,
@@ -288,6 +295,7 @@ struct AddEditProviderView: View {
         #endif
         // "add near.ai key" when the provider is already decided, so the title
         // answers the same question the row that opened it asked.
+        .themePage()
         .navigationTitle(navTitle)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -295,23 +303,28 @@ struct AddEditProviderView: View {
         .toolbar {
             #if os(iOS) || os(visionOS)
             ToolbarItem(placement: .topBarLeading) {
-                Button("cancel") { dismiss() }
+                Button("cancel") { dismiss() }.sheetControl()
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("save") { if form.save() { dismiss() } }
+                Button("save") { saveChecked() }
                     .fontWeight(.semibold)
-                    .disabled(!form.isValid)
+                    .disabled(!form.isValid || form.checkingKeyForSave)
             }
             #elseif os(macOS)
             ToolbarItem(placement: .cancellationAction) {
                 Button("cancel") { dismiss() }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("save") { if form.save() { dismiss() } }
-                    .disabled(!form.isValid)
+                Button("save") { saveChecked() }
+                    .disabled(!form.isValid || form.checkingKeyForSave)
             }
             #endif
         }
+    }
+
+    /// A key it couldn't check saves and says so before the sheet closes.
+    private func saveChecked() {
+        Task { if await form.saveChecked(), form.keyUncheckedNotice == nil { dismiss() } }
     }
 
     /// Split a full endpoint URL string into (scheme, host+path).

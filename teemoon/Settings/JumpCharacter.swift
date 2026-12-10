@@ -1,0 +1,549 @@
+//
+//  JumpCharacter.swift
+//  teemoon
+//
+//  The jump character (1.2.0), ported from android 980df11d, 2330ed2e and 87be0217 (the maintainer picked it there): the theme's
+//  character stands whole on the composer's top edge, is the jump to latest while the chat is scrolled up (it beckons
+//  then), plays its reaction on every tap, and opens the theme row (ThemeRowPicker.swift) on a long press. Plain data and policy; the
+//  view is JumpCharacterView.swift. Nothing here names a theme: the character is `ThemeTokens.mascot`.
+//
+
+import CoreGraphics
+import Foundation
+import Observation
+
+/// What the character does when tapped. Every reaction ends where it began and stays on or above the edge it stands on.
+enum JumpReaction: Sendable, CaseIterable {
+    /// Wakes, hops and pats down (nap cat).
+    case wakeHopPat
+    /// A squishy hop (mochi).
+    case squishHop
+    /// Rises a little and floats down (cloud sheep).
+    case floatDown
+    /// Tips back, rights itself, presses down and hops off (teemoon's moon).
+    case tipAndDrop
+    /// Bobs, sails a little right and back, presses down (blue's paper boat).
+    case bobAndSail
+    /// Stretches up, squashes onto the edge, springs back (mono's ink drop).
+    case stretchAndDrip
+    /// Hops, lands with a squash and a splash, hops once more (coconut can's coconut).
+    case bounceAndSplash
+    /// Presses down while its steam (the part) puffs up and fades, then steams again (little bao).
+    case steamPuff
+    /// Crouches, leaps up stretched, lands with a squash (pond's frog).
+    case leap
+    /// One slow sway to the side and back, about its foot (slow sloth).
+    case slowSway
+    /// Rocks side to side, quick and shrinking, on its foot's corners (axolotl).
+    case wiggle
+    /// The ears (the part) flick up twice, then a hop (shiba).
+    case earFlickHop
+    /// Pressed down twice like a rice ball being shaped, no hop (onigiri).
+    case squish
+    /// The straw (the part) bobs up out of the lid twice, then the cup hops (boba).
+    case strawBob
+}
+
+/// A pose in the character's own size: +`dy` is down (never below 0, the edge), `rotation` in degrees, scales about
+/// (`pivotX`, `pivotY`) of its box, and the part's own offset, rotation, alpha and scale (the coconut's splash).
+struct JumpPose: Equatable, Sendable {
+    var dx: CGFloat = 0
+    var dy: CGFloat = 0
+    var rotation: CGFloat = 0
+    var scaleX: CGFloat = 1
+    var scaleY: CGFloat = 1
+    var pivotX: CGFloat = 0.5
+    var pivotY: CGFloat = 1
+    var partDy: CGFloat = 0
+    var partRotation: CGFloat = 0
+    var partAlpha: CGFloat = 1
+    var partScale: CGFloat = 1
+
+    /// Whether anything moves (the pivot and the part's alpha are not movement).
+    var moves: Bool {
+        dx != 0 || dy != 0 || rotation != 0 || scaleX != 1 || scaleY != 1 || partDy != 0 || partRotation != 0 || partScale != 1
+    }
+}
+
+/// The poses (android JumpReactions at 87be0217; the round-2 seven at 6e60748d), pure so every frame can be checked.
+enum JumpReactions {
+    /// At rest the splash is hidden.
+    static func rest(_ kind: JumpReaction) -> JumpPose {
+        kind == .bounceAndSplash ? JumpPose(partAlpha: 0) : JumpPose()
+    }
+
+    /// How far a press squashes the character onto the edge (about its foot), and widens it.
+    static let pressDepth: CGFloat = 0.2
+
+    /// Reduce Motion's stand-in for the beckon: stood up 12% of its height and leaning 8 degrees, still.
+    static let cueLift: CGFloat = 0.12
+    static let cueLean: CGFloat = -8
+
+    /// The beckon's first hop, in the character's height; the second is `beckonSecond` of it (android BECKON_HOP).
+    static let beckonHop: CGFloat = 0.1
+    static let beckonSecond: CGFloat = 0.6
+
+    /// The beckon at `p` (0...1 through one `MascotMotion.period`), over the idle: two hops up off the seat in the first
+    /// 40%, then rest. Motion only ("Keep the original face"): nothing scales, turns, swaps or shows; never below the seat.
+    static func beckon(_ kind: JumpReaction, _ p: CGFloat) -> JumpPose {
+        let h: CGFloat = p <= 0 || p >= 0.4 ? 0
+            : p < 0.2 ? beckonHop * s(seg(p, 0, 0.2)) : beckonHop * beckonSecond * s(seg(p, 0.2, 0.4))
+        return h == 0 ? rest(kind) : with(rest(kind)) { $0.dy = -h }
+    }
+
+    static func cue(_ kind: JumpReaction) -> JumpPose { onTheEdge(with(rest(kind)) { $0.dy = -cueLift; $0.rotation = cueLean }) }
+
+    /// The pose at `p` (0...1). A turn pivots on the foot's corner it turns toward, so no corner dips below the edge.
+    static func pose(_ kind: JumpReaction, _ p: CGFloat) -> JumpPose { onTheEdge(raw(kind, p)) }
+
+    private static func onTheEdge(_ q: JumpPose) -> JumpPose {
+        var q = q
+        if q.rotation > 0 { q.pivotX = 1; q.pivotY = 1 } else if q.rotation < 0 { q.pivotX = 0; q.pivotY = 1 }
+        return q
+    }
+
+    private static func seg(_ p: CGFloat, _ a: CGFloat, _ b: CGFloat) -> CGFloat { min(max((p - a) / (b - a), 0), 1) }
+    private static func easeOut(_ x: CGFloat) -> CGFloat { 1 - (1 - x) * (1 - x) }
+    private static func s(_ x: CGFloat) -> CGFloat { sin(x * .pi) }
+    private static func easeIn(_ x: CGFloat) -> CGFloat { x * x }
+    private static func press(_ a: CGFloat, _ base: JumpPose) -> JumpPose {
+        var q = base; q.scaleY = 1 - pressDepth * s(a); q.scaleX = 1 + pressDepth * 0.6 * s(a); q.pivotY = 1; return q
+    }
+    private static func hop(_ a: CGFloat, _ h: CGFloat, _ base: JumpPose) -> JumpPose { var q = base; q.dy = -h * s(a); return q }
+    private static func with(_ base: JumpPose, _ change: (inout JumpPose) -> Void) -> JumpPose { var q = base; change(&q); return q }
+
+    private static func raw(_ kind: JumpReaction, _ p: CGFloat) -> JumpPose {
+        let rest = rest(kind)
+        if p <= 0 || p >= 1 { return rest }
+        switch kind {
+        case .wakeHopPat:
+            if p < 0.2 { let a = s(seg(p, 0, 0.2)); return JumpPose(scaleX: 1 - 0.04 * a, scaleY: 1 + 0.08 * a) }
+            if p < 0.5 { return JumpPose(dy: -0.3 * s(seg(p, 0.2, 0.5))) }
+            if p < 0.65 { let a = s(seg(p, 0.5, 0.65)); return JumpPose(scaleX: 1 + 0.1 * a, scaleY: 1 - 0.14 * a) }
+            if p < 0.8 { let a = s(seg(p, 0.65, 0.8)); return JumpPose(scaleX: 1 + 0.04 * a, scaleY: 1 - 0.06 * a) }
+            return rest
+        case .squishHop:
+            if p < 0.2 { let a = seg(p, 0, 0.2); return JumpPose(scaleX: 1 + 0.15 * a, scaleY: 1 - 0.15 * a) }
+            if p < 0.55 {
+                let a = s(seg(p, 0.2, 0.55))
+                return JumpPose(dy: -0.38 * a, scaleX: 1.15 - 0.23 * a, scaleY: 0.85 + 0.25 * a)
+            }
+            if p < 0.75 { let a = easeOut(seg(p, 0.55, 0.75)); return JumpPose(scaleX: 1.15 - 0.15 * a, scaleY: 0.85 + 0.15 * a) }
+            return rest
+        case .floatDown:
+            if p < 0.35 {
+                let a = seg(p, 0, 0.35)
+                return JumpPose(dx: 0.04 * s(a), dy: -0.18 * easeOut(a), rotation: 4 * s(a))
+            }
+            let b = seg(p, 0.35, 1)
+            return JumpPose(dx: -0.04 * s(b * 2) * (1 - b), dy: -0.18 * (1 - b * b * (3 - 2 * b)),
+                            rotation: -4 * s(b * 2) * (1 - b))
+        case .tipAndDrop:
+            if p < 0.3 { return with(rest) { $0.rotation = -40 * easeOut(seg(p, 0, 0.3)) } }
+            if p < 0.5 { return with(rest) { $0.rotation = -40 * (1 - easeOut(seg(p, 0.3, 0.5))) } }
+            if p < 0.75 { return press(seg(p, 0.5, 0.75), rest) }
+            return hop(seg(p, 0.75, 1), 0.15, rest)
+        case .bobAndSail:
+            if p < 0.35 { return hop((seg(p, 0, 0.35) * 2).truncatingRemainder(dividingBy: 1), 0.08, rest) }
+            if p < 0.7 { let a = seg(p, 0.35, 0.7); return with(rest) { $0.dx = 0.12 * s(a); $0.rotation = 8 * s(a) } }
+            return press(seg(p, 0.7, 1), rest)
+        case .stretchAndDrip:
+            if p < 0.3 {
+                let a = easeOut(seg(p, 0, 0.3))
+                return with(rest) { $0.scaleY = 1 + 0.35 * a; $0.scaleX = 1 - 0.2 * a; $0.pivotY = 1 }
+            }
+            if p < 0.55 {
+                let a = seg(p, 0.3, 0.55)
+                return with(rest) { $0.scaleY = 1.35 - 0.6 * easeIn(a); $0.scaleX = 0.8 + 0.35 * a; $0.pivotY = 1 }
+            }
+            let a = easeOut(seg(p, 0.55, 1))
+            return with(rest) { $0.scaleY = 0.75 + 0.25 * a; $0.scaleX = 1.15 - 0.15 * a; $0.pivotY = 1 }
+        case .bounceAndSplash:
+            if p < 0.2 { return with(rest) { $0.dy = -0.25 * easeOut(seg(p, 0, 0.2)) } }
+            if p < 0.35 { return with(rest) { $0.dy = -0.25 * (1 - easeIn(seg(p, 0.2, 0.35))) } }
+            if p < 0.5 {
+                let a = seg(p, 0.35, 0.5)
+                return with(press(a, rest)) { $0.partAlpha = s(a * 0.5); $0.partScale = 0.6 + 0.6 * a }
+            }
+            if p < 0.65 { let a = seg(p, 0.5, 0.65); return with(rest) { $0.partAlpha = 1 - a; $0.partScale = 1.2 } }
+            return hop(seg(p, 0.65, 1), 0.1, rest)
+        case .steamPuff:
+            if p < 0.3 { let a = seg(p, 0, 0.3); return with(press(a, rest)) { $0.partDy = -0.08 * easeOut(a); $0.partAlpha = 1 - 0.5 * a } }
+            if p < 0.6 { let a = seg(p, 0.3, 0.6); return with(rest) { $0.partDy = -0.08 - 0.1 * easeOut(a); $0.partAlpha = 0.5 * (1 - a) } }
+            return with(rest) { $0.partAlpha = easeOut(seg(p, 0.6, 1)) }
+        case .leap:
+            if p < 0.2 { let a = s(seg(p, 0, 0.2) * 0.5); return with(rest) { $0.scaleY = 1 - 0.14 * a; $0.scaleX = 1 + 0.1 * a } }
+            if p < 0.6 {
+                let a = seg(p, 0.2, 0.6)
+                return with(rest) { $0.dy = -0.4 * s(a); $0.scaleY = 0.86 + 0.14 * a + 0.08 * s(a); $0.scaleX = 1.1 - 0.1 * a - 0.05 * s(a) }
+            }
+            if p < 0.8 { let a = s(seg(p, 0.6, 0.8)); return with(rest) { $0.scaleY = 1 - 0.12 * a; $0.scaleX = 1 + 0.08 * a } }
+            return rest
+        case .slowSway:
+            let a = seg(p, 0, 0.95)
+            return with(rest) { $0.rotation = 10 * s(a * a * (3 - 2 * a)) }
+        case .wiggle:
+            guard p < 0.85 else { return rest }
+            let a = seg(p, 0, 0.85)
+            return with(rest) { $0.rotation = 9 * sin(a * 6 * .pi) * (1 - a) }
+        case .earFlickHop:
+            if p < 0.3 { return with(rest) { $0.partDy = -0.06 * s((seg(p, 0, 0.3) * 2).truncatingRemainder(dividingBy: 1)) } }
+            if p < 0.45 { return press(seg(p, 0.3, 0.45), rest) }
+            if p < 0.85 { return hop(seg(p, 0.45, 0.85), 0.25, rest) }
+            return rest
+        case .squish:
+            if p < 0.4 { let a = s(seg(p, 0, 0.4)); return with(rest) { $0.scaleY = 1 - 0.18 * a; $0.scaleX = 1 + 0.12 * a } }
+            if p < 0.75 { let a = s(seg(p, 0.4, 0.75)); return with(rest) { $0.scaleY = 1 - 0.09 * a; $0.scaleX = 1 + 0.06 * a } }
+            return rest
+        case .strawBob:
+            if p < 0.55 { return with(rest) { $0.partDy = -0.12 * s((seg(p, 0, 0.55) * 2).truncatingRemainder(dividingBy: 1)) } }
+            if p < 0.9 { return hop(seg(p, 0.55, 0.9), 0.12, rest) }
+            return rest
+        }
+    }
+}
+
+/// What the character does over its idle to say "tap to jump": nothing more at the bottom, the hops while scrolled up, or
+/// Reduce Motion's still cue (the maintainer 2026-12-02 via pm: "Original idle everywhere", superseding 2026-12-01's still bottom).
+enum JumpBeckon: Equatable, Sendable {
+    case none, moving, still
+
+    static func of(jumpAvailable: Bool, reduceMotion: Bool) -> JumpBeckon {
+        guard jumpAvailable else { return .none }
+        return reduceMotion ? .still : .moving
+    }
+}
+
+/// The motion: the reaction's 600 ms (android MotionSpecs.reaction) and the idle's bob, which only rises.
+enum JumpCharacterMotion {
+    static let reaction: TimeInterval = 0.6
+    /// Idle this long (no touch, scroll or reply) and the bob and beckon finish their cycle and rest (the maintainer 2026-12-07).
+    static let restAfter: TimeInterval = 4
+
+    /// The idle runs at all times, at the bottom too; never under Reduce Motion.
+    static func idles(reduceMotion: Bool) -> Bool { !reduceMotion }
+
+    /// The idle's bob at `t` seconds: from the seat up to −2×bob and back over `MascotMotion.period`, never below the edge.
+    static func bob(at t: TimeInterval) -> CGFloat {
+        -MascotMotion.bob * CGFloat(1 - cos(2 * .pi * t / MascotMotion.period))
+    }
+
+    /// Where the beckon is in its cycle `t` seconds after it began (0..<1).
+    static func beckonPhase(at t: TimeInterval) -> CGFloat {
+        CGFloat((max(0, t) / MascotMotion.period).truncatingRemainder(dividingBy: 1))
+    }
+}
+
+/// The character's size and target (android JumpCharacterGeometry at 87be0217): the strip it stands in is all of it.
+enum JumpCharacterGeometry {
+    static let minTarget: CGFloat = 44
+    /// How far a `size` character's art box reaches below the panel's top edge: none for a stander; for a peeker, the
+    /// box's margin under the ink and its `hides` share of the ink.
+    static func sink(_ size: CGFloat, _ m: ThemeMascot) -> CGFloat {
+        guard m.seat == .peek else { return 0 }
+        let hides = m.hides ?? 1 - MascotPlacement.peek
+        return (1 - m.ink.upperBound + hides * (m.ink.upperBound - m.ink.lowerBound)) * size
+    }
+    /// How much of a `size` character's box stands above the panel.
+    static func visible(_ size: CGFloat, _ m: ThemeMascot) -> CGFloat { size - sink(size, m) }
+    /// The target's width.
+    static func target(_ size: CGFloat) -> CGFloat { max(minTarget, size) }
+    /// The target's height: a peeker's keeps 44 above the edge.
+    static func height(_ size: CGFloat, _ m: ThemeMascot) -> CGFloat { max(target(size), sink(size, m) + minTarget) }
+
+    /// The art's bounds in `pose` with the bob's `bob`, in the target's space (the art `size`-square, bottom-centred).
+    static func drawn(_ pose: JumpPose, size: CGFloat, character m: ThemeMascot, bob: CGFloat = 0) -> CGRect {
+        let t = target(size), h = height(size, m)
+        let art = CGRect(x: (t - size) / 2, y: h - size, width: size, height: size)
+        let pivot = CGPoint(x: art.minX + pose.pivotX * size, y: art.minY + pose.pivotY * size)
+        let a = pose.rotation * .pi / 180, c = cos(a), s = sin(a)
+        let corners = [CGPoint(x: art.minX, y: art.minY), CGPoint(x: art.maxX, y: art.minY),
+                       CGPoint(x: art.minX, y: art.maxY), CGPoint(x: art.maxX, y: art.maxY)].map { p in
+            // scaled, then turned (clockwise for a positive angle on screen), both about the pivot; then offset
+            let x = (p.x - pivot.x) * pose.scaleX, y = (p.y - pivot.y) * pose.scaleY
+            return CGPoint(x: pivot.x + x * c - y * s + pose.dx * size, y: pivot.y + x * s + y * c + pose.dy * size + bob)
+        }
+        let xs = corners.map(\.x), ys = corners.map(\.y)
+        return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+    }
+
+    /// The tap area, in the target's space: the target and the art in every pose it stands in (rest, the idle's peak,
+    /// the beckon's hop over it, Reduce Motion's cue). A pose drawn outside the target took no taps on android.
+    static func hitArea(size: CGFloat, character m: ThemeMascot) -> CGRect {
+        let t = target(size)
+        return JumpReaction.allCases.reduce(CGRect(x: 0, y: 0, width: t, height: height(size, m))) { area, kind in
+            area.union(drawn(JumpReactions.rest(kind), size: size, character: m))
+                .union(drawn(JumpReactions.rest(kind), size: size, character: m, bob: -2 * MascotMotion.bob))
+                .union(drawn(JumpReactions.beckon(kind, 0.1), size: size, character: m, bob: -2 * MascotMotion.bob))
+                .union(drawn(JumpReactions.cue(kind), size: size, character: m))
+        }
+    }
+
+    /// The part of the tap area above the panel's top edge (the rest is behind the composer, which takes those taps).
+    static func visibleHitArea(size: CGFloat, character m: ThemeMascot) -> CGRect {
+        let area = hitArea(size: size, character: m), edge = height(size, m) - sink(size, m)
+        return CGRect(x: area.minX, y: area.minY, width: area.width, height: max(0, edge - area.minY))
+    }
+}
+
+/// One touch on the character, read from a single drag: released before the hold without travelling, a tap; held, the
+/// theme row. Not a long press `exclusively(before:)` a tap: the long press goes active on touch-down and the tap
+/// never fires (JumpCharacterTapUITests).
+struct JumpPress: Equatable {
+    static let hold: TimeInterval = ThemeRowMotion.hold
+    /// Travel past this before the hold and the touch is neither a tap nor a hold.
+    static let slop: CGFloat = 10
+
+    enum Release: Equatable { case tap, row, nothing }
+
+    let start: Date
+    let origin: CGPoint
+    private(set) var travelled = false
+    /// The hold came: the row is open for this touch.
+    private(set) var holding = false
+
+    init(start: Date, origin: CGPoint) {
+        self.start = start
+        self.origin = origin
+    }
+
+    mutating func moved(to location: CGPoint) {
+        if !holding, hypot(location.x - origin.x, location.y - origin.y) > Self.slop { travelled = true }
+    }
+
+    /// The hold's moment; true when it opens the row now.
+    mutating func held(at now: Date) -> Bool {
+        guard !holding, !travelled, now.timeIntervalSince(start) >= Self.hold else { return false }
+        holding = true
+        return true
+    }
+
+    func released(at now: Date) -> Release {
+        if holding { return .row }
+        return !travelled && now.timeIntervalSince(start) < Self.hold ? .tap : .nothing
+    }
+}
+
+/// VoiceOver's theme switch (android ThemeSwitchCopy). Wording go: the maintainer 2026-11-30, pm features/themes-1.1.md ("Yes, as
+/// written"). Do not reword without a new go.
+enum ThemeSwitchCopy {
+    static let next = "next theme"
+    static let previous = "previous theme"
+}
+
+/// VoiceOver: "jump to latest" (the jump button's approved label) and a button only while the jump is available; at the
+/// bottom, the theme's name and no activation. Either way two custom actions switch the theme, not the adjustable one.
+enum JumpCharacterAccess {
+    /// The custom actions, in the rotor's order, and the step each takes through `Themes.shown`.
+    static let themeActions: [(name: String, delta: Int)] = [(ThemeSwitchCopy.next, 1), (ThemeSwitchCopy.previous, -1)]
+
+    static func label(jumpAvailable: Bool, theme: ThemeID) -> String {
+        jumpAvailable ? JumpToLatestCopy.label : theme.label
+    }
+
+    static func activates(jumpAvailable: Bool) -> Bool { jumpAvailable }
+}
+
+/// The theme switch over the appearance page's own setter (`AppSettings.appTheme`): a preview draws without saving.
+@MainActor
+struct ThemeSwitcher {
+    let settings: AppSettings
+
+    func preview(_ id: ThemeID?) { settings.themePreview = id }
+
+    func commit(_ id: ThemeID) {
+        settings.appTheme = id
+        settings.themePreview = nil
+    }
+
+    /// VoiceOver's theme actions: the neighbour in `Themes.shown` (wrapping), applied and saved.
+    @discardableResult
+    func step(by delta: Int) -> ThemeID {
+        let all = Themes.shown
+        let i = all.firstIndex { $0.id == settings.appTheme } ?? 0
+        let id = all[((i + delta) % all.count + all.count) % all.count].id
+        commit(id)
+        return id
+    }
+}
+
+/// The character's state, shared by the chat (which draws it) and the transcript (which knows whether the jump is
+/// available and takes it). One per chat screen.
+@MainActor @Observable
+final class JumpCharacterModel {
+    /// Written by the transcript: the chat is scrolled up past the jump's threshold.
+    var jumpAvailable = false
+    /// Registered by the transcript: the same jump as the plain button.
+    @ObservationIgnored var performJump: (() -> Void)?
+    /// Registered by the view: one soft haptic per character the finger crosses in the row (its row time).
+    @ObservationIgnored var onTick: ((TimeInterval) -> Void)?
+    @ObservationIgnored private var rowTicks = RowTicks()
+    /// When the tap's reaction started; nil when none plays.
+    private(set) var reactionStart: Date?
+    /// The row a long press opened, and the character it was opened from (kept while the preview changes theme, so the
+    /// composer's strip never moves); both stay until the close's motion ends.
+    private(set) var row: ThemeRowPicker?
+    private(set) var rowCharacter: ThemeMascot?
+    /// The row's clock: its t = 0.
+    @ObservationIgnored private(set) var rowStart = Date()
+    /// Written by the chat: where the row goes. No row without it.
+    @ObservationIgnored var rowLayout: ThemeRowLayout?
+
+    func rowTime(_ now: Date) -> TimeInterval { now.timeIntervalSince(rowStart) }
+
+    /// The long press: the row opens on `current` from `character`, the finger at `x` on screen.
+    @discardableResult
+    func openRow(current: ThemeID, character: ThemeMascot, atGlobalX x: CGFloat, reduceMotion: Bool, now: Date) -> Bool {
+        guard row == nil, let layout = rowLayout, let start = Themes.shown.firstIndex(where: { $0.id == current }),
+              layout.count == Themes.shown.count else { return false }
+        rowStart = now
+        rowTicks = RowTicks()
+        rowCharacter = character
+        row = ThemeRowPicker(start: start, layout: layout, reduceMotion: reduceMotion, fingerX: x - layout.panelMinX)
+        return true
+    }
+
+    func rowOpened(now: Date) { row?.opened(at: rowTime(now)) }
+
+    /// The finger at `p` on screen: the theme to preview when the slot under it changed. Only x picks; y only decides away.
+    /// A move inside one slot writes nothing the screen observes: the row is written back only when its state changed.
+    func moveRow(to p: CGPoint, now: Date) -> ThemeID? {
+        guard var r = row else { return nil }
+        let anchored = r.anchored
+        let changed = r.move(toX: p.x - r.layout.panelMinX, away: r.layout.away(p), at: rowTime(now))
+        if rowTicks.due(crossed: r.crossed, at: rowTime(now)) { onTick?(rowTime(now)) }
+        guard changed || r.anchored != anchored else { return nil }
+        row = r
+        return changed ? Themes.shown[r.hover].id : nil
+    }
+
+    /// The lift: the pick is saved; back on the start, the preview ends and nothing is saved.
+    func releaseRow(now: Date, switcher: ThemeSwitcher) {
+        guard row != nil else { return }
+        if let pick = row?.release(at: rowTime(now)) { switcher.commit(Themes.shown[pick].id) } else { switcher.preview(nil) }
+    }
+
+    /// The close's motion ended.
+    func rowClosed() {
+        row = nil
+        rowCharacter = nil
+    }
+
+    /// The view went away mid-row: no theme saved.
+    func cancelRow(switcher: ThemeSwitcher) {
+        guard let row else { return }
+        if !row.released { switcher.preview(nil) }
+        rowClosed()
+    }
+
+    /// Every tap reacts; it jumps only while the jump is available. Reduce Motion: the jump, no reaction.
+    func tap(reduceMotion: Bool, now: Date = Date()) {
+        wake(now: now)
+        // Reaction first: a far jump then holds the screen while it builds, and the hold must read as the answer.
+        if !reduceMotion { reactionStart = now }
+        if jumpAvailable { performJump?() }
+    }
+
+    /// Clears a finished reaction.
+    func settle(now: Date) {
+        if reactionStart != nil, !isReacting(at: now) { reactionStart = nil }
+    }
+
+    func isReacting(at now: Date) -> Bool {
+        guard let start = reactionStart else { return false }
+        return now.timeIntervalSince(start) < JumpCharacterMotion.reaction
+    }
+
+    func beckon(reduceMotion: Bool) -> JumpBeckon { JumpBeckon.of(jumpAvailable: jumpAvailable, reduceMotion: reduceMotion) }
+
+    /// The idle's clock (the bob's t = 0) and the beckon's (its hop's t = 0); each restarts only from rest.
+    /// distantPast until the first wake (the view's appear), so that wake always starts the clocks.
+    @ObservationIgnored private(set) var motionStart = Date.distantPast
+    @ObservationIgnored private(set) var beckonStart = Date.distantPast
+    @ObservationIgnored private var lastActivity = Date.distantPast
+    @ObservationIgnored private var beckonArmed = false
+    /// When everything has come to rest; the view sleeps until then and marks `resting`, which pauses its timeline.
+    private(set) var restsAt = Date()
+    private(set) var resting = false
+
+    /// The first cycle boundary of a clock started at `start` at or after `restAfter` past the last activity: the bob's
+    /// and the beckon's curves sit on their seat with no speed there, so stopping on it never snaps.
+    private func restTime(from start: Date) -> Date {
+        let due = lastActivity.addingTimeInterval(JumpCharacterMotion.restAfter).timeIntervalSince(start)
+        return start.addingTimeInterval(max(0, (due / MascotMotion.period).rounded(.up)) * MascotMotion.period)
+    }
+    private var bobRestsAt: Date { restTime(from: motionStart) }
+    private var beckonRestsAt: Date { restTime(from: beckonStart) }
+
+    /// A touch, a scroll, a reply, or the jump becoming available: the rest moves out. A clock that had come to rest
+    /// starts again from its seat; one still moving keeps its phase.
+    func wake(now: Date) {
+        if now >= bobRestsAt { motionStart = now }
+        if jumpAvailable, !beckonArmed || now >= beckonRestsAt { beckonStart = now }
+        beckonArmed = jumpAvailable
+        lastActivity = now
+        // Observable writes only when leaving rest: a scroll wakes on every frame and must not redraw the character.
+        if resting {
+            resting = false
+            restsAt = currentRestTime
+        }
+    }
+
+    private var currentRestTime: Date { max(bobRestsAt, jumpAvailable ? beckonRestsAt : bobRestsAt) }
+
+    /// The composer's text changed: typing is activity, woken at most once a second (a keystroke is not a frame's work).
+    func typed(now: Date) {
+        guard now.timeIntervalSince(lastTypedWake) >= 1 else { return }
+        lastTypedWake = now
+        wake(now: now)
+    }
+    @ObservationIgnored private var lastTypedWake = Date.distantPast
+
+    /// Called by the view at `restsAt`: at rest when nothing woke it since, else it asks again at the new time.
+    func rest(now: Date) {
+        let due = currentRestTime
+        if now >= due {
+            if !resting { resting = true }
+        } else if due != restsAt {
+            restsAt = due
+        }
+    }
+
+    /// Whether anything on the character moves at `now`.
+    func isMoving(at now: Date, reduceMotion: Bool) -> Bool {
+        if isReacting(at: now) { return true }
+        guard JumpCharacterMotion.idles(reduceMotion: reduceMotion) else { return false }
+        return now < bobRestsAt || (beckon(reduceMotion: reduceMotion) == .moving && now < beckonRestsAt)
+    }
+
+    /// The bob on the model's clock; 0 once it has rested.
+    func bob(at now: Date, reduceMotion: Bool) -> CGFloat {
+        guard now < bobRestsAt else { return 0 }
+        return bob(at: now, since: motionStart, reduceMotion: reduceMotion)
+    }
+
+    /// The pose on the model's clocks; a rested beckon holds its cycle's start.
+    func pose(_ kind: JumpReaction, at now: Date, reduceMotion: Bool) -> JumpPose {
+        pose(kind, at: now < beckonRestsAt || isReacting(at: now) ? now : beckonStart, since: beckonStart,
+             reduceMotion: reduceMotion)
+    }
+
+    /// The pose drawn at `now`: the reaction's while it plays, else the still cue, the beckon's hop (its clock is `since`,
+    /// the beckon's start) or rest.
+    func pose(_ kind: JumpReaction, at now: Date, since: Date, reduceMotion: Bool) -> JumpPose {
+        if let start = reactionStart, isReacting(at: now) {
+            return JumpReactions.pose(kind, CGFloat(now.timeIntervalSince(start) / JumpCharacterMotion.reaction))
+        }
+        switch beckon(reduceMotion: reduceMotion) {
+        case .still: return JumpReactions.cue(kind)
+        case .moving: return JumpReactions.beckon(kind, JumpCharacterMotion.beckonPhase(at: now.timeIntervalSince(since)))
+        case .none: return JumpReactions.rest(kind)
+        }
+    }
+
+    /// The idle's bob at `now` (its clock is `since`); 0 under Reduce Motion and while a reaction plays.
+    func bob(at now: Date, since: Date, reduceMotion: Bool) -> CGFloat {
+        guard JumpCharacterMotion.idles(reduceMotion: reduceMotion), !isReacting(at: now) else { return 0 }
+        return JumpCharacterMotion.bob(at: now.timeIntervalSince(since))
+    }
+}

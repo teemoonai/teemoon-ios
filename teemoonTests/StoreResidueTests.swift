@@ -40,7 +40,7 @@ struct StoreResidueTests {
     }
 
     @MainActor static func container(_ url: URL) throws -> ModelContainer {
-        try ModelContainer(for: Schema(versionedSchema: TeemoonSchemaV3.self),
+        try ModelContainer(for: Schema(versionedSchema: TeemoonSchemaV4.self),
                            migrationPlan: TeemoonMigrationPlan.self,
                            configurations: ModelConfiguration(url: url))
     }
@@ -126,7 +126,15 @@ struct StoreResidueTests {
         let dir = Self.tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appending(path: "default.store")
         try Self.storeWithADeletedChat(url)
-        let before = try Data(contentsOf: url)
+        // Core Data's post-save maintenance (incremental_vacuum) can still rewrite the file after the save returns:
+        // take `before` once it has stopped changing, or the comparison below measures that, not the skip.
+        var before = try Data(contentsOf: url)
+        for _ in 0..<20 {
+            Foundation.Thread.sleep(forTimeInterval: 0.1)
+            let now = try Data(contentsOf: url)
+            if now == before { break }
+            before = now
+        }
         let defaults = try #require(UserDefaults(suiteName: "residue-\(UUID().uuidString)"))
         StoreCompaction.requestAfterDelete(defaults: defaults)
         let outcome = StoreCompaction.runIfPending(storeURL: url, defaults: defaults,

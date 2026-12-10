@@ -24,6 +24,23 @@ enum ChatListTitleSearch {
         return ChatSearchHighlight.excerpt(matching: query, in: [title], window: title.count)
     }
 
+    static let firstWordsLength = 60
+
+    /// The title a chat is searched by: the stored one, else the first line of its first user text cut to 60
+    /// characters, else nil. Never "image"/"untitled": an image-only chat has no title to match.
+    static func searchTitle(stored: String?, firstUserText: String?) -> String? {
+        if let stored, !stored.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return stored }
+        return firstUserText.flatMap(firstWords)
+    }
+
+    /// Android's ChatRepository.titleFrom: trim, first line, 60 characters.
+    static func firstWords(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let line = trimmed.split(maxSplits: 1, whereSeparator: \.isNewline).first else { return nil }
+        let cut = String(line.prefix(firstWordsLength))
+        return cut.isEmpty ? nil : cut
+    }
+
     /// Title matches first in `chats`' order, then `hits` in their order minus
     /// chats already listed. A hit whose chat is not in `chats` is dropped.
     static func rows<Chat>(_ chats: [Chat],

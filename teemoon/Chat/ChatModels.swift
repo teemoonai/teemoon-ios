@@ -62,8 +62,15 @@ final class Thread: Sendable {
     @Attribute(.unique) var id: UUID
     var title: String?
     var timestamp: Date
+    /// Where `title` came from (V4): `ChatTitleSource`. nil with a title = written by the importer before V4.
+    var titleSourceRaw: String? = nil
 
     @Relationship var messages: [Message] = []
+
+    var titleSource: ChatTitleSource? {
+        get { titleSourceRaw.flatMap(ChatTitleSource.init(rawValue:)) }
+        set { titleSourceRaw = newValue?.rawValue }
+    }
 
     /// Monotonically increasing version counter bumped by `invalidateSortedMessages()`.
     @Transient private var _sortVersion: Int = 0

@@ -219,6 +219,7 @@ struct ComposerImageTests {
 
     // MARK: The picker contract
 
+    #if os(iOS) // the picker and the paste path are iOS-only
     /// Only JPEG or PNG is ever requested: a HEIC, Live Photo or RAW item is asked for its JPEG
     /// representation (the system transcodes it outside teemoon), never its own type.
     @Test func thePickerOnlyEverRequestsJPEGOrPNG() {
@@ -234,6 +235,7 @@ struct ComposerImageTests {
             #expect(t == .jpeg || t == .png, "\(registered) requested \(String(describing: t))")
         }
     }
+    #endif
 
     /// The picker's JPEG keeps EXIF, GPS included (audit, 2026-10-25): it must not survive intake.
     @Test func aPickedPhotoWithGPSKeepsNoLocation() throws {

@@ -47,7 +47,7 @@ struct ComposerTextView: UIViewRepresentable {
         field.backgroundColor = .clear
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
-        field.textColor = .label
+        field.applyTheme(context.environment.theme, body: context.environment.themeBodyFont)
         // The panel's 17 above the text scrolls with it, so scrolled lines slide under the panel's edge instead of
         // being cut at a padding line (both apps, docs/COMPOSER_PANEL.md); the 17 below stays outside the scroll.
         field.textContainerInset = UIEdgeInsets(top: 17, left: 0, bottom: 0, right: 0)
@@ -61,10 +61,13 @@ struct ComposerTextView: UIViewRepresentable {
         field.accessibilityIdentifier = "chat.composer"
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.text = text
+        // A draft set here never reaches textViewDidChange or updateUIView's text-changed branch.
+        field.refreshPlaceholder()
         return field
     }
 
     func updateUIView(_ field: Field, context: Context) {
+        field.applyTheme(context.environment.theme, body: context.environment.themeBodyFont)
         context.coordinator.parent = self
         field.onPasteImages = onPasteImages
         field.overrideUserInterfaceStyle = context.environment.colorScheme == .dark ? .dark : .light
@@ -143,15 +146,38 @@ struct ComposerTextView: UIViewRepresentable {
 
         init() {
             super.init(frame: .zero, textContainer: nil)
-            placeholder.text = "message"
+            placeholder.text = ChatComposer.placeholder
             placeholder.font = .preferredFont(forTextStyle: .body)
             placeholder.adjustsFontForContentSizeCategory = true
-            placeholder.textColor = .placeholderText
+            applyTheme(.default)
             placeholder.isAccessibilityElement = false
             addSubview(placeholder)
         }
 
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        private(set) var theme: ThemeID?
+        private(set) var bodyFont: ThemeFont?
+        /// The theme's ink; the placeholder takes its own dimmed role in both modes, the default's dark too (a hint at
+        /// ~3.1:1, pm 2026-11-30). The default's dark text keeps the system's label colour.
+        func applyTheme(_ t: ThemeTokens, body: ThemeFont? = nil) {
+            if theme != t.id {
+                theme = t.id
+                textColor = t.uiSurface(\.ink, defaultDark: .label)
+                placeholder.textColor = t.uiColor(\.placeholder)
+            }
+            if bodyFont != body || font == nil {
+                bodyFont = body
+                font = Self.bodyFont(body)
+                placeholder.font = Self.bodyFont(body)
+                invalidateIntrinsicContentSize()
+            }
+        }
+
+        /// The theme's body font at 17, scaled from .body; the system's body without one.
+        static func bodyFont(_ body: ThemeFont?) -> UIFont {
+            body?.uiFont(size: 17, relativeTo: .body) ?? .preferredFont(forTextStyle: .body)
+        }
 
         override func layoutSubviews() {
             super.layoutSubviews()
@@ -196,8 +222,9 @@ struct ComposerTextView: UIViewRepresentable {
                       let textRange = textRange(from: start, to: end) else { continue }
                 replace(textRange, withText: replacement)
             }
-            typingAttributes = [.font: UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection),
-                                .foregroundColor: UIColor.label]
+            typingAttributes = [.font: bodyFont?.uiFont(size: 17, relativeTo: .body)
+                                    ?? UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection),
+                                .foregroundColor: textColor ?? UIColor.label]
         }
 
         override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {

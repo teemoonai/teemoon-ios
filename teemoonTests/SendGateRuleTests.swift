@@ -16,7 +16,15 @@ import TDXQuoteVerifier
 @MainActor
 struct SendGateRuleTests {
     struct Vectors: Decodable {
-        struct Vector: Decodable { let name: String; let change: [String: String]; let policy: String; let alert: String; let reasonLine: String? }
+        struct Vector: Decodable {
+            let name: String; let change: [String: String]; let policy: String; let alert: String; let reasonLine: String?
+            /// The ask's kind when the alert alone doesn't name it: "fixKey" (near.ai rejected the key, 0.8.0).
+            var ask: String? = nil
+            /// The change lands after a send that the baseline allowed: the next send reads it.
+            var landsAfterSend: Bool? = nil
+            /// The ask's buttons in order, as E2ESendChoice ids (0.9.3 askChoicesRule).
+            var choices: [String]? = nil
+        }
         struct Timeout: Decodable { let name: String; let sealed: Bool; let accepted: Bool; let outcome: String }
         struct PCSStatus: Decodable { let endpoint: String; let status: Int; let `class`: String }
         struct NRASTLSCase: Decodable { let check: String; let `case`: String; let `class`: String }
@@ -28,10 +36,36 @@ struct SendGateRuleTests {
             let name: String; let confirmed: Key; let gate: Gate; let outcome: String
         }
         let confirmScope: [Scope]
-        struct PendingSource: Decodable { let name: String; let pending: [String]; let ask: String; let confirmReason: String }
+        struct PendingSource: Decodable { let name: String; let pending: [String]; let ask: String; let confirmReason: String; var holds: Bool? = nil }
         let pendingSources: [PendingSource]
+        struct ListedState: Decodable {
+            struct Inputs: Decodable {
+                var entries: [String]? = nil; var instances: [String]? = nil; var dcap: [String]? = nil; var gpu: String? = nil
+                var scopes: [String]? = nil; var scopesMissing: Bool? = nil; var listFailed: Bool? = nil; var record: Bool? = nil
+                /// Whom the read report names: the first listed (absent), "unlisted" (i9) or "unnamed".
+                var readInstance: String? = nil
+            }
+            let name: String; let inputs: Inputs; let listed: String
+        }
+        let listedStates: [ListedState]
         let pcsStatus: [PCSStatus]
         let nrasTlsCases: [NRASTLSCase]
+        /// Whether a send asks near.ai again before it asks the user (0.9.0). lastFetch: none | unavailable | keyRejected.
+        struct SendRefetch: Decodable {
+            let name: String; let hasRecord: Bool; let lastFetch: String; let secondsSinceAttempt: Double; let refetch: Bool
+            /// Where the send asks: "confirm" | "block" (the composer's gate) or absent (prepareTurn); the rule is the same.
+            var gate: String? = nil
+        }
+        let sendRefetch: [SendRefetch]
+        /// 0.9.3 modelNameRule: what the model leg's report names, and whether that source gives a key.
+        struct ModelName: Decodable { let name: String; let requestedModel: String; let reportModelName: String?; let key: String }
+        let modelName: [ModelName]
+        /// 0.9.4 encryptionVersionRule: what a v4 send does with each answer; run by E2EEV4SendTests (it owns V4Stub).
+        struct EncryptionVersion: Decodable {
+            let name: String; let requestVersion: String; let status: Int; let body: String
+            let requests: Int; let versionsOnWire: [String]; let turn: String
+        }
+        let encryptionVersion: [EncryptionVersion]
     }
 
     static func vectors(file: String = #filePath) throws -> Vectors? {
@@ -49,7 +83,7 @@ struct SendGateRuleTests {
     static let upToDate = DCAPVerification.verified(tcbStatus: .upToDate, mrConfigIdHex: "", reportDataHex: "")
 
     /// The baseline, then the vector's one change.
-    private func session(_ change: [String: String]) -> ConfidentialSession {
+    func session(_ change: [String: String]) -> ConfidentialSession {
         let session = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord())
         session.attestationTask?.cancel()
         session.attestation = .preview
@@ -61,6 +95,7 @@ struct SendGateRuleTests {
         session.gpuAttestation = .verified
         session.tlsAttestation = .verified
         var scope = TrustScope(binding: .bound, boot: .matches)
+        var noReadScope = false   // no node quote: the read trust scope never runs
         let src = ActionLogReading.Source(commit: "c", file: "f", fileSHA256: "s")
         let svc = ActionLogReading.RunningService(service: "proxy", source: src, tag: nil, since: nil)
         for (key, value) in change {
@@ -74,6 +109,50 @@ struct SendGateRuleTests {
                 dcap.model = DCAPVerifier.couldntCheck(error) ? .unchecked("collateral: \(error)") : .failed("collateral: \(error)")
             case ("listedDcap", "failed"): dcap.listed = [Self.upToDate, .failed("signature invalid")]
             case ("listedDcap", "unchecked"): dcap.listed = [Self.upToDate, .unchecked("collateral: pcs unreachable")]
+            case ("listedDcap", "tcbRelaunchAdvised"):
+                dcap.listed = [Self.upToDate, .verified(tcbStatus: DCAPTcbStatus(rawStatus: "TDRelaunchAdvised"), mrConfigIdHex: "", reportDataHex: ""),
+                               Self.upToDate]
+            case ("listedDcap", "secondOfThreeFailed"):
+                var record = AttestationRecord.preview
+                record.modelCandidates = ModelCandidatesGateTests.listed([.clean, .clean, .clean])
+                session.attestation = record
+                dcap.listed = [Self.upToDate, .failed("signature invalid"), Self.upToDate]
+            // The read enclave's own instance, listed (slot 2): each listed check failing on it.
+            case ("listedDcap", "failedOnReadInstance"):
+                session.attestation = Self.readListedSecond([.clean, .clean])
+                dcap.listed = [Self.upToDate, .failed("signature invalid")]
+            case ("listedNras", let kind) where kind.hasSuffix(Self.onReadInstance):
+                session.attestation = Self.readListedSecond([.clean, .clean])
+                let nvidia: NRASVerification = kind.hasPrefix("failed") ? .failed("NVIDIA rejected the evidence") : .inconclusive("NRAS unreachable")
+                session.gpuAttestation = NRASVerification.worst([.verified, .listed(.verified, readInstance: false),
+                                                                 .listed(nvidia, readInstance: true)])
+            case ("listedEntry", let kind) where kind.hasSuffix(Self.onReadInstance):
+                let bad = ModelCandidates.Mismatch(rawValue: String(kind.dropLast(Self.onReadInstance.count)))
+                if bad == nil { Issue.record("unknown listedEntry \(kind)") }
+                session.attestation = Self.readListedSecond([.clean, .mismatch(bad ?? .quoteInvalid)])
+            case ("listedNras", "failed"): session.gpuAttestation = .listedFailed(nvidia: "NVIDIA rejected the evidence")
+            case ("listedNras", "inconclusive"): session.gpuAttestation = .listedInconclusive(nvidia: "NRAS unreachable")
+            case ("listedNras", "absent"): session.gpuAttestation = .listedInconclusive(nvidia: NRASVerification.evidenceAbsent)
+            // Each per-entry check itself runs on the live list in ModelCandidatesTests; here the gate reads its result.
+            case ("listedEntry", let kind):
+                let bad: ModelCandidates.Mismatch? = switch kind {
+                case "debugTd", "advertisedReportData": .quotePolicy
+                case "mrConfig": .mrConfig
+                case "nonce": .nonce
+                case "keyNotInQuote": .keyNotInQuote
+                default: nil
+                }
+                if bad == nil { Issue.record("unknown listedEntry \(kind)") }
+                var record = AttestationRecord.preview
+                record.modelCandidates = ModelCandidatesGateTests.listed([.clean, .mismatch(bad ?? .quoteInvalid), .clean])
+                session.attestation = record
+            // The same instance listed twice: it counts once, and a failing copy fails it.
+            case ("listedDuplicate", let kind):
+                var record = AttestationRecord.preview
+                record.modelCandidates = Self.duplicated(second: kind == "secondCopyFails" ? .mismatch(.nonce) : .clean)
+                // The read enclave is i1: the duplicated i0 is another enclave (on the read one it reads its own line).
+                record.gpuNodeReportJSON = Self.readReport(Self.iid("i1"))
+                session.attestation = record
             case ("dcap", "revoked"): dcap.model = .verified(tcbStatus: .revoked, mrConfigIdHex: "", reportDataHex: "")
             case ("nras", "inconclusive"): session.gpuAttestation = .inconclusive("NRAS unreachable")
             case ("nras", "failed"): session.gpuAttestation = .failed("NVIDIA rejected the evidence")
@@ -86,8 +165,12 @@ struct SendGateRuleTests {
             case ("binding", "unchecked"): scope.binding = .unchecked
             case ("binding", "mismatch"): scope.binding = .mismatch(.actionsHash)
             case ("boot", "mismatch"): scope.boot = .mismatch(.rtmr3)
+            case ("boot", "absent"): scope.boot = .absent
+            // 1.1.2: the per-log fetch budget spent ends a row inconclusive, like an outage.
+            case ("running", "budgetSpent"): scope.running = [.init(service: svc, outcome: .inconclusive)]
             case ("running", let outcome):
                 scope.running = [.init(service: svc, outcome: RunningPairCheck.Outcome(rawValue: outcome)!)]
+            case ("chatPath", "ambiguous"): scope.chatPath = .ambiguous("two services serve this host")
             case ("refetch", "failedStale"):
                 session.attestationFetchFailed = true
                 let fetched = AttestationRecord.preview.fetchedAt
@@ -95,6 +178,10 @@ struct SendGateRuleTests {
             case ("image", "unpublished"):
                 let ref = ProvenanceService.ImageRef(image: "nearaidev/compose-manager-launcher", digest: String(repeating: "a", count: 64))
                 session.imageProvenance = .incomplete(verified: [], failures: [.init(ref: ref, reason: .unverified(.fetchFailed("HTTP 404")))],
+                                                      thirdParty: [])
+            case ("image", "failed"):
+                let ref = ProvenanceService.ImageRef(image: "nearaidev/compose-manager-launcher", digest: String(repeating: "a", count: 64))
+                session.imageProvenance = .incomplete(verified: [], failures: [.init(ref: ref, reason: .unverified(.malformedBundle("signature invalid")))],
                                                       thirdParty: [])
             case ("image", "inconclusive"):
                 session.imageProvenance = nil
@@ -120,40 +207,250 @@ struct SendGateRuleTests {
                 record.nvidiaPayload = nil
                 session.attestation = record
                 session.verifyGPU(for: record)
+            // The SDK seals only to a listed entry that passed: the read enclave must be one of the listed instances.
+            // An entry with no instance_id parses to "": a read report naming "" or blanks is never that entry.
+            // The read report's unsigned info.instance_id names another instance than its boot log replays to.
+            case ("readInstance", "claimsAnotherID"):
+                var record = AttestationRecord.preview
+                record.modelCandidates = ModelCandidatesGateTests.listed([.clean, .clean, .clean])
+                record.gpuNodeReportJSON = Self.readReport(Self.iid("i0"), claimed: Self.iid("i9"))
+                session.attestation = record
+            // A read report with no node quote (no replayed id, no read trust scope) beside its listed copy (by the
+            // unsigned field) with no boot log (audit via android).
+            case ("readInstance", "noQuoteBesideListedBootAbsent"):
+                var record = AttestationRecord.preview
+                record.modelCandidates = ModelCandidatesGateTests.listed([.clean, .clean])
+                record.gpuNodeReportJSON = Self.readReport(Self.iid("i1"), quote: false)
+                session.attestation = record
+                session.listedTrustScopes = [TrustScope(binding: .bound, boot: .matches), TrustScope(binding: .bound, boot: .absent)]
+                noReadScope = true
+            // Ids through ModelCandidates.enclaves on the live list's real quotes and boot logs (2026-11-19 capture).
+            case ("liveList", let kind):
+                let c = try! LiveCandidates.load()
+                var list = c.list
+                let elsewhere = Self.iid("i9")   // an id no listed boot log carries
+                switch kind {
+                case "entryClaimsAnotherID": list[2] = Self.claiming(list[2], String(repeating: "0", count: 40))
+                case "entryClaimsTheReadID": list[1] = Self.claiming(list[1], elsewhere)
+                case "readFromBootLog": break
+                default: Issue.record("unknown liveList \(kind)")
+                }
+                var report = try! JSONSerialization.jsonObject(with: c.body) as! [String: Any]
+                report["model_attestations"] = list
+                let listed = ModelCandidates.enclaves(body: try! JSONSerialization.data(withJSONObject: report), nonce: c.nonce, sealedKey: c.key)
+                var record = AttestationRecord.preview
+                record.modelCandidates = listed
+                record.gpuNodeReportJSON = Self.readReport(kind == "entryClaimsTheReadID" ? elsewhere : listed?.enclaves.first?.instanceID)
+                session.attestation = record
+            case ("readInstance", let kind) where kind.hasSuffix("BesideEmptyListed") || kind.hasSuffix("BesideBlankListed"):
+                let id = kind.hasPrefix("empty") ? "" : " "
+                var record = AttestationRecord.preview
+                record.modelCandidates = ModelCandidates.Listed(enclaves: [(id, "c0"), (Self.iid("i1"), "c1"), (Self.iid("i2"), "c2")].map {
+                    ModelCandidates.Enclave(instanceID: $0.0, composeHash: $0.1, appID: "a", keyProviderID: nil, mrKMS: nil, result: .clean)
+                })
+                record.gpuNodeReportJSON = Self.readReport(id)
+                session.attestation = record
+            case ("readInstance", let kind):
+                var record = AttestationRecord.preview
+                record.modelCandidates = ModelCandidatesGateTests.listed([.clean, .clean, .clean])
+                record.gpuNodeReportJSON = Self.readReport(["listed": "i1", "unlisted": "i9"][kind].map(Self.iid))
+                session.attestation = record
+            // The read enclave's own listed entry fails its boot-log check: the read enclave's line.
+            case ("candidates", "bootLogOnReadInstance"):
+                var record = AttestationRecord.preview
+                record.modelCandidates = ModelCandidatesGateTests.listed([.clean, .mismatch(.bootLog), .clean])
+                record.gpuNodeReportJSON = Self.readReport(Self.iid("i1"))
+                session.attestation = record
             // C3: the listed enclaves (ModelCandidatesTests runs the checks themselves on the live list).
             case ("candidates", let kind):
                 var record = AttestationRecord.preview
-                if kind == "listFailed" { record.modelCandidatesListFailed = true } else {
+                // An empty or over-cap list is a list that didn't load (CandidateListFetchTests runs the fetch).
+                if ["listFailed", "listEmpty", "listOverCap"].contains(kind) { record.modelCandidatesListFailed = true } else {
                     let bad = ModelCandidates.Mismatch(rawValue: kind) ?? .mrConfig   // "mismatch": any check
                     record.modelCandidates = ModelCandidatesGateTests.listed([.clean, .mismatch(bad), .clean])
                 }
                 session.attestation = record
-            // A4: a listed enclave's trust scope (ListedTrustScopeTests runs TrustScope.run on the live list).
-            case ("listedScope", let kind):
-                let bad: TrustScope? = switch kind {
-                case "bindingMismatch": TrustScope(binding: .mismatch(.actionsHash), boot: .matches)
-                case "bootMismatch": TrustScope(binding: .bound, boot: .mismatch(.rtmr3))
-                case "bindingUnchecked": TrustScope(binding: .unchecked, boot: .matches)
-                case "bootAbsent": TrustScope(binding: .bound, boot: .absent)
-                default: nil
-                }
+            // The read enclave's own instance, listed (slot 2): any line about it is the read enclave's, never "another enclave".
+            case ("listedScope", let kind) where kind.hasSuffix(Self.onReadInstance):
+                var record = AttestationRecord.preview
+                record.modelCandidates = ModelCandidatesGateTests.listed([.clean, .clean])
+                record.gpuNodeReportJSON = Self.readReport(Self.iid("i1"))
+                session.attestation = record
+                let bad = Self.listedScope(String(kind.dropLast(Self.onReadInstance.count)), svc)
                 if bad == nil { Issue.record("unknown listedScope \(kind)") }
                 session.listedTrustScopes = [TrustScope(binding: .bound, boot: .matches)] + (bad.map { [$0] } ?? [])
+            // A4: a listed enclave's trust scope (ListedTrustScopeTests runs TrustScope.run on the live list).
+            case ("listedScope", let kind):
+                let bad = Self.listedScope(kind, svc)
+                if bad == nil { Issue.record("unknown listedScope \(kind)") }
+                session.listedTrustScopes = [TrustScope(binding: .bound, boot: .matches)] + (bad.map { [$0] } ?? [])
+            // C1/C2 (docs/NEARAI_SDK_C.md): the preview gateway quote commits to no TLS key.
+            case ("gwTls", "mismatch"):
+                var record = AttestationRecord.preview
+                record.gatewayTLS = GatewayTLSEvidence(fingerprint: String(repeating: "ab", count: 32),
+                                                       peerSPKI: String(repeating: "ab", count: 32))
+                session.attestation = record
+            case ("gwTls", "absent"):
+                var record = AttestationRecord.preview
+                record.gatewayTLS = GatewayTLSEvidence(fingerprint: nil, peerSPKI: String(repeating: "ab", count: 32))
+                session.attestation = record
+            // Rule 7 (the maintainer 2026-11-18: b): the gateway leg never answered, so there is no pin.
+            case ("gwTls", "none"):
+                var record = AttestationRecord.preview
+                record.gatewayTLS = nil
+                session.attestation = record
+            case ("gwBoot", "mismatch"):
+                var record = AttestationRecord.preview
+                record.gatewayBootLog = .mismatch(.rtmr3)
+                session.attestation = record
             case ("audit", "leaks"): break   // nothing in the gate reads the audits index: see below
+            // 0.9.3: no key from the model leg (none served, or a report that didn't name the model): what fetch() builds.
+            case ("modelKey", "absent"), ("modelName", "absent"): session.attestation = Self.keyAbsent()
+            case ("nearFetch", _): break   // after the loop: it marks whichever record the other changes left
             default: Issue.record("unknown change \(key)=\(value)")
             }
         }
+        // The baseline's read enclave is one near.ai lists (the first), unless the vector is about that.
+        if change["readInstance"] == nil, var record = session.attestation, record.gpuNodeReportJSON == nil,
+           let first = record.modelCandidates?.enclaves.first {
+            record.gpuNodeReportJSON = Self.readReport(first.instanceID)
+            session.attestation = record
+        }
+        if let fetch = change["nearFetch"] { Self.applyNearFetch(fetch, to: session) }
         session.dcapVerification = dcap
-        session.trustScope = scope
+        session.trustScope = noReadScope ? nil : scope
         return session
+    }
+
+    /// `leg:status:keyed|keyless` (0.8.0): what AttestationService.fetch leaves when near.ai answers `status` on `leg`
+    /// (report, list, gateway = both, all = no record); KeyRejectedFetchTests runs the fetch itself on each.
+    static func applyNearFetch(_ value: String, to session: ConfidentialSession) {
+        let parts = value.split(separator: ":").map(String.init)
+        guard parts.count == 3, let status = Int(parts[1]) else { Issue.record("bad nearFetch \(value)"); return }
+        let rejected = AttestationFetchFailure(status: status, keyed: parts[2] == "keyed") == .keyRejected
+        switch parts[0] {
+        case "all":
+            session.attestation = nil
+            session.attestationFetchFailed = true
+            session.attestationKeyRejected = rejected
+        case "report", "list", "gateway":
+            var record = session.attestation ?? .preview
+            if parts[0] != "report" {
+                record.modelCandidates = nil
+                record.modelCandidatesListFailed = true
+            }
+            record.keyRejected = record.keyRejected || rejected
+            session.attestation = record
+        default: Issue.record("unknown nearFetch leg \(value)")
+        }
+    }
+
+    static let onReadInstance = "OnReadInstance"
+
+    /// The preview record with these listed results, its read enclave the second listed (i1).
+    static func readListedSecond(_ results: [ModelCandidates.Result]) -> AttestationRecord {
+        var record = AttestationRecord.preview
+        record.modelCandidates = ModelCandidatesGateTests.listed(results)
+        record.gpuNodeReportJSON = readReport(Self.iid("i1"))
+        return record
+    }
+
+    /// A harness label as the id dstack's boot log carries (hex of its bytes): what `ModelCandidates.enclaves` names an
+    /// entry by. A blank label stays blank (no instance-id event is blank).
+    nonisolated static func iid(_ label: String) -> String {
+        label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? label : Data(label.utf8).hexString
+    }
+
+    /// The read record's GPU-node report as dstack serves it: an RTMR3 `instance-id` event for `instanceID` (hex; none when
+    /// nil, blank or not hex) in `info.tcb_info.event_log`, the node quote (`intel_quote`) whose RTMR3 the log replays to
+    /// unless `replays` is false (none when `quote` is false), and the unsigned `info.instance_id` (`claimed`, by default
+    /// `instanceID` itself).
+    nonisolated static func readReport(_ instanceID: String?, claimed: String?? = .none, replays: Bool = true,
+                                        quote: Bool = true) -> Data {
+        var rows: [[String: Any]] = []
+        var events: [BootLogReplay.Entry] = []
+        if let id = instanceID, let payload = try? Data(hexString: id), !payload.isEmpty {
+            let type: UInt32 = 134_217_729
+            let digest = BootLogReplay.digest(of: .init(imr: 3, eventType: type, digest: Data(), event: "instance-id", payload: payload))
+            events.append(.init(imr: 3, eventType: type, digest: digest, event: "instance-id", payload: payload))
+            rows.append(["imr": 3, "event_type": Int(type), "digest": digest.hexString, "event": "instance-id",
+                         "event_payload": payload.hexString])
+        }
+        var body = Data(count: 584)
+        let rtmr3 = replays ? BootLogReplay.replay(events) : Data(repeating: 0xEE, count: 48)
+        body.replaceSubrange(472..<520, with: rtmr3)
+        var info: [String: Any] = ["tcb_info": ["event_log": rows]]
+        if let named = claimed ?? instanceID { info["instance_id"] = named }
+        var report: [String: Any] = ["info": info]
+        if quote { report["intel_quote"] = (Data(count: 48) + body).hexString }
+        return try! JSONSerialization.data(withJSONObject: report)
+    }
+
+    /// A live list entry whose unsigned info.instance_id says `id` (its quote and boot log untouched).
+    static func claiming(_ entry: [String: Any], _ id: String) -> [String: Any] {
+        var entry = entry, info = entry["info"] as! [String: Any]
+        info["instance_id"] = id
+        entry["info"] = info
+        return entry
+    }
+
+    /// One listed enclave's trust scope, by the kit's listedScope name.
+    static func listedScope(_ kind: String, _ svc: ActionLogReading.RunningService) -> TrustScope? {
+        switch kind {
+        case "bindingMismatch": TrustScope(binding: .mismatch(.actionsHash), boot: .matches)
+        case "bootMismatch": TrustScope(binding: .bound, boot: .mismatch(.rtmr3))
+        case "bindingUnchecked": TrustScope(binding: .unchecked, boot: .matches)
+        case "bootAbsent": TrustScope(binding: .bound, boot: .absent)
+        case "bindingNotBound": TrustScope(binding: .notBound, boot: .matches)
+        case "runningMismatch": {
+            var s = TrustScope(binding: .bound, boot: .matches)
+            s.running = [.init(service: svc, outcome: .mismatch)]
+            return s
+        }()
+        default: nil
+        }
     }
 
     private func alert(_ s: ConfidentialSession) -> String {
         switch s.sendPolicy {
         case .allow: "none"
-        case .block: "blocked"
-        case .confirm: s.provenanceUncheckedAsks ? "provenanceUnchecked" : s.softButSealed ? "stillChecking" : "unavailable"
+        case .block: !s.keyRejectedAsks && s.enclaveListFailedAsks ? "listFailed" : "blocked"
+        case .confirm: s.softButSealed ? "stillChecking" : "unavailable"
         }
+    }
+
+    /// The kit's choice ids.
+    static func id(_ choice: E2EESendChoice) -> String {
+        switch choice {
+        case .retryVerification: "retryVerification"
+        case .sendAnyway: "sendAnyway"
+        case .dontSend: "dontSend"
+        case .sendSealedUnconfirmed: "sendSealedUnconfirmed"
+        case .wait: "wait"
+        case .fixKey: "fixKey"
+        }
+    }
+
+    /// The preview record as fetch() builds it when the model leg gave no key: no key, no model quote, no list asked.
+    static func keyAbsent() -> AttestationRecord {
+        let p = AttestationRecord.preview
+        return AttestationRecord(
+            composeHash: p.composeHash, mrtd: p.mrtd, osImageHash: p.osImageHash, modelOSImageHash: nil,
+            intelQuote: p.intelQuote, composeManifest: p.composeManifest, gpuArch: p.gpuArch,
+            gpuNodeComposeHash: p.gpuNodeComposeHash, gpuNodeComposeManifest: p.gpuNodeComposeManifest,
+            modelFileHash: p.modelFileHash, modelComposePath: p.modelComposePath, modelComposeCommit: p.modelComposeCommit,
+            modelComposeTag: p.modelComposeTag, modelDeployedAt: p.modelDeployedAt,
+            modelPreviouslyDeployedAt: p.modelPreviouslyDeployedAt, signingAddress: p.signingAddress,
+            gpuSigningAddress: p.gpuSigningAddress, modelEd25519PubKey: nil,
+            quoteVerification: p.quoteVerification, gpuQuoteVerification: p.gpuQuoteVerification,
+            modelQuoteVerification: nil, fetchedAt: p.fetchedAt, providerID: p.providerID, model: p.model)
+    }
+
+    /// Instance i0 listed twice, then i1: the second copy's result is `second`.
+    static func duplicated(second: ModelCandidates.Result) -> ModelCandidates.Listed {
+        ModelCandidates.Listed(enclaves: [(iid("i0"), ModelCandidates.Result.clean), (iid("i0"), second), (iid("i1"), .clean)].map {
+            ModelCandidates.Enclave(instanceID: $0.0, composeHash: "c", appID: "a", keyProviderID: nil, mrKMS: nil, result: $0.1)
+        })
     }
 
     /// The preview record with its model key kept and no model quote: what a report with a key and no readable quote parses to.
@@ -222,6 +519,47 @@ struct SendGateRuleTests {
         #expect(s.degradeIsHardFailure)
     }
 
+    /// C1: a gateway whose quote doesn't cover its TLS key, or that left the key out when asked, blocks.
+    @Test func aGatewayCertificateItsQuoteDoesNotCoverBlocks() {
+        for change in [["gwTls": "mismatch"], ["gwTls": "absent"]] {
+            let s = session(change)
+            #expect(s.attestationState == .degraded, "\(change)")
+            #expect(s.degradeIsHardFailure, "\(change)")
+            #expect(s.sendPolicy == .block, "\(change)")
+            #expect(s.e2eeDegradedReason == GatewayTLSBinding.reasonLine, "\(change)")
+        }
+    }
+
+    /// Rule 7: no gateway evidence asks once per record, softly, with its own sheet; never a silent unpinned send.
+    @Test func noGatewayEvidenceAsksBeforeASealedSend() {
+        let s = session(["gwTls": "none"])
+        #expect(s.attestationState == .degraded)
+        #expect(!s.degradeIsHardFailure)
+        #expect(s.sendPolicy == .confirm)
+        #expect(s.e2eeDegradedReason == GatewayNoEvidence.reasonLine)
+        let ask = s.e2eeAskGatewayUnchecked
+        #expect(ask?.title == GatewayNoEvidence.title)
+        #expect(ask?.choices == [.sendSealedUnconfirmed, .dontSend])
+        s.rememberConfirmation(pending: false, answering: ask?.kind ?? .verification)
+        #expect(s.sendPolicyAfterConfirmations == .allow)
+    }
+
+    /// The baseline record's gateway is bound: no ask, and the chat is pinned.
+    @Test func theBaselineGatewayIsBound() {
+        let s = session([:])
+        #expect(s.attestation?.gatewayTLSBinding == .bound)
+        #expect(s.e2eeAskGatewayUnchecked == nil)
+        #expect(s.sendPolicy == .allow)
+    }
+
+    /// C2: the gateway's boot log against its own quote, as the model node's.
+    @Test func aGatewayBootLogMismatchBlocks() {
+        let s = session(["gwBoot": "mismatch"])
+        #expect(s.degradeIsHardFailure)
+        #expect(s.sendPolicy == .block)
+        #expect(s.e2eeDegradedReason == GatewayBootLog.reasonLine)
+    }
+
     @Test func everyVectorGivesItsPolicyAndAlert() throws {
         guard let v = try Self.vectors() else { return }
         #expect(v.vectors.count >= 16)
@@ -231,6 +569,100 @@ struct SendGateRuleTests {
             #expect(policy == vector.policy, "\(vector.name): \(policy)")
             #expect(alert(s) == vector.alert, "\(vector.name): \(alert(s))")
             if let line = vector.reasonLine { #expect(s.e2eeDegradedReason == line, "\(vector.name): \(s.e2eeDegradedReason ?? "nil")") }
+            // The ask ChatView shows: fix key or don't send, never retry, exactly when the kit says so.
+            let choices = ChatViewModel().e2eeAsk(session: s).choices
+            if vector.ask == "fixKey" {
+                #expect(choices == [.fixKey, .dontSend], "\(vector.name): \(choices.map(\.label))")
+            } else {
+                #expect(!choices.contains(.fixKey), "\(vector.name) offered fix key")
+            }
+            if let want = vector.choices {
+                #expect(choices.map(Self.id) == want, "\(vector.name): \(choices.map(Self.id))")
+            }
+        }
+    }
+
+    /// 0.9.3 modelNameRule: a model report gives a key only when it names the requested model.
+    @Test func everyModelNameRowGivesItsKey() async throws {
+        guard let v = try Self.vectors() else { return }
+        #expect(v.modelName.count >= 5)
+        for row in v.modelName {
+            var report: [String: Any] = ["signing_public_key": String(repeating: "ab", count: 32)]
+            if let name = row.reportModelName { report["model_name"] = name }
+            let http = OneReportHTTP(body: try JSONSerialization.data(withJSONObject: report))
+            let got = await AttestationService.fetchModelAttestation(
+                from: URL(string: "https://cloud-api.near.ai/v1")!, includeModelParam: true, expectedModel: row.requestedModel,
+                apiKey: "sk", maxAttempts: 1, label: "gateway", http: http)
+            #expect((got?.ed25519PubKey == nil ? "absent" : "present") == row.key, "\(row.name)")
+        }
+    }
+
+    /// 1.1.2 audit amendment: the running comparison never holds a send, but a mismatch it finds after one degrades the
+    /// session, so the next send blocks like any late evidence.
+    @Test func evidenceThatLandsAfterASendBlocksTheNextOne() throws {
+        guard let v = try Self.vectors() else { return }
+        let late = v.vectors.filter { $0.landsAfterSend == true }
+        #expect(!late.isEmpty)
+        for vector in late {
+            let s = session([:])
+            #expect(s.sendPolicy == .allow && !s.sendPending, "\(vector.name): the first send went out")
+            s.lastRequestUsedE2EE = true
+            let landed = session(vector.change)
+            s.trustScope = landed.trustScope
+            s.listedTrustScopes = landed.listedTrustScopes
+            s.modelLayerVerification = landed.modelLayerVerification
+            let policy: String = switch s.sendPolicy { case .allow: "allow"; case .confirm: "confirm"; case .block: "block" }
+            #expect(policy == vector.policy, "\(vector.name): the next send \(policy)")
+        }
+    }
+
+    /// 1.1.2 listedStates: the five Listed states from the hardware and key checks only, never GitHub.
+    @Test func everyListedStateRowGivesItsState() throws {
+        guard let v = try Self.vectors() else { return }
+        #expect(v.listedStates.count >= 15)
+        for row in v.listedStates {
+            let i = row.inputs
+            let results: [ModelCandidates.Result] = (i.entries ?? ["clean", "clean", "clean"]).map {
+                $0 == "clean" ? .clean : .mismatch(ModelCandidates.Mismatch(rawValue: $0)!)
+            }
+            let ids = (i.instances ?? results.indices.map { "i\($0)" }).map(Self.iid)
+            var record = AttestationRecord.preview
+            record.modelCandidates = ModelCandidates.Listed(enclaves: zip(ids, results).map {
+                ModelCandidates.Enclave(instanceID: $0.0, composeHash: "c", appID: "a", keyProviderID: nil, mrKMS: nil, result: $0.1)
+            })
+            record.modelCandidatesListFailed = i.listFailed ?? false
+            record.gpuNodeReportJSON = Self.readReport(i.readInstance == "unnamed" ? nil : i.readInstance == "unlisted" ? Self.iid("i9") : ids.first)
+            var dcap = RecordDCAPVerification()
+            dcap.listed = (i.dcap ?? ["ok", "ok", "ok"]).map {
+                switch $0 { case "failed": .failed("signature invalid"); case "unchecked": .unchecked("collateral: pcs unreachable"); default: Self.upToDate }
+            }
+            let gpu: NRASVerification = switch i.gpu {
+            case "listedFailed": .listedFailed(nvidia: "NVIDIA rejected the evidence")
+            case "listedInconclusive": .listedInconclusive(nvidia: "NRAS unreachable")
+            default: .verified
+            }
+            let src = ActionLogReading.Source(commit: "c", file: "f", fileSHA256: "s")
+            let svc = ActionLogReading.RunningService(service: "proxy", source: src, tag: nil, since: nil)
+            func scope(_ token: String) -> TrustScope {
+                var s = TrustScope(binding: .bound, boot: .matches)
+                switch token {
+                case "ok": break
+                case "bindingMismatch": s.binding = .mismatch(.actionsHash)
+                case "bootMismatch": s.boot = .mismatch(.rtmr3)
+                case "bootAbsent": s.boot = .absent
+                case "bindingUnchecked": s.binding = .unchecked
+                case "bindingNotBound": s.binding = .notBound
+                case "runningMismatch": s.running = [.init(service: svc, outcome: .mismatch)]
+                case "runningInconclusive": s.running = [.init(service: svc, outcome: .inconclusive)]
+                case "runningNotFetched": s.running = [.init(service: svc, outcome: .notFetched)]
+                case "runningUnpublished": s.running = [.init(service: svc, outcome: .unpublished)]
+                default: Issue.record("unknown scope \(token)")
+                }
+                return s
+            }
+            let scopes: [TrustScope]? = i.scopesMissing == true ? nil : (i.scopes ?? results.map { _ in "ok" }).map(scope)
+            let got = KeyCustodyCopy.listed(record: i.record == false ? nil : record, dcap: dcap, gpu: gpu, scopes: scopes)
+            #expect("\(got)" == row.listed, "\(row.name): \(got)")
         }
     }
 
@@ -238,8 +670,13 @@ struct SendGateRuleTests {
         guard let v = try Self.vectors() else { return }
         for vector in v.vectors where vector.policy == "confirm" {
             let s = session(vector.change)
-            #expect(s.currentTEEContext()?.e2eePeer != nil, "\(vector.name): precondition, the send would be sealed")
-            #expect(alert(s) != "unavailable", "\(vector.name) reached 'end-to-end encryption unavailable · send without encryption'")
+            if s.currentTEEContext()?.e2eePeer != nil {
+                #expect(alert(s) != "unavailable", "\(vector.name) reached 'end-to-end encryption unavailable'")
+            } else {
+                // No key: nothing can be sent, so the ask never offers to send without encryption (0.9.3).
+                #expect(vector.alert == "unavailable", "\(vector.name): an unsealed confirm is the unavailable ask")
+                #expect(!ChatViewModel().e2eeAsk(session: s).choices.contains(.sendAnyway), "\(vector.name) offered send without encryption")
+            }
         }
     }
 
@@ -257,8 +694,8 @@ struct SendGateRuleTests {
         }
     }
 
-    /// S30 (sendgate.json 0.6.0 pendingSources): each pending kind holds the send; provenance alone asks its own
-    /// question and is confirmed as "provenancePending", any hardware kind as "pending".
+    /// S30 (sendgate.json 0.7.0 pendingSources): each hardware kind holds the send and is confirmed as "pending";
+    /// image provenance and the running comparison never hold (holds: false).
     @Test func everyPendingSourceHoldsTheSendAndAsksItsQuestion() async throws {
         guard let v = try Self.vectors() else { return }
         #expect(v.pendingSources.count >= 4)
@@ -289,6 +726,10 @@ struct SendGateRuleTests {
             defer { held.forEach { $0.cancel() } }
             for kind in source.pending {
                 switch kind {
+                case "running":
+                    // (a)(b) answered; the running comparison still fetching.
+                    let t = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+                    held.append(t); live.runningComparisonTask = t
                 case "hardware":
                     live.tlsAttestation = nil
                     let t = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
@@ -309,11 +750,14 @@ struct SendGateRuleTests {
                 }
             }
             NearAIModelCatalog.$tierListSeenOverride.withValue(tierKnown ? nil : false) {
+                guard source.holds ?? true else {
+                    #expect(!live.sendPending && !live.verdictsPending, "\(source.name) held the send")
+                    #expect(live.sendPolicy == .allow && live.attestationState == .ok, "\(source.name): \(live.attestationState)")
+                    return
+                }
                 #expect(live.sendPending, "\(source.name): nothing reads pending")
-                let ask = E2EEAsk.make(hardFailure: false, pendingAsk: live.pendingKind, provenanceUnchecked: false,
-                                       softButSealed: live.softButSealed, provenanceBlocked: false, cause: nil)
-                let askName = ask.title == E2EESendChoice.provenancePendingTitle ? "provenancePending"
-                    : ask.title == E2EESendChoice.stillCheckingTitle ? "stillChecking" : ask.title
+                let ask = E2EEAsk.make(hardFailure: false, pendingAsk: live.pendingKind, softButSealed: live.softButSealed, cause: nil)
+                let askName = ask.title == E2EESendChoice.stillCheckingTitle ? "stillChecking" : ask.title
                 #expect(askName == source.ask, "\(source.name): asked \(askName)")
                 #expect(ask.choices.map(\.label) == ["send anyway", "wait"], "\(source.name)")
                 live.rememberConfirmation(pending: true, answering: .verification)
@@ -488,5 +932,13 @@ struct SendGateRuleTests {
             #expect(!source.contains("AuditIndex") && !source.contains("auditState") && !source.contains("verdictClass"),
                     "\(path) reads the audits index")
         }
+    }
+}
+
+/// Answers every request with one 200 body.
+private struct OneReportHTTP: HTTPClient {
+    let body: Data
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
 }

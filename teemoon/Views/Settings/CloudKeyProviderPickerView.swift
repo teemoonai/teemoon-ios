@@ -32,7 +32,6 @@ struct CloudKeyProviderPickerView: View {
                     } label: {
                         WhereRow(
                             glyph: WhereLocality.cloud.systemImage,
-                            glyphTint: Color.accentColor,
                             title: preset.name.lowercased(),
                             showsE2EETag: preset.claimsEndToEndEncryption,
                             caption: WhereProviderPresentation.presetCaption(for: preset),
@@ -53,7 +52,6 @@ struct CloudKeyProviderPickerView: View {
                 } label: {
                     WhereRow(
                         glyph: "server.rack",
-                        glyphTint: Color.accentColor,
                         title: "custom",
                         caption: "any endpoint serving /v1/chat/completions"
                     )
@@ -62,6 +60,7 @@ struct CloudKeyProviderPickerView: View {
             }
         }
         .formStyle(.grouped)
+        .themePage()
         .navigationTitle("add cloud key")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

@@ -88,9 +88,19 @@ struct ChatImportTextTests {
     }
 
     @Test func theListNamesAChatByItsTitleThenItsFirstMessage() {
-        #expect(ThreadListTitle.text(title: "Two days in Lisbon", firstMessage: "What should I see?") == "Two days in Lisbon")
-        #expect(ThreadListTitle.text(title: nil, firstMessage: "What should I see?") == "What should I see?")
-        #expect(ThreadListTitle.text(title: "  ", firstMessage: "What should I see?") == "What should I see?")
-        #expect(ThreadListTitle.text(title: nil, firstMessage: nil) == "untitled")
+        let first: [ThreadListTitle.Turn] = [(role: .user, content: "What should I see?")]
+        #expect(ThreadListTitle.text(title: "Two days in Lisbon", messages: first) == "Two days in Lisbon")
+        #expect(ThreadListTitle.text(title: nil, messages: first) == "What should I see?")
+        #expect(ThreadListTitle.text(title: "  ", messages: first) == "What should I see?")
+        #expect(ThreadListTitle.text(title: nil, messages: []) == "untitled")
+    }
+
+    /// The header names a chat the way the row does (Android parity, 1.1.2): an imported chat's title, not its first message.
+    @Test func theHeaderUsesTheStoredTitleLikeTheRow() {
+        let first: [ThreadListTitle.Turn] = [(role: .user, content: "What should I see?")]
+        #expect(ThreadListTitle.header(title: "Two days in Lisbon", messages: first) == "Two days in Lisbon")
+        #expect(ThreadListTitle.header(title: " ", messages: first) == "What should I see?")
+        #expect(ThreadListTitle.header(title: nil, messages: [(role: .user, content: "")]) == "image")
+        #expect(ThreadListTitle.header(title: nil, messages: []) == nil, "the header falls back to \"chat\" itself")
     }
 }

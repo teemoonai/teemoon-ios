@@ -10,6 +10,7 @@
 
 import Foundation
 import Testing
+import os
 @testable import teemoon
 
 enum LiveCandidates {
@@ -202,6 +203,8 @@ struct ModelCandidatesGateTests {
         var record = AttestationRecord.preview
         record.modelCandidates = candidates
         record.modelCandidatesListFailed = listFailed
+        // The read enclave is one near.ai lists: the SDK's rule (readInstanceUnlisted).
+        record.gpuNodeReportJSON = candidates?.enclaves.first.map { SendGateRuleTests.readReport($0.instanceID) }
         s.attestation = record
         s.lastRequestUsedE2EE = true
         s.imageProvenance = .allVerified(verified: [], thirdParty: [])
@@ -217,7 +220,7 @@ struct ModelCandidatesGateTests {
 
     static func listed(_ results: [ModelCandidates.Result]) -> ModelCandidates.Listed {
         ModelCandidates.Listed(enclaves: results.enumerated().map {
-            ModelCandidates.Enclave(instanceID: "i\($0.offset)", composeHash: "c\($0.offset)", appID: "a",
+            ModelCandidates.Enclave(instanceID: SendGateRuleTests.iid("i\($0.offset)"), composeHash: "c\($0.offset)", appID: "a",
                                     keyProviderID: nil, mrKMS: nil, result: $0.element)
         })
     }
@@ -226,11 +229,164 @@ struct ModelCandidatesGateTests {
         #expect(Self.session(Self.listed([.clean, .clean, .clean])).sendPolicy == .allow)
     }
 
+    /// Audit trust1c: the SDK seals only to a listed entry that passed (inference-sdk 9cc67f72 inference.rs:1025-1038),
+    /// so a read enclave near.ai doesn't list blocks, every listed entry clean. A read report naming no instance, or
+    /// none at all, fails closed the same way; the live glm-5.3-flash report names it (trust1c live check 2026-11-24).
+    @Test func aReadEnclaveNearAIDoesntListBlocks() {
+        for read in [SendGateRuleTests.readReport(SendGateRuleTests.iid("i9")), SendGateRuleTests.readReport(nil), nil] as [Data?] {
+            let s = Self.session(Self.listed([.clean, .clean, .clean]))
+            var record = s.attestation!
+            record.gpuNodeReportJSON = read
+            s.attestation = record
+            #expect(record.readInstanceUnlisted)
+            #expect(s.attestationState == .degraded && s.degradeIsHardFailure && s.sendPolicy == .block)
+            #expect(s.e2eeDegradedReason == "this enclave isn't on near.ai's list for this model, so teemoon won't send to it.")
+            #expect(!s.e2eeBindingIntact)
+        }
+        let listed = Self.session(Self.listed([.clean, .clean, .clean]))
+        var record = listed.attestation!
+        record.gpuNodeReportJSON = SendGateRuleTests.readReport(SendGateRuleTests.iid("i2"))
+        listed.attestation = record
+        #expect(listed.sendPolicy == .allow, "any listed instance, not only the first")
+        #expect(AttestationRecord.preview.readInstanceUnlisted == false, "no list: nothing to be listed in (listFailed gates that)")
+    }
+
+    /// Audit trust1d: every path to a ListedEnclaveReason line, taken on the read enclave's own listed entry (i1, not the
+    /// first), reads the read enclave's line: never "another enclave", in the reason line or the GPU verdict's.
+    @Test func noLineAboutTheReadEnclavesListedCopySaysAnotherEnclave() {
+        func onRead(_ results: [ModelCandidates.Result] = [.clean, .clean]) -> ConfidentialSession {
+            let s = Self.session(Self.listed(results))
+            s.attestation = SendGateRuleTests.readListedSecond(results)
+            return s
+        }
+        var cases: [(String, ConfidentialSession)] = ModelCandidates.Mismatch.allCases.map { ("entry \($0)", onRead([.clean, .mismatch($0)])) }
+        let badDCAP: [DCAPVerification] = [.failed("signature invalid"), .verified(tcbStatus: .revoked, mrConfigIdHex: "", reportDataHex: ""),
+                                           .verified(tcbStatus: DCAPTcbStatus(rawStatus: "TDRelaunchAdvised"), mrConfigIdHex: "", reportDataHex: "")]
+        for bad in badDCAP {
+            let s = onRead()
+            s.dcapVerification?.listed = [SendGateRuleTests.upToDate, bad]
+            cases.append(("dcap \(bad)", s))
+        }
+        let svc = ActionLogReading.RunningService(service: "proxy", source: .init(commit: "c", file: "f", fileSHA256: "s"), tag: nil, since: nil)
+        for kind in ["bindingMismatch", "bootMismatch", "bootAbsent", "runningMismatch"] {
+            let s = onRead()
+            s.listedTrustScopes = [TrustScope(binding: .bound, boot: .matches), SendGateRuleTests.listedScope(kind, svc)!]
+            cases.append(("scope \(kind)", s))
+        }
+        for nvidia in [NRASVerification.failed("NVIDIA rejected the evidence"), .inconclusive("NRAS unreachable"),
+                       .inconclusive(NRASVerification.evidenceAbsent)] {
+            let s = onRead()
+            s.gpuAttestation = NRASVerification.listed(nvidia, readInstance: true)
+            #expect(s.gpuAttestation?.reason?.contains("another enclave") != true, "gpu verdict \(nvidia)")
+            cases.append(("gpu \(nvidia)", s))
+        }
+        for (name, s) in cases {
+            #expect(s.sendPolicy != .allow, "\(name)")
+            let reason = s.e2eeDegradedReason
+            #expect(reason != nil, "\(name)")
+            #expect(reason?.contains("another enclave") == false, "\(name): \(reason ?? "nil")")
+        }
+    }
+
+    /// trust1e (audit): both sides' instance ids come from the replayed boot log, never the unsigned info.instance_id.
+    /// Today's fleet (keyless capture 2026-11-24T17:44Z): every entry's id is its boot log's and equals its info field, the
+    /// read enclave 19aea169… replays to its own and is listed (entry 2 of 4), so nothing blocks on ids.
+    /// The send-glide trace (2026-12-07): attestationState reached the read report's names 30–60 times per ChatView body,
+    /// each a JSON parse and a boot-log replay. They are worked out once per report; a copy of the record shares them, and a
+    /// new report is read afresh.
+    @Test func theReadReportIsReplayedOncePerReport() throws {
+        let root = try JSONSerialization.jsonObject(with: TestFixture.data("nearai_live_glm53flash_readlist_20261124.json")) as! [String: Any]
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        var record = AttestationRecord.preview
+        record.readInstanceMemo = ReadInstanceMemo(read: { json in
+            calls.withLock { $0 += 1 }
+            return ReadInstanceMemo.names(inReport: json)
+        })
+        record.gpuNodeReportJSON = try JSONSerialization.data(withJSONObject: root["read"]!)
+        for _ in 0..<10 {
+            #expect(record.readInstanceID == "19aea1693533dc2d529db03e3f725f20bde8d66d")
+            #expect(!record.readInstanceIDContradicted)
+            #expect(record.isReadInstance("19aea1693533dc2d529db03e3f725f20bde8d66d"))
+        }
+        let copy = record
+        #expect(copy.readInstanceID == "19aea1693533dc2d529db03e3f725f20bde8d66d")
+        #expect(calls.withLock { $0 } == 1, "the read report was replayed \(calls.withLock { $0 }) times")
+        record.gpuNodeReportJSON = SendGateRuleTests.readReport(SendGateRuleTests.iid("i1"))
+        let fresh = record.readInstanceID
+        #expect(fresh != "19aea1693533dc2d529db03e3f725f20bde8d66d", "a new report kept the old names")
+        #expect(calls.withLock { $0 } == 2)
+    }
+
+    @Test func todaysFleetStillReadsListedFromItsBootLogs() throws {
+        let root = try JSONSerialization.jsonObject(with: TestFixture.data("nearai_live_glm53flash_readlist_20261124.json")) as! [String: Any]
+        let body = try JSONSerialization.data(withJSONObject: root["list"]!)
+        let list = ModelCandidates.list(fromGatewayReport: body)
+        let key = try Data(hexString: list[0]["signing_public_key"] as! String)
+        let listed = try #require(ModelCandidates.enclaves(body: body, nonce: root["listNonce"] as! String, sealedKey: key))
+        let claimed = list.map { ($0["info"] as! [String: Any])["instance_id"] as! String }
+        #expect(listed.enclaves.map(\.instanceID) == claimed)
+        #expect(listed.enclaves.allSatisfy { $0.result == .clean }, "\(listed.enclaves.map(\.result))")
+        var record = AttestationRecord.preview
+        record.modelCandidates = listed
+        record.gpuNodeReportJSON = try JSONSerialization.data(withJSONObject: root["read"]!)
+        #expect(record.readInstanceID == "19aea1693533dc2d529db03e3f725f20bde8d66d")
+        #expect(!record.readInstanceIDContradicted && !record.readInstanceUnlisted && !record.candidatesBroken)
+        let s = Self.session(listed)
+        s.attestation = record
+        #expect(s.sendPolicy == .allow)
+    }
+
+    /// trust1e: an entry's unsigned info.instance_id that its boot log doesn't carry fails it (boot-log evidence) and it is
+    /// named by its boot log; one with no replayable instance-id event is named "" and never anyone's.
+    @Test func aListedEntryIsNamedByItsBootLog() throws {
+        let c = try LiveCandidates.load()
+        func parse(_ list: [[String: Any]]) throws -> ModelCandidates.Listed {
+            var report = try JSONSerialization.jsonObject(with: c.body) as! [String: Any]
+            report["model_attestations"] = list
+            return try #require(ModelCandidates.enclaves(body: try JSONSerialization.data(withJSONObject: report), nonce: c.nonce, sealedKey: c.key))
+        }
+        let real = (c.list[1]["info"] as! [String: Any])["instance_id"] as! String
+        var list = c.list
+        list[1] = SendGateRuleTests.claiming(list[1], (c.list[0]["info"] as! [String: Any])["instance_id"] as! String)
+        let claimsAnother = try parse(list)
+        #expect(claimsAnother.enclaves[1].instanceID == real, "named by its boot log, not the field")
+        #expect(claimsAnother.enclaves[1].result == .mismatch(.bootLog))
+        var unnamed = c.list
+        unnamed[1] = LiveCandidates.editTcb(unnamed[1]) { tcb in
+            tcb["event_log"] = (tcb["event_log"] as! [[String: Any]]).filter { $0["event"] as? String != "instance-id" }
+        }
+        let noEvent = try parse(unnamed)
+        #expect(noEvent.enclaves[1].instanceID == "")
+        #expect(noEvent.enclaves[1].result != .clean, "removing an RTMR3 event breaks the replay too")
+    }
+
+    /// Audit read of 3fddf63a: an entry with no instance_id parses to "", so a read report naming "" or blanks must never
+    /// count as listed through it, nor have that entry's lines read as its own.
+    @Test func aBlankReadInstanceNeverMatchesABlankListedEntry() {
+        for blank in ["", " ", "\t", "\n"] {
+            var record = AttestationRecord.preview
+            record.modelCandidates = ModelCandidates.Listed(enclaves: [blank, SendGateRuleTests.iid("i1")].map {
+                ModelCandidates.Enclave(instanceID: $0, composeHash: "c", appID: "a", keyProviderID: nil, mrKMS: nil, result: .clean)
+            })
+            record.gpuNodeReportJSON = SendGateRuleTests.readReport(blank)
+            #expect(record.readInstanceID == nil, "\(blank.debugDescription)")
+            #expect(!record.isReadInstance(blank), "\(blank.debugDescription)")
+            #expect(record.readInstanceUnlisted, "\(blank.debugDescription)")
+            let s = Self.session(record.modelCandidates)
+            s.attestation = record
+            #expect(s.sendPolicy == .block, "\(blank.debugDescription)")
+        }
+        var record = AttestationRecord.preview
+        record.gpuNodeReportJSON = SendGateRuleTests.readReport(SendGateRuleTests.iid("i1"))
+        #expect(!record.isReadInstance(""), "a listed entry with no instance_id is never the read enclave")
+        #expect(record.isReadInstance(SendGateRuleTests.iid("i1")))
+    }
+
     @Test func oneBrokenEnclaveBlocks() {
         let s = Self.session(Self.listed([.clean, .mismatch(.mrConfig), .clean]))
         #expect(s.degradeIsHardFailure)
         #expect(s.sendPolicy == .block)
-        #expect(s.e2eeDegradedReason == "another enclave near.ai lists for this model failed verification.")
+        #expect(s.e2eeDegradedReason == "an enclave near.ai lists for this model failed verification.")
     }
 
     /// Audit 1.1.1 A12 (card trust-copy-sweep-111 v4): an enclave near.ai lists with another key keeps blocking, and says so.
@@ -245,7 +401,7 @@ struct ModelCandidatesGateTests {
     func aListedEnclavesOwnCheckNamesTheListedEnclave(_ bad: ModelCandidates.Mismatch) {
         let s = Self.session(Self.listed([.clean, .mismatch(bad)]))
         #expect(s.sendPolicy == .block)
-        #expect(s.e2eeDegradedReason == "another enclave near.ai lists for this model failed verification.", "\(bad)")
+        #expect(s.e2eeDegradedReason == "an enclave near.ai lists for this model failed verification.", "\(bad)")
     }
 
     /// Audit 1.1.1 A10: a listed enclave whose boot log doesn't replay to its quote has its own line.
@@ -260,7 +416,7 @@ struct ModelCandidatesGateTests {
         let s = Self.session(Self.listed([.clean, .clean]))
         s.dcapVerification?.listed = [SendGateRuleTests.upToDate, .failed("signature invalid")]
         #expect(s.sendPolicy == .block)
-        #expect(s.e2eeDegradedReason == "another enclave near.ai lists for this model failed verification.")
+        #expect(s.e2eeDegradedReason == "an enclave near.ai lists for this model failed verification.")
         s.dcapVerification?.model = .failed("signature invalid")
         #expect(s.e2eeDegradedReason == "the hardware quote failed intel dcap verification.")
     }
@@ -273,12 +429,12 @@ struct ModelCandidatesGateTests {
         #expect(s.e2eeDegradedReason == "near.ai's enclaves for this model name different key services for the same key.")
     }
 
-    /// The list couldn't be fetched: an outage, so the send asks; never blocks, never reads verified. Audit 1.1.1 A10:
-    /// the reason names the list, not the model's hardware.
-    @Test func aListThatNeverCameAsks() {
+    /// 1.1.2: near.ai controls the list, so a list that never came is no sealed send (the SDK's rule); not red tamper
+    /// either. Audit 1.1.1 A10: the reason names the list, not the model's hardware.
+    @Test func aListThatNeverCameSendsNothing() {
         let s = Self.session(nil, listFailed: true)
         #expect(!s.degradeIsHardFailure)
-        #expect(s.sendPolicy == .confirm)
+        #expect(s.sendPolicy == .block)
         #expect(s.e2eeDegradedReason == "teemoon couldn't load near.ai's list of enclaves for this model.")
     }
 }

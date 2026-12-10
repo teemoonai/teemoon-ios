@@ -57,7 +57,12 @@ struct ChatFadeBand: Equatable {
     let chipMinX: CGFloat
     let chipWidth: CGFloat?
 
-    init(chipTop: CGFloat, chipBottom: CGFloat, insetHeight: CGFloat, chipMinX: CGFloat = 16, chipWidth: CGFloat? = nil) {
+    /// How far the transcript's end may run into the inset (MascotPlacement.endTrim): its scroll reach only, never the fade.
+    let endTrim: CGFloat
+
+    init(chipTop: CGFloat, chipBottom: CGFloat, insetHeight: CGFloat, chipMinX: CGFloat = 16, chipWidth: CGFloat? = nil,
+         endTrim: CGFloat = 0) {
+        self.endTrim = endTrim
         self.chipTop = max(chipTop, 0)
         self.chipBottom = max(chipBottom, self.chipTop)
         self.insetHeight = max(insetHeight, self.chipBottom)
@@ -123,47 +128,72 @@ struct ChatFadeBand: Equatable {
         return top...(height - homeIndicator)
     }
 
-    /// Viewport overlay height, including the approach above the chip.
-    /// The SwiftUI mask still uses `total` (chrome-aligned). The UIKit
-    /// glass overlay is taller so the last line dissolves into the glass
-    /// the way Claude's composer does, instead of staying crisp until it
-    /// hits the capsule.
+    /// The UIKit bottom overlay's height: from the panel's top to the view's bottom. Nothing may start above the panel.
     func overlayHeight(homeIndicator: CGFloat = 0) -> CGFloat {
-        ChatGlassFade.bottomApproach + total + homeIndicator
+        total + homeIndicator
     }
 
 }
 
-/// The UIKit transcript's bars: a dim to the page's black, fully black behind the bar and around the panel (0.97 still
-/// read on OLED black), and blur only for the panel's frost at accessibility sizes. Values are the maintainer's 2026-11-14 picks, tabled in docs/COMPOSER_PANEL.md.
+/// The UIKit transcript's edges (pm/evidence/1.2.0-ui/maintainer/2026-12-03-claude-ios-edge-ref.png): the transcript is sharp
+/// to the panel's top; under the panel it runs on as shapes, not words (Claude's strip, pm 2026-12-05 "Match"). The top
+/// stops are the fallback below iOS 26 only (26 draws the system's soft edge effect) and Reduce Transparency's solid ground.
 enum ChatGlassFade {
     struct Stop: Equatable {
         var location: CGFloat
         /// Blur-mask alpha. 1 is full frost, 0 is no blur.
         var blur: CGFloat
-        /// Dim alpha of `systemBackground`. Must stay below 1 — 1 is
-        /// the opaque band that was tried and rejected.
+        /// Dim alpha of the chat's ground.
         var dim: CGFloat
     }
 
-    /// Extra height above the chip where the bottom dissolve starts.
-    static let bottomApproach: CGFloat = 14
+    /// The bottom blur's ramp, starting at the panel's middle so its edge is under the panel, never beside its top.
+    static let bottomBlurRamp: CGFloat = 12
+    /// The strip under the panel: blurred past reading and washed toward the ground, so text and links keep ≤ 0.12 of
+    /// their contrast (Claude's keeps ~0.10; BottomStripContrastTests). Lowering either brings readable words back.
+    static let marginBlurRadius: CGFloat = 7
+    static let marginWash: CGFloat = 0.7
 
-    /// The run-out starts `topLift` above the bar's measured bottom (below the subtitle, inside the circles' lower edge)
-    /// and runs `topApproach`. More lift reaches the subtitle's text; less leaves an empty strip under the buttons.
+    /// Reduce Transparency's solid top: it starts `topLift` above the bar's measured bottom and runs out over `topApproach`.
     static let topLift: CGFloat = 6
     static let topApproach: CGFloat = 10
 
-    /// Behind the status row and title the transcript fades to the page's own black: no material and no tint, so no
-    /// grey (the maintainer 2026-11-14), and no word shapes. `t = 0` is the top of the screen, `t = 1` the run-out's end.
-    static func topStops(titleHeight: CGFloat) -> [Stop] {
-        let start = max(titleHeight - topLift, 0)
-        let h = max(start + topApproach, 1)
-        let held = min(max(start / h, 0), 1)
+    /// The top below the bar controls, in points of a 17 pt body line, scaled with the body font (Claude's): full blur
+    /// through the first line under them, then one run-out to sharp. Shorter cuts a crossing line (ComposerEdgeBlurTests).
+    static let topHold: CGFloat = 26
+    static let topTransition: CGFloat = 18
+    /// The top's blur radius (pt at a 17 pt body line): the first line under the bar stays recognisable as words, as
+    /// Claude's does; 8 left a smudge, 3 a blur too heavy (ComposerEdgeBlurTests).
+    static func topBlurRadius(fontScale: CGFloat = 1) -> CGFloat { 2 * max(fontScale, 0.5) }
+    /// The ground washed over the top's blur at the controls' bottom and at the screen's top: the ground's own colour,
+    /// never a material's grey (ComposerEdgeBlurTests holds both).
+    static let topWashAtControls: CGFloat = 0.75
+    static let topWashAtTop: CGFloat = 0.92
+    /// Under the controls the wash falls to this over `topWashFall`: the first line keeps its ink, never washed blank.
+    static let topWashUnder: CGFloat = 0.2
+    static let topWashFall: CGFloat = 6
+
+    /// The top overlay's height without Reduce Transparency: the controls' bottom plus the run-out.
+    static func topOverlayHeight(controlsBottom: CGFloat, fontScale: CGFloat = 1) -> CGFloat {
+        controlsBottom > 1 ? controlsBottom + (topHold + topTransition) * max(fontScale, 0.5) : 0
+    }
+
+    /// Without Reduce Transparency `titleHeight` is the bar controls' bottom and `t = 1` is `topOverlayHeight`.
+    /// With it, `t = 1` is the run-out's end just under the bar (`ChatChrome.topOverlayHeight`).
+    static func topStops(titleHeight: CGFloat, fontScale: CGFloat = 1, reduceTransparency: Bool = false) -> [Stop] {
+        if reduceTransparency {
+            let start = max(titleHeight - topLift, 0)
+            let held = min(max(start / max(start + topApproach, 1), 0), 1)
+            return [.init(location: 0, blur: 0, dim: 1), .init(location: held, blur: 0, dim: 1), .init(location: 1, blur: 0, dim: 0)]
+        }
+        let s = max(fontScale, 0.5), c = max(titleHeight, 1)
+        let held = c + topHold * s, h = topOverlayHeight(controlsBottom: c, fontScale: s)
         return [
-            .init(location: 0,    blur: 0, dim: 1),
-            .init(location: held, blur: 0, dim: 1),
-            .init(location: 1,    blur: 0, dim: 0),
+            .init(location: 0,                            blur: 1, dim: topWashAtTop),
+            .init(location: c / h,                        blur: 1, dim: topWashAtControls),
+            .init(location: (c + topWashFall * s) / h,    blur: 1, dim: topWashUnder),
+            .init(location: held / h,                     blur: 1, dim: topWashUnder),
+            .init(location: 1,                            blur: 0, dim: 0),
         ]
     }
 
@@ -172,37 +202,25 @@ enum ChatGlassFade {
         max(safeAreaBottom - max(gapBelowView, 0), 0)
     }
 
-    /// The composer panel's tint over its glass (the maintainer 2026-11-14: "85 is fine"); nothing reads through it.
+    /// The composer panel's tint over its glass (the maintainer 2026-11-14: "85 is fine").
     static let panelFill: Double = 0.85
 
     /// The composer panel's corner radius (docs/COMPOSER_PANEL.md spacing table).
     static let panelCornerRadius: CGFloat = 30
 
-    /// Inside the hole, at accessibility text sizes only: the glass's own blur has a fixed radius and leaves glyphs that
-    /// big readable. Nil: the hole stays clear.
-    static func panelFrost(accessibilityText: Bool) -> Stop? {
-        accessibilityText ? Stop(location: 0, blur: 1, dim: 0.2) : nil
-    }
-
-    /// Where the band opens for the glass: the panel's own rectangle (16 pt in from the sides, from its top edge, its
-    /// height), in the overlay's coordinates. Reduce Transparency: none, the panel is opaque.
-    static func panelHole(overlayWidth: CGFloat, band: ChatFadeBand, reduceTransparency: Bool) -> CGRect? {
-        guard !reduceTransparency else { return nil }
-        return CGRect(x: band.chipMinX, y: bottomApproach, width: band.chipWidth ?? max(overlayWidth - 32, 0), height: band.ramp)
-    }
-
-    /// Stops for a measured bottom overlay (the "chip" band is the composer panel on iOS). Text is full strength until
-    /// `bottomApproach` above the panel, then fades into the page's black beside and below it: no material, no grey
-    /// (the maintainer 2026-11-14, "i want black around the composer"). The panel is a clear hole under its own tinted glass.
-    static func bottomStops(ramp: CGFloat, hidden: CGFloat, home: CGFloat) -> [Stop] {
-        let h = max(bottomApproach + ramp + hidden + home, 1)
-        let chipTop = bottomApproach / h
-        let chipBottom = (bottomApproach + ramp) / h
+    /// Stops for a measured bottom overlay, its top at the panel's top: nothing until the panel's middle, then blur and the
+    /// ground's wash ramp in under the panel and hold to the screen's bottom. No tint beyond the ground.
+    static func bottomStops(ramp: CGFloat, hidden: CGFloat, home: CGFloat, reduceTransparency: Bool = false) -> [Stop] {
+        let h = max(ramp + hidden + home, 1)
+        if reduceTransparency {
+            return [.init(location: 0, blur: 0, dim: 1), .init(location: 1, blur: 0, dim: 1)]
+        }
+        let start = ramp / 2, full = min(start + bottomBlurRamp, ramp)
         return [
-            .init(location: 0,          blur: 0, dim: 0),
-            .init(location: chipTop,    blur: 0, dim: 1),
-            .init(location: chipBottom, blur: 0, dim: 1),
-            .init(location: 1,          blur: 0, dim: 1),
+            .init(location: 0,         blur: 0, dim: 0),
+            .init(location: start / h, blur: 0, dim: 0),
+            .init(location: full / h,  blur: 1, dim: marginWash),
+            .init(location: 1,         blur: 1, dim: marginWash),
         ]
     }
 }

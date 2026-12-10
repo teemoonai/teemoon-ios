@@ -61,7 +61,7 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("you")
-                        .textCase(.lowercase)
+                        .listSectionHeader()
                 }
 
                 Section {
@@ -88,7 +88,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.providers")
                 } header: {
                     Text("places & keys")
-                        .textCase(.lowercase)
+                        .listSectionHeader()
                 } footer: {
                     Text(ModelChipCopy.settingsFooter)
                         .textCase(.lowercase)
@@ -106,12 +106,13 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("app")
-                        .textCase(.lowercase)
+                        .listSectionHeader()
                 }
 
             }
             .formStyle(.grouped)
-            .navigationTitle("settings")
+            .themePage()
+            .themeNavigationTitle("settings", place: .settings)
             .navigationDestination(isPresented: $navigateToPlaces) {
                 PlacesKeysHubView()
             }
@@ -142,6 +143,7 @@ struct SettingsView: View {
                     }
                     .accessibilityLabel("close settings")
                     .accessibilityIdentifier("settings.close")
+                    .sheetControl()
                 }
                 #elseif os(macOS)
                 ToolbarItem(placement: .cancellationAction) {
@@ -153,7 +155,9 @@ struct SettingsView: View {
             }
         }
         #if !os(visionOS)
-        .tint(settings.appTintColor.getColor())
+        .tint(Themes.of(settings.appTheme).accentColor)
+        .modifier(ThemeMotionScope())
+        .environment(\.theme, Themes.of(settings.appTheme))
         #endif
         .appTextSize(settings.appFontSize)
     }

@@ -26,7 +26,7 @@ struct TrustSeamDivider: View {
         HStack(spacing: 8) {
             rule
             Text(TrustScopeText.seamCaption(binding))
-                .font(.caption2).foregroundStyle(.tertiary)
+                .font(.caption2).foregroundStyle(.secondary)
                 // Wraps, never .fixedSize(): one line is wider than the phone at the largest text sizes.
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

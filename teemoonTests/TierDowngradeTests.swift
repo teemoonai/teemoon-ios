@@ -25,6 +25,12 @@ struct TierDowngradeTests {
         return d
     }
 
+    /// A fresh list: its own defaults suite and its own file in a temp directory.
+    static func sealedModels() -> SealedModels {
+        let url = FileManager.default.temporaryDirectory.appending(path: "sealed-\(UUID().uuidString)/nearai-sealed-models.json")
+        return SealedModels(defaults: defaults(), file: ProtectedFile(url: url))
+    }
+
     /// near.ai with `model`, its tier forced through the catalogue cache the capability guard reads.
     func session(tier: NearAIModelCatalog.Confidentiality, sealed: SealedModels) -> ConfidentialSession {
         var provider = Provider.nearAI
@@ -39,7 +45,7 @@ struct TierDowngradeTests {
     }
 
     @Test func aListThatDemotesASealedModelMakesTheNextSendAsk() {
-        let sealed = SealedModels(defaults: Self.defaults())
+        let sealed = Self.sealedModels()
         sealed.arm(model)
         let s = session(tier: .teeThirdParty, sealed: sealed)
         #expect(s.sealedModelWentPlain)
@@ -47,13 +53,13 @@ struct TierDowngradeTests {
         #expect(!s.degradeIsHardFailure)
         let ask = s.e2eeAskTierDowngrade
         #expect(ask?.title == TierDowngrade.title(model: ModelCatalog.compactName(forID: model)))
-        #expect(ask?.choices == [.sendAnyway(stillEncrypted: false), .dontSend])
+        #expect(ask?.choices == [.sendAnyway, .dontSend])
     }
 
     /// Card tier-downgrade-ask v4 + follow-ups (approved 2026-11-19T06:26:42Z), word for word: the model is named once,
     /// in the title, and the way through is "send without encryption".
     @Test func theAskIsTheApprovedCopyExactly() throws {
-        let sealed = SealedModels(defaults: Self.defaults())
+        let sealed = Self.sealedModels()
         sealed.arm(model)
         let ask = try #require(session(tier: .teeThirdParty, sealed: sealed).e2eeAskTierDowngrade)
         let name = ModelCatalog.compactName(forID: model)
@@ -61,7 +67,7 @@ struct TierDowngradeTests {
         #expect(ask.message == "near.ai now lists it as running outside its own enclaves, so this message would reach near.ai over ordinary TLS. your earlier messages to it were sealed.")
         #expect(!ask.message.contains(name))
         #expect(ask.choices.map(\.label) == ["send without encryption", "don't send"])
-        #expect(ask.choices.filter(\.isDestructive) == [.sendAnyway(stillEncrypted: false)])
+        #expect(ask.choices.filter(\.isDestructive) == [.sendAnyway])
     }
 
     /// The label is "send without encryption" everywhere (audit 1.1.1 B1): no app source says the old one.
@@ -77,17 +83,17 @@ struct TierDowngradeTests {
             #expect(text.range(of: "send unencrypted", options: .caseInsensitive) == nil, "\(url.lastPathComponent)")
         }
         #expect(scanned > 100)
-        #expect(E2EESendChoice.sendAnyway(stillEncrypted: false).label == "send without encryption")
+        #expect(E2EESendChoice.sendAnyway.label == "send without encryption")
     }
 
     @Test func proxiedIsADowngradeToo() {
-        let sealed = SealedModels(defaults: Self.defaults())
+        let sealed = Self.sealedModels()
         sealed.arm(model)
         #expect(session(tier: .proxied, sealed: sealed).sendPolicy == .confirm)
     }
 
     @Test func answeringOnceDoesNotAskAgain() {
-        let sealed = SealedModels(defaults: Self.defaults())
+        let sealed = Self.sealedModels()
         sealed.arm(model)
         let s = session(tier: .teeThirdParty, sealed: sealed)
         s.rememberConfirmation(pending: false, answering: .tierDowngrade)   // "send without encryption"
@@ -97,7 +103,7 @@ struct TierDowngradeTests {
     }
 
     @Test func dontSendLeavesTheModelArmed() {
-        let sealed = SealedModels(defaults: Self.defaults())
+        let sealed = Self.sealedModels()
         sealed.arm(model)
         let s = session(tier: .teeThirdParty, sealed: sealed)
         // "don't send" is the reverify path: nothing remembered, so the next send asks again.
@@ -106,7 +112,7 @@ struct TierDowngradeTests {
     }
 
     @Test func aSecondSealingReArmsAndASecondDowngradeAsks() {
-        let sealed = SealedModels(defaults: Self.defaults())
+        let sealed = Self.sealedModels()
         sealed.arm(model)
         let plain = session(tier: .teeThirdParty, sealed: sealed)
         plain.rememberConfirmation(pending: false, answering: .tierDowngrade)
@@ -117,14 +123,14 @@ struct TierDowngradeTests {
 
     /// Rule 5: Shortcuts has no one to ask, so it refuses while the ask is owed, with its existing line.
     @Test func shortcutsRefusesWhileTheAskIsOwed() {
-        let sealed = SealedModels(defaults: Self.defaults())
+        let sealed = Self.sealedModels()
         sealed.arm(model)
         let s = session(tier: .teeThirdParty, sealed: sealed)
         #expect(RequestLLMIntent.refusalDialog(policy: s.sendPolicy, providerIsAttested: false, canSeal: false) != nil)
     }
 
     @Test func aModelNeverSealedNeverAsks() {
-        let s = session(tier: .teeThirdParty, sealed: SealedModels(defaults: Self.defaults()))
+        let s = session(tier: .teeThirdParty, sealed: Self.sealedModels())
         #expect(!s.sealedModelWentPlain)
         #expect(s.sendPolicy == .allow)
     }
@@ -132,7 +138,8 @@ struct TierDowngradeTests {
     @Test func anotherProviderNeverAsks() {
         var fw = Provider.fireworks
         fw.model = model
-        #expect(!TierDowngrade.owed(provider: fw, sealed: [model.lowercased()]))
+        #expect(!TierDowngrade.owed(provider: fw, sealed: .ids([model.lowercased()])))
+        #expect(!TierDowngrade.owed(provider: fw, sealed: .unreadable))
     }
 
     /// The record and the soft state an own-fleet model asks "still checking" on: Intel's collateral couldn't be read.
@@ -155,7 +162,7 @@ struct TierDowngradeTests {
     /// Audit 1.1.1 B1 read: a confirmation given before the flip, on the record the session still holds, never answers
     /// the downgrade ask; only its own "send without encryption" does. A flip refreshes nothing, so the record stays.
     @Test func anEarlierConfirmationNeverAnswersTheDowngradeAsk() throws {
-        let sealed = SealedModels(defaults: Self.defaults())
+        let sealed = Self.sealedModels()
         sealed.arm(model)
         let s = session(tier: .teeOwn, sealed: sealed)
         softAsk(s)
@@ -189,13 +196,44 @@ struct TierDowngradeTests {
         #expect(s.sendPolicyAfterConfirmations == .allow)
     }
 
-    @Test func theStoreHoldsModelIdsOnly() {
-        let d = Self.defaults()
-        let sealed = SealedModels(defaults: d)
+    /// Audit 1.1.2: while the model went plain, the downgrade answer only accepts the model. It never reaches the soft
+    /// confirm path, whose key there is "record|" (no degrade reason), so it can't stand as a remembered soft confirm.
+    @Test func theDowngradeAnswerOnlyAcceptsTheModel() throws {
+        let sealed = Self.sealedModels()
+        sealed.arm(model)
+        let s = session(tier: .teeOwn, sealed: sealed)
+        softAsk(s)
+        NearAIModelCatalog.recordTiers([model: .teeThirdParty])
+        #expect(s.sealedModelWentPlain, "precondition")
+        _ = try #require(s.confirmationKey(pending: false), "precondition: a record, so a key exists to wrongly remember")
+        let before = s.confirmedDegrades
+        for pending in [false, true] {
+            s.rememberConfirmation(pending: pending, answering: .verification)
+            #expect(s.confirmedDegrades == before, "another ask's answer remembers nothing while plain")
+            #expect(sealed.ids == [model.lowercased()], "and leaves the model armed")
+        }
+        // One answer per tap (ChatViewModel's single call); each pending flavour on its own fresh session.
+        for pending in [false, true] {
+            let fresh = Self.sealedModels()
+            fresh.arm(model)
+            let t = session(tier: .teeOwn, sealed: fresh)
+            softAsk(t)
+            NearAIModelCatalog.recordTiers([model: .teeThirdParty])
+            #expect(t.sealedModelWentPlain, "precondition")
+            let empty = t.confirmedDegrades
+            t.rememberConfirmation(pending: pending, answering: .tierDowngrade)
+            #expect(fresh.ids.isEmpty, "the downgrade answer accepts the model")
+            #expect(t.confirmedDegrades == empty, "and records no confirmation, not even an empty-reason one")
+        }
+    }
+
+    @Test func theStoreHoldsModelIdsOnly() throws {
+        let sealed = Self.sealedModels()
         sealed.arm("Z-AI/GLM-5.3-Flash")
-        #expect(d.stringArray(forKey: SealedModels.key) == ["z-ai/glm-5.3-flash"])
+        guard case .data(let data) = sealed.file.read() else { Issue.record("no file"); return }
+        #expect(try JSONDecoder().decode([String].self, from: data) == ["z-ai/glm-5.3-flash"])
         sealed.clear()
-        #expect(d.object(forKey: SealedModels.key) == nil)
+        #expect(sealed.file.read() == .absent)
     }
 }
 
@@ -241,7 +279,7 @@ struct DowngradeConsentIsTheShownAskTests {
         let store = ProviderStore(inMemory: true)
         store.addProvider(provider)
         store.currentProviderID = provider.id.uuidString
-        let sealed = SealedModels(defaults: TierDowngradeTests.defaults())
+        let sealed = TierDowngradeTests.sealedModels()
         sealed.arm(model)
         let s = ConfidentialSession(providers: store, sealedModels: sealed)
         s.attestationTask?.cancel()
@@ -289,18 +327,19 @@ struct DowngradeConsentIsTheShownAskTests {
         #expect(c.session.sendPolicyAfterConfirmations == .allow)
     }
 
-    @Test func aListFailedSendAnywayAfterTheFlipIsNotTheConsent() async throws {
-        var c = try chat { s in s.attestation?.modelCandidatesListFailed = true }
-        #expect(c.session.enclaveListFailedAsks, "precondition: the list-failed ask")
+    /// 1.1.2: a failed list no longer offers a send, so the soft ask here is Intel unreachable's.
+    @Test func aSoftSendAnywayAfterTheFlipIsNotTheConsent() async throws {
+        var c = try chat { s in s.dcapVerification?.model = .unchecked("collateral: pcs unreachable") }
+        #expect(c.session.sendPolicy == .confirm && c.session.softButSealed, "precondition: a soft ask")
         c.vm.prompt = "hello"
         #expect(c.vm.prepareSend(hasProvider: true, hasKey: true, isDownloading: false,
                                  trust: c.session.sendPolicyAfterConfirmations) == .confirmE2EE)
         let shown = c.shownAsk
-        #expect(shown.title == E2EESendChoice.listFailedTitle && shown.kind == .verification)
+        #expect(shown.title == E2EESendChoice.stillCheckingTitle && shown.kind == .verification)
 
         NearAIModelCatalog.recordTiers([model: .teeThirdParty])   // near.ai's list moves it while the ask is up
         #expect(c.session.sealedModelWentPlain, "precondition: the tier flipped")
-        try await c.sendAnyway(answering: shown.kind)             // "send anyway" on the list-failed ask
+        try await c.sendAnyway(answering: shown.kind)             // "send anyway" on the soft ask
         try await expectTheDowngradeAskComesNext(&c)
     }
 
@@ -383,7 +422,7 @@ struct DowngradeConsentIsTheShownAskTests {
         #expect(c.shownAsk.kind == .verification, "precondition: the list-failed ask is on screen")
         NearAIModelCatalog.recordTiers([model: .teeThirdParty])   // the alert redraws
         let redrawn = c.shownAsk
-        #expect(redrawn.kind == .tierDowngrade && redrawn.choices == [.sendAnyway(stillEncrypted: false), .dontSend])
+        #expect(redrawn.kind == .tierDowngrade && redrawn.choices == [.sendAnyway, .dontSend])
         c.vm.prompt = "hello"
         try await c.sendAnyway(answering: redrawn.kind)           // "send without encryption"
         #expect(c.sealed.ids.isEmpty)
@@ -493,7 +532,7 @@ struct SealedArmingTests {
     }
 
     @Test func aSealedSendThatErrorsBeforeAReplyArms() async throws {
-        let sealed = SealedModels(defaults: TierDowngradeTests.defaults())
+        let sealed = TierDowngradeTests.sealedModels()
         let s = sealedSession(sealed)
         let context = try #require(s.currentTEEContext())
         #expect(context.e2eePeer != nil, "precondition: sealed")
@@ -505,7 +544,7 @@ struct SealedArmingTests {
     }
 
     @Test func aSealedSendStoppedBeforeAReplyArms() async throws {
-        let sealed = SealedModels(defaults: TierDowngradeTests.defaults())
+        let sealed = TierDowngradeTests.sealedModels()
         let s = sealedSession(sealed)
         let context = try #require(s.currentTEEContext())
         let llm = generation(.hang)
@@ -521,7 +560,7 @@ struct SealedArmingTests {
 
     /// Shortcuts' path, step for step (RequestLLMIntent.perform): prepareTurn, the same gate, then generate with its context.
     @Test func anIntentSendArms() async throws {
-        let sealed = SealedModels(defaults: TierDowngradeTests.defaults())
+        let sealed = TierDowngradeTests.sealedModels()
         let s = sealedSession(sealed)
         let provider = try #require(s.activeProvider)
         #expect(!s.sendPending, "precondition: nothing to wait for")
@@ -536,7 +575,7 @@ struct SealedArmingTests {
     }
 
     @Test func aPlainSendNeverArms() async throws {
-        let sealed = SealedModels(defaults: TierDowngradeTests.defaults())
+        let sealed = TierDowngradeTests.sealedModels()
         let s = session(tier: .teeThirdParty, sealed: sealed)
         #expect(s.currentTEEContext() == nil, "precondition: a plain model has no sealed context")
         let llm = generation(.fail)
@@ -547,7 +586,7 @@ struct SealedArmingTests {
 
     /// An attested model whose record carries no key: the context exists, the request is not sealed, nothing arms.
     @Test func anUnsealedContextNeverArms() async throws {
-        let sealed = SealedModels(defaults: TierDowngradeTests.defaults())
+        let sealed = TierDowngradeTests.sealedModels()
         let s = sealedSession(sealed)
         s.attestation = record(.previewDegraded)
         let context = try #require(s.currentTEEContext())

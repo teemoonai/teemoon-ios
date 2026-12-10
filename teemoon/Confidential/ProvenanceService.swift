@@ -358,6 +358,16 @@ struct ProvenanceService {
     /// here with matching file hashes).
     static let modelComposeRepo = "nearai/cvm-compose-files"
 
+    /// The compose file's page, or nil unless the attested commit and path pass the raw-URL gate.
+    static func composeBlobURL(commit: String, path: String) -> String? {
+        guard ActionLogReading.isFullCommit(commit), ActionLogReading.isPlainRelativePath(path) else { return nil }
+        return "https://github.com/\(modelComposeRepo)/blob/\(commit)/\(path)"
+    }
+
+    static func composeReleaseURL(tag: String) -> String? {
+        ActionLogReading.isPlainTag(tag) ? "https://github.com/\(modelComposeRepo)/releases/tag/\(tag)" : nil
+    }
+
     static func githubRepo(forImage image: String) -> String? {
         guard let name = image.split(separator: "/").last.map(String.init) else { return nil }
         return "nearai/\(repoAliases[name] ?? name)"
@@ -392,7 +402,7 @@ struct ProvenanceService {
     /// a network blip). Collapsing the two — as an earlier `String?` return did —
     /// makes the loud tamper state unreachable and the seam check fail open.
     func fetchModelLayerManifest(path: String, commit: String, expectedSHA256: String) async -> ModelLayerFetch {
-        guard let url = URL(string: "https://raw.githubusercontent.com/\(Self.modelComposeRepo)/\(commit)/\(path)") else { return .fetchFailed }
+        guard let url = ActionLogReading.rawGitHubURL(repo: Self.modelComposeRepo, commit: commit, file: path) else { return .fetchFailed }
         do {
             let (data, response) = try await session.data(for: URLRequest(url: url))
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { return .fetchFailed }

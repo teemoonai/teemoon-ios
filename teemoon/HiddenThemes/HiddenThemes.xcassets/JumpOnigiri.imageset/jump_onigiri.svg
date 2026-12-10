@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+<g transform="translate(0,3.6)">
+<g transform="translate(0,1.5)">
+<path d="M50 14 C59 14 90 64 88 76 C86 88 74 90 50 90 C26 90 14 88 12 76 C10 64 41 14 50 14Z" fill="#000000" fill-opacity="0.16" stroke="#000000" stroke-width="8.5" stroke-opacity="0.16" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(38,38) rotate(-30) translate(-38,-38)">
+<path d="M35.6,38a2.4,1.4 0,1 0,4.8,0a2.4,1.4 0,1 0,-4.8,0Z" fill="#000000" fill-opacity="0.16" stroke="#000000" stroke-width="5" stroke-opacity="0.16" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g transform="translate(60,34) rotate(25) translate(-60,-34)">
+<path d="M57.6,34a2.4,1.4 0,1 0,4.8,0a2.4,1.4 0,1 0,-4.8,0Z" fill="#000000" fill-opacity="0.16" stroke="#000000" stroke-width="5" stroke-opacity="0.16" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g transform="translate(26,64) rotate(-10) translate(-26,-64)">
+<path d="M23.6,64a2.4,1.4 0,1 0,4.8,0a2.4,1.4 0,1 0,-4.8,0Z" fill="#000000" fill-opacity="0.16" stroke="#000000" stroke-width="5" stroke-opacity="0.16" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g transform="translate(73,62) rotate(20) translate(-73,-62)">
+<path d="M70.6,62a2.4,1.4 0,1 0,4.8,0a2.4,1.4 0,1 0,-4.8,0Z" fill="#000000" fill-opacity="0.16" stroke="#000000" stroke-width="5" stroke-opacity="0.16" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<path d="M35 66 H65 V90 H35Z" fill="#000000" fill-opacity="0.16" stroke="#000000" stroke-width="8" stroke-opacity="0.16" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M40 70 v16 M50 70 v16 M60 70 v16" fill="#000000" fill-opacity="0.16" stroke="#000000" stroke-width="6.6" stroke-opacity="0.16" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M38.6,50a3.4,3.4 0,1 0,6.8,0a3.4,3.4 0,1 0,-6.8,0Z" fill="#000000" fill-opacity="0.16" stroke="#000000" stroke-width="5" stroke-opacity="0.16" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M54.6,50a3.4,3.4 0,1 0,6.8,0a3.4,3.4 0,1 0,-6.8,0Z" fill="#000000" fill-opacity="0.16" stroke="#000000" stroke-width="5" stroke-opacity="0.16" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M30,57a4.8,3.6 0,1 0,9.6,0a4.8,3.6 0,1 0,-9.6,0Z" fill="#000000" fill-opacity="0.16" stroke="#000000" stroke-width="5" stroke-opacity="0.16" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M60.4,57a4.8,3.6 0,1 0,9.6,0a4.8,3.6 0,1 0,-9.6,0Z" fill="#000000" fill-opacity="0.16" stroke="#000000" stroke-width="5" stroke-opacity="0.16" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M45 56 q2.5 3 5 0 q2.5 3 5 0" fill="none" stroke="#000000" stroke-width="7.4" stroke-opacity="0.16" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<path d="M50 14 C59 14 90 64 88 76 C86 88 74 90 50 90 C26 90 14 88 12 76 C10 64 41 14 50 14Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="8.5" stroke-linejoin="round" stroke-linecap="round"/>
+<g transform="translate(38,38) rotate(-30) translate(-38,-38)">
+<path d="M35.6,38a2.4,1.4 0,1 0,4.8,0a2.4,1.4 0,1 0,-4.8,0Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g transform="translate(60,34) rotate(25) translate(-60,-34)">
+<path d="M57.6,34a2.4,1.4 0,1 0,4.8,0a2.4,1.4 0,1 0,-4.8,0Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g transform="translate(26,64) rotate(-10) translate(-26,-64)">
+<path d="M23.6,64a2.4,1.4 0,1 0,4.8,0a2.4,1.4 0,1 0,-4.8,0Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g transform="translate(73,62) rotate(20) translate(-73,-62)">
+<path d="M70.6,62a2.4,1.4 0,1 0,4.8,0a2.4,1.4 0,1 0,-4.8,0Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<path d="M35 66 H65 V90 H35Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M40 70 v16 M50 70 v16 M60 70 v16" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="6.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M38.6,50a3.4,3.4 0,1 0,6.8,0a3.4,3.4 0,1 0,-6.8,0Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M54.6,50a3.4,3.4 0,1 0,6.8,0a3.4,3.4 0,1 0,-6.8,0Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M30,57a4.8,3.6 0,1 0,9.6,0a4.8,3.6 0,1 0,-9.6,0Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M60.4,57a4.8,3.6 0,1 0,9.6,0a4.8,3.6 0,1 0,-9.6,0Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M45 56 q2.5 3 5 0 q2.5 3 5 0" fill="none" stroke="#FFFFFF" stroke-width="7.4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M50 14 C59 14 90 64 88 76 C86 88 74 90 50 90 C26 90 14 88 12 76 C10 64 41 14 50 14Z" fill="#FFFFFF" stroke="#3B2A24" stroke-width="3.5" stroke-linejoin="round"/>
+<g transform="translate(38,38) rotate(-30) translate(-38,-38)">
+<path d="M35.6,38a2.4,1.4 0,1 0,4.8,0a2.4,1.4 0,1 0,-4.8,0Z" fill="#E6DFD1"/>
+</g>
+<g transform="translate(60,34) rotate(25) translate(-60,-34)">
+<path d="M57.6,34a2.4,1.4 0,1 0,4.8,0a2.4,1.4 0,1 0,-4.8,0Z" fill="#E6DFD1"/>
+</g>
+<g transform="translate(26,64) rotate(-10) translate(-26,-64)">
+<path d="M23.6,64a2.4,1.4 0,1 0,4.8,0a2.4,1.4 0,1 0,-4.8,0Z" fill="#E6DFD1"/>
+</g>
+<g transform="translate(73,62) rotate(20) translate(-73,-62)">
+<path d="M70.6,62a2.4,1.4 0,1 0,4.8,0a2.4,1.4 0,1 0,-4.8,0Z" fill="#E6DFD1"/>
+</g>
+<path d="M35 66 H65 V90 H35Z" fill="#2E3A31" stroke="#3B2A24" stroke-width="3" stroke-linejoin="round"/>
+<path d="M40 70 v16 M50 70 v16 M60 70 v16" fill="#000000" stroke="#46564A" stroke-width="1.6"/>
+<path d="M38.6,50a3.4,3.4 0,1 0,6.8,0a3.4,3.4 0,1 0,-6.8,0Z" fill="#3B2A24"/>
+<path d="M54.6,50a3.4,3.4 0,1 0,6.8,0a3.4,3.4 0,1 0,-6.8,0Z" fill="#3B2A24"/>
+<path d="M30,57a4.8,3.6 0,1 0,9.6,0a4.8,3.6 0,1 0,-9.6,0Z" fill="#FF9DB0" fill-opacity="0.85"/>
+<path d="M60.4,57a4.8,3.6 0,1 0,9.6,0a4.8,3.6 0,1 0,-9.6,0Z" fill="#FF9DB0" fill-opacity="0.85"/>
+<path d="M45 56 q2.5 3 5 0 q2.5 3 5 0" fill="none" stroke="#3B2A24" stroke-width="2.4" stroke-linecap="round"/>
+</g>
+</svg>

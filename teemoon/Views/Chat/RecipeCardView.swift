@@ -106,7 +106,7 @@ struct RecipeCardView: View {
                     Text(split.telemetry.contains(where: { $0.kind == .tagPinned })
                         ? "pinned by the same action log and verified the same way \u{2014} except rows marked \u{2018}pinned by tag\u{2019}, which the action log names but cannot pin by content \u{2014} not on your message\u{2019}s path, but each runs with real privileges inside the enclave: see each row\u{2019}s tag."
                         : "pinned by the same action log and verified the same way \u{2014} not on your message\u{2019}s path, but each runs with real privileges inside the enclave: see each row\u{2019}s tag.")
-                        .font(.caption2).foregroundStyle(.tertiary)
+                        .font(.caption2).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     // Tag-pinned rows WITH a capability/toucher tag render as
                     // full rows (dcgm: privilege is exactly why it must be
@@ -211,7 +211,7 @@ struct RecipeCardView: View {
             if rung.showsLinks, let link = recipe.yamlLink, let url = URL(string: link.url) {
                 Link(destination: url) {
                     HStack(spacing: 3) {
-                        Text(link.title)
+                        Text(link.title).underline()
                         Image(systemName: "arrow.up.right")
                     }
                     .font(.caption2.weight(.medium))

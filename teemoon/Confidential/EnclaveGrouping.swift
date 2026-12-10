@@ -254,8 +254,8 @@ struct EnclaveGrouping {
 
     func modelComposeYAMLLink() -> RunLink? {
         guard let path = attestation?.modelComposePath,
-              let commit = attestation?.modelComposeCommit else { return nil }
-        let url = "https://github.com/\(ProvenanceService.modelComposeRepo)/blob/\(commit)/\(path)"
+              let commit = attestation?.modelComposeCommit,
+              let url = ProvenanceService.composeBlobURL(commit: commit, path: path) else { return nil }
         return RunLink(title: "yaml @ \(commit.prefix(7))", url: url)
     }
 
@@ -266,13 +266,14 @@ struct EnclaveGrouping {
               ProvenanceService.hasInEnclaveEngineBuild(inManifest: inner) else { return nil }
         let base = ProvenanceService.dockerfileBaseImage(inManifest: inner)
         let name = base?.image ?? (path.split(separator: "/").last.map(String.init) ?? path)
-        let composeURL = "https://github.com/\(ProvenanceService.modelComposeRepo)/blob/\(commit)/\(path)"
         let versionLabel = (attestation?.modelComposeTag.map { "\($0) → \(commit.prefix(7))" }) ?? String(commit.prefix(7))
         var links: [RunLink] = []
         if let b = base, let src = audit.imageSourceLink(image: b.image, digest: b.digest) {
             links.append(RunLink(title: src.title, url: src.url.absoluteString))
         }
-        links.append(RunLink(title: "\(versionLabel) · patch", url: composeURL))
+        if let composeURL = ProvenanceService.composeBlobURL(commit: commit, path: path) {
+            links.append(RunLink(title: "\(versionLabel) · patch", url: composeURL))
+        }
         let auditURL = base.flatMap { audit.imageAuditURL(image: $0.image, digest: $0.digest) }
         let note = base.map { _ in
             "the running engine — this base image built in-enclave with the compose's visible patch (the yaml above). No registry digest of its own; its source is the base at the pinned commit plus that patch."

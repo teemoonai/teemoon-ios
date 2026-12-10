@@ -77,6 +77,8 @@ private enum Fixture {
     "tcb_info":{"mrtd":"hash-mrtd","app_compose":"services: {}"}}}}
     """.utf8)
     static let ed25519Report = Data(
+        #"{"model_name":"\#(model)","signing_public_key":"\#(keyHex)","nvidia_payload":"{\"arch\":\"HOPPER\"}","info":{"os_image_hash":"hash-model-os"}}"#.utf8)
+    static let ed25519ReportNoName = Data(
         #"{"signing_public_key":"\#(keyHex)","nvidia_payload":"{\"arch\":\"HOPPER\"}","info":{"os_image_hash":"hash-model-os"}}"#.utf8)
     static let gpuReport = Data(
         #"{"signing_address":"0xgpu","nvidia_payload":"{\"arch\":\"AMPERE\"}","info":{"compose_hash":"gpu-compose"}}"#.utf8)
@@ -303,6 +305,17 @@ struct AttestationLegRetryTaxonomyTests {
             apiKey: "sk", maxAttempts: 2, label: "gateway", http: http)
         #expect(result == nil)
         #expect(await http.log.count(.model) == 2)
+    }
+
+    /// 2026-12-04 (sendgate 0.9.3 modelNameRule): a 200 report with a key but no model_name doesn't say which model it
+    /// serves, so it gives no key; the record reads key absent and the send asks retry or don't send.
+    @Test func modelLeg200WithKeyAndNoModelNameYieldsNoKey() async {
+        let http = RoutedHTTP { _, _ in (200, Fixture.ed25519ReportNoName) }
+        let result = await AttestationService.fetchModelAttestation(
+            from: Fixture.nearAI, includeModelParam: true, expectedModel: Fixture.model,
+            apiKey: "sk", maxAttempts: 2, label: "gateway", http: http)
+        #expect(result == nil)
+        #expect(await http.log.count(.model) == 1, "the host answered: not retried")
     }
 
     /// The incident's shape with a model set: every source of the model leg

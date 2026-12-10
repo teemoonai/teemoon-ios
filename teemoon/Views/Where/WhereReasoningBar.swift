@@ -80,7 +80,7 @@ struct ReasoningLevelsPage: View {
                             if row.value(stored: stored) == level, !row.refused {
                                 Image(systemName: "checkmark")
                                     .font(.body.weight(.semibold))
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(.primary)
                             }
                         }
                         .contentShape(Rectangle())
@@ -98,6 +98,7 @@ struct ReasoningLevelsPage: View {
             .textCase(.lowercase)
         }
         .groupedListStyle()
+        .themePage()
         .navigationTitle("reasoning")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

@@ -477,14 +477,14 @@ struct ProvenanceCacheUpgradeTests {
         let service = makeService(defaults: defaults)
         // hash match → .verified carrying the exact YAML
         let ok = await service.fetchModelLayerManifest(
-            path: "prod/x.yaml", commit: "c545c95", expectedSHA256: sha)
+            path: "prod/x.yaml", commit: "c545c95545dba47d8bea293aaae317089ea52f4d", expectedSHA256: sha)
         #expect(ok == .verified(yaml))
 
         // hash mismatch → .hashMismatch (adversarial), NEVER unverified content.
         // Must be distinct from a fetch failure so the UI can fail LOUD on tamper
         // while staying quiet on a transient network error.
         let mismatch = await service.fetchModelLayerManifest(
-            path: "prod/x.yaml", commit: "c545c95", expectedSHA256: String(repeating: "0", count: 64))
+            path: "prod/x.yaml", commit: "c545c95545dba47d8bea293aaae317089ea52f4d", expectedSHA256: String(repeating: "0", count: 64))
         guard case .hashMismatch = mismatch else {
             Issue.record("expected .hashMismatch, got \(mismatch)"); return
         }
@@ -493,9 +493,32 @@ struct ProvenanceCacheUpgradeTests {
         StubGitHub.responseData = nil
         StubGitHub.statusCode = 403
         let transient = await service.fetchModelLayerManifest(
-            path: "prod/x.yaml", commit: "c545c95", expectedSHA256: sha)
+            path: "prod/x.yaml", commit: "c545c95545dba47d8bea293aaae317089ea52f4d", expectedSHA256: sha)
         #expect(transient == .fetchFailed)
         defaults.removePersistentDomain(forName: "provenance-model-layer-test")
+    }
+
+    /// Audit 1.1.1 B15: a hostile attested commit or path is the fetch-failed outcome, and nothing is fetched.
+    @Test func modelLayerManifest_hostileCommitOrPathIsNeverFetched() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "provenance-model-layer-hostile"))
+        defaults.removePersistentDomain(forName: "provenance-model-layer-hostile")
+        let yaml = "services: {}\n"
+        StubGitHub.responseData = Data(yaml.utf8)
+        StubGitHub.statusCode = 200
+        StubGitHub.requestCount = 0
+        let sha = SHA256.hash(data: Data(yaml.utf8)).map { String(format: "%02x", $0) }.joined()
+        let service = makeService(defaults: defaults)
+        let commit = "c545c95545dba47d8bea293aaae317089ea52f4d"
+        for c in ["c545c95", commit.uppercased(), "main", "../../evil/repo/" + commit] {
+            #expect(await service.fetchModelLayerManifest(path: "prod/x.yaml", commit: c, expectedSHA256: sha) == .fetchFailed, "\(c)")
+        }
+        for p in ["../../evil/repo/main/x.yaml", "/x.yaml", "https://evil.example/x.yaml", "prod/x.yaml?a", "prod/x.yaml#a",
+                  "prod/%2e%2e/x.yaml", "prod\\x.yaml"] {
+            #expect(await service.fetchModelLayerManifest(path: p, commit: commit, expectedSHA256: sha) == .fetchFailed, "\(p)")
+        }
+        #expect(StubGitHub.requestCount == 0)
+        #expect(await service.fetchModelLayerManifest(path: "prod/x.yaml", commit: commit, expectedSHA256: sha) == .verified(yaml))
+        defaults.removePersistentDomain(forName: "provenance-model-layer-hostile")
     }
 
     @Test func legacyEntry_failedRefetch_staysVerified() async throws {
@@ -759,7 +782,7 @@ struct ProvenanceCarryOverTests {
         #expect(s.attestationState == .ok, "precondition: the baseline record reads verified")
 
         s.verifyImageProvenance(for: .preview)
-        #expect(s.attestationState == .verifying, "in flight: checking, not verified")
+        #expect(s.attestationState == .ok, "in flight: provenance is information only and never holds (1.1.2)")
         await settle(s)
         #expect(RateLimitedGitHub.requests > 0, "precondition: the pass reached the (rate-limited) source")
         #expect(s.imageProvenance == nil && s.provenanceSettled, "settled inconclusive, nothing to keep")

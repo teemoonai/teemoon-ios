@@ -99,7 +99,7 @@ struct ModelDetailView: View {
             if let deprecation = shown.deprecationLabel {
                 Section {
                     Label(deprecation, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(WarningTone.color)
                         .textCase(.lowercase)
                 } footer: {
                     Text("the provider has announced a retirement date for this model.")
@@ -226,6 +226,7 @@ struct ModelDetailView: View {
             let loaded = await routes
             if !loaded.isEmpty { offers = loaded }
         }
+        .themePage()
         .navigationTitle("model")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

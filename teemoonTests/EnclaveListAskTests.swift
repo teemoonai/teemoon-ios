@@ -16,9 +16,7 @@ struct EnclaveListAskTests {
 
     /// The ask exactly as ChatView builds it, with no settle-timeout ask up.
     static func ask(_ s: ConfidentialSession) -> E2EEAsk {
-        E2EEAsk.make(hardFailure: s.degradeIsHardFailure, pendingAsk: nil, provenanceUnchecked: s.provenanceUncheckedAsks,
-                     softButSealed: s.softButSealed, provenanceBlocked: s.provenanceBlockedButE2EEIntact,
-                     cause: s.e2eeDegradedReason, deadlinePassed: s.deadlinePassed,
+        E2EEAsk.make(hardFailure: s.degradeIsHardFailure, pendingAsk: nil, softButSealed: s.softButSealed, cause: s.e2eeDegradedReason, deadlinePassed: s.deadlinePassed,
                      enclaveListFailed: s.enclaveListFailedAsks)
     }
 
@@ -39,6 +37,7 @@ struct EnclaveListAskTests {
         record.model = model
         record.modelCandidates = candidates
         record.modelCandidatesListFailed = listFailed
+        record.gpuNodeReportJSON = candidates?.enclaves.first.map { SendGateRuleTests.readReport($0.instanceID) }
         s.attestation = record
         s.lastRequestUsedE2EE = true
         s.imageProvenance = .allVerified(verified: [], thirdParty: [])
@@ -52,40 +51,38 @@ struct EnclaveListAskTests {
         return s
     }
 
-    @Test func aFailedListAsksToReverifyWithTheExistingButtons() {
+    /// 1.1.2: a failed list is no sealed send. The ask offers retry or don't send, never "send anyway".
+    @Test func aFailedListOffersRetryOrDontSend() {
         let s = Self.session(nil, listFailed: true)
         #expect(!s.verdictsPending)
         #expect(s.e2eeDegradedReason == "teemoon couldn't load near.ai's list of enclaves for this model.")
-        #expect(s.enclaveListFailedAsks, "in flight: \(s.attestationFetchInFlight), sealed: \(s.softButSealed)")
-        #expect(s.sendPolicy == .confirm)
+        #expect(s.enclaveListFailedAsks)
+        #expect(s.sendPolicy == .block)
+        #expect(!s.degradeIsHardFailure, "near.ai's list not loading is not tamper")
         let ask = Self.ask(s)
         #expect(ask.title == "couldn't load near.ai's list of enclaves")
-        #expect(ask.message == "your message would still be sealed to the model's key, but teemoon couldn't check the other enclaves near.ai lists for this model, which hold the same key. retry verification to ask near.ai for the list again.")
-        #expect(ask.choices == [.retryVerification, .sendSealedUnconfirmed, .dontSend])
-        #expect(ask.choices.map(\.label) == ["retry verification", "send anyway", "don't send"])
+        #expect(ask.message == E2EESendChoice.listFailedMessage)
+        #expect(ask.choices == [.retryVerification, .dontSend])
+        #expect(ask.choices.map(\.label) == ["retry verification", "don't send"])
     }
 
-    /// Something still in flight, or a worse soft cause named first: the existing asks, unchanged.
-    @Test func otherwiseTheExistingAsksStand() {
+    /// Something else in flight or another couldn't-check beside it: still no sealed send, still the list's ask.
+    @Test func aFailedListNeverOffersASend() {
         let pending = Self.session(nil, listFailed: true)
         pending.gpuAttestation = nil
         pending.nrasTask = Task { try? await Task.sleep(for: .seconds(30)) }
-        #expect(pending.verdictsPending)
         defer { pending.nrasTask?.cancel() }
-        #expect(!pending.enclaveListFailedAsks)
-        #expect(Self.ask(pending).title == E2EESendChoice.stillCheckingTitle)
-
         let intel = Self.session(nil, listFailed: true)
         intel.dcapVerification?.model = .unchecked("collateral: pcs unreachable")
-        #expect(!intel.enclaveListFailedAsks)
-        #expect(Self.ask(intel).title == E2EESendChoice.stillCheckingTitle)
-
         let refetching = Self.session(nil, listFailed: true)
         refetching.attestationFetchInFlight = true
         refetching.attestationTask = Task { try? await Task.sleep(for: .seconds(30)) }
         defer { refetching.attestationTask?.cancel() }
-        #expect(!refetching.enclaveListFailedAsks, "a re-verify in flight is something to wait for")
-
+        for (name, s) in [("pending", pending), ("intel", intel), ("refetching", refetching)] {
+            #expect(s.sendPolicy == .block, "\(name)")
+            #expect(s.enclaveListFailedAsks, "\(name)")
+            #expect(!Self.ask(s).choices.contains(.sendSealedUnconfirmed), "\(name) offered send anyway")
+        }
         let clean = Self.session(ModelCandidatesGateTests.listed([.clean]))
         #expect(!clean.enclaveListFailedAsks)
     }
@@ -118,6 +115,35 @@ struct EnclaveListAskTests {
         s.refreshAttestation()
         #expect(try await Self.until { s.attestation?.modelCandidatesListFailed == false })
         #expect(wire.requests.count == 2, "re-verify did not ask for the list again")
+        s.clearDerivedState(resetCounts: true)
+    }
+
+    /// "retry verification" tapped while a refetch is already in flight rides that refetch: one fetch, never a second
+    /// on top of it (each fetch asks near.ai for a fresh record and list).
+    @Test func retryWhileARefetchIsInFlightFetchesOnce() async throws {
+        let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
+                                    dcapService: DCAPService(collateral: Offline()),
+                                    nrasService: NRASService(http: Offline()))
+        s.attestationTask?.cancel()
+        s.freezeAttestationFixtures = true
+        s.directBase = { _ in nil }
+        let fetches = LockedBox(0)
+        let gate = LockedBox(false)
+        s.fetchRecord = { _, _, _ in
+            fetches.value += 1
+            while !gate.value { try await Task.sleep(for: .milliseconds(10)) }
+            var record = AttestationRecord.preview
+            record.modelCandidatesListFailed = true
+            return record
+        }
+        s.refreshAttestation()
+        #expect(try await Self.until { fetches.value == 1 }, "precondition: the first refetch started")
+        #expect(s.attestationFetchInFlight)
+        s.retryVerification()
+        try await Task.sleep(for: .milliseconds(200))
+        gate.value = true
+        #expect(try await Self.until { !s.attestationFetchInFlight && s.attestation != nil })
+        #expect(fetches.value == 1, "retry started a second refetch on top of the one in flight: \(fetches.value)")
         s.clearDerivedState(resetCounts: true)
     }
 

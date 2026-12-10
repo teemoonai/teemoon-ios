@@ -291,19 +291,16 @@ extension AttestationSummary {
         case .none:                status = .pending; note = "verifying…"
         }
         let tag = att.modelComposeTag.map { " · \($0)" } ?? ""
-        var links = [RunLink(
-            title: "source",
-            url: "https://github.com/\(ProvenanceService.modelComposeRepo)/blob/\(commit)/\(path)")]
-        if let t = att.modelComposeTag {
-            links.append(RunLink(
-                title: "release",
-                url: "https://github.com/\(ProvenanceService.modelComposeRepo)/releases/tag/\(t)"))
+        let source = ProvenanceService.composeBlobURL(commit: commit, path: path)
+        var links = source.map { [RunLink(title: "source", url: $0)] } ?? []
+        if let release = att.modelComposeTag.flatMap(ProvenanceService.composeReleaseURL(tag:)) {
+            links.append(RunLink(title: "release", url: release))
         }
         return RunStep(
             label: "inference engine (built in-enclave)",
             detail: "runs on model · \(path)\(tag) @ \(commit.prefix(7)) · \(note)",
             status: status,
-            url: "https://github.com/\(ProvenanceService.modelComposeRepo)/blob/\(commit)/\(path)",
+            url: source,
             links: links)
     }
 

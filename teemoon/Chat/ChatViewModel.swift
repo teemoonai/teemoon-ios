@@ -59,6 +59,29 @@ final class ChatViewModel {
     let replies = ReplyTurns()
     /// The latest turn this view model started. An older turn's task ending must not end the newer one.
     private var latestTurn = 0
+    /// Chats a title was asked for since launch: one request each, never retried (docs/CHAT_TITLES.md).
+    private static var titlesTried: Set<UUID> = []
+
+    /// Background time for the title request: it runs after the reply's lease ended, so in the background iOS
+    /// suspended it mid-request (the maintainer 2026-12-08: -1005 after 284 s). Tests count the calls.
+    @ObservationIgnored var titleBackgroundTime: (String) -> () -> Void = { name in
+        let token = BackgroundWork.begin(name) {}
+        return { BackgroundWork.end(token) }
+    }
+    /// A title lost on the way, asked once more when the app is active again; one per chat per launch.
+    @ObservationIgnored private var pendingTitleRetry: (() -> Void)?
+    private static var titlesRetried: Set<UUID> = []
+
+    /// The app is active again: a title lost on the way goes once more, through every guard again.
+    func appBecameActive() {
+        guard let retry = pendingTitleRetry else { return }
+        pendingTitleRetry = nil
+        retry()
+    }
+    /// The title request's transport; nil takes the turn's own path. Tests inject a fake.
+    @ObservationIgnored var makeTitleTransport: ChatTitleRequest.MakeTransport?
+    /// The title request in flight, if any; tests await it.
+    @ObservationIgnored private(set) var titleTask: Task<Void, Never>?
 
     /// The active provider's images-per-message; the host keeps it current.
     var imageLimit = ChatViewModel.cloudImagesPerSend
@@ -356,7 +379,6 @@ final class ChatViewModel {
             let newThread = Thread()
             currentThread = newThread
             modelContext.insert(newThread)
-            do { try modelContext.save() } catch { logger.error("Failed to save new thread: \(error)") }
         }
         guard let thread = currentThread else { return }
         // A fresh send retires any older ask's pending retry; a later "send anyway" must not resend it.
@@ -377,10 +399,17 @@ final class ChatViewModel {
                                                 data: image.data, thumbnail: image.thumbnail))
         }
         sendMessage(sent, modelContext: modelContext)
+        // A plain send carries the pick; a Think Harder's level must not stay on the chip.
+        thinkHarderLevel = nil
         turnQuestion = sent
         turnStartedAttestable = providers.activeProvider?.capabilities.contains(.attestation) == true
         let generation = replies.newGeneration()
         replies.handle(.send(generation, place: Self.place(providers), images: images.count), in: thread, context: modelContext)
+        // One save on the tap carries the thread, the question and the reply row; never save between them (send glide).
+        if modelContext.hasChanges {
+            do { try modelContext.save() } catch { logger.error("Failed to save the send: \(error)") }
+        }
+        ChatSearchService.shared.didWrite(sent)
         latestTurn += 1
         let turn = latestTurn
         Task {
@@ -434,15 +463,40 @@ final class ChatViewModel {
         }
     }
 
+    /// What a send, retry or think-harder tap does after its confirm/block gate (sendgate.json `sendRefetchRule`).
+    enum GateRefetch: Equatable {
+        /// Draw the ask from what is there.
+        case askNow
+        /// near.ai was asked again: read the gate once more, and never refetch on that re-read.
+        case readAgain
+        /// A refetch for another tap is running, or the provider or model changed during the wait: do nothing.
+        case drop
+    }
+
+    /// True while a tap's refetch runs; a second tap meanwhile is dropped.
+    private(set) var refetchingBeforeAsk = false
+
+    func refetchBeforeAsk(session: ConfidentialSession) async -> GateRefetch {
+        guard !refetchingBeforeAsk else { return .drop }
+        refetchingBeforeAsk = true
+        defer { refetchingBeforeAsk = false }
+        let context = session.attestedContext
+        let fetched = await session.refetchBeforeAsk()
+        // A held retry is the ask's to answer; the re-read holds it again if it still asks, and a switch retires it.
+        guard session.attestedContext == context else { pendingRetry = nil; return .drop }
+        if fetched { pendingRetry = nil }
+        return fetched ? .readAgain : .askNow
+    }
+
     /// The ask the send gate shows now. ChatView draws it on every redraw and its buttons carry this kind, so the kind
     /// a tap answers is the ask on screen at the tap.
     func e2eeAsk(session: ConfidentialSession) -> E2EEAsk {
-        session.e2eeAskTierDowngrade ?? E2EEAsk.make(
+        session.e2eeAskTierDowngrade ?? session.e2eeAskGatewayUnchecked ?? E2EEAsk.make(
             hardFailure: session.degradeIsHardFailure,
             pendingAsk: hardwareConfirmRequested ? pendingAskKind : nil,
-            provenanceUnchecked: session.provenanceUncheckedAsks, softButSealed: session.softButSealed,
-            provenanceBlocked: session.provenanceBlockedButE2EEIntact, cause: session.e2eeDegradedReason,
-            deadlinePassed: session.deadlinePassed, enclaveListFailed: session.enclaveListFailedAsks)
+            softButSealed: session.softButSealed, cause: session.e2eeDegradedReason,
+            deadlinePassed: session.deadlinePassed, enclaveListFailed: session.enclaveListFailedAsks,
+            keyRejected: session.keyRejectedAsks)
     }
 
     /// "send anyway": the held-back turn first, then a pending retry, else the composer as it is now.
@@ -663,9 +717,10 @@ final class ChatViewModel {
     }
 
     /// Think Harder asks again NOW, so its time note says so; a plain retry keeps
-    /// the time the question was first sent.
+    /// the time the question was first sent. A sealed question keeps its send time: the incident exposure filter
+    /// reads it (isE2EE + timestamp), and there is no other stored copy of when it went out sealed.
     static func restampIfReasked(_ question: Message, effort: ReasoningEffort, now: Date = Date()) {
-        if effort == .thinkHarder { question.timestamp = now }
+        if effort == .thinkHarder, !question.isE2EE { question.timestamp = now }
     }
 
     /// The question a reply answered: the user message just before it.
@@ -687,6 +742,9 @@ final class ChatViewModel {
         turn: Int
     ) async {
         let supersession = llm.superseding
+        // From Send, so the gate, the stream and the save all keep running off screen.
+        let lease = llm.holdInBackground(onDevice: Self.place(providers) == .local)
+        defer { llm.release(lease) }
         // The gate's wait ends on every path out of here, never later than the read below.
         defer { if latestTurn == turn { llm.waitingForVerification = false } }
         // Cleared on every exit, and only after the save below, or the old reply shows for a frame.
@@ -787,6 +845,8 @@ final class ChatViewModel {
 
         // The request goes out: confirm the held-back turn, or pass the gate. A turn that is no longer live sends nothing.
         let sealed = teeContext?.e2eePeer != nil
+        // A title never asks: only a turn that went out with nothing asked or pending clears one.
+        let titleSendClear = replies.state(in: thread.id) != .awaitingConfirm && session.sendPolicy == .allow && !pending
         let sbc = SentBeforeConfirmed.atSend(sealed: sealed, pending: pending, policy: session.sendPolicy,
                                              record: session.attestation)
         let gateEvent: ReplyEvent = replies.state(in: thread.id) == .awaitingConfirm
@@ -832,6 +892,12 @@ final class ChatViewModel {
         }
         let ended = replies.state(in: thread.id)
         // Think harder asks again now: the question is restamped and its new reply must still sort after it.
+        // The question's flag is what was sent, as the reply's is below: a send tapped before the record landed stored
+        // canSeal's false at the tap (audit 1.2.0 LOW, 2026-12-09). Only ever raised: a sealed question stays sealed.
+        if ended.status != nil, session.lastRequestUsedE2EE == true,
+           let question = thread.sortedMessages.last(where: { $0.role == .user }), !question.isE2EE {
+            question.isE2EE = true
+        }
         if supersession.isActive, ended == .complete || ended == .cutOff,
            let question = thread.sortedMessages.last(where: { $0.role == .user }) {
             Self.restampIfReasked(question, effort: effort)
@@ -850,6 +916,11 @@ final class ChatViewModel {
             }
             do { try modelContext.save() } catch { logger.error("Failed to save the reply: \(error)") }
         }
+        if let reply = replies.message(for: g, in: thread) {
+            requestTitleIfDue(after: reply, ended: ended, in: thread, provider: provider, apiKey: apiKey, place: place,
+                              sendClear: titleSendClear, settings: settings, session: session, llm: llm,
+                              modelContext: modelContext)
+        }
         // Only a plain on-device turn abandoned in the background is asked again on return.
         if !replies.resumeArmed(in: thread.id) { llm.interruptedThreadID = nil }
 
@@ -858,12 +929,85 @@ final class ChatViewModel {
         await Task.yield()
     }
 
+    // MARK: Generated titles (docs/CHAT_TITLES.md)
+
+    static func titleTurnEnd(_ ended: ReplyState) -> ChatTitleTrigger.TurnEnd {
+        switch ended {
+        case .complete: .complete
+        case .stopped, .interrupted: .cancelled
+        default: .failed
+        }
+    }
+
+    /// Completed assistant replies with text; a row from before V3 (no status) is complete.
+    static func completedReplies(in thread: Thread) -> Int {
+        thread.sortedMessages.filter {
+            $0.role == .assistant && ($0.statusRaw == nil || $0.statusRaw == ReplyStatus.complete.rawValue)
+                && !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }.count
+    }
+
+    /// Failures are silent: no error card, no `lastError`, no retry. The chat keeps `ThreadListTitle`'s rule.
+    private func requestTitleIfDue(after reply: Message, ended: ReplyState, in thread: Thread, provider: Provider,
+                                   apiKey: String, place: ConfidentialSession.TurnPlace, sendClear: Bool,
+                                   settings: AppSettings, session: ConfidentialSession, llm: ChatGeneration,
+                                   modelContext: ModelContext) {
+        // 1.2.0 (the maintainer 2026-12-10): no generated title on the device; the shared LiteRT engine paid for it in turns or
+        // memory (ChatTitleRequestTests.anOnDeviceChatAsksNoTitle). The chat keeps its first-words title.
+        guard !provider.isLocal else { return }
+        let state = ChatTitleTrigger.State(
+            turnEnd: Self.titleTurnEnd(ended), completedReplies: Self.completedReplies(in: thread),
+            storedTitle: thread.title, source: thread.titleSource, settingOn: settings.generatedTitlesEnabled,
+            sendClear: sendClear, triedThisLaunch: Self.titlesTried.contains(thread.id))
+        guard ChatTitleTrigger.shouldRequest(state) else { return }
+        Self.titlesTried.insert(thread.id)
+        // Re-read now: never weaker than the turn's path (an attested model goes sealed or not at all), never an ask.
+        guard session.ownsTurn(place), session.sendPolicy == .allow, !session.sendPending else { return }
+        var tee: TEEContext?
+        if provider.capabilities.contains(.attestation) {
+            guard let fresh = session.currentTEEContext(), fresh.e2eePeer != nil else { return }
+            tee = fresh
+        }
+        let make = makeTitleTransport ?? { ChatTitleRequest.liveTransport(provider: $0, apiKey: $1, teeContext: $2) }
+        guard let transport = make(provider, apiKey, tee) else { return }
+        let firstUserText = thread.sortedMessages.first { $0.role == .user }?.content ?? ""
+        let firstReply = reply.content
+        let threadID = thread.id
+        let replyID = reply.id
+        let sealed = tee?.e2eePeer != nil
+        let retry: () -> Void = { [weak self] in
+            Self.titlesTried.remove(threadID)
+            Self.titlesRetried.insert(threadID)
+            self?.requestTitleIfDue(after: reply, ended: ended, in: thread, provider: provider, apiKey: apiKey, place: place,
+                                    sendClear: sendClear, settings: settings, session: session, llm: llm,
+                                    modelContext: modelContext)
+        }
+        let endBackground = titleBackgroundTime("chat title")
+        titleTask = Task(priority: .utility) { [weak self, weak llm] in
+            defer { endBackground() }
+            let outcome = await ChatTitleRequest.run(transport, provider: provider, threadID: threadID, sealed: sealed,
+                                                     firstUserText: firstUserText, firstReply: firstReply)
+            llm?.titleRequestDebugInfo[threadID] = TitleRequestDebug(replyID: replyID, info: outcome.debugInfo)
+            if outcome.lostOnTheWay, !Self.titlesRetried.contains(threadID) { self?.pendingTitleRetry = retry }
+            guard let text = outcome.reply, let title = ChatTitleSanitiser.title(from: text) else { return }
+            Self.storeTitle(title, threadID: threadID, in: modelContext)
+        }
+    }
+
+    /// Checked against the row as it is NOW: a rename or import that landed while the request ran wins.
+    static func storeTitle(_ title: String, threadID: UUID, in context: ModelContext) {
+        let descriptor = FetchDescriptor<Thread>(predicate: #Predicate { $0.id == threadID })
+        guard let thread = try? context.fetch(descriptor).first, !thread.isDeleted,
+              let write = ChatTitleWrite.apply(generated: title, storedTitle: thread.title, source: thread.titleSource)
+        else { return }
+        thread.title = write.title
+        thread.titleSource = write.source
+        do { try context.save() } catch { logger.error("Failed to save the chat title: \(error)") }
+    }
+
     private func sendMessage(_ message: Message, modelContext: ModelContext) {
         onPlayHaptic?()
         modelContext.insert(message)
         message.thread?.invalidateSortedMessages()
-        do { try modelContext.save() } catch { logger.error("Failed to save message: \(error)") }
-        // Best-effort; the launch reconcile is what guarantees correctness.
-        ChatSearchService.shared.didWrite(message)
     }
 }

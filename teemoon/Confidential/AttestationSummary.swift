@@ -143,65 +143,6 @@ struct AttestationSummary {
         }
     }
 
-    var headerTitle: String {
-        if state == .verifying && timedOut { return "can\u{2019}t reach verifier" }
-        switch state {
-        case .ok:
-            switch runResult {
-            case .failed:  return "verification failed"
-            case .flagged: return "verified \u{2014} with a warning"
-            default:       return "end-to-end encrypted"
-            }
-        case .degraded:
-            if degradeIsHardFailure { return "verification failed" }
-            // NOTHING WAS VERIFIED. `attestationState` degrades on
-            // `attestation == nil && attestationFetchFailed` — the report never
-            // arrived — and `degradeIsHardFailure` returns false there because it
-            // needs a record to find a hard break in. That combination used to
-            // land on "verified hardware": the one claim this screen exists to
-            // make, in the one state with no evidence behind it.
-            if attestation == nil { return "verification unavailable" }
-            return "verified hardware"
-        case .verifying: return "verifying\u{2026}"
-        case .none:      return "connection info"
-        }
-    }
-
-    var headerSubtitle: String {
-        // Only with a key in hand is anything encrypted yet (trust-pending-state, the maintainer 2026-11-06).
-        if state == .verifying && timedOut, attestation?.modelEd25519PubKey != nil {
-            return "messages are encrypted, but the destination can\u{2019}t be confirmed yet."
-        }
-        switch state {
-        case .ok:
-            switch runResult {
-            case .failed:  return "we couldn\u{2019}t confirm this conversation is sealed. treat it as unencrypted until it re-verifies."
-            case .flagged: return "your session is sealed, but one check couldn\u{2019}t be completed. read it before you trust this chat."
-            default:
-                if auditState == .leaks, let leaksExposure { return "\(AuditedSealText.leaksLead) \(leaksExposure)" }
-                if provenanceState == .unchecked { return ProvenanceUncheckedText.header }
-                guard auditState == .reviewed else { return AuditedSealText.notReviewed }
-                return "sealed to the attested enclave key. near.ai's key service decides which enclaves hold it."
-            }
-        case .degraded:
-            if degradeIsHardFailure {
-                return "a security check failed — treat this chat as unverified until it re-verifies."
-            }
-            if attestation == nil {
-                return "we couldn’t reach the attestation service, so none of this connection has been checked yet."
-            }
-            // Sealed, but not fully verified: an unpublished image, or a
-            // provenance trace that came back incomplete. Name the check that
-            // failed instead of retracting a guarantee that still holds.
-            if e2eeIntact {
-                return "your messages are still sealed to attested hardware, but one check couldn’t be completed."
-            }
-            return "tamper-proof hardware verified, but E2EE is unavailable."
-        case .verifying: return "confirming this conversation runs inside sealed hardware."
-        case .none:      return "this provider does not support hardware attestation."
-        }
-    }
-
     /// SF Symbol name for the hero header icon. One shield metaphor whose
     /// state resolves (glyph changes with severity, not just hue).
     var headerIcon: String {
@@ -490,7 +431,7 @@ struct AttestationSummary {
     var tlsRow: (state: StepState, detail: String)? {
         switch tlsAttestation {
         case .verified?:
-            return (.done, "teemoon's probe of the model node's host saw a certificate whose key is bound into that node's attestation (`report_data`). your chat doesn't use this connection: it goes through near.ai's gateway, which isn't pinned.")
+            return (.done, "teemoon's probe of the model node's host saw a certificate whose key is bound into that node's attestation (`report_data`). your chat doesn't use this connection: it goes through near.ai's gateway, pinned to the key the gateway's own attestation binds.")
         case .failed(let why)?: return (.stuck, "probe of the model node: \(why)")
         case .inconclusive(let why)?:
             return (.unchecked, why == NRASVerification.teemoonFault ? why : "probe of the model node: \(why) — could not complete")
@@ -557,18 +498,30 @@ struct AttestationSummary {
     var checksPassed: Int { allChecks.compactMap { $0 }.filter { $0 }.count }
     var allChecksPassed: Bool { checksPassed == checksTotal }
 
-    var timestampText: String {
+    var timestampText: String { timestampText(now: Date()) }
+
+    func timestampText(now: Date) -> String {
         guard let attestation else { return "No attestation data" }
-        let elapsed = Date().timeIntervalSince(attestation.fetchedAt)
+        let elapsed = now.timeIntervalSince(attestation.fetchedAt)
         let staleNote = attestationFetchFailed ? " (refresh failed)" : ""
         if elapsed < 60 {
-            return "verified just now\(staleNote)"
+            return "checked just now\(staleNote)"
         } else if elapsed < 3600 {
             let mins = Int(elapsed / 60)
-            return "verified \(mins) min\(mins == 1 ? "" : "s") ago\(staleNote)"
+            return "checked \(mins) min\(mins == 1 ? "" : "s") ago\(staleNote)"
         } else {
-            return "verified \(attestation.fetchedAt.formatted(date: .omitted, time: .shortened))\(staleNote)"
+            return "checked \(attestation.fetchedAt.formatted(date: .omitted, time: .shortened))\(staleNote)"
         }
+    }
+
+    /// The trust hero's meta line. Paused is the verdict's send policy, never the fetch.
+    func metaLine(verdict: TrustVerdict, now: Date = Date()) -> String {
+        guard state != .verifying else { return "" }
+        var parts = [verdict.sendPolicy != .allow ? "could not verify" : timestampText(now: now)]
+        if let nonce = attestation?.modelNonce ?? attestation?.gatewayNonce, nonce.count >= 8 {
+            parts.append("nonce \(nonce.prefix(4))…\(nonce.suffix(4))")
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// Maps a check result to a step state during progressive verification.
@@ -782,10 +735,11 @@ struct AttestationSummary {
     /// The session counts are passed explicitly (rather than read from the
     /// stored live counts) to preserve the sheet's original behavior of
     /// reporting the counts it was initialized with.
-    func shareText(e2eeMessageCount: Int, verifiedResponseCount: Int, mismatchedResponseCount: Int, gatewayTrustResponseCount: Int = 0) -> String {
+    func shareText(verdictOk: Bool, e2eeMessageCount: Int, verifiedResponseCount: Int, mismatchedResponseCount: Int, gatewayTrustResponseCount: Int = 0) -> String {
         guard let attestation else { return "near.ai TEE Attestation\nNo data available." }
         let fetched = attestation.fetchedAt.formatted(date: .abbreviated, time: .shortened)
-        let verified = attestation.quoteVerification?.isVerified == true ? "VERIFIED" : "NOT VERIFIED"
+        // the maintainer 2026-12-02 (pm/features/intel-pcs-tls.md "WORDING GO"): the label follows the verdict, never the gateway quote alone.
+        let verified = verdictOk ? "VERIFIED" : "NOT FULLY VERIFIED"
         var lines = [
             "near.ai TEE Attestation (\(verified))",
             "Fetched: \(fetched)",

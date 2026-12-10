@@ -91,11 +91,4 @@ struct ChatSearchHighlightTests {
             .map { String(result[$0.range].characters) }
         #expect(bold == ["kettle"])
     }
-
-    /// the maintainer 2026-11-12: titles are semibold, so a bold title match showed nothing. In search results the title is
-    /// regular and only its matched words are bold; outside search, titles stay semibold.
-    @Test func searchResultTitlesAreRegularSoTheirMatchesShow() {
-        #expect(ChatSearchHighlight.titleWeight(isSearchResult: true) == .regular)
-        #expect(ChatSearchHighlight.titleWeight(isSearchResult: false) == .semibold)
-    }
 }

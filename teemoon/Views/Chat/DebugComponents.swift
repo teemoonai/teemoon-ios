@@ -17,6 +17,7 @@ import SwiftUI
 /// `sealed` defaults to a compact view that truncates hex ciphertext with byte
 /// counts; a toggle switches it to the full raw hex.
 struct EncryptedBodyDebugRow: View {
+    @Environment(\.themeMotion) private var motion
     /// The plaintext the request was assembled from.
     let content: String
     /// The bytes that went on the wire. nil when sealing did not change them.
@@ -50,18 +51,17 @@ struct EncryptedBodyDebugRow: View {
     var body: some View {
         Divider().padding(.leading, 12)
         Button {
-            withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
+            withAnimation(motion.disclosure.animation) { expanded.toggle() }
         } label: {
             HStack {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .scaledFont(size: 9)
                     .foregroundStyle(.quaternary)
                 Text("request body")
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.tertiary)
+                    .modifier(DebugText(.label))
                 Text("encrypted")
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(teeVerified)
                 Spacer()
             }
             .padding(.horizontal, 12)
@@ -74,7 +74,7 @@ struct EncryptedBodyDebugRow: View {
                 Button { showFull = false } label: {
                     Text("compact")
                         .font(.system(.caption2, design: .monospaced, weight: showFull ? .regular : .semibold))
-                        .foregroundStyle(showFull ? .tertiary : .secondary)
+                        .foregroundStyle(showFull ? .secondary : .secondary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(showFull ? .clear : Color.secondary.opacity(0.12))
@@ -84,7 +84,7 @@ struct EncryptedBodyDebugRow: View {
                 Button { showFull = true } label: {
                     Text("full")
                         .font(.system(.caption2, design: .monospaced, weight: showFull ? .semibold : .regular))
-                        .foregroundStyle(showFull ? .secondary : .tertiary)
+                        .foregroundStyle(showFull ? .secondary : .secondary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(showFull ? Color.secondary.opacity(0.12) : .clear)
@@ -99,8 +99,8 @@ struct EncryptedBodyDebugRow: View {
             // Wire first, then plaintext. The order is the argument: what
             // anyone in the middle gets, and only then what it was made from.
             if let sealed {
-                pane("on the wire", showFull ? sealed : compactRequestBody(sealed), tint: .green)
-                pane("on this device — never sent in this form", content, tint: .orange)
+                pane("on the wire", showFull ? sealed : compactRequestBody(sealed), tint: teeVerified)
+                pane("on this device — never sent in this form", content, tint: WarningTone.color)
             } else {
                 Text(showFull ? content : compactRequestBody(content))
                     .font(.system(.caption2, design: .monospaced))
@@ -118,6 +118,7 @@ struct EncryptedBodyDebugRow: View {
 /// A collapsible row for a single tool call. When expanded it shows two nested
 /// subsections: the raw JSON representation and the text sent to the LLM.
 struct ToolCallDebugRow: View {
+    @Environment(\.themeMotion) private var motion
     let label: String
     let subtitle: String?
     let rawJSON: String?
@@ -137,15 +138,14 @@ struct ToolCallDebugRow: View {
     var body: some View {
         Divider().padding(.leading, 12)
         Button {
-            withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
+            withAnimation(motion.disclosure.animation) { expanded.toggle() }
         } label: {
             HStack {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .scaledFont(size: 9)
                     .foregroundStyle(.quaternary)
                 Text(label)
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.tertiary)
+                    .modifier(DebugText(.label))
                     .lineLimitGrowing(1)
                     .truncationMode(.middle)
                 Spacer()
@@ -157,8 +157,7 @@ struct ToolCallDebugRow: View {
 
         if let subtitle {
             Text(subtitle)
-                .font(.system(.caption2, design: .monospaced))
-                .foregroundStyle(.secondary)
+                .modifier(DebugText(.subtitle))
                 .padding(.leading, 28)
                 .padding(.trailing, 12)
                 .padding(.bottom, 4)
@@ -168,15 +167,14 @@ struct ToolCallDebugRow: View {
             if let rawJSON {
                 Divider().padding(.leading, 24)
                 Button {
-                    withAnimation(.easeInOut(duration: 0.15)) { rawExpanded.toggle() }
+                    withAnimation(motion.disclosure.animation) { rawExpanded.toggle() }
                 } label: {
                     HStack {
                         Image(systemName: rawExpanded ? "chevron.down" : "chevron.right")
                             .scaledFont(size: 9)
                             .foregroundStyle(.quaternary)
                         Text("raw json")
-                            .font(.system(.caption2, design: .monospaced))
-                            .foregroundStyle(.tertiary)
+                            .modifier(DebugText(.label))
                         Spacer()
                     }
                     .padding(.leading, 24)
@@ -196,15 +194,14 @@ struct ToolCallDebugRow: View {
             }
             Divider().padding(.leading, 24)
             Button {
-                withAnimation(.easeInOut(duration: 0.15)) { llmExpanded.toggle() }
+                withAnimation(motion.disclosure.animation) { llmExpanded.toggle() }
             } label: {
                 HStack {
                     Image(systemName: llmExpanded ? "chevron.down" : "chevron.right")
                         .scaledFont(size: 9)
                         .foregroundStyle(.quaternary)
                     Text("processed for llm")
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(.tertiary)
+                        .modifier(DebugText(.label))
                     Spacer()
                 }
                 .padding(.leading, 24)
@@ -231,14 +228,15 @@ struct InlineDebugRow: View {
     let label: String
     let value: String
     var scrollable: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Divider().padding(.leading, 12)
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
-                .font(.system(.caption2, design: .monospaced))
-                .foregroundStyle(.tertiary)
-            if scrollable {
+                .modifier(DebugText(.label))
+            // Light wraps the value whole (one line scrolling sideways read as cut); dark keeps its scroll.
+            if scrollable && LiftStyle.current(colorScheme) == nil {
                 ScrollView(.horizontal, showsIndicators: false) {
                     Text(value)
                         .font(.system(.caption2, design: .monospaced))
@@ -261,6 +259,7 @@ struct InlineDebugRow: View {
 // MARK: - CollapsibleDebugRow
 
 struct CollapsibleDebugRow: View {
+    @Environment(\.themeMotion) private var motion
     let label: String
     let content: String
     @State private var expanded: Bool
@@ -274,15 +273,14 @@ struct CollapsibleDebugRow: View {
     var body: some View {
         Divider().padding(.leading, 12)
         Button {
-            withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
+            withAnimation(motion.disclosure.animation) { expanded.toggle() }
         } label: {
             HStack {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .scaledFont(size: 9)
                     .foregroundStyle(.quaternary)
                 Text(label)
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.tertiary)
+                    .modifier(DebugText(.label))
                 Spacer()
             }
             .padding(.horizontal, 12)
@@ -297,6 +295,74 @@ struct CollapsibleDebugRow: View {
                 .textSelection(.enabled)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
+        }
+    }
+}
+
+// MARK: - TitleRequestDebugRow
+
+/// The chat's title request inside the turn's card: closed, "title request · 0.5s · 11tok"; open, its own url, timing,
+/// headers, body and response. Never merged into the turn's rows.
+struct TitleRequestDebugRow: View {
+    @Environment(\.themeMotion) private var motion
+    let info: LastRequestDebugInfo
+    @State private var expanded = false
+
+    static func summary(_ info: LastRequestDebugInfo) -> String {
+        (["title request"] + [info.totalDuration.map(\.debugFormatted), info.outputTokens.map { "\($0)tok" }].compactMap { $0 })
+            .joined(separator: " · ")
+    }
+
+    var body: some View {
+        Divider().padding(.leading, 12)
+        Button {
+            withAnimation(motion.disclosure.animation) { expanded.toggle() }
+        } label: {
+            HStack {
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    .scaledFont(size: 9)
+                    .foregroundStyle(.quaternary)
+                Text(Self.summary(info))
+                    .modifier(DebugText(.label))
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("chat.titleRequestRow")
+        .accessibilityValue(info.isE2EEActive ? "E2EE" : "not-e2ee")
+
+        if expanded {
+            VStack(alignment: .leading, spacing: 0) {
+                if let url = info.url {
+                    InlineDebugRow(label: "url", value: url.absoluteString, scrollable: true)
+                }
+                if let timing = info.cardTimingLine {
+                    Text(timing)
+                        .modifier(DebugText(.stats))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                }
+                if let headers = info.requestHeaders, !headers.isEmpty {
+                    CollapsibleDebugRow(label: "headers (\(headers.count))", content: headers
+                        .sorted { $0.key < $1.key }
+                        .map { "\($0.key): \(DebugHeaderRedaction.value($0.value, for: $0.key))" }
+                        .joined(separator: "\n"))
+                }
+                if let body = info.requestBodyJSON {
+                    if info.isE2EEActive {
+                        EncryptedBodyDebugRow(content: body, sealed: info.sealedBodyJSON)
+                    } else {
+                        CollapsibleDebugRow(label: "request body", content: body)
+                    }
+                }
+                if let response = info.responseBody, !response.isEmpty {
+                    CollapsibleDebugRow(label: "response", content: response)
+                }
+            }
+            .padding(.leading, 12)
         }
     }
 }
@@ -358,7 +424,7 @@ struct CollapsibleDebugRow: View {
                     .foregroundStyle(.secondary)
                 Text("HTTP 200")
                     .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -385,5 +451,37 @@ struct CollapsibleDebugRow: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.secondary.opacity(0.2), lineWidth: 0.5))
         .padding()
+    }
+}
+
+// MARK: - DebugText
+
+/// The developer cards' words (1.1.2 light polish, android 1c1a0262; the maintainer 2026-11-28 "Park themes, fix light", variant
+/// "1 white card"): in light, row labels are sans in the label ink and subtitles sans in the secondary, and monospace stays
+/// on data only. Dark draws every one as 1.1.1 did. Explicit designs: the card sets `.fontDesign(.monospaced)`.
+struct DebugText: ViewModifier {
+    enum Role { case label, subtitle, stats }
+    let role: Role
+    init(_ role: Role) { self.role = role }
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        let light = LiftStyle.current(colorScheme) != nil
+        content
+            .font(light && role != .stats ? .system(role == .label ? .caption : .caption2, design: .default,
+                                                    weight: role == .label ? .medium : .regular)
+                                          : .system(.caption2, design: .monospaced))
+            .foregroundStyle(Self.style(role, light: light, theme.light))
+    }
+
+    static func style(_ role: Role, light: Bool, _ t: ColorTokens) -> AnyShapeStyle {
+        switch (role, light) {
+        case (.label, true): AnyShapeStyle(t.ink.color)
+        case (.subtitle, true): AnyShapeStyle(t.ink2.color)
+        case (.stats, true): AnyShapeStyle(t.ink.opacity(0.78).color)
+        case (.label, false), (.stats, false): AnyShapeStyle(.secondary)
+        case (.subtitle, false): AnyShapeStyle(.secondary)
+        }
     }
 }

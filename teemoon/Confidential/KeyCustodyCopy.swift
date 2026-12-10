@@ -8,9 +8,9 @@
 //
 
 enum KeyCustodyCopy {
-    /// What teemoon knows about the enclaves near.ai lists for the model (audit 1.1.1 A7): "checked" only when the list
-    /// was read and every listed check passed: each entry's own checks, its DCAP verdict and the GPU verdict (A3, which
-    /// covers every listed enclave's evidence) and each trust scope (A4). Add any new per-enclave check here too.
+    /// What teemoon knows about the enclaves near.ai lists for the model (audit 1.1.1 A7, 1.1.2): "checked" only when the
+    /// list was read and every entry passed the hardware and key checks: its own checks, its DCAP verdict, the GPU verdict
+    /// (A3) and trust scope (a)(b) (A4), and the read enclave is one of them. Never read a running row's outage, cap or budget here (sendgate.json listedStates).
     enum Listed: Equatable, Sendable { case checked, listFailed, checking, unfinished, failed }
 
     static func listed(record: AttestationRecord?, dcap: RecordDCAPVerification?, gpu: NRASVerification?,
@@ -19,7 +19,7 @@ enum KeyCustodyCopy {
         let waiting: Listed = deadlinePassed ? .unfinished : .checking
         guard let record else { return waiting }
         if record.modelCandidatesListFailed { return .listFailed }
-        if record.candidatesBroken || dcap?.listed.contains(where: \.isHardFailure) == true || gpu?.isHardFailure == true
+        if record.candidatesBroken || record.readInstanceBroken || dcap?.listed.contains(where: \.isHardFailure) == true || gpu?.isHardFailure == true
             || scopes?.contains(where: \.hardBreak) == true {
             return .failed
         }
@@ -27,17 +27,14 @@ enum KeyCustodyCopy {
               let scopes, scopes.count == enclaves.count else {
             return waiting
         }
-        let scopeUnfinished = scopes.contains { scope in
-            scope.binding == .unchecked || scope.listedEvidenceAbsent
-                || scope.running.contains { [.inconclusive, .notFetched, .unpublished].contains($0.outcome) }
-        }
+        let scopeUnfinished = scopes.contains { $0.binding == .unchecked }
         return dcap.listed.contains(where: \.isUnchecked) || !gpu.isVerified || scopeUnfinished ? .unfinished : .checked
     }
 
     // Approved 2026-11-19 (card key-custody-listed-states v2): everyday = expert.
     static func listedSentence(_ state: Listed) -> String {
         switch state {
-        case .checked: "teemoon checked every enclave near.ai listed."
+        case .checked: "teemoon checked the hardware and key of every enclave near.ai listed."
         case .listFailed: "teemoon couldn't load near.ai's list of enclaves, so it couldn't check them."
         case .checking: "teemoon is checking the enclaves near.ai listed…"
         case .unfinished: "teemoon couldn't finish checking the enclaves near.ai listed."
@@ -47,7 +44,7 @@ enum KeyCustodyCopy {
 
     static func listedTail(_ state: Listed) -> String {
         switch state {
-        case .checked: "teemoon checked each one near.ai listed."
+        case .checked: "teemoon checked the hardware and key of each one near.ai listed."
         case .listFailed: "teemoon couldn't load near.ai's list, so it couldn't check them."
         case .checking: "teemoon is checking each one near.ai listed…"
         case .unfinished: "teemoon couldn't finish checking the ones near.ai listed."
@@ -55,10 +52,20 @@ enum KeyCustodyCopy {
         }
     }
 
-    static func sealedDetail(device: String, model: String, listed: Listed) -> String {
-        "before anything leaves \(device) it's locked to \(model)'s enclave key. near.ai's key service decides which secure enclaves get that key; the network and near.ai's gateway don't have it. \(listedSentence(listed))"
+    /// Wording go (the maintainer in pm, 2026-12-06, pm 905f2da features/1.1.2-plan.md): the version actually sent, never
+    /// "latest"; nothing when the send named no version.
+    static func encryptionVersion(_ v: String?) -> String {
+        guard let v, !v.isEmpty, v.allSatisfy(\.isNumber) else { return "" }
+        return " using near.ai's encryption (v\(v))"
+    }
+
+    static func sealedDetail(device: String, model: String, listed: Listed, e2eeVersion: String? = nil) -> String {
+        "before anything leaves \(device) it's locked to \(model)'s enclave key\(encryptionVersion(e2eeVersion)). near.ai's key service decides which secure enclaves get that key; the network and near.ai's gateway don't have it. \(listedSentence(listed))"
     }
     static func sealingPending(model: String) -> String { "locking it to \(model)'s enclave key…" }
+    /// No key and nothing in flight (a fetch that failed): android TrustChain.kt's words, pinned in ApprovedTrustUi112Tests.
+    static let lockFailed = "couldn't lock this chat"
+    static func keyUnavailable(model: String) -> String { "\(model)'s key wasn't available, so nothing was sealed to it." }
     static func replySigned(model: String) -> String {
         "each answer carries a signature from \(model)'s enclave key, so you know it came from near.ai's enclaves for the model."
     }

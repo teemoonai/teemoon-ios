@@ -181,6 +181,18 @@ struct ShareInboxTests {
         #expect(entry.readImages() == [try Data(contentsOf: png)])
     }
 
+    /// Mutant B05 (audit 1.1.0): a taken folder keeps the share's age, so a purge mid-read would take the photos.
+    @Test func aTakenFolderStartsItsAgeAgainSoAPurgeNeverEatsARead() throws {
+        let root = Self.tempRoot(), source = Self.tempRoot()
+        let inbox = ShareInbox(root: root)
+        let png = try Self.pngFile(width: 44, in: source)
+        let id = try inbox.write([.image(png)]).get()
+        try Self.age("Inbox/\(id.uuidString)", in: root, days: 6.9)
+        let entry = try #require(inbox.take())
+        inbox.purgeExpired(now: Date(timeIntervalSinceNow: 86_400))
+        #expect(entry.readImages() == [try Data(contentsOf: png)], "the photos were purged before the read")
+    }
+
     @Test func stagingAndTakenLeftoversPastTheExpiryArePurged() throws {
         let root = Self.tempRoot(), source = Self.tempRoot()
         let fm = FileManager.default
@@ -317,7 +329,7 @@ struct ShareJumpTests {
     @Test func theExtensionIsDarkAndWearsTheAppsAccent() throws {
         let repo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let info = try #require(NSDictionary(contentsOf: repo.appending(path: "teemoonShare/Info.plist")) as? [String: Any])
-        #expect(info["UIUserInterfaceStyle"] as? String == "Dark", "the app is dark-only; so is its share sheet")
+        #expect(info["UIUserInterfaceStyle"] as? String == "Dark", "the share sheet stays dark: Lift (1.1.2) has not reached it")
         let colorset = "Assets.xcassets/AccentColor.colorset/Contents.json"
         let app = try Data(contentsOf: repo.appending(path: "teemoon/" + colorset))
         let share = try Data(contentsOf: repo.appending(path: "teemoonShare/" + colorset))

@@ -74,7 +74,7 @@ struct ErrorMessageView: View {
             HStack(spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.caption2)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(WarningTone.color)
                 Text(sourceLabel)
                     .font(.caption)
                     .fontWeight(.medium)
@@ -143,7 +143,7 @@ struct ErrorMessageView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                 }
-                .tint(.orange)
+                .tint(WarningTone.color)
                 #if os(macOS)
                 .buttonStyle(.borderless)
                 #endif
@@ -178,7 +178,7 @@ struct ErrorMessageView: View {
         .debugCardSurface()
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.orange.opacity(0.35), lineWidth: 0.5)
+                .stroke(WarningTone.color.opacity(0.35), lineWidth: 0.5)
         )
         .accessibilityIdentifier("chat.error")
         .contextMenu {

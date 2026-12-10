@@ -158,6 +158,7 @@ extension ConfidentialSession {
 
     /// The record's DCAP verdicts and its trust scopes, on one DCAP pass: a quote both ask about goes to Intel once.
     func verifyQuotes(for record: AttestationRecord) {
+        if freezeAttestationFixtures { return } // planted verdicts stay; a live answer must not replace them
         let dcap = dcapService.forOneRecord()
         verifyDCAP(for: record, using: dcap)
         verifyTrustScope(for: record, using: dcap)
@@ -181,7 +182,8 @@ extension ConfidentialSession {
     }
 
     /// Trust scope for the GPU node's report. Always answers once started (an unreadable report reads as not
-    /// bound and no boot log), or `verdictsPending` would wait on it forever.
+    /// bound and no boot log), or `verdictsPending` would wait on it forever. (a)(b) answer first; (c)'s GitHub
+    /// fetches run in `runningComparisonTask`, which nothing that holds a send may read.
     func verifyTrustScope(for record: AttestationRecord, using dcap: DCAPService? = nil) {
         trustScopeTask?.cancel()
         trustScope = nil
@@ -189,37 +191,66 @@ extension ConfidentialSession {
         listedTrustScopeTask?.cancel()
         listedTrustScopes = nil
         listedTrustScopeTask = nil
+        runningComparisonTask?.cancel()
+        runningComparisonTask = nil
         let service = dcap ?? dcapService
         let pairs = runningPairCheck
         let now = UInt64(record.fetchedAt.timeIntervalSince1970)
         let host = record.gpuNodeHost
         // Every listed enclave holds the sealed key: each gets the read enclave's trust scope (A4).
-        if let listed = record.modelCandidates, !listed.enclaves.isEmpty {
+        let listed = record.modelCandidates.flatMap { $0.enclaves.isEmpty ? nil : $0 }
+        if let listed {
             listedTrustScopeTask = Task { [weak self] in
-                let scopes = await ModelCandidates.trustScopes(listed, dcap: { await service.verify(quoteHex: $0, label: $1, nowSecs: now) },
-                                                               pairs: pairs, host: host)
+                let scopes = await ModelCandidates.trustScopes(listed, dcap: { await service.verify(quoteHex: $0, label: $1, nowSecs: now) })
                 guard !Task.isCancelled else { return }
                 self?.listedTrustScopes = scopes
                 if scopes.contains(where: \.hardBreak) { logger.warning("[trust-scope] listed enclave hard break — degrading session") }
             }
         }
-        guard let json = record.gpuNodeReportJSON, let quote = record.gpuIntelQuote, !quote.isEmpty else { return }
-        let nonce = record.gpuNonce
-        trustScopeTask = Task { [weak self] in
-            let node = await service.verify(quoteHex: quote, label: "gpu", nowSecs: now)
-            let scope = await TrustScope.run(reportJSON: json, nodeQuoteHex: quote, nonceHex: nonce,
-                                             dcap: { await service.verify(quoteHex: $0, label: "compose-manager", nowSecs: now) },
-                                             nodeDCAP: node, pairs: pairs, host: host)
-                ?? TrustScope(binding: .notBound, boot: .absent)
-            guard !Task.isCancelled else { return }
-            self?.trustScope = scope
-            if scope.hardBreak { logger.warning("[trust-scope] hard break — degrading session") }
+        let json = record.gpuNodeReportJSON
+        let quote = record.gpuIntelQuote.flatMap { $0.isEmpty ? nil : $0 }
+        if let json, let quote {
+            let nonce = record.gpuNonce
+            trustScopeTask = Task { [weak self] in
+                let node = await service.verify(quoteHex: quote, label: "gpu", nowSecs: now)
+                let scope = await TrustScope.checkBound(reportJSON: json, nodeQuoteHex: quote, nonceHex: nonce,
+                                                        dcap: { await service.verify(quoteHex: $0, label: "compose-manager", nowSecs: now) },
+                                                        nodeDCAP: node)
+                    ?? TrustScope(binding: .notBound, boot: .absent)
+                guard !Task.isCancelled else { return }
+                self?.trustScope = scope
+                if scope.hardBreak { logger.warning("[trust-scope] hard break — degrading session") }
+            }
+        }
+        let listedTask = listedTrustScopeTask, readTask = trustScopeTask
+        guard listedTask != nil || readTask != nil else { return }
+        // (c) after (a)(b), merged into the answered scopes: a mismatch it finds degrades the session for the NEXT send.
+        runningComparisonTask = Task { [weak self] in
+            await readTask?.value
+            if !Task.isCancelled, let json, let scope = self?.trustScope {
+                let withRows = await TrustScope.withRunning(scope, reportJSON: json, pairs: pairs, host: host)
+                guard !Task.isCancelled else { return }
+                self?.trustScope?.running = withRows.running
+                self?.trustScope?.chatPath = withRows.chatPath
+                self?.trustScope?.runningImages = withRows.runningImages
+            }
+            await listedTask?.value
+            guard !Task.isCancelled, let listed, let scopes = self?.listedTrustScopes else { return }
+            let withRows = await ModelCandidates.runningRows(listed, scopes: scopes, pairs: pairs, host: host)
+            guard !Task.isCancelled, self?.listedTrustScopes?.count == withRows.count else { return }
+            for (i, scope) in withRows.enumerated() {
+                self?.listedTrustScopes?[i].running = scope.running
+                self?.listedTrustScopes?[i].chatPath = scope.chatPath
+                self?.listedTrustScopes?[i].runningImages = scope.runningImages
+            }
+            if withRows.contains(where: \.runningMismatch) { logger.warning("[trust-scope] listed running mismatch — degrading session") }
         }
     }
 
     /// Verifies the record's GPU evidence against NVIDIA NRAS (async, off the attestation fetch); fail-closed once
     /// evidence exists. A model node that answered with no `nvidia_payload` couldn't be checked: soft, never verified.
     func verifyGPU(for record: AttestationRecord) {
+        if freezeAttestationFixtures { return } // planted verdicts stay; a live answer must not replace them
         nrasTask?.cancel()
         gpuAttestation = nil
         // A cancelled handle left here reads as pending in `verdictsPending` for the new record's whole life.
@@ -227,7 +258,7 @@ extension ConfidentialSession {
         let payload = record.nvidiaPayload.flatMap { $0.isEmpty ? nil : $0 }
         let modelAbsent = payload == nil && record.modelIntelQuote?.isEmpty == false
         // Every enclave near.ai lists holds the sealed key, so each one's GPU evidence is checked like the model leg's.
-        let listed = record.modelCandidates?.enclaves.map(\.nvidiaPayload) ?? []
+        let listed = record.modelCandidates?.enclaves.map { ($0.nvidiaPayload, record.isReadInstance($0.instanceID)) } ?? []
         let listNonce = record.modelCandidates?.nonce
         guard payload != nil || !listed.isEmpty else {
             if modelAbsent { gpuAttestation = .inconclusive(NRASVerification.evidenceAbsent) }
@@ -238,16 +269,13 @@ extension ConfidentialSession {
         nrasTask = Task { [weak self] in
             let results = await withTaskGroup(of: (Int, NRASVerification).self) { group in
                 if let payload { group.addTask { (0, await service.verify(payloadJSON: payload, expectedNonceHex: nonce)) } }
-                for (i, p) in listed.enumerated() {
+                for (i, (p, isRead)) in listed.enumerated() {
                     group.addTask {
-                        guard let p, !p.isEmpty else { return (i + 1, .listedInconclusive(nvidia: NRASVerification.evidenceAbsent)) }
-                        // A listed enclave's rejection or couldn't-check names the listed enclaves, never the read one (A10).
-                        let verdict = await service.verify(payloadJSON: p, expectedNonceHex: listNonce)
-                        switch verdict {
-                        case .failed(let why): return (i + 1, .listedFailed(nvidia: why))
-                        case .inconclusive(let why): return (i + 1, .listedInconclusive(nvidia: why))
-                        default: return (i + 1, verdict)
+                        guard let p, !p.isEmpty else {
+                            return (i + 1, NRASVerification.listed(.inconclusive(NRASVerification.evidenceAbsent), readInstance: isRead))
                         }
+                        let verdict = await service.verify(payloadJSON: p, expectedNonceHex: listNonce)
+                        return (i + 1, NRASVerification.listed(verdict, readInstance: isRead))
                     }
                 }
                 var out: [(Int, NRASVerification)] = []
@@ -264,6 +292,7 @@ extension ConfidentialSession {
     /// model has no direct host, TLS attestation isn't applicable
     /// (`.notPerformed`). Fail-closed: a `.failed` verdict degrades the state.
     func verifyTLS(for provider: Provider) {
+        if freezeAttestationFixtures { return } // planted verdicts stay; a live answer must not replace them
         tlsTask?.cancel()
         tlsAttestation = nil
         let service = tlsService

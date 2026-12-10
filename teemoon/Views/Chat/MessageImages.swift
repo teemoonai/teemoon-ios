@@ -39,6 +39,7 @@ struct MessageImagesRow: View {
             // Zooms from its thumbnail and back, as Photos and Messages (motion audit #7); the system fades instead
             // under Reduce Motion.
             ImageViewer(images: images.map(\.data), start: start.index) { zoomPage = $0 }
+                .offPanel()
                 .navigationTransition(.zoom(sourceID: MessageImageGrid.zoomTile(page: zoomPage ?? start.index), in: zoom))
         }
         #else
@@ -137,8 +138,31 @@ struct ImageViewer: View {
     }
 }
 
+/// One page of the viewer. On iOS a UIScrollView zoom: pinch, pan and bounce, a double tap zooms to the tapped point,
+/// the photo decoded once off the main thread. Never zoom with a scaleEffect: it had no pan and redrew the full bitmap
+/// on every pinch update (ImageViewerPanUITests).
 private struct ZoomableImage: View {
     let data: Data
+    #if os(iOS)
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                ZoomingImageView(image: image)
+            } else {
+                Color.clear
+            }
+        }
+        .task(id: data) {
+            let bytes = data
+            image = await Task.detached(priority: .userInitiated) {
+                guard let decoded = ThumbnailImage.uiImage(bytes) else { return nil }
+                return decoded.preparingForDisplay() ?? decoded
+            }.value
+        }
+    }
+    #else
     @State private var scale: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
 
@@ -156,7 +180,95 @@ private struct ZoomableImage: View {
             .onEnded { value in scale = min(max(scale * value.magnification, 1), 6) })
         .onTapGesture(count: 2) { withAnimation { scale = scale > 1 ? 1 : 2.5 } }
     }
+    #endif
 }
+
+#if os(iOS)
+/// The zoom itself. Its pan is off at 1×, so the viewer's swipe-down and the pages' horizontal swipe still win there.
+private struct ZoomingImageView: UIViewRepresentable {
+    let image: UIImage
+
+    func makeUIView(context: Context) -> ZoomingScrollView { ZoomingScrollView(image: image) }
+
+    func updateUIView(_ view: ZoomingScrollView, context: Context) { view.show(image) }
+}
+
+final class ZoomingScrollView: UIScrollView, UIScrollViewDelegate {
+    static let maxZoom: CGFloat = 6
+    static let doubleTapZoom: CGFloat = 2.5
+    private let imageView = UIImageView()
+    private var fittedFor: CGSize = .zero
+
+    init(image: UIImage) {
+        super.init(frame: .zero)
+        delegate = self
+        minimumZoomScale = 1
+        maximumZoomScale = Self.maxZoom
+        showsVerticalScrollIndicator = false
+        showsHorizontalScrollIndicator = false
+        contentInsetAdjustmentBehavior = .never
+        decelerationRate = .fast
+        backgroundColor = .clear
+        imageView.contentMode = .scaleAspectFit
+        imageView.isAccessibilityElement = true
+        imageView.accessibilityIdentifier = "chat.viewerImage.content"
+        imageView.accessibilityTraits = .image
+        addSubview(imageView)
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        addGestureRecognizer(doubleTap)
+        show(image)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func show(_ image: UIImage) {
+        guard imageView.image !== image else { return }
+        imageView.image = image
+        fittedFor = .zero
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.size != fittedFor, let image = imageView.image, image.size.width > 0, image.size.height > 0 else {
+            return
+        }
+        fittedFor = bounds.size
+        setZoomScale(1, animated: false)
+        let fit = min(bounds.width / image.size.width, bounds.height / image.size.height)
+        imageView.frame = CGRect(origin: .zero, size: CGSize(width: image.size.width * fit, height: image.size.height * fit))
+        contentSize = imageView.frame.size
+        centre()
+        panGestureRecognizer.isEnabled = false
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        centre()
+        panGestureRecognizer.isEnabled = zoomScale > minimumZoomScale + 0.01
+    }
+
+    /// A photo smaller than the page sits in its middle, at every zoom.
+    private func centre() {
+        let x = max(0, (bounds.width - contentSize.width) / 2)
+        let y = max(0, (bounds.height - contentSize.height) / 2)
+        contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+    }
+
+    @objc private func doubleTapped(_ tap: UITapGestureRecognizer) {
+        if zoomScale > minimumZoomScale + 0.01 {
+            setZoomScale(minimumZoomScale, animated: true)
+            return
+        }
+        let point = tap.location(in: imageView)
+        let size = CGSize(width: bounds.width / Self.doubleTapZoom, height: bounds.height / Self.doubleTapZoom)
+        zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height),
+             animated: true)
+    }
+}
+#endif
 
 private extension View {
     func imageActions(_ data: Data) -> some View { modifier(ImageActionsMenu(data: data)) }

@@ -58,7 +58,7 @@ struct OnDeviceImageTests {
     }
 
     @Test func theLastMessageSplitsIntoTextAndImageBytes() throws {
-        let image = ImageSendTests.image(3)
+        let image = ImageSendFixtures.image(3)
         let content = GenerationEngine.content("what is this?", [image])
         let parts = OnDeviceImage.parts(of: content)
         #expect(parts.text == "what is this?")
@@ -78,7 +78,7 @@ struct OnDeviceImageTests {
         #expect(ChatGeneration.requestImageBudget(localModelID: "litert-community/gemma-4-E4B-it-litert-lm") == 4)
         #expect(ChatGeneration.requestImageBudget(localModelID: nil) == ChatGeneration.maxImagesPerRequest)
         for c in f.history.cases {
-            let context = try ImageSendTests.store()
+            let context = try ImageSendFixtures.store()
             let thread = ChatThread()
             context.insert(thread)
             var messages: [Message] = []
@@ -100,7 +100,7 @@ struct OnDeviceImageTests {
             last.timestamp = Date(timeIntervalSince1970: 99_999)
             context.insert(last)
             try context.save()
-            let prompt = (0..<(c.turns.last?.images ?? 0)).map { ImageSendTests.image(200 + $0, bytes: 100) }
+            let prompt = (0..<(c.turns.last?.images ?? 0)).map { ImageSendFixtures.image(200 + $0, bytes: 100) }
 
             let t = ChatGeneration.buildTranscript(
                 from: messages + [last], systemPrompt: "s", maxMessages: nil, seesImages: true,
@@ -166,7 +166,7 @@ struct OnDeviceImageTests {
     // MARK: The card
 
     @Test func theCardShowsTheImageNotItsBytes() throws {
-        let image = ImageSendTests.image(4, bytes: 4096)
+        let image = ImageSendFixtures.image(4, bytes: 4096)
         let messages: [[String: Any]] = [["role": "user", "content": GenerationEngine.content("look", [image])]]
         let body = try #require(LiteRTTransport.prettyRequest(messages, tools: []))
         #expect(body.contains("image · jpeg · 4 KB · 14×10"))

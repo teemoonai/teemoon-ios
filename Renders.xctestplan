@@ -1,0 +1,37 @@
+{
+  "configurations" : [
+    {
+      "id" : "BEB9D01F-4953-4211-AD60-46E480325C35",
+      "name" : "Renders",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "defaultTestExecutionTimeAllowance" : 600,
+    "maximumTestExecutionTimeAllowance" : 1800,
+    "testTimeoutsEnabled" : true
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : true,
+      "selectedTests" : [
+        "BottomStripContrastTests",
+        "CapsuleInkRenderedTests",
+        "ComposerPlaceholderPinnedTests",
+        "InkContrastPinnedTests",
+        "JumpCharacterChatTests",
+        "SheetContrastPinnedTests",
+        "SheetContrastTests",
+        "SheetControlContrastTests"
+      ],
+      "target" : {
+        "containerPath" : "container:teemoon.xcodeproj",
+        "identifier" : "4B1FFD172F7C5B7400681DD1",
+        "name" : "teemoonTests"
+      }
+    }
+  ],
+  "version" : 1
+}

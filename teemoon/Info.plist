@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).reply.*</string>
+	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDocumentTypes</key>
@@ -57,7 +61,5 @@
 	<string>teemoon uses the camera only when you take a photo to send in a chat. the photo stays on this phone unless you send it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>teemoon connects to AI models running on your own machines — a Mac running Ollama, or a test server — over your local network.</string>
-	<key>UIUserInterfaceStyle</key>
-	<string>Dark</string>
 </dict>
 </plist>

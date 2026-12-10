@@ -15,6 +15,7 @@ struct E2EERequestKeysTests {
     struct Kit: Decodable {
         struct Extras: Decodable { let keys: [String] }
         let forbiddenKeys: [String]; let allowedPathSuffix: String; let extraParamsVectors: Extras
+        let kitVersion: String; let allowedTopLevelKeys: [String]?; let numericTopLevelKeys: [String]?; let enumTopLevelKeys: [String: [String]]?
     }
 
     static func kit(file: String = #filePath) throws -> Kit? {
@@ -51,7 +52,8 @@ struct E2EERequestKeysTests {
         config.protocolClasses = [SealedCapture.self]
         let transport = HTTPTransport(provider: provider, apiKey: "k", teeContext: context,
                                       tools: tools ? [BraveWebSearchTool(apiKey: "b")] : [],
-                                      urlSession: URLSession(configuration: config), effort: effort)
+                                      urlSession: URLSession(configuration: config), effort: effort,
+                                      e2eeVersions: .v3Only())
         let content: Any = image
             ? [["type": "text", "text": "what is this?"],
                ["type": "image_url", "image_url": ["url": "data:image/png;base64,iVBORw0KGgo="]]]
@@ -75,6 +77,117 @@ struct E2EERequestKeysTests {
                     let found = Self.keys(in: body).intersection(kit.forbiddenKeys)
                     #expect(found.isEmpty, "effort \(String(describing: effort)) tools \(tools) image \(image): \(found)")
                 }
+            }
+        }
+    }
+
+    /// Audit 1.1.1 B14: the sealed body's top-level keys are an allow-list. Every body the app builds today —
+    /// each effort, with and without tools, with and without an image — is inside it, and the kit carries it.
+    @Test func everySealedBodyTheAppBuildsIsInsideTheAllowList() async throws {
+        guard let kit = try Self.kit() else { return }
+        let allowed = Set(try #require(kit.allowedTopLevelKeys, "the kit carries the allow-list"))
+        #expect(kit.kitVersion == "0.6.1")
+        #expect(allowed == HTTPTransport.sealedRequestKeys)
+        #expect(Set(kit.forbiddenKeys).isDisjoint(with: allowed) && HTTPTransport.plaintextReplyKeys.isDisjoint(with: allowed))
+        var seen: Set<String> = []
+        for effort in [nil, ReasoningEffort.fast, .thinkHarder] {
+            for tools in [false, true] {
+                for image in [false, true] {
+                    let request = try #require(try await sealedRequest(effort: effort, tools: tools, image: image),
+                                               "effort \(String(describing: effort)) tools \(tools) image \(image) reached the wire")
+                    let wire = try #require(SealedCapture.body(of: request))
+                    let body = try #require(try JSONSerialization.jsonObject(with: wire) as? [String: Any])
+                    seen.formUnion(body.keys)
+                }
+            }
+        }
+        // The sealed wire body is the codec's re-serialization of the plaintext one; check the plaintext keys too.
+        let plaintext: Set<String> = ["model", "messages", "stream", "stream_options", "tools", "reasoning_effort", "max_tokens"]
+        #expect(plaintext.isSubset(of: allowed), "\(plaintext.subtracting(allowed))")
+        #expect(seen.subtracting(allowed).isEmpty, "\(seen.subtracting(allowed))")
+    }
+
+    /// Any top-level key outside the allow-list is refused before the wire, not only the eight named ones.
+    @Test func aSealedBodyWithAnUnlistedKeyIsRefused() async throws {
+        for key in ["n", "echo", "user", "stop", "logit_bias", "response_format", "return_everything_in_plaintext"] {
+            let request = try await sealedRequest(effort: nil, tools: false, image: false, extras: [key: "1"])
+            #expect(request == nil, "\(key): refused before the wire")
+        }
+        let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
+        let codec = E2EEStreamCodec(peer: try E2EEPeer(modelEd25519PubKey: key))
+        let provider = Provider(name: "near.ai", endpoint: "https://cloud-api.near.ai/v1", model: "z-ai/glm-5.3-flash")
+        let transport = HTTPTransport(provider: provider, apiKey: "k", teeContext: nil, tools: [], urlSession: .shared)
+        let endpoint = URL(string: "https://cloud-api.near.ai/v1/chat/completions")!
+        var request = URLRequest(url: endpoint)
+        #expect(throws: LLMError.self) {
+            _ = try transport.e2eeSealedBody(Data(#"{"messages":[],"model":"m","stop":"x"}"#.utf8),
+                                             codec: codec, endpoint: endpoint, request: &request)
+        }
+        #expect(request.value(forHTTPHeaderField: "X-Encrypt-All-Fields") == nil)
+    }
+
+    /// B14 option 1 (the maintainer): numeric sampling parameters may ride a sealed body, but only as JSON numbers. A place's
+    /// extras are strings; makeBody sends "0.5" as a number, "true" as a bool and anything else as a string.
+    @Test func numericSamplingKeysAreSealedOnlyAsNumbers() async throws {
+        guard let kit = try Self.kit() else { return }
+        let numeric: Set<String> = ["temperature", "top_p", "top_k", "min_p", "seed", "presence_penalty", "frequency_penalty",
+                                    "repetition_penalty"]
+        #expect(kit.numericTopLevelKeys.map(Set.init) == numeric, "the kit carries the numeric list")
+        #expect(numeric == HTTPTransport.sealedNumericKeys)
+        #expect(numeric.isDisjoint(with: HTTPTransport.plaintextReplyKeys))
+        for key in numeric.sorted() {
+            for value in ["0.5", "7", "-1"] {
+                let request = try await sealedRequest(effort: nil, tools: false, image: false, extras: [key: value])
+                #expect(request != nil, "\(key)=\(value) is a number: sealed and sent")
+            }
+            for value in ["warm", "true", "[1]", "{\"a\":1}", ""] {
+                let request = try await sealedRequest(effort: nil, tools: false, image: false, extras: [key: value])
+                #expect(request == nil, "\(key)=\(value) is not a JSON number: refused")
+            }
+        }
+        // makeBody can't build an array or object from a place's extras; the gate still refuses one.
+        let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
+        let codec = E2EEStreamCodec(peer: try E2EEPeer(modelEd25519PubKey: key))
+        let provider = Provider(name: "near.ai", endpoint: "https://cloud-api.near.ai/v1", model: "z-ai/glm-5.3-flash")
+        let transport = HTTPTransport(provider: provider, apiKey: "k", teeContext: nil, tools: [], urlSession: .shared)
+        let endpoint = URL(string: "https://cloud-api.near.ai/v1/chat/completions")!
+        for value in ["[0.5]", "{\"v\":0.5}", "\"0.5\"", "true", "null"] {
+            var request = URLRequest(url: endpoint)
+            #expect(throws: LLMError.self, "temperature: \(value)") {
+                _ = try transport.e2eeSealedBody(Data(#"{"messages":[],"model":"m","temperature":\#(value)}"#.utf8),
+                                                 codec: codec, endpoint: endpoint, request: &request)
+            }
+        }
+        // The eight plaintext-reply keys stay refused as numbers too (logprobs and top_logprobs are numeric upstream).
+        for key in HTTPTransport.plaintextReplyKeys.sorted() {
+            let request = try await sealedRequest(effort: nil, tools: false, image: false, extras: [key: "1"])
+            #expect(request == nil, "\(key)=1: refused before the wire")
+        }
+    }
+
+    /// tool_choice rides a sealed body only as "auto" or "none" (Android sends "auto" on every sealed turn with tools).
+    @Test func toolChoiceIsSealedOnlyAsAutoOrNone() async throws {
+        guard let kit = try Self.kit() else { return }
+        #expect(kit.enumTopLevelKeys == ["tool_choice": ["auto", "none"]])
+        #expect(HTTPTransport.sealedEnumKeys == ["tool_choice": ["auto", "none"]])
+        for value in ["auto", "none"] {
+            let request = try await sealedRequest(effort: nil, tools: true, image: false, extras: ["tool_choice": value])
+            #expect(request != nil, "tool_choice=\(value): sealed and sent")
+        }
+        for value in ["required", "foo", "AUTO", "1", "true", ""] {
+            let request = try await sealedRequest(effort: nil, tools: true, image: false, extras: ["tool_choice": value])
+            #expect(request == nil, "tool_choice=\(value): refused")
+        }
+        let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
+        let codec = E2EEStreamCodec(peer: try E2EEPeer(modelEd25519PubKey: key))
+        let provider = Provider(name: "near.ai", endpoint: "https://cloud-api.near.ai/v1", model: "z-ai/glm-5.3-flash")
+        let transport = HTTPTransport(provider: provider, apiKey: "k", teeContext: nil, tools: [], urlSession: .shared)
+        let endpoint = URL(string: "https://cloud-api.near.ai/v1/chat/completions")!
+        for value in [#"{"type":"function","function":{"name":"web_search"}}"#, #"["auto"]"#, "null"] {
+            var request = URLRequest(url: endpoint)
+            #expect(throws: LLMError.self, "tool_choice: \(value)") {
+                _ = try transport.e2eeSealedBody(Data(#"{"messages":[],"model":"m","tool_choice":\#(value)}"#.utf8),
+                                                 codec: codec, endpoint: endpoint, request: &request)
             }
         }
     }

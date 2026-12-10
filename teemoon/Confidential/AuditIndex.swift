@@ -99,6 +99,78 @@ final class AuditIndex {
         var findings: [String: [Finding]]? = nil
         /// page path → what a LEAKS review found leaves the enclave, in the reviewer's words. Optional.
         var exposure: [String: Exposure]? = nil
+        /// incident page path → its record, open or closed. Optional (older index.json).
+        var incidents: Incidents? = nil
+    }
+
+    /// A malformed record is dropped, never the whole index: the audit links must survive a bad incident entry.
+    struct Incidents: Decodable, Equatable {
+        let records: [String: Incident]
+        /// Records that couldn't be read and were dropped.
+        let unreadable: Int
+
+        init(records: [String: Incident], unreadable: Int = 0) { self.records = records; self.unreadable = unreadable }
+
+        init(from decoder: Decoder) throws {
+            let raw = try? decoder.singleValueContainer().decode([String: Lossy].self)
+            records = raw?.compactMapValues(\.incident) ?? [:]
+            unreadable = raw?.values.filter { $0.incident == nil }.count ?? 0
+        }
+
+        private struct Lossy: Decodable {
+            let incident: Incident?
+            init(from decoder: Decoder) throws { incident = try? Incident(from: decoder) }
+        }
+    }
+
+    struct Incident: Decodable, Equatable {
+        struct Scope: Decodable, Equatable {
+            /// "provider", "model" or "image".
+            let kind: String
+            let id: String
+        }
+        /// ISO dates ("2026-11-06") or instants; `to` nil = still open.
+        /// A bound that is neither a date nor an instant fails the decode, so the record is dropped and counted.
+        struct Window: Decodable, Equatable {
+            let from: String
+            let to: String?
+
+            init(from: String, to: String?) { self.from = from; self.to = to }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                from = try c.decode(String.self, forKey: .from)
+                to = try c.decodeIfPresent(String.self, forKey: .to)
+                guard Self.bound(from) != nil, to.map({ Self.bound($0) != nil }) ?? true else {
+                    throw DecodingError.dataCorruptedError(forKey: .from, in: c, debugDescription: "unreadable window bound")
+                }
+            }
+
+            private enum CodingKeys: String, CodingKey { case from, to }
+
+            enum Bound: Equatable {
+                /// That date's 00:00 UTC.
+                case day(Date)
+                case instant(Date)
+            }
+
+            /// Made once: the trust UI reads a bound several times per incident per pass.
+            private static let dayFormatter: ISO8601DateFormatter = {
+                let f = ISO8601DateFormatter(); f.formatOptions = [.withFullDate]; return f
+            }()
+            private static let instantFormatter = ISO8601DateFormatter()
+
+            static func bound(_ s: String) -> Bound? {
+                if s.count == 10, let midnightUTC = dayFormatter.date(from: s) { return .day(midnightUTC) }
+                return instantFormatter.date(from: s).map(Bound.instant)
+            }
+        }
+        /// "open" or "closed".
+        let status: String
+        let summary: String?
+        let scope: [Scope]
+        let window: Window
+        let sources: [String]?
     }
 
     struct Exposure: Decodable, Equatable {
@@ -107,6 +179,8 @@ final class AuditIndex {
         /// the leak; an image page has none (it leaks wherever that digest runs).
         var scope_kind: String? = nil
         var services: [String]? = nil
+        /// "recipe" on an image page: the creating revision's recipe page decides (`ModelNodeAudit.recipeCarries`).
+        var scoped_by: String? = nil
     }
 
     /// One machine-read finding heading from a published review page. All
@@ -212,6 +286,11 @@ final class AuditIndex {
         }
     }
 
+    /// The load that shows a record starts its everyday month on this device (IncidentFirstSeen).
+    private func noteIncidents(_ parsed: Index) {
+        IncidentFirstSeen.record(Array((parsed.incidents?.records ?? [:]).values), now: Date(), in: IncidentFirstSeen.store)
+    }
+
     /// Loads/refreshes the index (bounded, failure-tolerant). Persisted
     /// snapshot seeds offline launches; a fetch failure keeps whatever we had.
     func loadIfNeeded() {
@@ -221,6 +300,7 @@ final class AuditIndex {
            let saved = defaults.data(forKey: Self.persistKey),
            let parsed = Self.decodeIndex(saved) {
             index = parsed
+            noteIncidents(parsed)
             loadedAt = defaults.object(forKey: Self.persistDateKey) as? Date
             // A snapshot younger than the TTL is this launch's index; without
             // this, every cold launch refetched the whole file.
@@ -238,6 +318,10 @@ final class AuditIndex {
     /// revalidation is done here: the ETag is kept beside the snapshot and a
     /// 304 costs no body.
     func refresh() async {
+        #if TEEMOON_FRAME_LOG
+        RowFrameLog.transcript("trust-index", "fetch")
+        defer { RowFrameLog.transcript("trust-index", "done") }
+        #endif
         var request = URLRequest(url: Self.indexURL)
         if index != nil, let etag = defaults.string(forKey: Self.persistETagKey) {
             request.setValue(etag, forHTTPHeaderField: "If-None-Match")
@@ -266,6 +350,7 @@ final class AuditIndex {
             return
         }
         index = parsed
+        noteIncidents(parsed)
         lastLoad = now
         loadedAt = now
         defaults.set(data, forKey: Self.persistKey)

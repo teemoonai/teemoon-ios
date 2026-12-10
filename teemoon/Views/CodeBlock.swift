@@ -13,6 +13,7 @@ import SwiftUI
 #if os(iOS)
 
 struct CodeBlock: View {
+    @Environment(\.themeMotion) private var motion
     let label: String
     let code: String
 
@@ -79,11 +80,11 @@ struct CodeBlock: View {
 
     private func copy() {
         UIPasteboard.general.string = code
-        withAnimation(Motion.swap) { copied = true }
+        withAnimation(motion.swap.animation) { copied = true }
         Task {
             try? await Task.sleep(nanoseconds: 1_400_000_000)
             await MainActor.run {
-                withAnimation(Motion.swap) { copied = false }
+                withAnimation(motion.swap.animation) { copied = false }
             }
         }
     }

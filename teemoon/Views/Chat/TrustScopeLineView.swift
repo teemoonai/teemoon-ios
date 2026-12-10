@@ -57,13 +57,13 @@ struct RunningNowSection: View {
                     Text(text.title).font(.system(.caption, design: .monospaced))
                         .fixedSize(horizontal: false, vertical: true)
                     if let caption = text.caption {
-                        Text(caption).font(.caption2).foregroundStyle(.tertiary)
+                        Text(caption).font(.caption2).foregroundStyle(.secondary)
                     }
                     TrustScopeLineView(line: text.state)
                     if let liveness = text.liveness { TrustScopeLineView(line: liveness) }
                 }
             }
-            Text(TrustScopeText.runningFooter).font(.caption2).foregroundStyle(.tertiary)
+            Text(TrustScopeText.runningFooter).font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

@@ -27,12 +27,15 @@ extension AttestationService {
             let signingAddress: String?
             /// The report_data the gateway advertises beside its quote.
             let reportData: String?
+            /// SHA-256 of the gateway certificate's SPKI, asked with include_tls_fingerprint=true (C1).
+            let tlsCertFingerprint: String?
 
             enum CodingKeys: String, CodingKey {
                 case intelQuote    = "intel_quote"
                 case info
                 case signingAddress = "signing_address"
                 case reportData     = "report_data"
+                case tlsCertFingerprint = "tls_cert_fingerprint"
             }
 
             // An unexpected type in one field must not cost the gateway leg.
@@ -42,6 +45,7 @@ extension AttestationService {
                 info = try c.decodeIfPresent(Info.self, forKey: .info)
                 signingAddress = try c.decodeIfPresent(String.self, forKey: .signingAddress)
                 reportData = try? c.decode(String.self, forKey: .reportData)
+                tlsCertFingerprint = try? c.decode(String.self, forKey: .tlsCertFingerprint)
             }
         }
 
@@ -275,5 +279,7 @@ extension AttestationService {
         var osImageHash: String? = nil
         var advertisedReportData: String? = nil
         var appCompose: String? = nil
+        /// The `model_name` beside the key, verbatim (the fetch checks it against the requested id, case-blind).
+        var servedModel: String? = nil
     }
 }

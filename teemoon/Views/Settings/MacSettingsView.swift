@@ -83,7 +83,9 @@ struct MacSettingsView: View {
         .onAppear { applyDeepLink() }
         .onChange(of: openToProviders) { _, _ in applyDeepLink() }
         .onChange(of: openToSearch) { _, _ in applyDeepLink() }
-        .tint(settings.appTintColor.getColor())
+        .tint(Themes.of(settings.appTheme).accentColor)
+        .modifier(ThemeMotionScope())
+        .environment(\.theme, Themes.of(settings.appTheme))
         .appTextSize(settings.appFontSize)
     }
 

@@ -127,6 +127,8 @@ enum ReasoningLevel {
         let levels: [String]
         let defaultLevel: String
         let refused: Bool
+        /// OpenRouter sends any stored name (`usable`), so the row must read it even where the list omits it.
+        let readsAnyStored: Bool
 
         /// `control` nil reads what the transport last noted for this setup.
         init?(setup: Provider?, control: ReasoningControl? = nil, developerMode: Bool, offered: [String]) {
@@ -136,6 +138,7 @@ enum ReasoningLevel {
             guard !levels.isEmpty else { return nil }
             defaultLevel = ReasoningLevel.defaultLevel(for: control)
             refused = ReasoningEffort.wasRefused(by: setup)
+            readsAnyStored = control == .openRouter
         }
 
         func label(_ level: String) -> String { level == defaultLevel ? "\(level) (default)" : level }
@@ -148,7 +151,9 @@ enum ReasoningLevel {
             return footer(stored: stored).map { "\($0)\n\n\(base)" } ?? base
         }
         /// The picked level, or the default when nothing is picked or the list no longer has it.
-        func value(stored: String?) -> String { stored.flatMap { levels.contains($0) ? $0 : nil } ?? defaultLevel }
+        func value(stored: String?) -> String {
+            stored.flatMap { readsAnyStored || levels.contains($0) ? $0 : nil } ?? defaultLevel
+        }
 
         /// After a refusal no field is sent: the row reads "model's default" and this names the pick the server turned down.
         func footer(stored: String?) -> String? {

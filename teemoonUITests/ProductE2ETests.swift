@@ -6,6 +6,7 @@
 //  This is the suite CI runs — not the whole teemoonUITests target.
 //
 
+#if os(iOS)
 import UIKit
 import XCTest
 
@@ -116,6 +117,29 @@ final class ProductE2ETests: XCTestCase {
                       "second reply never appeared")
         XCTAssertFalse(ProductE2E.titleLooksMismatched(app),
                        "local two-turn invented a mismatch: \(ProductE2E.titleLabel(app))")
+    }
+
+    /// the maintainer 2026-12-06 (pm/evidence/1.2.0-ui/maintainer/2026-12-06-second-send-debug-card.png, developer mode on): after
+    /// the second send, turn 1's debug card sat half under the composer and the new prompt never reached the top.
+    func testTheSecondSendAnchorsItsPromptWithTheDebugCardOn() {
+        server.replies = [(1...30).map { "first-turn line \($0) of an answer long enough to fill the screen." }
+                            .joined(separator: "\n\n"),
+                          "second-reply-beta"]
+        let app = ProductE2E.launchLocal(server: server, extraEnv: ["UITEST_DEVELOPER_MODE": "1"])
+        ProductE2E.sendAndWait(app, "turn-one")
+        XCTAssertTrue(ProductE2E.waitForDebugCardOnScreen(app), "developer mode is on but turn 1's card never showed")
+        Thread.sleep(forTimeInterval: 1.0)
+
+        ProductE2E.sendAndWait(app, "turn-two")
+        XCTAssertTrue(ProductE2E.elementContaining(app, "second-reply-beta").waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 2.0)
+        ProductE2E.attachScreenshot(app, name: "second-send-debug-card", to: self)
+        let band = app.transcript.frame
+        let prompt = app.transcript.staticTexts.matching(NSPredicate(format: "label == %@", "turn-two")).firstMatch
+        XCTAssertTrue(prompt.exists, "turn 2's prompt is not on screen after the send")
+        print("[second-send] prompt at \(prompt.frame.minY) in \(band.minY)...\(band.maxY)")
+        XCTAssertLessThan(prompt.frame.minY, band.minY + band.height * 0.4,
+                          "turn 2's prompt sits at \(prompt.frame.minY) in \(band.minY)...\(band.maxY): the send stopped short")
     }
 
     /// The first send titles the chat with its message, in place (the cut itself is checked on a recording:
@@ -724,3 +748,5 @@ final class ProductE2ETests: XCTestCase {
         if close.waitForExistence(timeout: 3) { close.tap() }
     }
 }
+
+#endif

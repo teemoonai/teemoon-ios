@@ -317,7 +317,7 @@ extension KnownModel {
     //
     // Rates are per 1M tokens, uncached input/output, Standard tier (never Fast,
     // Priority, or a US-only premium), from docs.fireworks.ai/serverless/pricing,
-    // last re-read 2026-09-10. The catalog generator verifies every id upstream
+    // last re-read 2026-12-09. The catalog generator verifies every id upstream
     // (serverless, READY, not deprecated) and reports live models with no price.
     //
     // The pricing page is not the whole catalogue: some models are priced only
@@ -331,6 +331,14 @@ extension KnownModel {
     // (both HF Qwen/Qwen3.8-2.4T-A95B) but its model page is login-gated and it
     // is not in the pricing table, so its rate is unpublished. A blank row is
     // the honest state; do not borrow Max's number.
+    //
+    // Also absent: `nemotron-3-ultra-nvfp4` and `nemotron-lightning-3p5-30b-a3b`, still READY on 2026-12-09 but
+    // past their 2026-11-07 deprecation date: they list as "retired", and a retired model takes no row (the generator
+    // fails a priced row past its date).
+    //
+    // And `rune`: a decision model that never writes output ($0.042 in, $0.00 out on the page). It still lists, because no
+    // record field tells it apart from a chat model (pm 2026-12-09: filter only on what the live record says), so it
+    // takes no price rather than a chat-looking one.
     //
     // Cached-input tiers are deliberately not modelled: a picker row quotes the
     // rate a first request pays.
@@ -352,6 +360,10 @@ extension KnownModel {
         "accounts/fireworks/models/minimax-m3":                    "$0.30/$1.20",
         "accounts/fireworks/models/minimax-m3p1-flash":            "$0.15/$0.60",
         "accounts/fireworks/models/kimi-k3p1-pro":                 "$2.00/$10.00",
+        "accounts/fireworks/models/qwen4-max":                     "$1.50/$4.50",
+        "accounts/fireworks/models/inkling-2-small":               "$0.30/$1.00",
+        "accounts/fireworks/models/inkling-2-mini":                "$0.15/$0.50",
+        "accounts/fireworks/models/hy4-flash":                     "$0.07/$0.281",
     ]
 
     // ── The one fixed service ────────────────────────────────────────────────

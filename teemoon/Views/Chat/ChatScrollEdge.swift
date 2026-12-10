@@ -6,13 +6,12 @@
 import SwiftUI
 
 extension View {
-    /// iOS chrome is not this modifier. SwiftUI still walks a representable
-    /// and would attach an edge effect to the collection view; both edges
-    /// are viewport-fixed overlays on `ChatChrome`.
+    /// The top is the system's soft effect (the bar's items size it); the bottom stays hidden, the composer band
+    /// (`ChatChrome`) draws that edge. SwiftUI applies these to the representable's collection view too.
     @ViewBuilder func chatScrollEdgeEffects() -> some View {
         #if os(iOS)
         if #available(iOS 26.0, *) {
-            self.scrollEdgeEffectHidden(true, for: .top)
+            self.scrollEdgeEffectStyle(.soft, for: .top)
                 .scrollEdgeEffectHidden(true, for: .bottom)
         } else {
             self

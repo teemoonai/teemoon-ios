@@ -1,0 +1,108 @@
+{
+  "fixtureClass" : "strikethrough",
+  "kitVersion" : "0.1.0",
+  "sourceOfTruth" : "teemoon-ios",
+  "vectors" : {
+    "cases" : [
+      {
+        "markdown" : "- **S&P 500 — 8,200 (+~14%)**: Confirmed. Strategists set the target, below Wall Street consensus of ~8,471 and Goldman/Morgan Stanley's 8,700 calls. The thesis is the \"AI supercycle\" driving ~15–17% EPS growth (~$430), with the Fed's hawkish stance the biggest risk.",
+        "name" : "a-list-item",
+        "note" : "the reported reply, as the list item it was: \"(~$\" closed a single-tilde pair",
+        "struck" : [
+
+        ]
+      },
+      {
+        "markdown" : "consensus of ~8,471 and (~$4,600) and ~9",
+        "name" : "approximate-numbers",
+        "note" : "\"~\" for \"about\", three times, one in brackets",
+        "struck" : [
+
+        ]
+      },
+      {
+        "markdown" : "about ~5 and ~6 and ~7 apples (~8)",
+        "name" : "many-lone-tildes",
+        "note" : "an even count of lone tildes still pairs nothing",
+        "struck" : [
+
+        ]
+      },
+      {
+        "markdown" : "x ~a~ y",
+        "name" : "single-pair-word",
+        "note" : "GFM would strike this; the rule does not",
+        "struck" : [
+
+        ]
+      },
+      {
+        "markdown" : "x (~a~) y ~b~",
+        "name" : "single-pairs-punctuated",
+        "note" : "single pairs around and after punctuation",
+        "struck" : [
+
+        ]
+      },
+      {
+        "markdown" : "~~~ three ~~~",
+        "name" : "three-tildes-alone",
+        "note" : "a line of only tildes opens a fence in GFM: code, not struck",
+        "struck" : [
+
+        ]
+      },
+      {
+        "markdown" : "a ~~~ three ~~~ b",
+        "name" : "three-tildes-inline",
+        "note" : "a run of three inside a line is text",
+        "struck" : [
+
+        ]
+      },
+      {
+        "markdown" : "the ~~old~~ new price",
+        "name" : "double-pair",
+        "note" : "the one way to strike",
+        "struck" : [
+          "~~old~~"
+        ]
+      },
+      {
+        "markdown" : "about ~5, the ~~gone~~ one, (~$6)",
+        "name" : "double-pair-among-lone",
+        "note" : "lone tildes around a real pair stay text",
+        "struck" : [
+          "~~gone~~"
+        ]
+      },
+      {
+        "markdown" : "~~a~~ and ~~b~~ with ~3 left",
+        "name" : "two-double-pairs",
+        "note" : "two pairs, then a lone tilde",
+        "struck" : [
+          "~~a~~",
+          "~~b~~"
+        ]
+      },
+      {
+        "markdown" : "run `ls ~/x` and ~5 (~6)",
+        "name" : "code-span",
+        "note" : "a code span's tilde is code; lone tildes after it stay text",
+        "struck" : [
+
+        ]
+      },
+      {
+        "markdown" : "~~~\nx ~a~ y\n~~~",
+        "name" : "tilde-fence-body",
+        "note" : "a tilde-fenced block keeps its body byte for byte",
+        "struck" : [
+
+        ]
+      }
+    ],
+    "harness" : "Parse markdown with the app's transcript parser; the struck spans' source text, in order, must equal struck.",
+    "rule" : "A run of exactly two tildes opens or closes strikethrough (GFM's \"~~\" pair). Any other run of tildes (one, three or more) inside a paragraph is literal text and never strikes. Code spans and fenced code blocks (``` or ~~~) are left byte for byte: their tildes are text. A line that is only a run of three or more tildes (plus an info string) opens a fence, as in GFM."
+  }
+}

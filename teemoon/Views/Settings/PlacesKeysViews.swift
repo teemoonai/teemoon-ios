@@ -87,6 +87,7 @@ struct PlacesKeysHubView: View {
             }
         }
         .formStyle(.grouped)
+        .themePage()
         .navigationTitle("places & keys")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -95,7 +96,7 @@ struct PlacesKeysHubView: View {
 
     private func placeRow(title: String, systemImage: String, badge: String) -> some View {
         HStack {
-            Label(title, systemImage: systemImage)
+            InkIconLabel(title, systemImage: systemImage)
                 .textCase(.lowercase)
             Spacer()
             Text(badge)
@@ -135,7 +136,7 @@ private struct PlaceManageRow: View {
     private func content(showsEdit: Bool) -> some View {
         HStack(spacing: 12) {
             Image(systemName: WhereProviderPresentation.systemImage(for: provider))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -296,12 +297,13 @@ struct MachinesPlaceManageView: View {
                 Button {
                     showAdd = true
                 } label: {
-                    Label("connect a computer", systemImage: "plus")
+                    InkIconLabel("connect a computer", systemImage: "plus")
                         .textCase(.lowercase)
                 }
             }
         }
         .formStyle(.grouped)
+        .themePage()
         .navigationTitle("home machines")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -408,12 +410,13 @@ struct CloudKeysManageView: View {
                 NavigationLink {
                     CloudKeyProviderPickerView()
                 } label: {
-                    Label("add cloud key", systemImage: "plus")
+                    InkIconLabel("add cloud key", systemImage: "plus")
                         .textCase(.lowercase)
                 }
             }
         }
         .formStyle(.grouped)
+        .themePage()
         .navigationTitle("cloud keys")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

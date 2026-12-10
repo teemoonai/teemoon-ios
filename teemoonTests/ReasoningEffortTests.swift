@@ -241,7 +241,8 @@ struct ReasoningEffortTests {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [EffortRefusingProtocol.self]
         let transport = HTTPTransport(provider: provider, apiKey: "k", teeContext: context, tools: [],
-                                      urlSession: URLSession(configuration: config), effort: .fast)
+                                      urlSession: URLSession(configuration: config), effort: .fast,
+                                      e2eeVersions: .v3Only())
         // The second answer is plaintext, which the E2EE decoder rejects; only the requests matter here.
         _ = try? await transport.runTurn(messages: [["role": "user", "content": "my private words"]],
                                          includeTools: false, onPartialContent: { _ in })

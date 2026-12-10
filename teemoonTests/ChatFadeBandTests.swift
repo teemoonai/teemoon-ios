@@ -186,81 +186,83 @@ struct ChatFadeBandTests {
                     == 140 - ChatGlassFade.topLift + ChatGlassFade.topApproach)
     }
 
-    /// No grey anywhere around the bars (the maintainer 2026-11-14: "i dont want to see word shapes behind the title bar", "i
-    /// dont like the gray"): no material, no tint; behind the status row and title the transcript fades to the page's
-    /// own black, at most about 8/255 for white text.
-    @Test func theTopFadesToBlack_noBlurNoTint() {
-        let stops = ChatGlassFade.topStops(titleHeight: 106)
-        let held = (106 - ChatGlassFade.topLift) / (106 - ChatGlassFade.topLift + ChatGlassFade.topApproach)
-        #expect(stops.allSatisfy { $0.blur == 0 })
-        // Fully black: at 0.97 white text still read on an OLED black (review of the stills, 2026-11-14).
-        #expect(stops.filter { $0.location <= held + 0.0001 }.allSatisfy { $0.dim == 1 })
+    /// The fallback below iOS 26 (26 draws the system's soft edge effect, ScrollEdgeTopTests), unchanged from ca6841bf.
+    /// pm 2026-12-04 (the maintainer: "Claude isnt hard to read", then "just copy claude"; Claude iOS,
+    /// pm/evidence/1.2.0-ui/maintainer/2026-12-03-claude-ios-edge-ref.png, 2.945 px a pt): behind the pills the text is fully
+    /// blurred and washed toward the ground; the whole first line under them stays fully blurred but only lightly washed
+    /// (Claude's keeps ~0.76 of a sharp line's ink, its sharpness ~0.01) to ~1 line (27 pt) below the pills' bottom; the
+    /// next line runs out to sharp by 42-45 pt below it. In lines: at a larger text size it all scales with the body font.
+    @Test func theTopHoldsTheFirstLineBlurredAndRunsOutToSharpAsClaudesDoes() {
+        for scale: CGFloat in [1, 53.0 / 17] {
+            for c: CGFloat in [106, 92, 130] {
+                let stops = ChatGlassFade.topStops(titleHeight: c, fontScale: scale)
+                let h = ChatGlassFade.topOverlayHeight(controlsBottom: c, fontScale: scale)
+                func at(_ y: CGFloat) -> CGFloat { y / h }
+                // the run-out ends where Claude's first sharp text starts
+                #expect((42 * scale)...(48 * scale) ~= h - c, "the top ends \(h - c) pt below the controls (scale \(scale))")
+                // full blur from the top through the first line under the pills
+                let held = stops.filter { $0.blur == 1 }.map(\.location).max() ?? 0
+                #expect(held * h - c >= 24 * scale, "full blur ends \(held * h - c) pt below the controls (scale \(scale))")
+                #expect(stops.filter { $0.location <= held + 1e-6 }.allSatisfy { $0.blur == 1 })
+                // heavy wash behind the pills, light under them
+                let pill = stops.first { abs($0.location - at(c)) < 1e-6 }
+                #expect((pill?.dim ?? 0) >= 0.6, "the wash at the controls' bottom is \(pill?.dim ?? 0)")
+                let under = stops.filter { $0.location > at(c) + 1e-6 && $0.location <= held + 1e-6 }
+                #expect(!under.isEmpty && under.allSatisfy { $0.dim <= 0.35 && $0.dim >= 0.1 },
+                        "the first line's wash \(under.map(\.dim)) (Claude's line keeps ~0.76 of its ink)")
+                #expect((stops.first?.dim ?? 0) > (pill?.dim ?? 1), "the wash grows toward the status bar")
+                #expect(zip(stops, stops.dropFirst()).allSatisfy { $0.dim >= $1.dim && $0.location <= $1.location })
+                // no stop-to-stop change steeper than a full wash or blur over 4 pt (a cut)
+                for (a, b) in zip(stops, stops.dropFirst()) where b.location > a.location {
+                    let pt = (b.location - a.location) * h
+                    #expect(abs(a.dim - b.dim) / pt <= 0.25 / scale && abs(a.blur - b.blur) / pt <= 0.25 / scale,
+                            "\(a) -> \(b) over \(pt) pt")
+                }
+                #expect(stops.last == .init(location: 1, blur: 0, dim: 0))
+                #expect(stops.filter { $0.location > held + 1e-6 && $0.location < 1 }.isEmpty, "one linear run-out")
+            }
+        }
     }
 
-    /// Nothing legible touches the bar (the maintainer 2026-11-14: "the chat text touches the round buttons"), and no wide
-    /// empty strip under it (the maintainer 2026-11-14: about 45 pt was too much; then, after 2 + 10 pt, "the space just needs to
-    /// be a little smaller"). The run-out starts 6 pt above the bar's measured bottom, under the subtitle and inside the
-    /// circles' lower edge, and runs 10 pt.
+    /// The run-out starts 6 pt above the bar's measured bottom and runs 10 pt (the maintainer 2026-11-14: text clears the
+    /// buttons, no wide strip under the bar).
     @Test func textClearsTheButtons() {
-        let title: CGFloat = 106
-        let start = title - ChatGlassFade.topLift
-        let h = start + ChatGlassFade.topApproach
-        let stops = ChatGlassFade.topStops(titleHeight: title)
         #expect(ChatGlassFade.topLift == 6)
         #expect(ChatGlassFade.topApproach == 10)
-        #expect(stops.filter { $0.location <= start / h + 0.0001 }.allSatisfy { $0.dim == 1 })
-        #expect(stops.contains { abs($0.location - start / h) < 0.001 && $0.dim == 1 })
-        #expect(stops.last?.dim == 0 && stops.last?.blur == 0)
-        #expect(ChatChrome(topInset: 0, bottom: band).topOverlayHeight(titleMaxYInCanvas: title) == 110)
+        #expect(ChatChrome(topInset: 0, bottom: band).topOverlayHeight(titleMaxYInCanvas: 106) == 110)
     }
 
-    /// Text runs at full strength until 14 pt above the panel, then fades into its edge; beside and below the panel
-    /// it is the page's own black, no blur and no grey (the maintainer 2026-11-14: "i want black around the composer").
-    @Test func textRunsToThePanel_andTheSurroundIsBlack() {
-        #expect(ChatGlassFade.bottomApproach == 14)
+    /// The band starts at the panel's top, with no blur and no ground until the panel covers it; from the panel's bottom
+    /// down the text is blurred 6–8 pt and washed toward the ground (pm 2026-12-05 "Match" Claude's strip; replaces the
+    /// 2026-12-04 blurred-but-readable margin). BottomStripContrastTests measures the pixels.
+    @Test func nothingAboveThePanel_blurAndWashBelowIt() {
         let stops = ChatGlassFade.bottomStops(ramp: band.ramp, hidden: band.hidden, home: 34)
-        #expect(stops.first?.dim == 0)
-        #expect(stops.allSatisfy { $0.blur == 0 })
-        #expect(band.overlayHeight() == ChatGlassFade.bottomApproach + band.total)
-        let h = ChatGlassFade.bottomApproach + band.ramp + band.hidden + 34
-        let fromThePanel = stops.filter { $0.location >= ChatGlassFade.bottomApproach / h - 0.0001 }
-        #expect(!fromThePanel.isEmpty)
-        #expect(fromThePanel.allSatisfy { $0.dim == 1 })
+        #expect(band.overlayHeight() == band.total)
+        #expect(band.overlayHeight(homeIndicator: 34) == band.total + 34)
+        let h = band.ramp + band.hidden + 34
+        #expect(stops.first == .init(location: 0, blur: 0, dim: 0))
+        #expect(stops.filter { $0.location <= 0.5 * band.ramp / h + 0.0001 }.allSatisfy { $0.blur == 0 })
+        #expect(stops.filter { $0.location >= band.ramp / h - 0.0001 }.allSatisfy { $0.blur == 1 })
+        #expect(stops.filter { $0.location <= 0.5 * band.ramp / h + 0.0001 }.allSatisfy { $0.dim == 0 })
+        #expect(stops.filter { $0.location >= band.ramp / h - 0.0001 }.allSatisfy { $0.dim == ChatGlassFade.marginWash })
+        #expect((0.65...0.85).contains(ChatGlassFade.marginWash))
+        #expect((6...8).contains(ChatGlassFade.marginBlurRadius))
+    }
+
+    /// Reduce Transparency: no blur anywhere; the ground is solid from the panel's top down and behind the title.
+    @Test func reduceTransparencyIsSolid() {
+        let bottom = ChatGlassFade.bottomStops(ramp: band.ramp, hidden: band.hidden, home: 34, reduceTransparency: true)
+        #expect(bottom.allSatisfy { $0.blur == 0 })
+        #expect(bottom.dropFirst().allSatisfy { $0.dim == 1 })
+        let top = ChatGlassFade.topStops(titleHeight: 106, reduceTransparency: true)
+        #expect(top.allSatisfy { $0.blur == 0 })
+        #expect(top.dropLast().allSatisfy { $0.dim == 1 })
     }
 
     /// The panel is a tinted surface over its glass (the maintainer 2026-11-14: "85 is fine"), between Claude's opaque
     /// composer and Grok's clear glass.
     @Test func thePanelFillIs85Percent() {
         #expect(ChatGlassFade.panelFill == 0.85)
-    }
-
-    /// Under the glass only, a clear panel-shaped hole: the panel's Liquid Glass alone blurs the transcript to shapes
-    /// (the maintainer 2026-11-13). An extra frost there measured as a darkened panel (spread 1.3-2.9 against 4.1-5.8 clear,
-    /// sharpness under 1.3 either way; tools/measure_glass_showthrough.py, iPhone 17 Pro sim, 2026-11-14).
-    /// The hole is the panel's measured frame: with the keyboard up the panel sat at x 20, width 362, and a fixed 16 pt
-    /// inset left 4 pt strips of transcript showing at its edges (review, 2026-11-14).
-    @Test func theHoleFollowsTheMeasuredPanel() {
-        let up = ChatFadeBand(chipTop: band.chipTop, chipBottom: band.chipBottom, insetHeight: band.insetHeight,
-                              chipMinX: 20, chipWidth: 362)
-        let hole = ChatGlassFade.panelHole(overlayWidth: 402, band: up, reduceTransparency: false)
-        #expect(hole?.minX == 20)
-        #expect(hole?.width == 362)
-    }
-
-    @Test func thePanelIsAClearHole() {
-        let hole = ChatGlassFade.panelHole(overlayWidth: 402, band: band, reduceTransparency: false)
-        #expect(hole == CGRect(x: 16, y: ChatGlassFade.bottomApproach, width: 370, height: band.ramp))
-        #expect(ChatGlassFade.panelCornerRadius == 30)
-    }
-
-    /// At accessibility text sizes the glass's fixed blur leaves glyphs readable (AX5 sim, 2026-11-14: "the loaf"
-    /// behind the panel; sharpness 44 at the glyph scale). Then the hole holds the band's full blur; at other sizes
-    /// it stays clear.
-    @Test func largeTextFrostsThePanel() {
-        #expect(ChatGlassFade.panelFrost(accessibilityText: false) == nil)
-        let frost = ChatGlassFade.panelFrost(accessibilityText: true)
-        #expect(frost?.blur == 1)
-        #expect((frost?.dim ?? 1) <= 0.3)
     }
 
     /// The fade reserves the home indicator only where it lies inside the view. With the keyboard up the view ends
@@ -273,8 +275,4 @@ struct ChatFadeBandTests {
         #expect(ChatGlassFade.homeIndicatorInView(safeAreaBottom: 0, gapBelowView: 0) == 0)
     }
 
-    /// Reduce Transparency: the panel is opaque again, so no hole.
-    @Test func reduceTransparencyLeavesNoHole() {
-        #expect(ChatGlassFade.panelHole(overlayWidth: 402, band: band, reduceTransparency: true) == nil)
-    }
 }

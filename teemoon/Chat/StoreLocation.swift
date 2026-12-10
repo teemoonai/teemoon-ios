@@ -4,8 +4,8 @@
 //
 //  Where the chat store is opened: always the app container's `Application Support/default.store`. A build-61 install
 //  has its live store in the App Group and moves it back once. docs/DATA_MODEL.md "Where the store lives (1.1.0)" is
-//  the state table; StoreLocationTests runs it. Never delete a store on doubt, and never open the 1.0.6 copy in place
-//  of a live group store.
+//  the state table; StoreLocationTests runs it. Never delete a store on doubt (the one end: the 1.0.6 copy after the
+//  moved store opened on `openedLaunchesBeforeDrop` launches and holds old's rows), and never open the 1.0.6 copy in place of a live group store.
 //
 
 import Foundation
@@ -37,6 +37,7 @@ struct StoreLocation {
     private var incomingDir: URL { moveDir.appending(path: "incoming", directoryHint: .isDirectory) }
     private var marker: URL { moveDir.appending(path: "rollback") }
     private var expectedFile: URL { oldDir.appending(path: "expected.json") }
+    private var openedFile: URL { moveDir.appending(path: "opened") }
 
     private static let main = "default.store"
     /// A set, `default.store` last: moved in this order it is never complete without its `-wal`.
@@ -103,6 +104,30 @@ struct StoreLocation {
         }
     }
 
+    /// Launches on which the moved store opened whole before the 1.0.6 copy kept on doubt goes. A locked launch can't
+    /// open it, so these are real sessions; one could be a fluke, three are the store in use.
+    static let openedLaunchesBeforeDrop = 3
+
+    /// The container opened `url`. Counts only a finished move whose 1.0.6 copy is still kept on doubt (row 6).
+    func storeOpened(at url: URL) {
+        let fm = FileManager.default
+        guard url.standardizedFileURL == dataStore.standardizedFileURL, fm.fileExists(atPath: oldDir.path),
+              !fm.fileExists(atPath: incomingDir.path), !fm.fileExists(atPath: marker.path),
+              !(groupStore.map { fm.fileExists(atPath: $0.path) } ?? false) else { return }
+        try? Data(String(openedLaunches + 1).utf8).write(to: openedFile)
+    }
+
+    private var openedLaunches: Int {
+        (try? Data(contentsOf: openedFile)).flatMap { Int(String(decoding: $0, as: UTF8.self)) } ?? 0
+    }
+
+    /// Both stores readable now and the moved one has at least old's threads, messages and images. Unreadable is false.
+    private var movedHoldsAtLeastOld: Bool {
+        guard let moved = Self.counts(of: dataStore), let kept = Self.counts(of: oldDir.appending(path: Self.main))
+        else { return false }
+        return moved.threads >= kept.threads && moved.messages >= kept.messages && moved.images >= kept.images
+    }
+
     // MARK: rows
 
     private func moveBack() throws -> URL? {
@@ -147,8 +172,15 @@ struct StoreLocation {
     private func finish() throws -> URL? {
         let expected = (try? Data(contentsOf: expectedFile)).flatMap { try? JSONDecoder().decode(Counts.self, from: $0) }
         guard let expected, let counts = Self.counts(of: dataStore) else {
-            // Unreadable is doubt, not a mismatch: keep both and try again next launch.
-            Self.log.error("store location: cannot compare after the move, kept both")
+            // Unreadable is doubt, not a mismatch: keep both and try again next launch. Opens alone are no evidence the
+            // move was whole; never drop old here unless the moved store also holds at least what old holds.
+            guard openedLaunches >= Self.openedLaunchesBeforeDrop, movedHoldsAtLeastOld else {
+                Self.log.error("store location: cannot compare after the move, kept both")
+                return dataStore
+            }
+            Self.log.notice("store location: moved store opened on \(Self.openedLaunchesBeforeDrop) launches and holds old's rows, stale copy removed")
+            try step("dropOld")
+            try? FileManager.default.removeItem(at: moveDir)
             return dataStore
         }
         guard counts == expected else {
@@ -237,11 +269,12 @@ struct StoreLocation {
     }
 
     /// Threads, messages and image attachments, read without writing; nil when the file is not a readable store. No
-    /// integrity check: it reads the whole file at launch.
+    /// integrity check: it reads the whole file at launch. A lock is waited out, not read as an unreadable store.
     static func counts(of store: URL) -> Counts? {
         var db: OpaquePointer?
         guard sqlite3_open_v2(store.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { sqlite3_close(db); return nil }
         defer { sqlite3_close(db) }
+        sqlite3_busy_timeout(db, 2_000)
         func scalar(_ sql: String) -> String? {
             var stmt: OpaquePointer?
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }

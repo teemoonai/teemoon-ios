@@ -6,6 +6,7 @@
 //  image offers copy, save and share. The image gets in by paste, so the suite is iOS 27+.
 //
 
+#if os(iOS)
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
@@ -19,6 +20,9 @@ final class ChatImageActionsUITests: XCTestCase {
         guard #available(iOS 27.0, *) else { throw XCTSkip("attaching by paste needs iOS 27") }
         server = try EmbeddedFakeSSEServer(lines: 1, delay: 0.005)
         server.replies = ["first-reply-alpha"]
+        // a title of its own: since 1.2.0 the chat is titled from a request to the same server, and without this the
+        // title pill carried the reply line too (3 of the 4 elements testAReplysTextIsOneAccessibilityElement counted)
+        server.titleReply = "photo check"
     }
 
     override func tearDown() {
@@ -191,3 +195,5 @@ final class ChatImageActionsUITests: XCTestCase {
         screenshot(app, "viewer-menu")
     }
 }
+
+#endif

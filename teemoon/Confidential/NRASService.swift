@@ -54,6 +54,16 @@ enum NRASVerification: Equatable, Sendable {
             ?? (results.isEmpty ? nil : .verified)
     }
 
+    /// One listed enclave's NRAS verdict as the record carries it. The read enclave's own entry keeps its own verdict.
+    static func listed(_ verdict: NRASVerification, readInstance: Bool) -> NRASVerification {
+        if readInstance { return verdict }
+        switch verdict {
+        case .failed(let why): return .listedFailed(nvidia: why)
+        case .inconclusive(let why): return .listedInconclusive(nvidia: why)
+        default: return verdict
+        }
+    }
+
     var isVerified: Bool { self == .verified }
     /// Drives the red, blocking tier. `.inconclusive` is soft (confirm-to-proceed), never hard.
     var isHardFailure: Bool {

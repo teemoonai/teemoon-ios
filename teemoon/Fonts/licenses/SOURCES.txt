@@ -1,0 +1,23 @@
+Bundled theme fonts (1.2.0 themes; app/src/main/res/font). All SIL Open Font License 1.1; each licence is beside this file.
+Fetched at build-vendoring time only from the official Google Fonts repository, github.com/google/fonts, at commit
+5026800714d07231937d92eb4cceabf06e05d74e (2026-11-29). Nothing is downloaded at runtime.
+
+Subsetting (MochiyPopOne, MPLUSRounded1c): fontTools pyftsubset 4.61.1 to Latin, so the Japanese glyphs (3-5 MB a
+file) are not shipped; text in a script a subset lacks falls back to the system font.
+  pyftsubset <src> --unicodes="U+0000-024F,U+0300-036F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2100-214F,U+2190-21FF,U+2212,U+25CF,U+FEFF,U+FFFD" \
+    --layout-features='*' --name-IDs='*' --name-languages='*' --notdef-outline --no-hinting --output-file=<dst>
+Neither family declares a Reserved Font Name, so the modified (subset) files keep their names (OFL 1.1 condition 3).
+
+res/font/mochiy_pop_one_regular.ttf  sha256 6e8e9ea6397f3db21aa2c399f94a9ae54cce51a949b0cede65910ef93ddeefd9
+  from https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/ofl/mochiypopone/MochiyPopOne-Regular.ttf  sha256 9e009430e1316c271a5f34759c6b65fc343c4e806f193042528887e7235a92c6  (Latin subset)
+  licence mochiy-pop-one-OFL.txt from https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/ofl/mochiypopone/OFL.txt  sha256 76be26178f13ef82866cf6a5c54272191bb583c203ad7035021c7681c9043558
+res/font/m_plus_rounded_1c_regular.ttf  sha256 2fd9599d86a2c078911c99df82b367e4d96fff354d6798e87e81a00d015c7e6c
+  from https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/ofl/mplusrounded1c/MPLUSRounded1c-Regular.ttf  sha256 fd003ca21668b7f1ab5665accd1a785587b75e18b8edff65c663fa6facefd882  (Latin subset)
+res/font/m_plus_rounded_1c_medium.ttf  sha256 855d86e9a57acc52dc38afa740e5391b998b15c4883a30894a47a3680b079ae0
+  from https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/ofl/mplusrounded1c/MPLUSRounded1c-Medium.ttf  sha256 8c4bf1b2b3ec7eb1956b0603197a95dafa5981e4b17053f7948d149ecc37972d  (Latin subset)
+res/font/m_plus_rounded_1c_bold.ttf  sha256 48c83db972898fe3313357a8ee55fbb6eab7c3ced8195e0d40f7536e1dd84d7a
+  from https://raw.githubusercontent.com/google/fonts/5026800714d07231937d92eb4cceabf06e05d74e/ofl/mplusrounded1c/MPLUSRounded1c-Bold.ttf  sha256 c698330e24aadd0da80cab1f321eee9c052d41b66ef84e7e5379e81fb084a890  (Latin subset)
+  licence m-plus-rounded-1c-OFL.txt: ofl/mplusrounded1c/ has no OFL.txt (its METADATA.pb, sha256 2d18325f7c495995984d2ad3158244a2896a4f80095fd71cfc08a3bfd750c732, says license: "OFL",
+  and each font's name table, IDs 0/13/14, reads "Copyright 2016 The Rounded M+ Project Authors." and "licensed under the SIL
+  Open Font License, Version 1.1"); the file is that copyright line over the OFL 1.1 text as published in the repo's
+  mochiypopone/OFL.txt.

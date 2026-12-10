@@ -93,6 +93,7 @@ struct CreditsView: View {
             }
         }
         .formStyle(.grouped)
+        .themePage()
         .navigationTitle("credits")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

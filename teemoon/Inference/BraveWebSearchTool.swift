@@ -29,6 +29,13 @@ struct GroundingSource: Codable, Identifiable, Sendable {
         snippet = (try? c.decode(String.self, forKey: .snippet)) ?? ""
     }
 
+    /// What a source row opens: http(s) to a host, nothing else. Stored urls come from model output and imported files.
+    var openableURL: URL? {
+        guard let url = URL(string: url), let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https", url.host?.isEmpty == false else { return nil }
+        return url
+    }
+
     var displaySnippet: String {
         Self.isStructuredData(snippet) ? "" : snippet
     }

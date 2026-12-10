@@ -136,6 +136,10 @@ struct TranscriptRowChrome: ViewModifier {
             .environment(llm)
             .environment(settings)
             .environment(providerStore)
+            // A hosted row reads Reduce Motion from its own context; without this its \.themeMotion is never reduced.
+            .modifier(ThemeMotionScope())
+            // a hosted row is its own world, so the poster is handed in here
+            .environment(\.posterStyle, Themes.of(settings.appTheme).poster)
             .chatTextualStyles()
             .blockingRemoteTranscriptAttachments()
     }
@@ -145,6 +149,7 @@ struct TranscriptRowChrome: ViewModifier {
 // MARK: - ConversationView
 
 struct ConversationView: View {
+    @Environment(\.themeMotion) private var motion
     @Environment(ChatGeneration.self) var llm
     @Environment(AppSettings.self) private var settings
     // Optional lookup: a non-optional @Observable @Environment *traps* when absent,
@@ -171,6 +176,11 @@ struct ConversationView: View {
     /// See `ChatFadeBand` — this edge has been got wrong three ways and the
     /// reasoning lives there, with tests.
     var fadeBand = ChatFadeBand(chipTop: 16, chipBottom: 60, insetHeight: 132)
+    /// A poster's title block bottom in the window (ChatChrome.topInset); 0: the transcript measures the bar's.
+    var posterTitleBottom: CGFloat = 0
+    @Environment(ExposureWatch.self) private var exposureWatch: ExposureWatch?
+    /// D1: where the exposure rule sits; re-read when the messages or the incidents change.
+    @State private var exposureDivider: ExposureFilter.Divider?
 
     @State private var showDebugInfo = false
     /// Captured when generation ends: true if the user was following the stream (not scrolled away).
@@ -267,7 +277,7 @@ struct ConversationView: View {
             .padding(.bottom, 8)
             .id("weboffer-\(message.id.uuidString)")
             .accessibilityIdentifier("chat.webSearchOffer")
-            .transition(.opacity.animation(Motion.fade))
+            .transition(.opacity.animation(motion.fade.animation))
         }
     }
 
@@ -331,11 +341,22 @@ struct ConversationView: View {
     }
 
     var body: some View {
-        #if os(macOS)
-        macTranscript
-        #else
-        uiKitTranscript
-        #endif
+        Group {
+            #if os(macOS)
+            macTranscript
+            #else
+            uiKitTranscript
+            #endif
+        }
+        .task(id: DividerKey(threadID: threadID, count: messages.count, incidents: exposureWatch?.incidents ?? [:])) {
+            exposureDivider = exposureWatch?.divider(messages)
+        }
+    }
+
+    private struct DividerKey: Equatable {
+        let threadID: UUID
+        let count: Int
+        let incidents: [String: AuditIndex.Incident]
     }
 
     // MARK: - macOS: the SwiftUI transcript
@@ -445,6 +466,9 @@ struct ConversationView: View {
                                 .transition(.opacity.animation(.easeInOut(duration: 0.2)))
                                 .countsAsRealizedRow()
 
+                            if let exposureDivider, exposureDivider.afterID == message.id {
+                                ExposureDividerView(divider: exposureDivider)
+                            }
                             offerCard(for: message)
                         }
                     }
@@ -486,7 +510,7 @@ struct ConversationView: View {
                         // term to catch up on, and no animation to restart — so
                         // the text rises at exactly the rate the model produces
                         // it, which is what was asked for.
-                        StreamingMessageView()
+                        StreamingMessageView(replyIndex: CanPanelIndex.streaming(messages, superseded: llm.superseding.replyIDs))
                         .padding()
                         // LAYOUT BALLAST at the hand-off. Unmounting the
                         // instant generation ends collapses contentH by the
@@ -524,11 +548,13 @@ struct ConversationView: View {
                        let info = llm.lastRequestDebugInfo,
                        info.threadID == threadID,
                        llm.lastError == nil {
-                        RequestDebugView(info: info)
-                            .padding()
-                            .id("debuginfo")
+                        // one card per turn, the title request folded in as on iOS (e405a6cf)
+                        RequestDebugView(info: info, titleRequest: llm.titleRequestDebugInfo[threadID]?
+                            .row(forTurnEndingWith: messages.last(where: { $0.role == .assistant })?.id))
                             .accessibilityIdentifier("chat.debugCard")
                             .accessibilityValue(info.isE2EEActive ? "E2EE" : "not-e2ee")
+                            .padding()
+                            .id("debuginfo")
                             .transition(.asymmetric(
                                 insertion: .opacity.animation(.easeInOut(duration: 0.25).delay(0.15)),
                                 removal: .opacity.animation(.easeOut(duration: 0.1))
@@ -847,7 +873,7 @@ struct ConversationView: View {
             isGenerating: isGenerating,
             interrupted: llm.scrollInterrupted,
             volatileItems: volatileItems(shape),
-            chrome: ChatChrome(bottom: fadeBand),
+            chrome: ChatChrome(topInset: posterTitleBottom, bottom: fadeBand),
             streamingContent: isGenerating ? AnyView(streamingRow) : nil,
             tailCard: tailCard?.view,
             tailCardKey: tailCard?.key,
@@ -866,10 +892,8 @@ struct ConversationView: View {
             },
             rowBuilder: { item in AnyView(row(for: item, shape: shape)) }
         )
-        // Full-bleed: the transcript runs under the title and the
-        // composer. Both dissolves are overlays sized from measured
-        // chrome (`chat.titleBlock` and `ChatChrome.bottom`), not from
-        // a status-bar constant. Keyboard is honoured.
+        // Full-bleed: the transcript runs under the title and the composer. The bottom dissolve is sized from the
+        // measured chrome (`ChatChrome.bottom`), never a constant; the top is the system's edge effect on iOS 26.
         .ignoresSafeArea(.container, edges: [.top, .bottom])
         .id(threadID)
         // Consume the search deep-link for this thread. Keyed on the STAMP:
@@ -955,6 +979,7 @@ struct ConversationView: View {
             freshStarts: shape.freshStarts,
             // The chip's own rule: a key present is search configured.
             searchConfigured: !settings.braveSearchKey.isEmpty,
+            exposureAfter: exposureDivider?.afterID,
             offered: { llm.offerByMessageID[$0] != nil })
     }
 
@@ -967,6 +992,9 @@ struct ConversationView: View {
         // the hand-off's way (`TranscriptItemsPolicy`).
         if let offer = lists.tailOffer {
             items.append(offer)
+        }
+        if let divider = lists.tailDivider {
+            items.append(divider)
         }
         // The streaming view is NOT here — it is mounted as a trailing subview
         // of the scroll view, because a self-sizing cell that grows on every
@@ -986,7 +1014,8 @@ struct ConversationView: View {
     /// view: re-pushing it on every update would reset its open sections.
     private var tailCard: (view: AnyView, key: String)? {
         if showsDebugCard, let info = llm.lastRequestDebugInfo {
-            return (AnyView(debugCard(info)), "debug-\(llm.scrollToBottomToken)")
+            return (AnyView(debugCard(info)),
+                    "debug-\(llm.scrollToBottomToken)-\(titleRow != nil)")
         }
         if let error = llm.lastError, llm.lastErrorThreadID == threadID {
             return (AnyView(errorCard), "error-\(String(describing: error))")
@@ -994,11 +1023,18 @@ struct ConversationView: View {
         return nil
     }
 
+    /// The title request's row, only on the card of the turn whose reply fired it.
+    private var titleRow: LastRequestDebugInfo? {
+        llm.titleRequestDebugInfo[threadID]?.row(forTurnEndingWith: messages.last(where: { $0.role == .assistant })?.id)
+    }
+
+    /// One card per turn: the chat's title request is a row inside it (docs/CHAT_TITLES.md "Honesty"), never a second
+    /// card (the maintainer, pm 2026-11-30: "Bug debug shows twice").
     private func debugCard(_ info: LastRequestDebugInfo) -> some View {
-        RequestDebugView(info: info)
-            .padding()
+        RequestDebugView(info: info, titleRequest: titleRow)
             .accessibilityIdentifier("chat.debugCard")
             .accessibilityValue(info.isE2EEActive ? "E2EE" : "not-e2ee")
+            .transcriptRowPadding()
     }
 
     /// Rows whose CONTENTS depend on state outside their own identity. Exactly
@@ -1020,12 +1056,14 @@ struct ConversationView: View {
                 FreshStartRule()
             case .message(let id):
                 messageRow(id, shape: shape)
+            case .exposureDivider:
+                if let exposureDivider { ExposureDividerView(divider: exposureDivider) }
             case .offer(let id):
                 if let message = messages.first(where: { $0.id == id }) {
                     offerCard(for: message)
                 }
             case .pending:
-                pendingChip.padding()
+                pendingChip.transcriptRowPadding()
             case .debugInfo:
                 // Not emitted by `tailItems` any more (the card is the
                 // trailing subview); kept for tails built by hand in tests.
@@ -1044,8 +1082,8 @@ struct ConversationView: View {
     /// subview of the scroll view rather than as a cell — see
     /// `TranscriptSection` for why that distinction is the whole ball game.
     private var streamingRow: some View {
-        StreamingMessageView()
-            .padding()
+        StreamingMessageView(replyIndex: CanPanelIndex.streaming(messages, superseded: llm.superseding.replyIDs))
+            .transcriptRowPadding()
             .modifier(rowChrome)
     }
 
@@ -1073,8 +1111,9 @@ struct ConversationView: View {
                             && !llm.superseding.replyIDs.contains(message.id),
                         onRetry: showRetry ? { onRetry?(message) } : retryQuestion.map { question in { onRetry?(question) } },
                         onThinkHarder: thinkHarderAction(for: message),
-                        thinkHarderAvailable: thinkHarderAvailable)
-                .padding()
+                        thinkHarderAvailable: thinkHarderAvailable,
+                        replyIndex: messages.prefix(while: { $0.id != message.id }).filter { $0.role == .assistant }.count)
+                .transcriptRowPadding()
                 .modifier(SupersededReplyDimming(messageID: message.id))
         }
     }
@@ -1104,7 +1143,7 @@ struct ConversationView: View {
                     activeProvider: providerStore?.activeProvider
                 )
             )
-            .padding()
+            .transcriptRowPadding()
         }
     }
     #endif

@@ -60,7 +60,7 @@ struct FreshStartRule: View {
             Text("starts fresh")
                 .font(.caption2)
                 .textCase(.lowercase)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .fixedSize()
             dashes
         }

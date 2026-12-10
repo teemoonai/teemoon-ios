@@ -14,6 +14,9 @@ import SwiftUI
 struct WhereSheetView: View {
     @Environment(ProviderStore.self) var providerStore
     @Environment(\.dismiss) var dismiss
+    /// Secondary text is `theme.color(\.ink2)`, never `.secondary`: a plain button's label collapses the hierarchy and
+    /// `.secondary` becomes the ink at half strength (3.0:1 in light).
+    @Environment(\.theme) var theme
 
     /// When true, scroll emphasis is on Get (add / browse) — e.g. no-provider deep link.
     var openToGet: Bool = false
@@ -244,6 +247,7 @@ struct WhereSheetView: View {
                 }
             }
             .groupedListStyle()
+            .themePage()
             #if os(iOS)
             .safeAreaInset(edge: .bottom, spacing: 0) { reasoningBar }
             .navigationDestination(isPresented: $showsReasoningLevels) { reasoningLevels }
@@ -306,7 +310,7 @@ struct WhereSheetView: View {
             // the chat title, where it looked like a control for closing the
             // conversation.
             #if !os(macOS)
-            .navigationTitle("where")
+            .themeNavigationTitle("where", place: .page)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -316,6 +320,7 @@ struct WhereSheetView: View {
                         Image(systemName: "xmark")
                     }
                     .accessibilityLabel("close")
+                    .sheetControl()
                 }
             }
             #endif

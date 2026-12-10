@@ -51,14 +51,17 @@ func limitRow(_ title: String, _ detail: String) -> some View {
 
 struct EvidenceCard<Content: View>: View {
     let title: String
-    let subtitle: String
+    /// Empty: no subtitle line (the incidents card has no approved one).
+    var subtitle: String = ""
     @ViewBuilder let content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.subheadline).fontWeight(.semibold)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !subtitle.isEmpty {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             content
         }

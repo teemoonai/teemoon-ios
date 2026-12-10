@@ -200,7 +200,7 @@ struct ProviderModelSection: View {
                     }
                     if form.model == m.id {
                         Image(systemName: "checkmark").scaledFont(size: 13, weight: .semibold)
-                            .foregroundStyle(.tint)
+                            .foregroundStyle(.primary)
                     }
                 }
             }

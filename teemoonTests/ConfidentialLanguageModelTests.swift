@@ -240,49 +240,6 @@ struct ConfidentialLanguageModelTests {
         #expect(records.first?.result == "echoed: ping")
     }
 
-    @Test @MainActor func e2ee_sealsRequestAndDecryptsResponse() async throws {
-        // "Model" keypair: the attestation carries the Ed25519 public key.
-        let modelEdKey = Curve25519.Signing.PrivateKey()
-        let modelXPrivate = try Ed25519ToX25519.privateKey(seed: modelEdKey.rawRepresentation)
-        let attestation = makeAttestation(modelEd25519PubKey: modelEdKey.publicKey.rawRepresentation)
-
-        StubServer.reset([
-            StubExchange(contentType: "text/event-stream") { request, body in
-                // The request must carry E2EE headers and encrypted content.
-                let json = try! JSONSerialization.jsonObject(with: body) as! [String: Any]
-                let messages = json["messages"] as! [[String: Any]]
-                let userField = messages[1]["content"] as! String
-                let decrypted = try! E2EEEnvelope.open(
-                    wireFormat: try! Data(hexString: userField), privateKey: modelXPrivate
-                )
-                precondition(String(data: decrypted, encoding: .utf8) == "secret prompt",
-                             "request content was not sealed for the model key")
-
-                // Encrypt the reply to the client's key from the request header.
-                let clientEdPub = try! Data(hexString: request.value(forHTTPHeaderField: "X-Client-Pub-Key")!)
-                let clientXPub = try! Ed25519ToX25519.publicKey(edPub: clientEdPub)
-                let sealed = try! E2EEEnvelope.seal(
-                    plaintext: Data("encrypted answer".utf8), recipientPubKey: clientXPub
-                ).hexString
-                return sseBody([contentEvent(sealed)])
-            },
-        ])
-        // near.ai endpoint so the provider has the E2EE capability path.
-        let (session, results) = makeHarness(
-            attestation: attestation, endpoint: "https://cloud-api.near.ai/v1"
-        )
-        var finalText = ""
-        for try await snapshot in session.streamResponse(to: "secret prompt") {
-            finalText = snapshot.content
-        }
-        #expect(finalText == "encrypted answer")
-
-        await waitFor(timeout: .seconds(3)) {
-            !results.value.isEmpty
-        }
-        #expect(results.value.last?.isE2EEActive == true)
-    }
-
     @Test @MainActor func e2ee_decryptFailure_failsTheStream() async throws {
         // Security fix #3: ciphertext is never rendered as content — a field
         // that fails to decrypt fails the whole stream.

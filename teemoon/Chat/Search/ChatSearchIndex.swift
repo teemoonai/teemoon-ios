@@ -696,7 +696,7 @@ actor ChatSearchIndex: ChatSearchIndexing {
         guard sqlite3_exec(db, sql, nil, nil, &error) == SQLITE_OK else {
             let message = error.map { String(cString: $0) } ?? "unknown"
             if let error { sqlite3_free(error) }
-            logger.error("chat index \(operation, privacy: .public) failed: \(message, privacy: .public)")
+            logger.error("chat index \(operation, privacy: .public) failed: \(message, privacy: .private)")
             throw ChatSearchIndexError.sqlite(operation: operation,
                                               code: sqlite3_errcode(db),
                                               message: message)

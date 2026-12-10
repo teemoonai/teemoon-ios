@@ -165,6 +165,38 @@ struct VerificationRunTests {
         #expect(engine?.url == "https://github.com/nearai/cvm-compose-files/blob/c545c95545dba47d8bea293aaae317089ea52f4d/prod/GLM-5.1-SGL-AWQ-TP4.yaml")
     }
 
+    /// Audit 1.1.1 B15: the compose commit, path and tag are the operator's strings. A hostile one gives that
+    /// link no URL; the engine step stays.
+    @Test func engineStepLinksOnlyAPlainCommitPathAndTag() throws {
+        func engine(commit: String? = nil, path: String? = nil, tag: String? = nil) throws -> RunStep {
+            var rec = AttestationRecord.preview
+            if let commit { rec.modelComposeCommit = commit }
+            if let path { rec.modelComposePath = path }
+            if let tag { rec.modelComposeTag = tag }
+            let s = summary(attestation: rec, imageProvenance: .allVerified(verified: [], thirdParty: []),
+                            modelLayerVerification: .verified)
+            return try #require(section(s, "provenance")?.steps.first { $0.label.contains("inference engine") })
+        }
+        let ok = try engine()
+        #expect(ok.links.map(\.title) == ["source", "release"])
+        #expect(ok.links.last?.url == "https://github.com/nearai/cvm-compose-files/releases/tag/v0.0.296")
+        for commit in ["main", "c545c95", "C545C95545DBA47D8BEA293AAAE317089EA52F4D", "../../evil/x/c545c95545dba47d8bea293aaae317089ea52f4d"] {
+            let step = try engine(commit: commit)
+            #expect(step.url == nil && !step.links.contains { $0.title == "source" }, "\(commit)")
+        }
+        for path in ["../../evil/x.yaml", "/x.yaml", "https://evil.example/x", "prod/x.yaml?a", "prod/x.yaml#a",
+                     "prod/%2e%2e/x", "prod\\x.yaml"] {
+            let step = try engine(path: path)
+            #expect(step.url == nil && !step.links.contains { $0.title == "source" }, "\(path)")
+        }
+        for tag in ["../../../evil", "v1/../../x", "https://evil.example", "v1?x", "v1#x", "v%2e", "v1\\x", "", "..",
+                    "javascript:alert(1)"] {
+            let step = try engine(tag: tag)
+            #expect(!step.links.contains { $0.title == "release" }, "\(tag)")
+            #expect(step.links.contains { $0.title == "source" }, "the row and its other links stay: \(tag)")
+        }
+    }
+
     @Test func engineStep_fetchFailedFlags_hashMismatchFails_absentFieldsDropStep() {
         // Transient fetch failure → advisory (orange), never a tamper accusation.
         let flagged = summary(imageProvenance: .allVerified(verified: [], thirdParty: []),
@@ -186,14 +218,11 @@ struct VerificationRunTests {
         // HARD adversarial break (tamper/replay/MITM) → red "verification failed".
         let hard = summary(state: .degraded, degradeIsHardFailure: true)
         #expect(hard.headerSeverity == .failed)
-        #expect(hard.headerTitle == "verification failed")
         #expect(hard.headerIcon == "xmark.shield.fill")
-        #expect(hard.headerSubtitle.contains("treat this chat as unverified"))
         // SOFT/operational degrade (E2EE simply unavailable) → orange advisory,
         // NOT the same red as a security break.
         let soft = summary(state: .degraded, degradeIsHardFailure: false)
         #expect(soft.headerSeverity == .advisory)
-        #expect(soft.headerTitle == "verified hardware")
         #expect(soft.headerIcon == "lock.trianglebadge.exclamationmark.fill")
     }
 
@@ -251,15 +280,12 @@ struct VerificationRunTests {
                               modelLayerVerification: .verified)
         #expect(outOfDate.runResult == .passed)
         #expect(outOfDate.headerSeverity == .ok)
-        #expect(outOfDate.headerTitle == "end-to-end encrypted")
         #expect(outOfDate.headerIcon == "checkmark.shield.fill")
 
         let failed = summary(dcap: dcap,
                              tls: .failed("live TLS certificate does not match the attested fingerprint"))
         #expect(failed.headerSeverity == .failed)
-        #expect(failed.headerTitle == "verification failed")
         #expect(failed.headerIcon == "xmark.shield.fill")
-        #expect(failed.headerSubtitle.contains("treat it as unencrypted"))
 
         // and all-green stays green
         var ok = dcap
@@ -268,7 +294,6 @@ struct VerificationRunTests {
                                imageProvenance: .allVerified(verified: [], thirdParty: []),
                                dcap: ok, nras: .verified, tls: .verified,
                                modelLayerVerification: .verified)
-        #expect(verified.headerTitle == "end-to-end encrypted")
         #expect(verified.headerSeverity == .ok)
         #expect(verified.headerIcon == "checkmark.shield.fill")
     }

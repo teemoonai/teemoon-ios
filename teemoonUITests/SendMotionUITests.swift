@@ -8,6 +8,7 @@
 //  A capture rig: run with TEEMOON_CAPTURE=1 while recording.
 //
 
+#if os(iOS)
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
@@ -85,3 +86,5 @@ final class SendMotionUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2.0)
     }
 }
+
+#endif

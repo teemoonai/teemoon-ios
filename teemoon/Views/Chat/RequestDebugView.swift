@@ -16,12 +16,28 @@ import SwiftUI
 /// the rest of the app already uses (`MessageView`, `WebSearchOffer`,
 /// `ChatView`) and it stays one opaque paint, so the paint-order fix above
 /// is untouched.
+///
+/// Light (1.1.2 light polish, android 1c1a0262; the maintainer 2026-11-28 "Park themes, fix light", variant "1 white card"): a
+/// white card on the grey ground, with a 1 pt edge when `edge` (the error card keeps its own orange one).
 extension View {
-    func debugCardSurface(cornerRadius: CGFloat = 12) -> some View {
+    func debugCardSurface(cornerRadius: CGFloat = 12, edge: Bool = false) -> some View {
+        modifier(DebugCardSurface(cornerRadius: cornerRadius, edge: edge))
+    }
+}
+
+private struct DebugCardSurface: ViewModifier {
+    let cornerRadius: CGFloat
+    let edge: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return self
-            .background(shape.fill(PlatformColors.secondaryBackground))
+        let light = LiftStyle.current(colorScheme) != nil
+        content
+            .background(shape.fill(light ? theme.light.card.color : PlatformColors.secondaryBackground))
             .clipShape(shape)
+            .overlay(shape.strokeBorder(theme.light.panelEdge.color, lineWidth: 1).opacity(light && edge ? 1 : 0))
     }
 }
 
@@ -31,6 +47,12 @@ extension View {
 /// Identical layout to ErrorMessageView but with neutral styling — not error-framed.
 struct RequestDebugView: View {
     let info: LastRequestDebugInfo
+    /// The chat's title request (docs/CHAT_TITLES.md "Honesty"): one collapsed row at the card's bottom, its own data,
+    /// never the turn's.
+    var titleRequest: LastRequestDebugInfo? = nil
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
+    private var light: Bool { LiftStyle.current(colorScheme) != nil }
 
     /// Full debug dump copied to the clipboard. Credentials are redacted here
     /// and NOT on screen — see `DebugHeaderRedaction.copyValue`.
@@ -65,6 +87,7 @@ struct RequestDebugView: View {
             parts.append("\n--- Tool: \(label) · Response for LLM ---\n\(tc.result)")
         }
         if let response = info.responseBody, !response.isEmpty { parts.append("\n--- Response ---\n\(response)") }
+        if let titleRequest { parts.append("\n" + RequestDebugView(info: titleRequest).debugText.replacingOccurrences(of: " Debug ===", with: " title request ===")) }
         return DebugHeaderRedaction.scrubStoredSecrets(parts.joined(separator: "\n"))
     }
 
@@ -75,10 +98,11 @@ struct RequestDebugView: View {
     }
 
     private var headerProvider: some View {
+        // Light: the card's title, in the label ink.
         Text(info.providerName)
-            .font(.caption)
-            .fontWeight(.medium)
-            .foregroundStyle(.secondary)
+            .font(light ? .system(.caption, design: .default) : .caption)
+            .fontWeight(light ? .semibold : .medium)
+            .foregroundStyle(light ? AnyShapeStyle(theme.light.ink.color) : AnyShapeStyle(.secondary))
     }
 
         // The model as SENT, in the id's own spelling — `deepseek-v4-flash`,
@@ -126,11 +150,11 @@ struct RequestDebugView: View {
         HStack(spacing: 6) {
             Text(info.url == nil ? "on-device" : "HTTP 200")
                 .font(.system(.caption2, design: .monospaced))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(light ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
             if info.isE2EEActive {
                 Text("E2EE")
                     .font(.system(.caption2, design: .monospaced, weight: .semibold))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(teeVerified)
                     .accessibilityIdentifier("chat.debugCard.e2ee")
             }
         }
@@ -171,8 +195,7 @@ struct RequestDebugView: View {
                 // rather than truncating. ON-DEVICE the speed row leads in the SAME Text,
                 // so both rows share one scale.
                 Text(info.speedLine.map { "\($0)\n\(timing)" } ?? timing)
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.tertiary)
+                    .modifier(DebugText(.stats))
                     .lineLimit(info.speedLine == nil ? 2 : 3)
                     .accessibilityIdentifier("chat.debugCard.timing")
                     .minimumScaleFactor(0.75)
@@ -184,8 +207,7 @@ struct RequestDebugView: View {
                 // Its own line: prefill is a second measurement, not a seventh part.
                 if let prefill = info.prefillSummary {
                     Text(prefill)
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(.tertiary)
+                        .modifier(DebugText(.stats))
                         .lineLimit(1)
                         .padding(.horizontal, 12)
                         .padding(.bottom, 6)
@@ -218,7 +240,7 @@ struct RequestDebugView: View {
                         .font(.system(.caption2, design: .monospaced))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .foregroundStyle(.orange)
+                .foregroundStyle(WarningTone.color)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
             }
@@ -254,12 +276,16 @@ struct RequestDebugView: View {
             if let responseContent = info.responseBody, !responseContent.isEmpty {
                 CollapsibleDebugRow(label: "response", content: responseContent)
             }
+            if let titleRequest {
+                TitleRequestDebugRow(info: titleRequest)
+            }
         }
         .fontDesign(.monospaced)
-        .debugCardSurface()
+        .debugCardSurface(edge: true)
         .overlay(
             RoundedRectangle(cornerRadius: 12)
                 .stroke(Color.secondary.opacity(0.2), lineWidth: 0.5)
+                .opacity(light ? 0 : 1)
         )
         // Combined label is just "build " to XCUI (the material card reads
         // as an Image). Stamp E2EE here so a UI test can see the seal

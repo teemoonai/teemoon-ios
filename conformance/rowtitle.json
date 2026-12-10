@@ -1,0 +1,188 @@
+{
+  "fixtureClass" : "rowtitle",
+  "kitVersion" : "0.1.0",
+  "sourceOfTruth" : "teemoon-ios",
+  "vectors" : {
+    "cases" : [
+      {
+        "expected" : "what colour is the bell?",
+        "messages" : [
+          {
+            "content" : "",
+            "role" : "user"
+          },
+          {
+            "content" : "A red bicycle.",
+            "role" : "assistant"
+          },
+          {
+            "content" : "what colour is the bell?",
+            "role" : "user"
+          },
+          {
+            "content" : "Silver.",
+            "role" : "assistant"
+          }
+        ],
+        "name" : "image-first-then-text",
+        "note" : "the blank-row bug: an image-only first send, text later"
+      },
+      {
+        "expected" : "image",
+        "messages" : [
+          {
+            "content" : "",
+            "role" : "user"
+          },
+          {
+            "content" : "A red bicycle.",
+            "role" : "assistant"
+          },
+          {
+            "content" : "",
+            "role" : "user"
+          },
+          {
+            "content" : "Another bicycle.",
+            "role" : "assistant"
+          }
+        ],
+        "name" : "image-only-chat",
+        "note" : "the user never typed: the owner's word, lowercase"
+      },
+      {
+        "expected" : "Two days in Lisbon: what should I see?",
+        "messages" : [
+          {
+            "content" : "Two days in Lisbon: what should I see?",
+            "role" : "user"
+          },
+          {
+            "content" : "Start at Belém.",
+            "role" : "assistant"
+          }
+        ],
+        "name" : "empty-stored-title",
+        "note" : "an empty stored title falls through to the rule",
+        "storedTitle" : ""
+      },
+      {
+        "expected" : "how far is the moon?",
+        "messages" : [
+          {
+            "content" : " \n\t ",
+            "role" : "user"
+          },
+          {
+            "content" : "?",
+            "role" : "assistant"
+          },
+          {
+            "content" : "how far is the moon?",
+            "role" : "user"
+          }
+        ],
+        "name" : "whitespace-first-user-text",
+        "note" : "whitespace is not text; the first real text wins"
+      },
+      {
+        "expected" : "plan a picnic",
+        "messages" : [
+          {
+            "content" : "You are helpful.",
+            "role" : "system"
+          },
+          {
+            "content" : "Hi! How can I help?",
+            "role" : "assistant"
+          },
+          {
+            "content" : "plan a picnic",
+            "role" : "user"
+          }
+        ],
+        "name" : "assistant-first-imported",
+        "note" : "an imported chat that opens with the assistant: only user text names it"
+      },
+      {
+        "expected" : "What should I see?",
+        "messages" : [
+          {
+            "content" : "What should I see?",
+            "role" : "user"
+          },
+          {
+            "content" : "The castle.",
+            "role" : "assistant"
+          }
+        ],
+        "name" : "normal-chat",
+        "note" : "unchanged from 1.1.1: the first message"
+      },
+      {
+        "expected" : "Two days in Lisbon",
+        "messages" : [
+          {
+            "content" : "What should I see?",
+            "role" : "user"
+          },
+          {
+            "content" : "The castle.",
+            "role" : "assistant"
+          }
+        ],
+        "name" : "stored-title-wins",
+        "note" : "a non-empty stored title (imported near.ai chats) wins, unchanged",
+        "storedTitle" : "Two days in Lisbon"
+      },
+      {
+        "expected" : "and this one?",
+        "messages" : [
+          {
+            "content" : "",
+            "role" : "user"
+          },
+          {
+            "content" : "and this one?",
+            "role" : "user"
+          }
+        ],
+        "name" : "whitespace-stored-title-image-first",
+        "note" : "a whitespace title and an image first: the later text",
+        "storedTitle" : "  \n"
+      },
+      {
+        "expected" : "first line\nsecond line",
+        "messages" : [
+          {
+            "content" : "\n  first line\nsecond line  \n",
+            "role" : "user"
+          }
+        ],
+        "name" : "padded-user-text",
+        "note" : "the title is the text trimmed, inner newlines kept"
+      },
+      {
+        "expected" : "untitled",
+        "messages" : [
+          {
+            "content" : "Hello.",
+            "role" : "assistant"
+          }
+        ],
+        "name" : "no-user-message",
+        "note" : "nothing from the user at all (an empty or assistant-only chat) is not an image"
+      },
+      {
+        "expected" : "untitled",
+        "messages" : [
+
+        ],
+        "name" : "empty-chat",
+        "note" : "no messages and no title"
+      }
+    ],
+    "harness" : "title(storedTitle, messages) must equal expected exactly.",
+    "rule" : "Messages are in the chat's order. 1) A stored title that is non-empty after trimming whitespace and newlines is the title, unchanged. 2) Else the first message with role \"user\" whose content is non-empty after trimming whitespace and newlines; the title is that content trimmed. Assistant and system messages never supply it. 3) Else, when the chat has at least one user message (it sent only images), \"image\". 4) Else \"untitled\". Never blank."
+  }
+}

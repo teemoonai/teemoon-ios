@@ -7,6 +7,7 @@ import SwiftUI
 /// Unified activity indicator shown during LLM generation before output tokens arrive.
 /// Transitions through three states: thinking -> searching -> sourcesFound.
 struct GenerationActivityChipView: View {
+    @Environment(\.themeMotion) private var motion
     enum ActivityState: Equatable {
         case thinking
         /// Think Harder, while the old reply waits dimmed above.
@@ -72,7 +73,6 @@ struct GenerationActivityChipView: View {
         }
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 4) {
@@ -81,7 +81,7 @@ struct GenerationActivityChipView: View {
                 // so the transition crossfades rather than snapping.
                 .id(iconName)
                 .font(.caption2)
-                .transition(Motion.grow(from: 0.8, reduceMotion: reduceMotion))
+                .transition(motion.arrival(growFrom: 0.8))
             Text(label)
                 .font(.caption)
                 .fontWeight(.medium)

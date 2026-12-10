@@ -8,11 +8,11 @@ import SwiftUI
 extension TrustLadderView {
     // MARK: hero
 
-    var hero: some View {
+    func hero(incidentEveryday: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Image(systemName: summary.headerIcon)
                 .scaledFont(size: 40, weight: .semibold, relativeTo: .title)
-                .foregroundStyle(heroColor)
+                .foregroundStyle(heroColor(incidentEveryday: incidentEveryday))
             Text(heroTitle)
                 .font(.title.weight(.bold))
                 .fixedSize(horizontal: false, vertical: true)
@@ -35,11 +35,11 @@ extension TrustLadderView {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    var heroColor: Color {
-        // A LEAKS review or unchecked code demotes green to orange, never red (the seal still passes); `incomplete` doesn't.
-        if summary.headerSeverity == .ok, modelNodeAuditState == .leaks { return .orange }
-        if summary.headerSeverity == .ok, summary.provenanceState == .unchecked { return .orange }
-        switch summary.headerSeverity {
+    /// TrustVerdict.heroSeverity decides; a warning review, unchecked code or an everyday incident is orange, never red.
+    func heroColor(incidentEveryday: Bool) -> Color {
+        switch TrustVerdict.heroSeverity(summary.headerSeverity, auditState: modelNodeAuditState,
+                                         provenanceUnchecked: summary.provenanceState == .unchecked,
+                                         incidentEveryday: incidentEveryday) {
         case .ok:       return teeVerified
         case .advisory: return .orange
         case .failed:   return .red
@@ -50,16 +50,7 @@ extension TrustLadderView {
     var heroTitle: String { verdict.heroTitle }
     var heroSubtitle: String { verdict.heroSubtitle }
 
-    var metaLine: String {
-        guard session.attestationState != .verifying else { return "" }
-        // Under "sending paused" a "verified just now" stamp contradicts the
-        // verdict — the record was fetched, but verification did not pass.
-        var parts = [isPaused ? "could not verify" : summary.timestampText]
-        if let nonce = session.attestation?.modelNonce ?? session.attestation?.gatewayNonce, nonce.count >= 8 {
-            parts.append("nonce \(nonce.prefix(4))…\(nonce.suffix(4))")
-        }
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
+    var metaLine: String { summary.metaLine(verdict: verdict) }
 
     func rerun() {
         timedOut = false
@@ -69,75 +60,50 @@ extension TrustLadderView {
 
     // MARK: chain
 
+    /// Everyday (1B): the ladder, then the one slot under a hairline. Expert: 1.1.1's full spine (the maintainer, pm
+    /// 2026-11-28: the expert view keeps 1.1.1's structure); do not regroup it into near.ai's SDK steps.
     func chainSection(_ proxy: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let everydayJump: (ChainNode) -> Void = { _ in
+            // Up the ladder, not out: flip to expert first, then scroll once its sections exist.
+            rung = .expert
+            DispatchQueue.main.async { withAnimation { proxy.scrollTo("chain", anchor: .top) } }
+        }
+        let expertJump: (ChainNode) -> Void = { node in
+            guard let target = node.jumpTarget ?? node.jumpTitle else { return }
+            withAnimation { proxy.scrollTo(target, anchor: .top) }
+        }
+        return VStack(alignment: .leading, spacing: TrustUi112Layout.footGap) {
             Text("how your words reach \(modelName), sealed to its enclave key")
                 .font(.subheadline).fontWeight(.semibold)
                 .fixedSize(horizontal: false, vertical: true)
-            ChainRailView(nodes: chainNodes, rung: rung, onJump: { node in
-                guard let target = node.jumpTarget ?? node.jumpTitle else { return }
-                if rung == .everyday && node.jumpAtEveryday {
-                    // Up the ladder, not out: flip to expert first, then scroll
-                    // once the target section exists in the tree.
-                    rung = .expert
-                    DispatchQueue.main.async {
-                        withAnimation { proxy.scrollTo(target, anchor: .top) }
-                    }
-                } else {
-                    withAnimation { proxy.scrollTo(target, anchor: .top) }
+            if rung == .everyday {
+                ChainRailView(nodes: everydayChain, rung: rung, onJump: everydayJump)
+                if let foot = verdict.everydayFoot {
+                    Divider()
+                    ChainRailView(nodes: [chainNode(foot)], rung: rung, onJump: everydayJump)
+                        .accessibilityIdentifier("trust.foot.\(foot.id)")
                 }
-            })
+            } else {
+                ChainRailView(nodes: expertChain, rung: rung, onJump: expertJump)
+            }
         }
         .id("chain")
     }
 
-    /// The plaintext→model chain. Two curated shapes disclosed by rung — the
-    /// dispatcher picks. A broken link dims everything downstream in either.
-    var chainNodes: [ChainNode] {
-        rung == .everyday ? everydayChain : expertChain
-    }
-
-    /// Everyday: five nodes a non-technical reader absorbs in one pass.
-    /// Authored by `TrustVerdict`; this only maps onto `ChainNode`.
+    /// `TrustVerdict.everydayLadder`, mapped onto `ChainNode`.
     var everydayChain: [ChainNode] {
-        var nodes = verdict.everydayClaims.map { claim -> ChainNode in
-            ChainNode(
-                id: claim.id,
-                status: claim.status,
-                title: claim.title,
-                detail: claim.detail,
-                jumpTitle: claim.jumpTitle,
-                jumpTarget: claim.jumpTarget,
-                jumpAtEveryday: claim.jumpAtEveryday
-            )
-        }
+        var nodes = verdict.everydayLadder.map(chainNode)
         dimDownstream(&nodes)
         return nodes
     }
 
-
-    /// The everyday audit node — one plain-language claim about what the
-    /// reviewed code does with the UNLOCKED message, closing the gap the chain
-    /// otherwise has: "sealed" covers the message in transit and says nothing
-    /// about what happens after the model's side opens it.
-    ///
-    /// Derived from `verdictClass` ALONE (worst class wins): the reviewer
-    /// already weighed deployed-ON findings into each page's class, so the
-    /// client never re-judges findings at this rung. Same verdict as expert —
-    /// only the reading level drops.
-    /// Worst-verdict rollup for the model node — shared by the everyday audit
-    /// node and the hero (a LEAKS review demotes a green hero to advisory).
-    /// nil = no basis to speak: no attestation, no primary group, or no rows
-    /// whose code reads the unlocked message.
-    var modelNodeAudit: (state: EverydayAuditState?, leaksExposure: String?) {
-        ModelNodeAudit.state(groups: enclaveGroups, hasAttestation: session.attestation != nil,
-                             chatPath: session.trustScope?.chatPath,
-                             runningSources: session.trustScope?.running.map(\.service.source) ?? [],
-                             composeManager: session.trustScope?.composeManager,
-                             listed: session.attestation?.modelCandidates,
-                             listFailed: session.attestation?.modelCandidatesListFailed == true,
-                             listedScopes: session.listedTrustScopes)
+    func chainNode(_ claim: TrustClaim) -> ChainNode {
+        ChainNode(id: claim.id, status: claim.status, title: claim.title, detail: claim.detail,
+                  jumpTitle: claim.jumpTitle, jumpTarget: claim.jumpTarget, jumpAtEveryday: claim.jumpAtEveryday)
     }
+
+    /// Worst-verdict rollup for the model node (the slot and the hero read it); nil = no basis to speak.
+    var modelNodeAudit: (state: EverydayAuditState?, leaksExposure: String?) { TrustHero.modelNodeAudit(session, audit: audit) }
     var modelNodeAuditState: EverydayAuditState? { modelNodeAudit.state }
 
     /// Expert: the full technical spine, built from live session data. Only
@@ -157,7 +123,8 @@ extension TrustLadderView {
         if let key = att?.modelEd25519PubKey {
             nodes.append(ChainNode(id: "target", status: summary.hardwareChecksPending ? .pending : .ok,
                 title: "encryption target · Ed25519 public key",
-                detail: "your device seals this chat to \(modelName)'s public key before it ever leaves \(DeviceNoun.boundary).",
+                detail: "your device seals this chat to \(modelName)'s public key before it ever leaves \(DeviceNoun.boundary)."
+                    + (E2EEVersionCopy.expertLine(version: session.lastSealedE2EEVersion).map { "\n" + $0 } ?? ""),
                 value: "ed25519:\(key.hexString.prefix(12))…",
                 copyValue: key.hexString,
                 everydayTitle: "\(DeviceNoun.subject) locks this chat to \(modelName)",
@@ -202,9 +169,8 @@ extension TrustLadderView {
                 everydayDetail: "confirming \(modelName) holds the key…"))
         }
 
-        // Model-layer YAML pins the exact weights. The quant is read from the
-        // pinned model path, never the served alias — and when the alias
-        // disagrees, the drift is surfaced (amber, informational — not a break).
+        // yaml, drift and source show the running-code comparison's own result, 1.1.1's marks (android PLAN.md §3); since
+        // 1.1.2 (the maintainer 2026-11-24) it never reaches the gate, hero or chip: do not feed these statuses back there.
         if let art = session.modelArtifact {
             let rev = art.revision.map { " @ \($0.prefix(7))" } ?? ""
             nodes.append(ChainNode(id: "yaml", status: .ok,
@@ -223,8 +189,6 @@ extension TrustLadderView {
             }
         }
 
-        // Running images trace to public source (provenance rollup — the
-        // per-image detail lives in the known-code section, coming next pass).
         switch summary.provenanceState {
         case .some(.done):
             nodes.append(ChainNode(id: "source", status: .ok,

@@ -9,6 +9,7 @@
 //  mode it changes are put back.
 //
 
+#if os(iOS)
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
@@ -439,3 +440,5 @@ final class DeviceCheckUITests: XCTestCase {
         }
     }
 }
+
+#endif

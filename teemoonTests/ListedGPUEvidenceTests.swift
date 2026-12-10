@@ -15,13 +15,13 @@ import Testing
 struct ListedGPUEvidenceTests {
 
     static func enclave(_ payload: String?) -> ModelCandidates.Enclave {
-        ModelCandidates.Enclave(instanceID: "i", composeHash: "c", appID: "a", keyProviderID: nil, mrKMS: nil,
+        ModelCandidates.Enclave(instanceID: SendGateRuleTests.iid("i"), composeHash: "c", appID: "a", keyProviderID: nil, mrKMS: nil,
                                 result: .clean, nvidiaPayload: payload)
     }
 
     /// The model leg verified (real NVIDIA answer replayed), then `listed` checked against `listNonce`.
     func gpuVerdict(listed: [String?], listNonce: String?, modelPayload: Bool = true,
-                    service: NRASService? = nil) async throws -> NRASVerification? {
+                    service: NRASService? = nil, readInstance: String? = nil) async throws -> NRASVerification? {
         let fixture = try NRASServiceTests.loadFixture()
         let session = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
                                           nrasService: service ?? fixture.service(response: fixture.responseData))
@@ -31,6 +31,7 @@ struct ListedGPUEvidenceTests {
         record.nvidiaPayload = modelPayload ? fixture.nvidiaPayload : nil
         record.modelNonce = fixture.requestNonce
         record.modelCandidates = ModelCandidates.Listed(enclaves: listed.map(Self.enclave), nonce: listNonce)
+        record.gpuNodeReportJSON = readInstance.map { SendGateRuleTests.readReport($0) }
         session.verifyGPU(for: record)
         await session.nrasTask?.value
         return session.gpuAttestation
@@ -46,12 +47,34 @@ struct ListedGPUEvidenceTests {
         let verdict = try await gpuVerdict(listed: [f.nvidiaPayload, f.nvidiaPayload], listNonce: String(repeating: "00", count: 32))
         #expect(verdict?.isHardFailure == true, "\(String(describing: verdict))")
         // Audit 1.1.1 A10: the rejection names the listed enclave, in the GPU row and in the reason line.
-        #expect(verdict?.reason == "another enclave near.ai lists for this model failed verification.")
+        #expect(verdict?.reason == "an enclave near.ai lists for this model failed verification.")
         let s = ModelCandidatesGateTests.session(ModelCandidatesGateTests.listed([.clean, .clean]))
         s.gpuAttestation = verdict
-        #expect(s.e2eeDegradedReason == "another enclave near.ai lists for this model failed verification.")
+        #expect(s.e2eeDegradedReason == "an enclave near.ai lists for this model failed verification.")
         s.gpuAttestation = .failed("NVIDIA rejected the evidence")
         #expect(s.e2eeDegradedReason == "nvidia gpu attestation failed verification.", "the read enclave's own line is unchanged")
+    }
+
+    /// Audit trust1d: the read enclave's own listed entry is the read enclave: NVIDIA rejecting its evidence reads the
+    /// read enclave's GPU line, never "another enclave", in the reason, the GPU row and the evidence line.
+    @Test func theReadEnclavesListedEvidenceRejectedReadsItsOwnLine() async throws {
+        let f = try NRASServiceTests.loadFixture()
+        let badNonce = String(repeating: "00", count: 32)
+        let nvidia = await f.service(response: f.responseData).verify(payloadJSON: f.nvidiaPayload, expectedNonceHex: badNonce)
+        let verdict = try #require(try await gpuVerdict(listed: [f.nvidiaPayload], listNonce: badNonce, readInstance: SendGateRuleTests.iid("i")))
+        #expect(verdict == nvidia, "the read enclave's verdict, as its own leg gives it")
+        let s = ModelCandidatesGateTests.session(ModelCandidatesGateTests.listed([.clean]))
+        s.gpuAttestation = verdict
+        #expect(s.e2eeDegradedReason == "nvidia gpu attestation failed verification.")
+        let summary = AttestationSummary(
+            attestation: .preview, state: .degraded, timedOut: false, provider: .nearAI,
+            lastRequestUsedE2EE: true, lastE2EEFailReason: nil, verifiedResponseCount: 0, mismatchedResponseCount: 0,
+            attestationFetchFailed: false, nrasVerification: verdict)
+        for line in [verdict.reason, summary.gpuRowDetail, summary.nrasDetail, summary.nrasEvidence] {
+            #expect(line?.contains("another enclave") != true, "\(line ?? "nil")")
+        }
+        let other = try #require(try await gpuVerdict(listed: [f.nvidiaPayload], listNonce: badNonce, readInstance: SendGateRuleTests.iid("j")))
+        #expect(other.reason == "an enclave near.ai lists for this model failed verification.", "another instance keeps A10")
     }
 
     /// Audit 1.1.1 A10: 976543da stored a listed enclave's NVIDIA rejection as the A10 line alone, so NVIDIA's own
@@ -62,7 +85,7 @@ struct ListedGPUEvidenceTests {
         let nvidia = await f.service(response: f.responseData).verify(payloadJSON: f.nvidiaPayload, expectedNonceHex: badNonce)
         let nvidiaReason = try #require(nvidia.reason)
         #expect(nvidia.isHardFailure, "\(nvidia)")
-        let a10 = "another enclave near.ai lists for this model failed verification."
+        let a10 = "an enclave near.ai lists for this model failed verification."
         let verdict = try #require(try await gpuVerdict(listed: [f.nvidiaPayload], listNonce: badNonce))
         #expect(verdict.isHardFailure)
         #expect(verdict.reason == a10, "the verdict's reason stays the A10 line")

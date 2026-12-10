@@ -37,15 +37,9 @@ struct FableAuditBlock: View {
     /// know) ⇒ no badge, neutral treatment — never a guessed one.
     var verdictClass: AuditIndex.VerdictClass? = nil
 
-    private var badgeColor: Color {
-        switch verdictClass {
-        case .privateReview:      return teeVerified
-        case .leaks:              return .red
-        case .compromisable:      return .orange
-        case .qualifiedPass:      return .teal
-        case .inconclusive, nil:  return .gray
-        }
-    }
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+    private var t: ColorTokens { theme.tokens(for: colorScheme) }
 
     /// The verdict with its inline markdown resolved — live verdict lines
     /// carry `**bold**` and backticks, and a plain `Text(String)` renders the
@@ -60,11 +54,11 @@ struct FableAuditBlock: View {
     }
 
     private var glyph: some View {
-        Image(systemName: "doc.text.magnifyingglass").font(.callout).foregroundStyle(.orange)
+        Image(systemName: "doc.text.magnifyingglass").font(.callout).foregroundStyle(ExpertColors.auditGlyph(t).color)
     }
 
-    private var arrow: some View {
-        Image(systemName: "arrow.up.right").font(.caption2).foregroundStyle(.orange)
+    private var chevron: some View {
+        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(ExpertColors.auditTrailing(t).color)
     }
 
     var body: some View {
@@ -74,28 +68,25 @@ struct FableAuditBlock: View {
             HStack(spacing: 9) {
                 if !inline { glyph }
                 VStack(alignment: .leading, spacing: 1) {
-                    // Wraps whole pieces: an HStack hyphenated "au-dit" and the badge at accessibility sizes.
+                    // Wraps whole pieces: an HStack hyphenated "au-dit" and the verdict at accessibility sizes.
                     FlowLayout(spacing: 6) {
                         if inline { glyph }
                         Text(title).font(.caption).fontWeight(.semibold)
                             .foregroundStyle(.primary)
                         if let cls = verdictClass {
-                            Text(cls.label)
-                                .font(.caption2.weight(.bold))
-                                .textCase(.uppercase)
-                                .padding(.horizontal, 6).padding(.vertical, 1.5)
-                                .background(badgeColor.opacity(0.16), in: Capsule())
-                                .foregroundStyle(badgeColor)
+                            // An ink word after a dot in its trust hue (q14 "B"): no filled badge, no hue as text.
+                            HStack(spacing: 5) {
+                                Circle().fill(ExpertColors.verdictDot(t, cls).color).frame(width: 7, height: 7)
+                                Text(cls.label)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(ExpertColors.verdictText(t, cls).color)
+                            }
                         }
-                        if inline { arrow }
+                        if inline { chevron }
                     }
                     if let attr = verdictAttr {
-                        // The reviewer's conclusion replaces the fixed subtitle
-                        // — boilerplate must never outrank the verdict. Clipped
-                        // to three lines (live verdicts run past 500 chars);
-                        // the full wording is the tap away this block already
-                        // is. Clipping may not soften: the class badge above
-                        // survives any truncation.
+                        // The reviewer's conclusion replaces the fixed subtitle — boilerplate must never outrank the
+                        // verdict. Clipped to three lines; the full wording is the tap away this block already is.
                         Text(attr)
                             .font(.caption2)
                             .foregroundStyle(.primary)
@@ -110,15 +101,38 @@ struct FableAuditBlock: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if !inline { arrow }
+                if !inline { chevron }
             }
-            .padding(.horizontal, 11).padding(.vertical, 8)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Color.orange.opacity(0.22), lineWidth: 0.5))
+            // A borderless row under a hairline (q14 "B"), not a peach card with an orange arrow.
+            .overlay(alignment: .top) { Rectangle().fill(t.separator.color).frame(height: 1 / 3) }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(.top, 3)
     }
+}
+
+/// Every colour the expert rows draw (the audit block, the exposure caption), so ExpertColorsContrastTests reads what
+/// the screen draws: text 4.5:1, glyphs 3:1 on the evidence card. the maintainer's pick "B" (q14, pm 2026-11-29; android
+/// e24d64ea): the verdict is an ink word after a dot in its trust hue (private = ok, qualified pass = warning, leaks and
+/// compromisable = red, inconclusive and unknown = ink2); the exposure a plain ink2 caption; the audit a borderless row.
+enum ExpertColors {
+    static func role(_ t: ColorTokens, _ c: AuditIndex.VerdictClass?) -> LiftRGB {
+        switch c {
+        case .privateReview: t.ok
+        case .qualifiedPass: t.warning
+        case .leaks, .compromisable: t.red
+        case .inconclusive, nil: t.ink2
+        }
+    }
+    static func verdictText(_ t: ColorTokens, _ c: AuditIndex.VerdictClass?) -> LiftRGB { t.ink }
+    static func verdictDot(_ t: ColorTokens, _ c: AuditIndex.VerdictClass?) -> LiftRGB { role(t, c) }
+    static func exposureText(_ t: ColorTokens) -> LiftRGB { t.ink2 }
+    static func exposureGlyph(_ t: ColorTokens) -> LiftRGB { t.ink2 }
+    static func auditGlyph(_ t: ColorTokens) -> LiftRGB { t.ink2 }
+    static func auditTrailing(_ t: ColorTokens) -> LiftRGB { t.ink3 }
+    /// The evidence card these sit on: white in light, the sheet's #2C2C2E in dark.
+    static func card(_ t: ColorTokens) -> LiftRGB { t.raised }
 }

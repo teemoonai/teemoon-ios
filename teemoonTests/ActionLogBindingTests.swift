@@ -121,6 +121,29 @@ struct ActionLogBindingTests {
         #expect(BootLogReplay.check(entries: nil, nodeRTMR3: node.rtmr3, appCompose: compose, osImageHash: f.osImageHash) == .absent)
     }
 
+    /// trust1e (audit): the instance id is the replayed RTMR3 instance-id event (dstack's), never info.instance_id. A log
+    /// that doesn't replay to the quote, an event whose payload doesn't hash to its digest, or no event is no id.
+    @Test func theInstanceIDIsTheReplayedInstanceIDEvent() throws {
+        guard let f = try Self.fixture() else { return }
+        let entries = try #require(BootLogReplay.entries(from: f.tcb["event_log"]))
+        let node = try #require(TDReport(quote: f.nodeQuote))
+        let info = f.report["info"] as! [String: Any]
+        let id = try #require(BootLogReplay.instanceID(entries: entries, nodeRTMR3: node.rtmr3))
+        #expect(id == info["instance_id"] as? String)
+        #expect(BootLogReplay.instanceID(info: info, nodeQuoteHex: f.report["intel_quote"] as? String) == id)
+        var other = node.rtmr3; other[0] ^= 1
+        #expect(BootLogReplay.instanceID(entries: entries, nodeRTMR3: other) == nil, "a log that doesn't replay names no one")
+        let at = try #require(entries.lastIndex { $0.imr == 3 && $0.event == "instance-id" })
+        var forged = entries
+        var payload = entries[at].payload; payload[0] ^= 1
+        forged[at] = .init(imr: 3, eventType: entries[at].eventType, digest: entries[at].digest, event: "instance-id", payload: payload)
+        #expect(BootLogReplay.instanceID(entries: forged, nodeRTMR3: node.rtmr3) == nil, "a payload its digest doesn't commit to")
+        var without = entries; without.remove(at: at)
+        #expect(BootLogReplay.instanceID(entries: without, nodeRTMR3: BootLogReplay.replay(without)) == nil, "no instance-id event")
+        #expect(BootLogReplay.instanceID(entries: nil, nodeRTMR3: node.rtmr3) == nil)
+        #expect(BootLogReplay.instanceID(info: info, nodeQuoteHex: nil) == nil, "no node quote: no id")
+    }
+
     @Test func imrAndEventTypeMayArriveAsStrings() {
         let rows: [[String: Any]] = [["imr": "3", "event_type": "134217729", "digest": String(repeating: "00", count: 48),
                                       "event": "x", "event_payload": ""]]
@@ -462,9 +485,19 @@ struct TrustScopeLineTests {
         #expect(TrustScopeText.actionLogLine(.mismatch(.nonce)) == .init(text: "action log doesn't match its quote. do not trust.",
                                                                        detail: "the quote answers a different request.", tone: .broken))
         #expect(TrustScopeText.actionLogLine(nil) == nil)
-        #expect(TrustScopeText.bootLogLine(.matches)?.tone == .proven && TrustScopeText.bootLogLine(.absent)?.tone == .caution)
+        #expect(TrustScopeText.bootLogLine(.matches)?.tone == .proven && TrustScopeText.bootLogLine(.absent)?.tone == .broken)
         #expect(TrustScopeText.bootLogLine(.mismatch(.rtmr3))?.text == "boot event log doesn't match the quote. do not trust.")
         #expect(TrustScopeText.osImageSuffix(.matches) == " · in the quote ✓" && TrustScopeText.osImageSuffix(.absent).isEmpty)
+    }
+
+    /// 1.1.2 (audit trust1c): no boot log blocks the send (0788e2a4), so its expert row reads broken, never caution.
+    /// The row's tone follows the gate: broken exactly when that boot result breaks the trust scope. Wording unchanged.
+    @Test func aBootLogRowReadsBrokenExactlyWhenItBlocks() {
+        for boot: BootLogReplay.Result in [.matches, .absent, .mismatch(.rtmr3)] {
+            let line = TrustScopeText.bootLogLine(boot)
+            #expect((line?.tone == .broken) == TrustScope(binding: .bound, boot: boot).hardBreak, "\(boot)")
+        }
+        #expect(TrustScopeText.bootLogLine(.absent)?.text == TrustScopeText.bootLogAbsent)
     }
 
     @Test func theComposeManagerLineNamesWhatRuns() {

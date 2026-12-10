@@ -120,8 +120,12 @@ enum ProductE2E {
         // `TEST_RUNNER_UITEST_NO_HOST_KEYS=1` on xcodebuild: the app sees no
         // host key files, as on the GitHub runner. Forwarded, and no keys
         // are staged into the container either.
-        let noHostKeys = ProcessInfo.processInfo.environment["UITEST_NO_HOST_KEYS"] == "1"
+        // Host keys spend real money: staged and read only with TEEMOON_LIVE=1 (TEST_RUNNER_TEEMOON_LIVE=1).
+        let runnerEnv = ProcessInfo.processInfo.environment
+        let live = runnerEnv["TEEMOON_LIVE"] == "1"
+        let noHostKeys = !live || runnerEnv["UITEST_NO_HOST_KEYS"] == "1"
         if noHostKeys { env["UITEST_NO_HOST_KEYS"] = "1" }
+        if live { env["TEEMOON_LIVE"] = "1" }
         // Path only — never the key. `SIMULATOR_*` can be stripped from
         // launchEnvironment; `TEEMOON_HOST_HOME` is ours.
         if !noHostKeys, let home = runnerHostHome() {
@@ -179,7 +183,7 @@ enum ProductE2E {
     static func confirmSendIfAsked(_ app: XCUIApplication) {
         let alert = app.alerts.firstMatch
         guard alert.waitForExistence(timeout: 3) else { return }
-        for title in ["send without encryption", "send anyway (still encrypted)", "send anyway"] {
+        for title in ["send without encryption", "send anyway"] {
             let button = alert.buttons[title]
             if button.exists { button.tap(); return }
         }

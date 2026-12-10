@@ -83,7 +83,7 @@ struct NodeEgressSection: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(f.qualifier.map { "\(f.source) · \($0)" } ?? f.source)
                         .font(.caption2.monospaced())
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)

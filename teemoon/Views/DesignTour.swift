@@ -174,6 +174,7 @@ enum DesignTour: String {
             let session = previewSession(store: store)
             var record = session.attestation ?? .preview
             record.modelCandidates = ModelCandidates.Listed(enclaves: [enclave("listed-1"), enclave("listed-2")])
+            record.gpuNodeReportJSON = readReport("listed-1")   // the read enclave is listed
             session.attestation = record
             let quote = DCAPVerification.verified(tcbStatus: .upToDate, mrConfigIdHex: "01", reportDataHex: "")
             session.dcapVerification?.listed = [quote, quote]
@@ -181,8 +182,25 @@ enum DesignTour: String {
             return session
         }
 
+        /// The id a boot log carries for a tour label (hex of its bytes), as `ModelCandidates.enclaves` names an entry.
+        static func instanceID(_ label: String) -> String { Data(label.utf8).hexString }
+
+        /// A read report whose RTMR3 instance-id event replays to its quote: the read enclave named as dstack names it.
+        static func readReport(_ label: String) -> Data {
+            let payload = Data(label.utf8), type: UInt32 = 134_217_729
+            let digest = BootLogReplay.digest(of: .init(imr: 3, eventType: type, digest: Data(), event: "instance-id", payload: payload))
+            var body = Data(count: 584)
+            body.replaceSubrange(472..<520, with: BootLogReplay.replay([.init(imr: 3, eventType: type, digest: digest,
+                                                                               event: "instance-id", payload: payload)]))
+            let row: [String: Any] = ["imr": 3, "event_type": Int(type), "digest": digest.hexString, "event": "instance-id",
+                                      "event_payload": payload.hexString]
+            let report: [String: Any] = ["intel_quote": (Data(count: 48) + body).hexString,
+                                         "info": ["instance_id": instanceID(label), "tcb_info": ["event_log": [row]]]]
+            return (try? JSONSerialization.data(withJSONObject: report)) ?? Data()
+        }
+
         static func enclave(_ id: String) -> ModelCandidates.Enclave {
-            ModelCandidates.Enclave(instanceID: id, composeHash: String(repeating: "3a", count: 32), appID: "app-\(id)",
+            ModelCandidates.Enclave(instanceID: instanceID(id), composeHash: String(repeating: "3a", count: 32), appID: "app-\(id)",
                                     keyProviderID: nil, mrKMS: nil, result: .clean, nvidiaPayload: "{}")
         }
 
@@ -229,7 +247,9 @@ enum DesignTour: String {
             }
             let suite = "ai.teemoon.designtour.sealed"
             UserDefaults().removePersistentDomain(forName: suite)
-            let sealed = SealedModels(defaults: UserDefaults(suiteName: suite) ?? .standard)
+            let file = ProtectedFile(url: FileManager.default.temporaryDirectory.appending(path: "\(suite).json"))
+            file.remove()
+            let sealed = SealedModels(defaults: UserDefaults(suiteName: suite) ?? .standard, file: file)
             sealed.arm(model)
             return ConfidentialSession(providers: store, sealedModels: sealed)
         }

@@ -226,11 +226,11 @@ struct E2EEPeerTests {
 
         // Client encrypts a message.
         let original = "Hello from the client!"
-        let encryptedHex = try session.encrypt(original)
+        let encryptedHex = try session.encrypt(original, field: .messagesContent)
 
         // Model decrypts using its X25519 private key.
         let wireData = try Data(hexString: encryptedHex)
-        let decrypted = try E2EEEnvelope.open(wireFormat: wireData, privateKey: modelXPrivate)
+        let decrypted = try E2EEEnvelope.open(wireFormat: wireData, privateKey: modelXPrivate, authenticating: session.requestAAD.field(.messagesContent))
         #expect(String(data: decrypted, encoding: .utf8) == original)
     }
 
@@ -258,7 +258,7 @@ struct E2EEPeerTests {
         let h = session.headers
 
         #expect(h["X-Signing-Algo"] == "ed25519")
-        #expect(h["X-Encryption-Version"] == "2")
+        #expect(h["X-Encryption-Version"] == "3")
         #expect(h["X-Client-Pub-Key"]?.count == 64) // 32 bytes hex
         #expect(h["X-Model-Pub-Key"]?.count == 64)
     }
@@ -301,11 +301,11 @@ struct RequestBodyEncryptionTests {
 
         // Decrypt and verify.
         let sysWire = try Data(hexString: encSystem)
-        let sysPlain = try E2EEEnvelope.open(wireFormat: sysWire, privateKey: modelXPrivate)
+        let sysPlain = try E2EEEnvelope.open(wireFormat: sysWire, privateKey: modelXPrivate, authenticating: session.requestAAD.field(.messagesContent))
         #expect(String(data: sysPlain, encoding: .utf8) == "You are helpful.")
 
         let userWire = try Data(hexString: encUser)
-        let userPlain = try E2EEEnvelope.open(wireFormat: userWire, privateKey: modelXPrivate)
+        let userPlain = try E2EEEnvelope.open(wireFormat: userWire, privateKey: modelXPrivate, authenticating: session.requestAAD.field(.messagesContent))
         #expect(String(data: userPlain, encoding: .utf8) == "What is 2+2?")
     }
 
@@ -328,7 +328,7 @@ struct RequestBodyEncryptionTests {
         #expect(!raw.contains("What is in this picture"), "the text part went out in the clear")
         let msgs = try #require((try JSONSerialization.jsonObject(with: sealed) as? [String: Any])?["messages"] as? [[String: Any]])
         let hex = try #require(msgs[0]["content"] as? String, "an array content must become one sealed string")
-        let opened = try E2EEEnvelope.open(wireFormat: try Data(hexString: hex), privateKey: modelXPrivate)
+        let opened = try E2EEEnvelope.open(wireFormat: try Data(hexString: hex), privateKey: modelXPrivate, authenticating: session.requestAAD.field(.messagesContent))
         let back = try #require(try JSONSerialization.jsonObject(with: opened) as? [[String: Any]])
         #expect(back.count == 2)
         #expect(back[0]["text"] as? String == "What is in this picture?")
@@ -414,7 +414,7 @@ struct RequestBodyEncryptionTests {
 
         // All encrypted fields should be decryptable.
         let toolWire = try Data(hexString: toolEnc)
-        let toolPlain = try E2EEEnvelope.open(wireFormat: toolWire, privateKey: modelXPrivate)
+        let toolPlain = try E2EEEnvelope.open(wireFormat: toolWire, privateKey: modelXPrivate, authenticating: session.requestAAD.field(.messagesContent))
         #expect(String(data: toolPlain, encoding: .utf8) == "SOURCE weather.com | https://weather.com\nSunny, 72F")
     }
 }
@@ -560,7 +560,7 @@ struct E2EEStreamingTests {
         for msg in encMsgs {
             let encContent = msg["content"] as! String
             let wire = try Data(hexString: encContent)
-            let plain = try E2EEEnvelope.open(wireFormat: wire, privateKey: modelXPrivate)
+            let plain = try E2EEEnvelope.open(wireFormat: wire, privateKey: modelXPrivate, authenticating: session.requestAAD.field(.messagesContent))
             #expect(!String(data: plain, encoding: .utf8)!.isEmpty)
         }
 
@@ -658,13 +658,15 @@ struct E2EEFollowUpTests {
         let msgs = encJSON["messages"] as! [[String: Any]]
         let systemPlain = try E2EEEnvelope.open(
             wireFormat: Data(hexString: msgs[0]["content"] as! String),
-            privateKey: modelXPrivate
+            privateKey: modelXPrivate,
+            authenticating: session.requestAAD.field(.messagesContent)
         )
         #expect(String(data: systemPlain, encoding: .utf8) == "You are helpful.")
 
         let toolResultPlain = try E2EEEnvelope.open(
             wireFormat: Data(hexString: msgs[3]["content"] as! String),
-            privateKey: modelXPrivate
+            privateKey: modelXPrivate,
+            authenticating: session.requestAAD.field(.messagesContent)
         )
         #expect(String(data: toolResultPlain, encoding: .utf8) == "Tokyo: Sunny, 25°C, humidity 40%")
 
@@ -785,12 +787,14 @@ struct ToolCallEncryptionTests {
 
         // They should be decryptable.
         let namePlain = try E2EEEnvelope.open(
-            wireFormat: Data(hexString: encName), privateKey: modelXPrivate
+            wireFormat: Data(hexString: encName), privateKey: modelXPrivate,
+            authenticating: session.requestAAD.field(.toolCallName)
         )
         #expect(String(data: namePlain, encoding: .utf8) == "brave_search")
 
         let argsPlain = try E2EEEnvelope.open(
-            wireFormat: Data(hexString: encArgs), privateKey: modelXPrivate
+            wireFormat: Data(hexString: encArgs), privateKey: modelXPrivate,
+            authenticating: session.requestAAD.field(.toolCallArguments)
         )
         #expect(String(data: argsPlain, encoding: .utf8) == "{\"query\":\"weather today\"}")
     }
@@ -825,7 +829,8 @@ struct ToolCallEncryptionTests {
         #expect(encName != "brave_search")
 
         let namePlain = try E2EEEnvelope.open(
-            wireFormat: Data(hexString: encName), privateKey: modelXPrivate
+            wireFormat: Data(hexString: encName), privateKey: modelXPrivate,
+            authenticating: session.requestAAD.field(.toolName)
         )
         #expect(String(data: namePlain, encoding: .utf8) == "brave_search")
     }

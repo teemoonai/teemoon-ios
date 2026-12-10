@@ -27,7 +27,9 @@ struct TeemoonApp: App {
     /// Diagnostics only: `TEEMOON_NATIVE_LOG=1` in the launch environment
     /// redirects stderr — where LiteRT's native runtime logs — to
     /// Documents/native.log, so a device run can be read back afterwards.
+    /// Never in a store build: the file takes ALL of stderr, which can carry anything (pm 2026-12-08).
     private static func captureNativeLogIfAsked() {
+        #if DEBUG || TEEMOON_FRAME_LOG
         guard ProcessInfo.processInfo.environment["TEEMOON_NATIVE_LOG"] == "1" else { return }
         let url = URL.documentsDirectory.appending(component: "native.log")
         _ = freopen(url.path, "a", stderr)
@@ -37,11 +39,14 @@ struct TeemoonApp: App {
         try? log.setResourceValues(values)
         setvbuf(stderr, nil, _IONBF, 0)
         fputs("=== launch \(Date()) ===\n", stderr)
+        #endif
     }
 
     init() {
         // First: the shared URL cache stores nothing, ever. See SharedURLCache.
         SharedURLCache.disable()
+        // Before any view: the themes' bundled fonts (not Info.plist UIAppFonts, which the Mac ignores).
+        ThemeFont.registerBundled()
         Self.captureNativeLogIfAsked()
         // No import flow is open yet: a staged export left here was left by a crash.
         ImportStaging.app.sweep()
@@ -60,12 +65,10 @@ struct TeemoonApp: App {
         if !ProcessInfo.processInfo.arguments.contains("--uitesting") {
             MainThreadHangReporter.startIfRequested()
         }
-        // A harness must be able to wear the user's configuration: the
-        // developer-mode debug panel changes the hand-off layout, and a gate
-        // that runs with it OFF verifies a different app than the phone runs.
-        if ProcessInfo.processInfo.arguments.contains("--uitesting"),
-           ProcessInfo.processInfo.environment["UITEST_DEVELOPER_MODE"] == "1" {
-            UserDefaults.standard.set(true, forKey: "developerModeEnabled")
+        // A harness wears exactly the developer mode it asks for: never keep one a previous run left on the simulator.
+        if ProcessInfo.processInfo.arguments.contains("--uitesting") {
+            UserDefaults.standard.set(ProcessInfo.processInfo.environment["UITEST_DEVELOPER_MODE"] == "1",
+                                      forKey: "developerModeEnabled")
         }
         // A device launch that has to look like a first install. Deleting the
         // app clears its container, but iOS keeps its keychain, so the keys
@@ -157,6 +160,7 @@ struct TeemoonApp: App {
         NetworkPathObserver.shared.addChangeHandler { mobileData, constrained in
             LocalModelDownloader.shared.pathChanged(isMobileData: mobileData, isConstrained: constrained)
         }
+        NetworkPathObserver.shared.addReturnHandler { [weak session] in session?.refetchUnavailable() }
         // A copied debug card masks every key the app holds and every custom auth header name.
         DebugHeaderRedaction.storedSecrets = { [weak store, weak settings] in
             guard Foundation.Thread.isMainThread else { return [] }
@@ -213,6 +217,7 @@ struct TeemoonApp: App {
                     fatalError("Could not copy the real store for a UI test: \(error)")
                 }
             }
+            if let orphaned = UITestStoreSeeding.orphanedStoreIfRequested() { return orphaned }
             let ephemeral = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
             do {
                 let container = try ModelContainer(for: schema, configurations: ephemeral)
@@ -244,7 +249,7 @@ struct TeemoonApp: App {
             // faith. SchemaMigrationFixtureTests pins that pre-plan stores
             // open here unchanged.
             container = try ModelContainer(
-                for: Schema(versionedSchema: TeemoonSchemaV3.self),
+                for: Schema(versionedSchema: TeemoonSchemaV4.self),
                 migrationPlan: TeemoonMigrationPlan.self,
                 configurations: configuration)
         } catch {
@@ -269,6 +274,7 @@ struct TeemoonApp: App {
         // store. Keep it out of iCloud/iTunes backups and encrypt it at rest so
         // chat history can't be recovered from a device backup or a lost/locked
         // device.
+        StoreLocation.app().storeOpened(at: configuration.url)
         TeemoonApp.hardenConversationStore(at: configuration.url)
         TeemoonApp.imageSaveObserver = TeemoonApp.hardenAfterImageSaves(storeAt: configuration.url)
         // The URL is recorded, NOT used to build the search index here.
@@ -460,6 +466,7 @@ struct TeemoonApp: App {
         // started over once a scene is on screen — see `scenePhaseChanged`.
         .onChange(of: scenePhase, initial: true) { _, phase in
             LocalModelDownloader.shared.scenePhaseChanged(isActive: phase == .active)
+            if phase == .active { confidentialSession.refetchUnavailable() }
             // The phone turn is abandoned in the background; a swipe-away then is not an OS kill.
             if phase == .background { PhoneImageMemory.KillStore.shared.ended() }
             // Launch (`initial: true`) and every return: backgrounding evicts
@@ -680,9 +687,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var becameMainObserver: (any NSObjectProtocol)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // TEEMOON IS A DARK APP, AND macOS HAS TO BE TOLD SEPARATELY.
+        // THE MAC IS STILL A DARK APP. iOS has Lift and the mode setting (1.1.2); the Mac has neither, so it pins
+        // dark here. Do not drop this until the Mac has its own light design.
         //
-        // Info.plist sets `UIUserInterfaceStyle: Dark`, and the comment there is
+        // Info.plist used to set `UIUserInterfaceStyle: Dark`, and the comment there was
         // emphatic about why: light mode "was never designed, only inherited" —
         // the ML tokens are black-first, every design card is drawn dark, and the
         // default `monochrome` tint resolves to BLACK, which turned the Where chip

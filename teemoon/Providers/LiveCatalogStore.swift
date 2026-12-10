@@ -49,7 +49,7 @@ final class LiveCatalogStore {
 
     /// A server, plus whose list it is. A keyed catalogue can differ per
     /// account (Fireworks lists what the key is entitled to), so those entries
-    /// are scoped by a hash of the key — never the key itself.
+    /// are scoped by a hash of the key — never the key itself, and never in a file name.
     struct Key: Hashable {
         let endpoint: String
         let scope: String
@@ -59,6 +59,11 @@ final class LiveCatalogStore {
     private var entries: [Key: Entry] = [:]
     private var loaded: Set<Key> = []
     private var inFlight: [Key: Task<[KnownModel]?, Never>] = [:]
+    private var renamedOldFiles = false
+    /// Saved lists decoded by this store. The chat's body reads the store per draw; this must not grow with draws.
+    private(set) var listsDecoded = 0
+    /// Every file is in `entries` once set; `record` and `forget` keep them in step. Never re-scan per read.
+    private var scannedAll = false
 
     /// Test seam; production lists through `ModelCatalog.liveCatalog`.
     var list: (EndpointModelCatalog.Source, URL, String, String?) async -> EndpointModelCatalog.ProbeResult = {
@@ -189,6 +194,17 @@ final class LiveCatalogStore {
         }
     }
 
+    /// Drops the lists a key fetched for this server, when that key is deleted. Public lists stay: near.ai's
+    /// saved tiers are what label an unseen third-party id offline.
+    func forgetAccount(endpoint: String) {
+        let target = Provider.presetMatchKey(endpoint)
+        loadAll()
+        for key in entries.keys where key.endpoint == target && key.scope != "public" {
+            entries[key] = nil
+            if let url = fileURL(for: key) { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+
     /// near.ai tiers from the saved lists, so a cold launch labels rows from
     /// what near.ai said rather than from the id guess.
     func seedNearAITiers() {
@@ -228,7 +244,8 @@ final class LiveCatalogStore {
     }
 
     private func entry(_ key: Key) -> Entry? {
-        if !loaded.contains(key) {
+        renameOldFiles()
+        if !loaded.contains(key), !scannedAll {
             loaded.insert(key)
             entries[key] = read(at: key)
         }
@@ -236,6 +253,9 @@ final class LiveCatalogStore {
     }
 
     private func loadAll() {
+        renameOldFiles()
+        guard !scannedAll else { return }
+        scannedAll = true
         guard let directory,
               let files = try? FileManager.default.contentsOfDirectory(
                 at: directory, includingPropertiesForKeys: nil) else { return }
@@ -249,6 +269,7 @@ final class LiveCatalogStore {
     }
 
     private func decode(_ data: Data) -> Entry? {
+        listsDecoded += 1
         guard var entry = try? JSONDecoder().decode(Entry.self, from: data),
               entry.serves else { return nil }
         // Badges age even while the copy sits on disk, and a near.ai row's
@@ -268,9 +289,11 @@ final class LiveCatalogStore {
         return entry
     }
 
+    /// The server's file holds one account's list; another key's is not this one's.
     private func read(at key: Key) -> Entry? {
-        guard let url = fileURL(for: key), let data = try? Data(contentsOf: url) else { return nil }
-        return decode(data)
+        guard let url = fileURL(for: key), let data = try? Data(contentsOf: url),
+              let entry = decode(data), entry.endpoint == key.endpoint, entry.scope == key.scope else { return nil }
+        return entry
     }
 
     private func write(_ entry: Entry, at key: Key) {
@@ -288,16 +311,33 @@ final class LiveCatalogStore {
     }
 
     /// One account's list replaces another's; two keys' entitlements must not
-    /// stack up as one catalogue.
+    /// stack up as one catalogue. They share the server's file, which the caller rewrites.
     private func pruneOtherScopes(of key: Key) {
         loadAll()
         for other in entries.keys where other.endpoint == key.endpoint && other.scope != key.scope {
             entries[other] = nil
-            if let url = fileURL(for: other) { try? FileManager.default.removeItem(at: url) }
         }
     }
 
+    /// Named by the server alone: a name derived from the key would outlive the key.
     private func fileURL(for key: Key) -> URL? {
-        directory?.appendingPathComponent(Self.hex(key.endpoint + "|" + key.scope) + ".json")
+        directory?.appendingPathComponent(Self.hex(key.endpoint) + ".json")
+    }
+
+    /// Lists saved before 1.1.1 were named hex(endpoint|scope). Once per store: a readable one moves to its
+    /// server's name (offline counts survive the upgrade), any other is deleted. Unreadable files are left.
+    private func renameOldFiles() {
+        guard !renamedOldFiles, let directory else { return }
+        renamedOldFiles = true
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+        for file in files where file.pathExtension == "json" {
+            guard let data = try? Data(contentsOf: file),
+                  let raw = try? JSONDecoder().decode(Entry.self, from: data),
+                  let target = fileURL(for: Key(endpoint: raw.endpoint, scope: raw.scope)),
+                  target.lastPathComponent != file.lastPathComponent else { continue }
+            if raw.serves, !fm.fileExists(atPath: target.path), (try? fm.moveItem(at: file, to: target)) != nil { continue }
+            try? fm.removeItem(at: file)
+        }
     }
 }

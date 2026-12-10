@@ -85,8 +85,8 @@ import SwiftUI
         EvidenceCard(
             title: "disclosed limits",
             subtitle: "what this build does not do — named, not hidden.") {
-            limitRow("gateway domain — standard WebPKI only",
-                     "the completions.near.ai domain is not certificate-pinned; a mis-issued public cert would be accepted.")
+            limitRow("gateway — pinned only once attested",
+                     "your chats to near.ai's gateway are pinned to the key the gateway's attestation binds. near.ai's attestation requests, model and enclave lists, the key check, and a send after \"send anyway\" use standard WebPKI.")
             limitRow("no oblivious-HTTP relay",
                      "requests are not routed through a third-party OHTTP relay, so near.ai's gateway can correlate requests to your source address.")
             limitRow("metadata visible",
@@ -579,3 +579,37 @@ private func previewRecipeGroup(_ verification: ModelLayerVerification?,
 }
 
 
+
+// MARK: - 1.1.2 trust UI (3A / Q1)
+
+/// The live 6–8 november incident record, or one long past its warning (`afterWarning`): Q1's expert-only row.
+@MainActor func previewIncidentAudit(afterWarning: Bool = false, open: Bool = false) -> AuditIndex {
+    let incident = AuditIndex.Incident(
+        status: open ? "open" : "closed",
+        summary: "Between 6 and 8 November 2026, an attacker ran code inside one near.ai server through a flaw in its SGLang engine and could see requests in progress there, encrypted ones included; near.ai says it is fixed.",
+        scope: [.init(kind: "provider", id: "nearai")],
+        window: afterWarning ? .init(from: "2026-10-06", to: "2026-10-08") : .init(from: "2026-11-06", to: open ? nil : "2026-11-08"),
+        sources: nil)
+    var index = AuditIndex.Index(schema: 1, images: [:], sources: nil, projects: nil, tagAudits: nil, manifests: [:],
+                                 measured: [], os: nil, verdicts: nil)
+    index.incidents = .init(records: ["incidents/2026-11-06-nearai-sglang.md": incident])
+    return AuditIndex(fixedIndex: index, loadedAt: Date())
+}
+
+#Preview("ladder · incident") {
+    let store = previewStore()
+    return NavigationStack {
+        TrustLadderView(audit: previewIncidentAudit())
+            .environment(previewSession(store: store))
+            .environment(store)
+    }
+}
+
+#Preview("ladder · expert · incident after warning") {
+    let store = previewStore()
+    return NavigationStack {
+        TrustLadderView(initialRung: .expert, initialScroll: "incidents", audit: previewIncidentAudit(afterWarning: true))
+            .environment(previewSession(store: store))
+            .environment(store)
+    }
+}

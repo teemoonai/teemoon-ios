@@ -8,6 +8,7 @@
 //  path — addImages and its limit, or the can't-see-images note.
 //
 
+#if os(iOS) // PastedImage and the paste path are iOS-only
 import Foundation
 import Testing
 import UniformTypeIdentifiers
@@ -375,3 +376,5 @@ struct ImagePasteTests {
         #expect(beside.imageNote == ChatViewModel.unreadableImageMessage)
     }
 }
+
+#endif

@@ -122,9 +122,3 @@ enum ChatSearchHighlight {
         return result
     }
 }
-
-extension ChatSearchHighlight {
-    /// A chat title's weight in the list: semibold as always, regular in a search result so its bold matches show
-    /// (the maintainer 2026-11-12, "Regular titles in search").
-    static func titleWeight(isSearchResult: Bool) -> Font.Weight { isSearchResult ? .regular : .semibold }
-}

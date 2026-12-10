@@ -35,6 +35,31 @@ final class ComposeDigest: Sendable {
     }
 }
 
+/// Remembers one read report's instance names (its boot log replayed against its quote, and its unsigned claim) so repeated
+/// reads don't re-parse and re-replay it. Don't make it per-read state again: `attestationState` reads them several times per
+/// ChatView body, and the replay is a JSON parse plus SHA-384 over the log (send-glide trace, 2026-12-07).
+final class ReadInstanceMemo: Sendable {
+    typealias Names = (replayed: String?, claimed: String?)
+    private let read: @Sendable (Data) -> Names
+    private let memo = OSAllocatedUnfairLock<(report: Data, names: Names)?>(initialState: nil)
+
+    init(read: @escaping @Sendable (Data) -> Names = ReadInstanceMemo.names(inReport:)) { self.read = read }
+
+    func names(of report: Data) -> Names {
+        if let hit = memo.withLock({ $0 }), hit.report == report { return hit.names }
+        let names = read(report)
+        memo.withLock { $0 = (report, names) }
+        return names
+    }
+
+    static func names(inReport json: Data) -> Names {
+        guard let report = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { return (nil, nil) }
+        let info = report["info"] as? [String: Any]
+        return (BootLogReplay.instanceID(info: info, nodeQuoteHex: report["intel_quote"] as? String),
+                AttestationRecord.named(info?["instance_id"]))
+    }
+}
+
 /// Cryptographic attestation data returned by the near.ai attestation endpoint.
 struct AttestationRecord {
     /// Docker Compose hash pinning the gateway service images (gateway_attestation.info.compose_hash).
@@ -109,6 +134,8 @@ struct AttestationRecord {
     /// Model's Ed25519 public key (32 bytes) for E2EE encryption.
     /// Fetched from attestation endpoint with `signing_algo=ed25519`.
     let modelEd25519PubKey: Data?
+    /// The `model_name` the enclave holding that key answered with, verbatim: the id a v4 request names.
+    var attestedModelName: String? = nil
     /// Result of on-device TDX quote verification for the gateway (nil if not yet checked or quote was empty).
     let quoteVerification: TDXVerificationResult?
     /// Result of on-device TDX quote verification for the GPU node (nil if no GPU node or quote unavailable).
@@ -137,12 +164,20 @@ struct AttestationRecord {
     var modelCandidates: ModelCandidates.Listed? = nil
     /// The list was asked for and never came: a couldn't-check, never "verified".
     var modelCandidatesListFailed = false
+    /// near.ai answered 401/403 to the gateway's attestation or the enclave list, asked with a key: fix key, never retry.
+    var keyRejected = false
+    /// The gateway leg's TLS fingerprint and the key of the connection that served it (C1); nil when not asked.
+    var gatewayTLS: GatewayTLSEvidence? = nil
+    /// The gateway leg's boot event log replayed against its quote (C2); nil when there was no gateway leg.
+    var gatewayBootLog: BootLogReplay.Result? = nil
     /// The model leg's measured compose (its info.tcb_info.app_compose), read from the attestation its quote came from.
     var modelComposeManifest: String? = nil
     /// Holds SHA-256 of `composeManifest` once worked out; copies of the record share it.
     var composeDigest = ComposeDigest()
     var modelComposeDigest = ComposeDigest()
     var gpuNodeComposeDigest = ComposeDigest()
+    /// Holds the read report's instance names once worked out; copies of the record share them.
+    var readInstanceMemo = ReadInstanceMemo()
 
     /// Lowercase hex SHA-256 of `composeManifest`, hashed once per record.
     var composeManifestSHA256: String? {
@@ -162,10 +197,27 @@ struct AttestationRecord {
         guard let qv = quoteVerification,
               let addr = signingAddress, !addr.isEmpty else { return nil }
         let reportData = qv.measurements.reportData
+        // The TLS layout (C1) commits to the signer through SHA256(signer ‖ fingerprint).
+        if let tls = gatewayTLS, tls.fingerprint != nil { return gatewayTLSBinding == .bound }
         let addrHex = addr.hasPrefix("0x") ? String(addr.dropFirst(2)) : addr
         guard let addrBytes = try? Data(hexString: addrHex), addrBytes.count == 20,
               reportData.count >= 20 else { return false }
         return reportData.prefix(20) == addrBytes
+    }
+
+    /// The gateway's TLS key against its quote (C1). nil when the leg was not asked for it, has no quote, or its quote
+    /// didn't verify: an unverified report_data binds nothing, so no pin and rule 7's ask (audit 2026-12-09).
+    var gatewayTLSBinding: GatewayTLSBinding? {
+        guard let tls = gatewayTLS, let qv = quoteVerification, qv.isVerified else { return nil }
+        return GatewayTLSBinding.check(reportData: qv.measurements.reportData, signingAddress: signingAddress,
+                                       fingerprintHex: tls.fingerprint, peerSPKIHex: tls.peerSPKI)
+    }
+
+    /// C1/C2 evidence against the gateway: hard wherever it is read. Absent evidence makes no claim.
+    var gatewayEvidenceBroken: Bool {
+        if case .mismatch? = gatewayTLSBinding { return true }
+        if case .mismatch? = gatewayBootLog { return true }
+        return false
     }
 
     /// Same binding for the model node's ECDSA address against the GPU-leg quote, which must itself verify.
@@ -234,6 +286,22 @@ struct AttestationRecord {
         let checked = pairs.compactMap { $0 }
         guard !checked.isEmpty else { return nil }
         return checked.allSatisfy { $0 }
+    }
+
+    /// The expert view's per-machine nonce rows; `nonceEchoed` stays the rollup the summary reads.
+    var gatewayNonceEchoed: Bool? { Self.nonceMatches(gatewayNonce, quoteVerification) }
+
+    /// The model leg's and the GPU node's quotes each echo their own nonce; nil when neither is checkable.
+    var modelNonceEchoed: Bool? {
+        let checked = [Self.nonceMatches(modelNonce, modelQuoteVerification), Self.nonceMatches(gpuNonce, gpuQuoteVerification)].compactMap { $0 }
+        return checked.isEmpty ? nil : checked.allSatisfy { $0 }
+    }
+
+    /// The gateway's half of `codeIdentityVerified` alone; the model machine's half is `modelNodesBootedTheirCompose`.
+    var gatewayBootedItsCompose: Bool? {
+        guard let manifest = composeManifest, !manifest.isEmpty, !composeHash.isEmpty, let qv = quoteVerification else { return nil }
+        guard composeDigest.hex(of: manifest) == composeHash.lowercased() else { return false }
+        return QuoteChecks.mrConfigCommits(qv.measurements.mrConfigID, toComposeSHA256: composeHash)
     }
 
     private static func nonceMatches(_ nonce: String?, _ verification: TDXVerificationResult?) -> Bool? {
@@ -305,6 +373,16 @@ extension AttestationRecord {
         return data
     }
 
+    /// The gateway's TLS layout (C1): SHA256(signer ‖ fingerprint), then 32 zero bytes where the nonce goes.
+    private static func reportDataWithTLS(address hex: String, fingerprint fpHex: String) -> Data {
+        let addr = (try? Data(hexString: hex.hasPrefix("0x") ? String(hex.dropFirst(2)) : hex)) ?? Data()
+        let fp = (try? Data(hexString: fpHex)) ?? Data()
+        return Data(SHA256.hash(data: addr + fp)) + Data(count: 32)
+    }
+
+    /// The preview gateway's certificate key (SPKI SHA-256): bound in its quote, so previews pin and never ask.
+    static let previewGatewayFingerprint = String(repeating: "7a", count: 32)
+
     /// Report_data with a 32-byte key in the first 32 bytes.
     private static func reportDataWithKey(_ key: Data) -> Data {
         var data = Data(count: 64)
@@ -314,9 +392,10 @@ extension AttestationRecord {
 
     // MARK: - Preview records
 
-    /// Stub values used in previews and prototype views.
+    /// Stub values used in previews and prototype views. Computed, never `static let`: `fetchedAt` is the read's moment, or
+    /// a fixture read once goes stale after `attestationMaxAge` and every later reader sees a different verdict.
     /// Preview record without Ed25519 key — simulates degraded (no E2EE) state.
-    static let previewDegraded: AttestationRecord = {
+    static var previewDegraded: AttestationRecord {
         let signingAddr = "0x4a8b3f2e9d1c7a5e2b0f8d3c6e1a4b7f2e9d1c7a"
         let gwReport = reportDataWithAddress(signingAddr)
         return AttestationRecord(
@@ -339,12 +418,12 @@ extension AttestationRecord {
             providerID:           Provider.nearAI.id,
             model:              "zai-org/GLM-5.1-FP8"
         )
-    }()
+    }
 
-    static let preview: AttestationRecord = {
+    static var preview: AttestationRecord {
         let signingAddr = "0x4a8b3f2e9d1c7a5e2b0f8d3c6e1a4b7f2e9d1c7a"
         let e2eeKey = Data(repeating: 0xAB, count: 32)
-        let gwReport = reportDataWithAddress(signingAddr)
+        let gwReport = reportDataWithTLS(address: signingAddr, fingerprint: previewGatewayFingerprint)
         let modelReport = reportDataWithKey(e2eeKey)
         // Manifest, its hash, and the matching MRCONFIGID (0x01 ‖ hash ‖ pad),
         // computed together so the code-identity check binds in previews.
@@ -375,7 +454,7 @@ extension AttestationRecord {
             volumes:
               - /var/lib/docker/containers:/var/lib/docker/containers:ro
         """
-        return AttestationRecord(
+        var record = AttestationRecord(
             composeHash:        manifestHash,
             mrtd:               "f06dfda6dce1cf904d4e2bab1dc370634cf95cefa2ceb2de2eee127c9382698090d7a4a13e14c536",
             osImageHash:        "da9a3d5cc196a1a76d953fb27069be428ddf60a1ce10b0534c3cf968d3053fde",
@@ -401,6 +480,8 @@ extension AttestationRecord {
             providerID:           Provider.nearAI.id,
             model:              "zai-org/GLM-5.1-FP8"
         )
-    }()
+        record.gatewayTLS = GatewayTLSEvidence(fingerprint: previewGatewayFingerprint, peerSPKI: previewGatewayFingerprint)
+        return record
+    }
 }
 

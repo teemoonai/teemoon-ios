@@ -18,6 +18,9 @@ extension ConfidentialSession {
     /// The network request runs off the main thread via URLSession; state updates land back on the main actor.
     /// A same-context refresh keeps the current record visible while the fresh one loads; a context change clears.
     func refreshAttestation() {
+        #if TEEMOON_FRAME_LOG
+        RowFrameLog.transcript("trust-fetch", "start")
+        #endif
         // Xcode Previews must never touch the network: the attestation pipeline
         // (gateway + racing model fetch, Intel PCS, GitHub, NVIDIA) would hang
         // the preview sandbox and its spinners keep RenderPreview from ever
@@ -52,6 +55,7 @@ extension ConfidentialSession {
         attestationFetchInFlight = false
         attestationAttempt += 1
         attestationFetchFailed = false
+        attestationKeyRejected = false
         // A provider or model switch clears every piece of derived state, whatever triggered the refresh;
         // a same-context refresh never does. Don't make the clear conditional on the caller.
         let context = activeProvider.map { "\($0.id.uuidString)|\($0.model)" }
@@ -124,9 +128,44 @@ extension ConfidentialSession {
                 if self.attestation?.providerID == provID {
                     logger.info("Keeping cached attestation (age: \(Int(Date().timeIntervalSince(self.attestation?.fetchedAt ?? .distantPast)))s)")
                 }
+                // Typed, never read off the message: no retry with this key can pass.
+                self.attestationKeyRejected = error is AttestationKeyRejected
                 self.attestationFetchFailed = true
             }
         }
+    }
+
+    /// sendgate.json `sendRefetch`: whether a send with no record asks near.ai again before it asks the user.
+    nonisolated static func sendRefetches(hasRecord: Bool, lastFetchFailed: Bool, keyRejected: Bool,
+                                          secondsSinceAttempt: TimeInterval?) -> Bool {
+        guard !hasRecord, lastFetchFailed else { return false }
+        // An unreachable answer may be stale (a key saved offline): never ask the user from it. Only near.ai's own
+        // rejection of the key waits out the interval, since the same key gets the same answer.
+        if !keyRejected { return true }
+        return secondsSinceAttempt.map { $0 > attestationRetryInterval } ?? true
+    }
+
+    /// The composer's confirm/block ask (sendgate.json `sendRefetchRule`, 0.9.1): when `sendRefetches` says so, ask
+    /// near.ai once and wait for that answer; true means the caller re-reads the gate, once (formal/KeyRejectedFirstSend.tla).
+    func refetchBeforeAsk(waitingUpTo timeout: Duration = .seconds(10)) async -> Bool {
+        guard Self.sendRefetches(hasRecord: attestation != nil, lastFetchFailed: attestationFetchFailed,
+                                 keyRejected: attestationKeyRejected,
+                                 secondsSinceAttempt: attestationAttemptedAt.map { Date().timeIntervalSince($0) }) else { return false }
+        let context = attestedContext
+        refreshAttestation()
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline, attestedContext == context, attestation == nil, !attestationFetchFailed {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return true
+    }
+
+    /// The send ask's "retry verification": a refetch already in flight for this provider and model answers it. Never
+    /// start a second on top (each asks near.ai for a fresh record and list, and cancels the one in flight).
+    func retryVerification() {
+        let context = activeProvider.map { "\($0.id.uuidString)|\($0.model)" }
+        if attestationFetchInFlight, attestationTask?.isCancelled == false, context == attestedContext { return }
+        refreshAttestation()
     }
 
     /// near.ai's live /endpoints directory is the only host map: without the model's direct host the model-enclave
@@ -164,6 +203,7 @@ extension ConfidentialSession {
         trustScopeTask?.cancel(); trustScopeTask = nil
         trustScope = nil
         listedTrustScopeTask?.cancel(); listedTrustScopeTask = nil
+        runningComparisonTask?.cancel(); runningComparisonTask = nil
         listedTrustScopes = nil
         attestation = nil
         noConfidentialEndpoint = false
@@ -177,6 +217,7 @@ extension ConfidentialSession {
         gpuAttestation = nil
         tlsAttestation = nil
         lastRequestUsedE2EE = nil
+        lastSealedE2EEVersion = nil
         lastE2EEFailReason = nil
         if resetCounts {
             verifiedResponseCount = 0
@@ -188,20 +229,28 @@ extension ConfidentialSession {
     /// Refetches attestation if the current record is older than `attestationMaxAge`
     /// or if the Ed25519 key is missing (e.g. model TEE was cold-starting during initial fetch).
     /// Called before each generation to keep the Ed25519 key fresh.
+    /// A return to the foreground or of the network: only a failed fetch with nothing in flight acts, through
+    /// `refreshAttestationIfStale`'s rule (a key near.ai rejected waits out its interval). Never poll from here.
+    func refetchUnavailable() {
+        guard attestationFetchFailed, !attestationFetchInFlight else { return }
+        refreshAttestationIfStale()
+    }
+
     func refreshAttestationIfStale() {
         guard let record = attestation else {
             // A failed fetch is retried, at most once a minute: a directory
             // that lagged the catalogue, or a server that was down, must not
             // stay degraded until a provider switch.
-            if attestationFetchFailed,
-               attestationAttemptedAt.map({ Date().timeIntervalSince($0) > Self.attestationRetryInterval }) ?? true {
+            if Self.sendRefetches(hasRecord: false, lastFetchFailed: attestationFetchFailed,
+                                  keyRejected: attestationKeyRejected,
+                                  secondsSinceAttempt: attestationAttemptedAt.map { Date().timeIntervalSince($0) }) {
                 refreshAttestation()
             }
             return
         }
         let age = now().timeIntervalSince(record.fetchedAt)
         let keyMissing = record.modelEd25519PubKey == nil
-        if age > Self.attestationMaxAge || keyMissing {
+        if recordNeedsRefetch(record) || keyMissing {
             logger.debug("Attestation refetch: \(keyMissing ? "Ed25519 key missing" : "stale (\(Int(age))s old)")")
             refreshAttestation()
         }

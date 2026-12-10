@@ -12,7 +12,7 @@ import Foundation
 import TDXQuoteVerifier
 
 enum ModelCandidates {
-    enum Mismatch: String, Equatable, Sendable {
+    enum Mismatch: String, Equatable, Sendable, CaseIterable {
         case keyDiffers, quoteInvalid, keyNotInQuote, nonce, quotePolicy, mrConfig, bootLog, keyProviderDiffers
     }
 
@@ -71,7 +71,7 @@ enum ModelCandidates {
         let boot = BootLogReplay.check(entries: BootLogReplay.entries(from: tcb?["event_log"]), nodeRTMR3: qv.measurements.rtmr3,
                                        appCompose: compose, osImageHash: hex(info?["os_image_hash"]))
         if case .mismatch = boot { return .mismatch(.bootLog) }
-        // `.absent` is not clean: the enclave's trust scope (`trustScopes`) reads it as couldn't-check (A4).
+        // `.absent` blocks through the enclave's trust scope (`trustScopes`, `listedScopeBroken`).
         return .clean
     }
 
@@ -84,14 +84,30 @@ enum ModelCandidates {
             let events = BootLogReplay.entries(from: tcbInfo(info)?["event_log"]) ?? []
             func payload(_ name: String) -> Data? { events.last { $0.imr == 3 && $0.event == name }?.payload }
             let provider = payload("key-provider").flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-            return Enclave(instanceID: info?["instance_id"] as? String ?? "", composeHash: info?["compose_hash"] as? String ?? "",
+            // The entry's id is the one its boot log replays to ("" when none); an unsigned info.instance_id naming another fails it.
+            let replayed = BootLogReplay.instanceID(info: info, nodeQuoteHex: c["intel_quote"] as? String)
+            var result = check(c, sealedKey: sealedKey, nonceHex: nonce)
+            if result == .clean, let replayed, let claimed = AttestationRecord.named(info?["instance_id"]), claimed != replayed {
+                result = .mismatch(.bootLog)
+            }
+            return Enclave(instanceID: replayed ?? "", composeHash: info?["compose_hash"] as? String ?? "",
                            appID: info?["app_id"] as? String ?? "", keyProviderID: provider?["id"] as? String,
-                           mrKMS: payload("mr-kms")?.hexString, result: check(c, sealedKey: sealedKey, nonceHex: nonce),
+                           mrKMS: payload("mr-kms")?.hexString, result: result,
                            quoteHex: c["intel_quote"] as? String, advertisedReportData: c["report_data"] as? String,
                            nvidiaPayload: Self.payloadString(c["nvidia_payload"]),
                            reportJSON: try? JSONSerialization.data(withJSONObject: c),
                            osImageHash: info?["os_image_hash"] as? String)
         }), nonce: nonce)
+    }
+
+    /// One instance listed twice counts once: its worst copy. A failing copy must never be dropped for a clean one.
+    static func instances(_ enclaves: [Enclave]) -> [Enclave] {
+        var out: [Enclave] = []
+        for e in enclaves {
+            guard let i = out.firstIndex(where: { $0.instanceID == e.instanceID }) else { out.append(e); continue }
+            if out[i].result == .clean { out[i].result = e.result }
+        }
+        return out
     }
 
     /// One key, one key service: an enclave whose key provider or mr-kms differs from the FIRST listed's is evidence (a
@@ -106,20 +122,34 @@ enum ModelCandidates {
         }
     }
 
-    /// Trust scope on each listed enclave through TrustScope.run, the read enclave's path: the entry's own quote, the
-    /// list's nonce, the host the app connects to (its chat path, A5). An entry it can't read is not bound with no boot log: couldn't check, never clean.
-    static func trustScopes(_ listed: Listed, dcap: @escaping @Sendable (_ quoteHex: String, _ label: String) async -> DCAPVerification?,
-                            pairs: RunningPairCheck, host: String? = nil) async -> [TrustScope] {
+    /// Trust scope (a)(b) on each listed enclave, the read enclave's path: the entry's own quote and the list's nonce.
+    /// An entry it can't read has no boot log, which blocks. (c) is `runningRows`, outside anything that holds a send.
+    static func trustScopes(_ listed: Listed, dcap: @escaping @Sendable (_ quoteHex: String, _ label: String) async -> DCAPVerification?) async -> [TrustScope] {
         await withTaskGroup(of: (Int, TrustScope).self) { group in
             for (i, enclave) in listed.enclaves.enumerated() {
                 group.addTask {
                     let unread = TrustScope(binding: .notBound, boot: .absent)
                     guard let json = enclave.reportJSON, let quote = enclave.quoteHex, !quote.isEmpty else { return (i, unread) }
                     let node = await dcap(quote, "listed \(i + 1)")
-                    let scope = await TrustScope.run(reportJSON: json, nodeQuoteHex: quote, nonceHex: listed.nonce,
-                                                     dcap: { await dcap($0, "listed \(i + 1) compose-manager") },
-                                                     nodeDCAP: node, pairs: pairs, host: host)
+                    let scope = await TrustScope.checkBound(reportJSON: json, nodeQuoteHex: quote, nonceHex: listed.nonce,
+                                                            dcap: { await dcap($0, "listed \(i + 1) compose-manager") }, nodeDCAP: node)
                     return (i, scope ?? unread)
+                }
+            }
+            var out: [(Int, TrustScope)] = []
+            for await r in group { out.append(r) }
+            return out.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+    }
+
+    /// (c) for each listed scope, after (a)(b) answered: nothing that holds a send waits on these fetches.
+    static func runningRows(_ listed: Listed, scopes: [TrustScope], pairs: RunningPairCheck,
+                            host: String? = nil) async -> [TrustScope] {
+        await withTaskGroup(of: (Int, TrustScope).self) { group in
+            for (i, scope) in scopes.enumerated() {
+                group.addTask {
+                    guard i < listed.enclaves.count, let json = listed.enclaves[i].reportJSON else { return (i, scope) }
+                    return (i, await TrustScope.withRunning(scope, reportJSON: json, pairs: pairs, host: host))
                 }
             }
             var out: [(Int, TrustScope)] = []
@@ -148,12 +178,54 @@ enum ModelCandidates {
 }
 
 extension AttestationRecord {
-    /// C3: a listed enclave failed a check. Evidence wherever it is read.
-    var candidatesBroken: Bool { modelCandidates?.enclaves.contains { $0.result != .clean } ?? false }
+    /// A non-blank id string, else nil: an empty or blank id names no one.
+    static func named(_ v: Any?) -> String? {
+        guard let id = v as? String, !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return id
+    }
 
-    /// The worst listed enclave's reason. Never the read enclave's lines: the reader must learn it was another enclave.
+    /// The read report's id as its boot log replays against the report's own node quote (the `gpuIntelQuote` DCAP checks),
+    /// as a listed entry's does, and its unsigned info.instance_id.
+    private var readInstanceNames: (replayed: String?, claimed: String?) {
+        guard let json = gpuNodeReportJSON else { return (nil, nil) }
+        return readInstanceMemo.names(of: json)
+    }
+
+    /// The read enclave's instance: its replayed RTMR3 instance-id event; nil when there is none or the log didn't replay.
+    var readInstanceID: String? { readInstanceNames.replayed }
+
+    /// The read report's unsigned info.instance_id names another instance than its boot log: evidence, the boot-log line.
+    var readInstanceIDContradicted: Bool {
+        let n = readInstanceNames
+        guard let replayed = n.replayed, let claimed = n.claimed else { return false }
+        return claimed != replayed
+    }
+
+    /// Whether a listed entry is the read enclave's own. An entry with no instance_id parses to "": never anyone's.
+    func isReadInstance(_ listedID: String) -> Bool {
+        guard let id = readInstanceID, !listedID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return listedID == id
+    }
+
+    /// The SDK seals only to a listed entry that passed (inference-sdk 9cc67f72 inference.rs:1025-1038): a read enclave
+    /// near.ai doesn't list is evidence, and so is a read report that names none (fail closed). No list: listFailed gates.
+    var readInstanceUnlisted: Bool {
+        guard let enclaves = modelCandidates?.enclaves, !enclaves.isEmpty else { return false }
+        guard readInstanceID != nil else { return true }
+        return !enclaves.contains { isReadInstance($0.instanceID) }
+    }
+
+    /// The read enclave isn't one near.ai lists, or its report names another instance than its boot log: evidence.
+    var readInstanceBroken: Bool { readInstanceUnlisted || readInstanceIDContradicted }
+
+    /// C3: a listed enclave failed a check. Evidence wherever it is read.
+    var candidatesBroken: Bool { ModelCandidates.instances(modelCandidates?.enclaves ?? []).contains { $0.result != .clean } }
+
+    /// The worst listed enclave's reason. The read enclave's lines only on its own entry: elsewhere the reader must learn
+    /// it was another enclave.
     var candidatesReason: String? {
-        guard let bad = modelCandidates?.enclaves.first(where: { $0.result != .clean }) else { return nil }
+        guard let bad = ModelCandidates.instances(modelCandidates?.enclaves ?? []).first(where: { $0.result != .clean }) else { return nil }
+        if isReadInstance(bad.instanceID), case .mismatch(let m) = bad.result, let own = ReadEnclaveReason.entry(m) { return own }
         switch bad.result {
         case .mismatch(.keyDiffers): return ListedEnclaveReason.otherKey
         case .mismatch(.keyProviderDiffers): return ListedEnclaveReason.otherKeyService
@@ -163,10 +235,34 @@ extension AttestationRecord {
     }
 }
 
+/// The read enclave's own lines, for its listed copy as for its own legs. Existing wording only: no new text here.
+enum ReadEnclaveReason {
+    static let quoteFailed = "the model's hardware attestation failed verification."
+    static let notListed = "this enclave isn't on near.ai's list for this model, so teemoon won't send to it."
+    static let keyNotBound = "the encryption key isn't bound to verified hardware."
+    static let nonce = "the attestation didn't echo this session's nonce (possible replay)."
+    static let dcap = "the hardware quote failed intel dcap verification."
+    static let code = "the running code doesn't match the attested manifest."
+
+    /// The read enclave's line for its own listed entry failing `ModelCandidates.check`; nil keeps the list's line
+    /// (key services differing is about the list, not one enclave).
+    static func entry(_ m: ModelCandidates.Mismatch) -> String? {
+        switch m {
+        case .quoteInvalid: quoteFailed
+        case .keyNotInQuote, .keyDiffers: keyNotBound
+        case .nonce: nonce
+        case .quotePolicy: dcap
+        case .mrConfig: code
+        case .bootLog: TrustScopeText.bootLogBanner
+        case .keyProviderDiffers: nil
+        }
+    }
+}
+
 /// Card trust-copy-sweep-111 v4 (A10, A12, A13), verbatim: why a send is held over the enclaves near.ai lists.
 enum ListedEnclaveReason {
     static let listFailed = "teemoon couldn't load near.ai's list of enclaves for this model."
-    static let enclaveFailed = "another enclave near.ai lists for this model failed verification."
+    static let enclaveFailed = "an enclave near.ai lists for this model failed verification."
     static let bootLog = "another enclave near.ai lists for this model runs code its boot log doesn't match."
     static let otherKey = "near.ai lists an enclave for this model that holds a different key."
     static let otherKeyService = "near.ai's enclaves for this model name different key services for the same key."
@@ -185,8 +281,10 @@ extension AttestationService {
     /// The list within `timeout`; the request is cancelled at the cap and when the caller is (a model switch), so no
     /// key-bearing request outlives the fetch that asked for it.
     static func candidateList(baseURL: URL, model: String, apiKey: String, http: any HTTPClient,
-                              timeout: UInt64 = 15_000_000_000) async -> (body: Data, nonce: String)? {
-        let listTask = Task { await fetchCandidateList(baseURL: baseURL, model: model, apiKey: apiKey, http: http) }
+                              timeout: UInt64 = 15_000_000_000, rejection: KeyRejection? = nil) async -> (body: Data, nonce: String)? {
+        let listTask = Task {
+            await fetchCandidateList(baseURL: baseURL, model: model, apiKey: apiKey, http: http, rejection: rejection)
+        }
         defer { listTask.cancel() }
         return await withTaskCancellationHandler {
             await awaitValue(of: listTask, timeout: timeout)
@@ -194,8 +292,8 @@ extension AttestationService {
     }
 
     /// The gateway's full list for `model` with a fresh nonce: up to 3 attempts, like the gateway leg.
-    static func fetchCandidateList(baseURL: URL, model: String, apiKey: String,
-                                   http: any HTTPClient) async -> (body: Data, nonce: String)? {
+    static func fetchCandidateList(baseURL: URL, model: String, apiKey: String, http: any HTTPClient,
+                                   rejection: KeyRejection? = nil) async -> (body: Data, nonce: String)? {
         for attempt in 0..<3 {
             if attempt > 0 { try? await Task.sleep(nanoseconds: UInt64(1_000_000_000 * (1 << (attempt - 1)))) }
             if Task.isCancelled { return nil }
@@ -207,13 +305,15 @@ extension AttestationService {
             guard let url = c.url else { return nil }
             var request = URLRequest(url: url, timeoutInterval: 15)
             if !apiKey.isEmpty { request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization") }
+            // The SDK's list request (cloud_api.rs): the gateway answers for this model, never an alias. Never drop it.
+            request.setValue("true", forHTTPHeaderField: "x-no-aliasing")
             let body: Data, response: URLResponse
             do { (body, response) = try await http.data(for: request, limit: maxListBytes) }
             catch is HTTPBodyTooLarge { return nil }
             catch { continue }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if status >= 500 { continue }
-            guard status < 400 else { return nil }
+            guard status < 400 else { rejection?.note(status: status, keyed: !apiKey.isEmpty); return nil }
             let list = ModelCandidates.list(fromGatewayReport: body)
             guard !list.isEmpty, list.count <= maxListedEnclaves else { return nil }
             return (body, nonce)

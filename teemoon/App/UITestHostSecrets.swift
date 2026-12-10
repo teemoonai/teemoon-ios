@@ -42,8 +42,10 @@ enum UITestHostSecrets {
     /// the GitHub runner — so the offline seeds can be driven locally in
     /// the state CI actually sees (2026-09-10: two Product E2E tests passed
     /// here on a staged key and failed there on the no-key gate).
+    /// Host keys spend the maintainer's money: read only with TEEMOON_LIVE=1 in the launch environment.
     static var hostKeysDisabled: Bool {
-        ProcessInfo.processInfo.environment["UITEST_NO_HOST_KEYS"] == "1"
+        let env = ProcessInfo.processInfo.environment
+        return env["TEEMOON_LIVE"] != "1" || env["UITEST_NO_HOST_KEYS"] == "1"
     }
 
     static func keyFromHostFile(preset: String) -> String? {

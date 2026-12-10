@@ -24,6 +24,18 @@ struct RequestVectors: Encodable {
     /// Bytes `turn1Body` and `turn2Body` share. It ends at the last shared message:
     /// turn 1's next byte closes `messages`, turn 2's opens the next message.
     let commonPrefixBytes: Int
+    /// near.ai's enclave list for a model (`model_attestations[]`), as `fetchCandidateList` asks for it.
+    let attestationListRequest: ListRequest
+
+    struct ListRequest: Encodable, Equatable {
+        let rule: String
+        let method: String
+        let path: String
+        /// Query parameter names; the nonce is fresh per request.
+        let query: [String]
+        /// Every header but Authorization.
+        let headers: [String: String]
+    }
 }
 
 enum ConformanceRequestVectors {
@@ -46,8 +58,41 @@ enum ConformanceRequestVectors {
         let b1 = try await body(for: turn1)
         let b2 = try await body(for: turn2)
         return RequestVectors(rule: rule, turn1Messages: turn1, turn2Messages: turn2,
-                              turn1Body: b1, turn2Body: b2, commonPrefixBytes: commonPrefix(b1, b2))
+                              turn1Body: b1, turn2Body: b2, commonPrefixBytes: commonPrefix(b1, b2),
+                              attestationListRequest: await listRequest())
     }
+
+    static let listRule = """
+        1.1.2 (near.ai inference-sdk cloud_api.rs): the enclave-list request carries x-no-aliasing: true, so the gateway \
+        answers for the model asked, never an alias of it. Every listed enclave must then pass the hardware and key checks.
+        """
+
+    /// The enclave-list request exactly as production builds it, captured before the wire.
+    static func listRequest() async -> RequestVectors.ListRequest {
+        let capture = ListCapture()
+        _ = await AttestationService.fetchCandidateList(baseURL: URL(string: "https://cloud-api.near.ai/v1")!,
+                                                        model: "zai-org/GLM-5.3-flash", apiKey: "k", http: capture)
+        let r = capture.first
+        var headers = r?.allHTTPHeaderFields ?? [:]
+        headers["Authorization"] = nil
+        let query = URLComponents(url: r?.url ?? URL(string: "x:")!, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name) ?? []
+        return .init(rule: listRule, method: r?.httpMethod ?? "", path: r?.url?.path ?? "", query: query.sorted(), headers: headers)
+    }
+}
+
+/// Answers 404 so the fetch stops after one request.
+private final class ListCapture: HTTPClient, @unchecked Sendable {
+    private let lock = NSLock()
+    private var seen: [URLRequest] = []
+    var first: URLRequest? { lock.withLock { seen.first } }
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        lock.withLock { seen.append(request) }
+        return (Data(), HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!)
+    }
+    func data(for request: URLRequest, limit: Int) async throws -> (Data, URLResponse) { try await data(for: request) }
+}
+
+extension ConformanceRequestVectors {
 
     static func commonPrefix(_ a: String, _ b: String) -> Int {
         zip(Array(a.utf8), Array(b.utf8)).prefix { $0 == $1 }.count
@@ -114,6 +159,18 @@ struct ConformanceRequestBytesTests {
         #expect(vectors["turn1Body"] as? String == fresh.turn1Body)
         #expect(vectors["turn2Body"] as? String == fresh.turn2Body)
         #expect(vectors["commonPrefixBytes"] as? Int == fresh.commonPrefixBytes)
+        let list = try #require(vectors["attestationListRequest"] as? [String: Any], "requests.json has no attestationListRequest")
+        #expect(list["headers"] as? [String: String] == fresh.attestationListRequest.headers)
+        #expect(list["query"] as? [String] == fresh.attestationListRequest.query)
+        #expect(list["path"] as? String == fresh.attestationListRequest.path)
+    }
+
+    /// 1.1.2: the SDK's list request (cloud_api.rs) asks the gateway not to answer for an alias of the model.
+    @Test func theEnclaveListRequestAsksNearAINotToAlias() async {
+        let r = await ConformanceRequestVectors.listRequest()
+        #expect(r.headers["x-no-aliasing"] == "true", "\(r.headers)")
+        #expect(r.path == "/v1/attestation/report")
+        #expect(r.query == ["model", "nonce", "signing_algo"])
     }
 }
 

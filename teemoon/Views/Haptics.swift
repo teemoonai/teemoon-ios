@@ -18,9 +18,14 @@ enum Haptics {
     }()
     #endif
 
+    /// The haptics setting; on until the user turns it off.
+    static func enabled(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: UserDefaultsKey.shouldPlayHaptics) as? Bool ?? true
+    }
+
     /// Plays a soft impact if the user has haptics enabled.
     static func play() {
-        guard UserDefaults.standard.object(forKey: UserDefaultsKey.shouldPlayHaptics) as? Bool ?? true else { return }
+        guard enabled() else { return }
         #if os(iOS)
         generator.impactOccurred()
         generator.prepare()

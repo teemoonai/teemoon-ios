@@ -134,7 +134,7 @@ struct ProviderConnectionSection: View {
                 if form.apiKey.trimmingCharacters(in: .whitespaces).isEmpty,
                    let url = form.providerConsoleURL {
                     Link(destination: url) {
-                        Label("get \(form.consoleDisplayName) api key", systemImage: "arrow.up.right.square")
+                        InkIconLabel("get \(form.consoleDisplayName) api key", systemImage: "arrow.up.right.square")
                             .textCase(.lowercase)
                     }
                     .foregroundStyle(.tint)

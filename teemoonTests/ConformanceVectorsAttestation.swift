@@ -150,6 +150,27 @@ struct TlsVectors: Encodable {
     let cases: [Case]
     /// DER blobs `spkiSHA256` must refuse (answer nil).
     let malformedCertsB64: [String]
+    /// 1.1.1 C1 (docs/NEARAI_SDK_C.md): the gateway leg asked with include_tls_fingerprint=true, from a live capture.
+    let gateway: Gateway
+
+    struct Gateway: Encodable {
+        let intelQuote: String
+        let signingAddress: String
+        let tlsCertFingerprint: String
+        let nonce: String
+        let peerLeafDerB64: String
+        /// SHA-256 of the peer leaf's SPKI, as production computes it (the pin's unit).
+        let peerSpkiSha256: String
+        /// One `GatewayTLSBinding.check` over the capture with these overrides; outcome "bound" or "mismatch:<kind>".
+        struct Case: Encodable {
+            let note: String
+            let reportDataHex: String
+            let tlsCertFingerprintHex: String?
+            let peerSpkiSha256: String?
+            let outcome: String
+        }
+        let cases: [Case]
+    }
 }
 
 // MARK: - Builders
@@ -372,7 +393,38 @@ enum ConformanceAttestationVectors {
             run("wrong nonce — freshness fails", nonce: String(repeating: "00", count: 32), contains: "nonce"),
             run("a different (throwaway) certificate — SPKI does not match", cert: TLSAttestationVerifierTests.throwawayCertBase64, contains: nil),
             run("attested fingerprint tampered — the live certificate no longer matches", fp: String(flipped), contains: nil),
-        ], malformedCertsB64: [Data([0x30, 0x03, 0x02, 0x01, 0x00]).base64EncodedString(), ""])
+        ], malformedCertsB64: [Data([0x30, 0x03, 0x02, 0x01, 0x00]).base64EncodedString(), ""], gateway: try gatewayTLS())
+    }
+
+    static func gatewayKind(_ b: GatewayTLSBinding) -> String {
+        switch b { case .bound: return "bound"; case .mismatch(let m): return "mismatch:\(m.rawValue)" }
+    }
+
+    static func gatewayTLS() throws -> TlsVectors.Gateway {
+        let c = try LiveGatewayTLS.load()
+        let quote = c.leg["intel_quote"] as! String
+        let addr = c.leg["signing_address"] as! String
+        let fp = c.leg["tls_cert_fingerprint"] as! String
+        let rd = try LiveGatewayTLS.reportData(c)
+        var flipped = rd; flipped[5] ^= 0x01
+        let other = String(repeating: "cd", count: 32)
+        func run(_ note: String, rd: Data = rd, fp: String? = fp, peer: String? = c.peerSPKI) -> TlsVectors.Gateway.Case {
+            let r = GatewayTLSBinding.check(reportData: rd, signingAddress: addr, fingerprintHex: fp, peerSPKIHex: peer)
+            return .init(note: note, reportDataHex: rd.hexString, tlsCertFingerprintHex: fp, peerSpkiSha256: peer, outcome: gatewayKind(r))
+        }
+        return TlsVectors.Gateway(
+            intelQuote: quote, signingAddress: addr, tlsCertFingerprint: fp, nonce: c.nonce,
+            peerLeafDerB64: c.peerLeafDER.base64EncodedString(),
+            peerSpkiSha256: try #require(TLSAttestationVerifier.spkiSHA256(certDER: c.peerLeafDER)),
+            cases: [
+                run("the live gateway leg and its peer"),
+                run("another peer key", peer: other),
+                run("no fingerprint in a leg that was asked for one", fp: nil),
+                run("a fingerprint that isn't hex", fp: "zz"),
+                run("report_data off by one bit", rd: flipped),
+                run("a fingerprint the quote doesn't commit to, named by the peer too", fp: other, peer: other),
+                run("peer not captured: the quote binding alone", peer: nil),
+            ])
     }
 
     /// Re-serialised with SORTED keys, so the bytes are stable run to run — the production verifier decodes, so order does not change its answer.
