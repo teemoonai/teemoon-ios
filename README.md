@@ -65,7 +65,7 @@ only on iOS: a Siri shortcut sends a question to the current model.
 </table>
 
 - **this phone** — Gemma 4 E2B/E4B via LiteRT-LM, tool calling included. no key, works offline, and nothing leaves the device unless you turn on web search (its queries go to Brave).
-- **a computer you own** — ollama, LM Studio, or any OpenAI-compatible server (llama.cpp included). the app can even browse and download models onto your own ollama server.
+- **a computer you own** — ollama, LM Studio, or any OpenAI-compatible server (llama.cpp included). the app can even browse, download and remove models on your own ollama server.
 - **a cloud you pick** — bring your own key for near.ai, Grok, Fireworks, OpenRouter, NVIDIA, Brave Answers, and other OpenAI-compatible providers. (an Anthropic key does not work: the app speaks chat/completions, not `/v1/messages` — Claude models are reachable only proxied via near.ai.)
 
 **end-to-end encryption is near.ai's attested enclaves only. every other cloud provider is plain TLS. the app labels this per row** — that's the first screenshot above, and the honesty rule the project is built around: [`SECURITY.md`](SECURITY.md) treats copy that overstates what the code verifies as a security bug.
