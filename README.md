@@ -16,15 +16,13 @@ this repository is the whole client — there's no teemoon account system or bac
 
 ## new in 1.2.0
 
-- **7 themes** to pick from, including a bunny, an axolotl and a sloth.
-- **light mode** that follows your phone.
+- **7 themes** to pick from, including a bunny, an axolotl and a sloth, plus **light mode** that follows your phone.
+- **near.ai E2EE v4:** the whole request body is encrypted.
+- **background replies:** leave the app during a long cloud reply and it keeps going (iOS 26 or later).
 - **jump to the latest message** with one tap.
-- **clearer key and privacy checks**, and a warning about near.ai's november incident.
+- **clearer key and privacy checks**, and a check for whether any of your chats were affected by near.ai's Nov 6–8 security incident.
 
-## new in 1.1.0
-
-- **images.** paste one into your chat, share one from any app with the iOS share sheet, or take one in teemoon. JPEG, PNG and GIF are decoded with Wuffs, a memory-safe image decoder; teemoon strips location and camera details and keeps only its own clean copy.
-- **near.ai Private Chat import.** near.ai shut down Private Chat on November 15, 2026. bring your exported chats over, images included: settings → chats → import from near.ai.
+new in 1.1.1: every enclave near.ai lists is checked before a sealed send. new in 1.1.0: images (paste, share in or take a photo, decoded with Wuffs) and near.ai Private Chat import.
 
 full list: [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -37,6 +35,8 @@ full list: [`CHANGELOG.md`](CHANGELOG.md).
 - **near.ai Private Chat import.** import your near.ai Private Chat export file, images included (settings → chats → import from near.ai). it is read and saved on the phone only.
 - **web search the model can call.** Brave's LLM Context API as a `web_search` tool, with inline citations, a sources sheet, and a marker where a turn starts fresh. the model receives facts, not raw page markup. (distinct from Brave Answers, the search-grounded provider preset — different API, different key.)
 - **chat search.** full-text search over your own chat history — an on-device SQLite FTS5 index beside the store, so it works offline and nothing leaves the phone. a result tap lands on the matching message.
+- **themes.** 7 themes, each with its own colours, background pattern, fonts and a character on the composer; every theme has a light and a dark look, and light mode can follow your phone.
+- **background replies.** leave the app during a long cloud reply and it keeps going (iOS 26 or later; cloud models only, and iOS can still end it, which leaves the reply interrupted).
 - **the request as sent.** a last-request view shows exactly what went over the wire — URL, headers, request body, any tool calls, and response body. always shown when a request fails; on every request with developer mode on. key-bearing headers are redacted on the copy path.
 
 also: no account, no subscription, no analytics; background model downloads that survive the app being closed and resume where they stopped; a model browser that reads context length, tool support and vision from each provider's catalog; stop a reply mid-stream, retry a failed message, and a notice when a server silently truncates the conversation to fit its context window.
@@ -48,18 +48,18 @@ only on iOS: a Siri shortcut sends a question to the current model.
 <table>
   <tr>
     <td align="center">
-      <img src="assets/store-1-everywhere.png" width="250" alt="App Store screenshot headed “works everywhere you work. on your phone, a computer at home, or any cloud with your own API key.” The where sheet on the all tab: ready now lists gemma 4 e2b on this device, gemma4:e4b on ollama, glm-5.3-flash on near.ai marked end-to-end encrypted, and kimi-k3 on fireworks marked not end-to-end encrypted; below, ways to add a model to ollama, connect a computer, near.ai with an e2ee badge, grok and fireworks.">
+      <img src="assets/readme-models.png" width="250" alt="App Store screenshot headed “500+ models. no subscription. Claude, GPT, Gemini, DeepSeek & local models—live provider prices.” The browse models sheet: qwen, moonshot, minimax and deepseek groups, each model with its input and output price and context length, and a search models field.">
     </td>
     <td align="center">
-      <img src="assets/store-4-your-key.png" width="250" alt="App Store screenshot headed “your key. every model. live prices, straight from each provider. no teemoon account, no subscription.” The browse models sheet for near.ai: 59 models, an end-to-end encrypted group with deepseek, qwen and glm 5.3 flash (checked) with input and output prices and context lengths, then a group attested on third-party hardware, and a search models field.">
+      <img src="assets/readme-themes.png" width="250" alt="App Store screenshot headed “from minimal to mochi. themes in light and dark—each with its own colours, fonts, and character.” A chat in the light mochi theme, end-to-end encrypted on glm 5.3 flash, asking which is less sweet, a honeycrisp or a granny smith, with the theme characters lined up above the composer.">
     </td>
     <td align="center">
-      <img src="assets/store-2-search.png" width="250" alt="App Store screenshot headed “search, by brave. brave runs its own search index. it sees your search, never your chat.” An end-to-end encrypted chat asking for the best cost-performance seafood places in hakodate on the Japanese tabelog; the reply lists budget kaisendon spots with linked sources, and the composer shows glm 5.3 flash with web search on.">
+      <img src="assets/readme-search.png" width="250" alt="App Store screenshot headed “search, by brave. brave runs its own search index. it sees your search, never your chat.” A reply about rice left out, with the sources sheet open listing the NHS / Food Standards Agency and FoodKeeper.">
     </td>
   </tr>
   <tr>
-    <td align="center"><em>every model in one list — labeled per row</em></td>
-    <td align="center"><em>your key, live prices</em></td>
+    <td align="center"><em>every model, live prices</em></td>
+    <td align="center"><em>7 themes, light and dark</em></td>
     <td align="center"><em>web search through Brave</em></td>
   </tr>
 </table>
