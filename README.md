@@ -4,10 +4,10 @@
 
 your key, any model — on the phone, a machine you own, or a cloud you pick. no account, no subscription, no teemoon server.
 
-[teemoon.ai](https://teemoon.ai) · [App Store](https://apps.apple.com/app/id6762371161) · [changelog](CHANGELOG.md) · [audit](https://github.com/teemoonai/audits/blob/main/client/teemoon-ios/v1.1.0-6c5f7a2.md) · beta builds on [TestFlight](https://testflight.apple.com/join/WHZ9VPms) · iPhone, iOS 18.6+
+[teemoon.ai](https://teemoon.ai) · [App Store](https://apps.apple.com/app/id6762371161) · [changelog](CHANGELOG.md) · [audit](https://github.com/teemoonai/audits/blob/main/client/teemoon-ios/v1.2.0-a46527f.md) · beta builds on [TestFlight](https://testflight.apple.com/join/WHZ9VPms) · iPhone, iOS 18.6+
 
 <p align="center">
-  <img src="assets/store-3-photo.png" width="300" alt="App Store screenshot headed “show it anything. snap a hodgepodge of items and ask it questions.” A chat titled “which of these are special”: a photo of a cheese case in a fridge, the question “which of these are special”, and a reply naming Roccaverano D.O.P. as the standout protected cheese. The composer holds a second photo and “do i need to vacuum seal these for usa”, with the model chip glm 5.3 flash, high.">
+  <img src="assets/readme-private.png" width="300" alt="App Store screenshot headed “private by design. no teemoon server. no account. verified E2EE with near.ai.” The trust sheet “who can read this?” for a chat on glm-5.3-flash: a green shield, “encrypted to glm-5.3-flash's enclave key”, and the everyday proof: your message, sealed to the enclave key, the real published model, the code that can read your message was reviewed.">
 </p>
 
 teemoon is a private AI chat app. there is no teemoon server: your phone talks directly to the model you pick. run a model on the phone, connect a computer you own, or paste a cloud API key. keys live in the iOS Keychain. chats stay on the device — SwiftData, no iCloud.
@@ -68,13 +68,13 @@ only on iOS: a Siri shortcut sends a question to the current model.
 - **a computer you own** — ollama, LM Studio, or any OpenAI-compatible server (llama.cpp included). the app can even browse, download and remove models on your own ollama server.
 - **a cloud you pick** — bring your own key for near.ai, Grok, Fireworks, OpenRouter, NVIDIA, Brave Answers, and other OpenAI-compatible providers. (an Anthropic key does not work: the app speaks chat/completions, not `/v1/messages` — Claude models are reachable only proxied via near.ai.)
 
-**end-to-end encryption is near.ai's attested enclaves only. every other cloud provider is plain TLS. the app labels this per row** — that's the first screenshot above, and the honesty rule the project is built around: [`SECURITY.md`](SECURITY.md) treats copy that overstates what the code verifies as a security bug.
+**end-to-end encryption is near.ai's attested enclaves only. every other cloud provider is plain TLS. the app labels this per row.** that's the honesty rule the project is built around: [`SECURITY.md`](SECURITY.md) treats copy that overstates what the code verifies as a security bug.
 
 ## security and audits
 
 - **what the attestation checks prove, and what they don't** — [`ATTESTATION.md`](ATTESTATION.md), including [what this does not prove](ATTESTATION.md#what-this-does-not-prove).
 - **security policy and reporting** — [`SECURITY.md`](SECURITY.md). please report vulnerabilities through [private vulnerability reporting](https://github.com/teemoonai/teemoon-ios/security/advisories/new), not a public issue.
-- **the 1.1.0 audit** — [v1.1.0-6c5f7a2](https://github.com/teemoonai/audits/blob/main/client/teemoon-ios/v1.1.0-6c5f7a2.md). its verdict, in its own words: "QUALIFIED-PASS — no key and no message was found going to anyone but the chosen provider; one medium-severity issue was found after release (the app verifies one of several near.ai enclaves that share a key); three low-severity issues are open, two accepted for 1.1.0 and one a carried product decision; a real iPhone was not part of the review".
+- **the 1.2.0 audit** — [v1.2.0-a46527f](https://github.com/teemoonai/audits/blob/main/client/teemoon-ios/v1.2.0-a46527f.md). its verdict is QUALIFIED-PASS; in its own words: "no key and no message was found going to anyone but the chosen provider". it lists 1 medium and 4 low issues open, and what the review did and didn't run. earlier audits: [client/teemoon-ios](https://github.com/teemoonai/audits/tree/main/client/teemoon-ios).
 - **known issues** — listed per release in [`CHANGELOG.md`](CHANGELOG.md#known-issues), each with the audit that found it.
 - **per-model source audits of near.ai's enclaves** — [teemoonai/audits](https://github.com/teemoonai/audits): plaintext-exfiltration reviews keyed to exact attested identities.
 
