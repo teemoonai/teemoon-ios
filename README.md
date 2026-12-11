@@ -1,18 +1,43 @@
-# teemoon
-
-**private AI chat, your key.**
-
-your key, any model — on the phone, a machine you own, or a cloud you pick. no account, no subscription, no teemoon server.
-
-[teemoon.ai](https://teemoon.ai) · [App Store](https://apps.apple.com/app/id6762371161) · [changelog](CHANGELOG.md) · [audit](https://github.com/teemoonai/audits/blob/main/client/teemoon-ios/v1.2.0-a46527f.md) · beta builds on [TestFlight](https://testflight.apple.com/join/WHZ9VPms) · iPhone, iOS 18.6+
-
 <p align="center">
-  <img src="assets/readme-private.png" width="300" alt="App Store screenshot headed “private by design. no teemoon server. no account. verified E2EE with near.ai.” The trust sheet “who can read this?” for a chat on glm-5.3-flash: a green shield, “encrypted to glm-5.3-flash's enclave key”, and the everyday proof: your message, sealed to the enclave key, the real published model, the code that can read your message was reviewed.">
+  <img src="assets/icon.png" alt="teemoon" width="96" />
 </p>
 
-teemoon is a private AI chat app. there is no teemoon server: your phone talks directly to the model you pick. run a model on the phone, connect a computer you own, or paste a cloud API key. keys live in the iOS Keychain. chats stay on the device — SwiftData, no iCloud.
+<h1 align="center">teemoon</h1>
 
-this repository is the whole client — there's no teemoon account system or backend behind it. the one part you can't audit from here is the remote model server you connect to; verifying that server without having to trust it is what the attestation code does — see [`ATTESTATION.md`](ATTESTATION.md).
+<p align="center"><strong>private AI chat, your key.</strong></p>
+
+<p align="center">
+  <a href="https://apps.apple.com/app/id6762371161">App Store</a> · <a href="https://teemoon.ai">teemoon.ai</a> · <a href="CHANGELOG.md">changelog</a> · <a href="https://github.com/teemoonai/audits/blob/main/client/teemoon-ios/v1.2.0-a46527f.md">audit</a> · <a href="https://testflight.apple.com/join/WHZ9VPms">TestFlight</a> · <a href="https://github.com/teemoonai/teemoon-android">Android</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-666666?labelColor=333333" alt="AGPL-3.0 license" /></a>
+  <a href="https://github.com/teemoonai/teemoon-ios/releases/latest"><img src="https://img.shields.io/github/v/release/teemoonai/teemoon-ios?label=release&labelColor=333333&color=666666" alt="latest release" /></a>
+  <a href="https://github.com/teemoonai/audits/blob/main/client/teemoon-ios/v1.2.0-a46527f.md"><img src="https://img.shields.io/badge/audit-qualified--pass-666666?labelColor=333333" alt="1.2.0 audit: QUALIFIED-PASS" /></a>
+  <img src="https://img.shields.io/badge/iPhone-iOS%2018.6%2B-666666?labelColor=333333" alt="iPhone, iOS 18.6 or later" />
+</p>
+
+<p align="center">
+  <img src="assets/readme-private.png" width="200" alt="App Store screenshot headed “private by design. no teemoon server. no account. verified E2EE with near.ai.” The trust sheet “who can read this?” for a chat on glm-5.3-flash: a green shield, “encrypted to glm-5.3-flash's enclave key”, and the everyday proof: your message, sealed to the enclave key, the real published model, the code that can read your message was reviewed.">
+  <img src="assets/readme-models.png" width="200" alt="App Store screenshot headed “500+ models. no subscription. Claude, GPT, Gemini, DeepSeek & local models—live provider prices.” The browse models sheet: qwen, moonshot, minimax and deepseek groups, each model with its input and output price and context length, and a search models field.">
+  <img src="assets/readme-themes.png" width="200" alt="App Store screenshot headed “from minimal to mochi. themes in light and dark—each with its own colours, fonts, and character.” A chat in the light mochi theme, end-to-end encrypted on glm 5.3 flash, asking which is less sweet, a honeycrisp or a granny smith, with the theme characters lined up above the composer.">
+  <img src="assets/readme-search.png" width="200" alt="App Store screenshot headed “search, by brave. brave runs its own search index. it sees your search, never your chat.” A reply about rice left out, with the sources sheet open listing the NHS / Food Standards Agency and FoodKeeper.">
+</p>
+
+---
+
+your key, any model — on the phone, a machine you own, or a cloud you pick. no account, no subscription, no teemoon server: your phone talks directly to the model you pick. keys live in the iOS Keychain; chats stay on the device (SwiftData, no iCloud).
+
+- **three places to run a model** — Gemma 4 on the phone, offline, no key. ollama, LM Studio or llama.cpp on a computer you own. or your own key for near.ai, Grok, Fireworks, OpenRouter, NVIDIA, Brave Answers and other OpenAI-compatible clouds. [where it runs →](#where-your-model-runs)
+- **verified end-to-end encryption, on near.ai** — before a message is sealed, the phone checks the enclave itself: Intel TDX quote with DCAP, NVIDIA GPU evidence, the host's certificate. a failed check blocks the send; one it couldn't finish asks first. every other provider is plain TLS, and the model row says so. [what it proves, and doesn't →](ATTESTATION.md#what-this-does-not-prove)
+- **audited every release** — each tagged commit is reviewed for any way your keys or messages could reach anyone but the provider you chose, and the page is published, findings included. it's teemoon's own AI-assisted review, not an outside firm. [1.2.0 audit →](https://github.com/teemoonai/audits/blob/main/client/teemoon-ios/v1.2.0-a46527f.md)
+- **7 themes, light and dark** — each with its own colours, background pattern, fonts and a character on the composer. light mode can follow your phone.
+- **background replies** — leave the app during a long cloud reply and it keeps going; iOS shows its progress and when it finishes (iOS 26 or later; cloud models only, and iOS can still end it, which leaves the reply interrupted).
+- **images** — library, paste, share sheet or camera. location and camera details are stripped; JPEG, PNG and GIF are decoded with the memory-safe Wuffs. on near.ai's attested models images are sealed with the text.
+- **web search and chat search** — Brave's LLM Context API as a tool, with inline citations and a sources sheet. full-text search over your own chats, offline.
+- **the request as sent** — a last-request view shows exactly what went over the wire. key-bearing headers are redacted on the copy path.
+- **also** — no account, no subscription, no analytics; background model downloads that survive the app being closed and resume where they stopped; a model browser that reads context length, tool support and vision from each provider's catalog; stop a reply mid-stream, retry a failed message, and a notice when a server silently truncates the conversation to fit its context window. only on iOS: a Siri shortcut sends a question to the current model.
+- **open source** — the whole client, AGPL-3.0. there's no backend to audit; the one part you can't check from here is the model server, and that's what the attestation code is for.
 
 ## new in 1.2.0
 
@@ -22,55 +47,28 @@ this repository is the whole client — there's no teemoon account system or bac
 - **jump to the latest message** with one tap.
 - **clearer key and privacy checks**, and a check for whether any of your chats were affected by near.ai's Nov 6–8 security incident.
 
-new in 1.1.1: every enclave near.ai lists is checked before a sealed send. new in 1.1.0: images (paste, share in or take a photo, decoded with Wuffs) and near.ai Private Chat import.
+earlier releases: [`CHANGELOG.md`](CHANGELOG.md).
 
-full list: [`CHANGELOG.md`](CHANGELOG.md).
+## install
 
-## features
-
-- **three places to run a model.** on the phone: Gemma 4 E2B (the default) or E4B via LiteRT-LM, tool calling included, no key, works offline. on a computer you own: ollama, LM Studio, or any OpenAI-compatible server (llama.cpp included). in a cloud you pick: bring your own key for near.ai, Grok, Fireworks, OpenRouter, NVIDIA, Brave Answers, and other OpenAI-compatible providers.
-- **verified end-to-end encryption to near.ai's attested enclaves.** before a message is sealed, the phone itself checks a near.ai model enclave's Intel TDX quote with DCAP, its GPU evidence with NVIDIA's attestation service, and, in a separate probe of the model's host, that its certificate is the one its attestation names (the chat connection itself goes to near.ai's gateway over TLS pinned to the key the gateway's attestation binds, whenever the gateway's attestation was obtained, with the message sealed inside); enclave images are traced to published source where near.ai publishes a signed build record; that tracing is information only and never blocks a send, and neither does a missing compose-manager quote. a failed check of the enclave's hardware, key, certificate or boot log blocks sending, and so does an action log its quote contradicts or a running file that doesn't match the hash the action log pins; a soft degrade asks first. one limit: the app checks every enclave near.ai lists for the model, and those enclaves share one key, so an enclave near.ai's key service admits but doesn't list could open the message too, and the app can't check that — see [known issues](CHANGELOG.md#known-issues). every cloud provider other than near.ai is plain TLS, and the model row says so. what the checks do and do not prove: [`ATTESTATION.md`](ATTESTATION.md#what-this-does-not-prove).
-- **audited.** every release is reviewed against its exact source and the review is published, findings included: [teemoonai/audits](https://github.com/teemoonai/audits). it is teemoon's own AI-assisted review, not an audit by an outside firm.
-- **images.** choose from your library, paste, share from another app, or take one with the camera, and send it to a model that reads images. photos go only to the model you send them to, and on near.ai's attested models they are sealed with the text. the camera is used only when you take a photo. the models on the phone read images too, when the phone has the memory for it; teemoon checks when you send and says so when it can't.
-- **near.ai Private Chat import.** import your near.ai Private Chat export file, images included (settings → chats → import from near.ai). it is read and saved on the phone only.
-- **web search the model can call.** Brave's LLM Context API as a `web_search` tool, with inline citations, a sources sheet, and a marker where a turn starts fresh. the model receives facts, not raw page markup. (distinct from Brave Answers, the search-grounded provider preset — different API, different key.)
-- **chat search.** full-text search over your own chat history — an on-device SQLite FTS5 index beside the store, so it works offline and nothing leaves the phone. a result tap lands on the matching message.
-- **themes.** 7 themes, each with its own colours, background pattern, fonts and a character on the composer; every theme has a light and a dark look, and light mode can follow your phone.
-- **background replies.** leave the app during a long cloud reply and it keeps going (iOS 26 or later; cloud models only, and iOS can still end it, which leaves the reply interrupted).
-- **the request as sent.** a last-request view shows exactly what went over the wire — URL, headers, request body, any tool calls, and response body. always shown when a request fails; on every request with developer mode on. key-bearing headers are redacted on the copy path.
-
-also: no account, no subscription, no analytics; background model downloads that survive the app being closed and resume where they stopped; a model browser that reads context length, tool support and vision from each provider's catalog; stop a reply mid-stream, retry a failed message, and a notice when a server silently truncates the conversation to fit its context window.
-
-only on iOS: a Siri shortcut sends a question to the current model.
+[**download on the App Store**](https://apps.apple.com/app/id6762371161) — iPhone, iOS 18.6 or later. betas go out on [TestFlight](https://testflight.apple.com/join/WHZ9VPms). to build it yourself, see [building](#building).
 
 ## where your model runs
 
-<table>
-  <tr>
-    <td align="center">
-      <img src="assets/readme-models.png" width="250" alt="App Store screenshot headed “500+ models. no subscription. Claude, GPT, Gemini, DeepSeek & local models—live provider prices.” The browse models sheet: qwen, moonshot, minimax and deepseek groups, each model with its input and output price and context length, and a search models field.">
-    </td>
-    <td align="center">
-      <img src="assets/readme-themes.png" width="250" alt="App Store screenshot headed “from minimal to mochi. themes in light and dark—each with its own colours, fonts, and character.” A chat in the light mochi theme, end-to-end encrypted on glm 5.3 flash, asking which is less sweet, a honeycrisp or a granny smith, with the theme characters lined up above the composer.">
-    </td>
-    <td align="center">
-      <img src="assets/readme-search.png" width="250" alt="App Store screenshot headed “search, by brave. brave runs its own search index. it sees your search, never your chat.” A reply about rice left out, with the sources sheet open listing the NHS / Food Standards Agency and FoodKeeper.">
-    </td>
-  </tr>
-  <tr>
-    <td align="center"><em>every model, live prices</em></td>
-    <td align="center"><em>7 themes, light and dark</em></td>
-    <td align="center"><em>web search through Brave</em></td>
-  </tr>
-</table>
+- **this phone** — Gemma 4 E2B (the default) or E4B via LiteRT-LM, tool calling included. no key, works offline, and nothing leaves the device unless you turn on web search (its queries go to Brave).
+- **a computer you own** — ollama, LM Studio, or any OpenAI-compatible server (llama.cpp included). the app can browse, download and remove models on your own ollama server.
+- **a cloud you pick** — bring your own key for near.ai, Grok, Fireworks, OpenRouter, NVIDIA, Brave Answers, and other OpenAI-compatible providers. an Anthropic key does not work: the app speaks chat/completions, not `/v1/messages`; Claude models are reachable only proxied via near.ai.
 
-- **this phone** — Gemma 4 E2B/E4B via LiteRT-LM, tool calling included. no key, works offline, and nothing leaves the device unless you turn on web search (its queries go to Brave).
-- **a computer you own** — ollama, LM Studio, or any OpenAI-compatible server (llama.cpp included). the app can even browse, download and remove models on your own ollama server.
-- **a cloud you pick** — bring your own key for near.ai, Grok, Fireworks, OpenRouter, NVIDIA, Brave Answers, and other OpenAI-compatible providers. (an Anthropic key does not work: the app speaks chat/completions, not `/v1/messages` — Claude models are reachable only proxied via near.ai.)
+## security
 
 **end-to-end encryption is near.ai's attested enclaves only. every other cloud provider is plain TLS. the app labels this per row.** that's the honesty rule the project is built around: [`SECURITY.md`](SECURITY.md) treats copy that overstates what the code verifies as a security bug.
 
-## security and audits
+<details>
+<summary><strong>what the phone checks before it seals a message</strong></summary>
+
+before a message is sealed, the phone itself checks a near.ai model enclave's Intel TDX quote with DCAP, its GPU evidence with NVIDIA's attestation service, and, in a separate probe of the model's host, that its certificate is the one its attestation names (the chat connection itself goes to near.ai's gateway over TLS pinned to the key the gateway's attestation binds, whenever the gateway's attestation was obtained, with the message sealed inside); enclave images are traced to published source where near.ai publishes a signed build record; that tracing is information only and never blocks a send, and neither does a missing compose-manager quote. a failed check of the enclave's hardware, key, certificate or boot log blocks sending, and so does an action log its quote contradicts or a running file that doesn't match the hash the action log pins; a soft degrade asks first. one limit: the app checks every enclave near.ai lists for the model, and those enclaves share one key, so an enclave near.ai's key service admits but doesn't list could open the message too, and the app can't check that — see [known issues](CHANGELOG.md#known-issues). every cloud provider other than near.ai is plain TLS, and the model row says so. what the checks do and do not prove: [`ATTESTATION.md`](ATTESTATION.md#what-this-does-not-prove).
+
+</details>
 
 - **what the attestation checks prove, and what they don't** — [`ATTESTATION.md`](ATTESTATION.md), including [what this does not prove](ATTESTATION.md#what-this-does-not-prove).
 - **security policy and reporting** — [`SECURITY.md`](SECURITY.md). please report vulnerabilities through [private vulnerability reporting](https://github.com/teemoonai/teemoon-ios/security/advisories/new), not a public issue.
@@ -175,9 +173,14 @@ security issues: please don't open a public issue — use [private vulnerability
 
 ## cryptography notice
 
+<details>
+<summary>export and import notice for the cryptography in this app</summary>
+
 this distribution includes cryptographic software. the country in which you currently reside may have restrictions on the import, possession, use, and/or re-export to another country of encryption software. before using it, check your country's laws and regulations concerning the import, possession, use, and re-export of encryption software.
 
 the app declares `ITSAppUsesNonExemptEncryption = NO` for App Store export compliance. that is a deliberate claim, not an accident: every cryptographic operation teemoon performs uses standard, published algorithms (X25519/Ed25519, XChaCha20-Poly1305, HKDF, SHA-2, P-256 ECDSA for Sigstore verification, secp256k1 ECDSA recovery with Keccak-256 for response-signature verification, and TLS via the OS) for authentication, integrity, and end-to-end encryption of user content — the category 5, part 2 "standard algorithms" exemption under EAR §740.17(b) / the equivalent mass-market provisions. no proprietary or non-standard cryptography is implemented or exposed.
+
+</details>
 
 ## license
 
