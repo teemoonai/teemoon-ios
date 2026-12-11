@@ -18,10 +18,10 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme-private.png" width="200" alt="App Store screenshot headed “private by design. no teemoon server. no account. verified E2EE with near.ai.” The trust sheet “who can read this?” for a chat on glm-5.3-flash: a green shield, “encrypted to glm-5.3-flash's enclave key”, and the everyday proof: your message, sealed to the enclave key, the real published model, the code that can read your message was reviewed.">
-  <img src="assets/readme-models.png" width="200" alt="App Store screenshot headed “500+ models. no subscription. Claude, GPT, Gemini, DeepSeek & local models—live provider prices.” The browse models sheet: qwen, moonshot, minimax and deepseek groups, each model with its input and output price and context length, and a search models field.">
-  <img src="assets/readme-themes.png" width="200" alt="App Store screenshot headed “from minimal to mochi. themes in light and dark—each with its own colours, fonts, and character.” A chat in the light mochi theme, end-to-end encrypted on glm 5.3 flash, asking which is less sweet, a honeycrisp or a granny smith, with the theme characters lined up above the composer.">
-  <img src="assets/readme-search.png" width="200" alt="App Store screenshot headed “search, by brave. brave runs its own search index. it sees your search, never your chat.” A reply about rice left out, with the sources sheet open listing the NHS / Food Standards Agency and FoodKeeper.">
+  <img src="assets/readme-private.png" width="200" alt="A chat on glm 5.3 flash on near.ai, end-to-end encrypted, in the mochi light theme: a photo of a filled tax form (made-up data) and the question “how much am I getting back, and what's my effective tax rate?”, answered with the refund and both effective rates worked out.">
+  <img src="assets/readme-models.png" width="200" alt="The browse models sheet: qwen, moonshot, minimax and deepseek groups, each model with its input and output price and context length, and a search models field.">
+  <img src="assets/readme-themes.png" width="200" alt="A chat in the mochi light theme, end-to-end encrypted on glm 5.3 flash, asking which is less sweet, a honeycrisp or a granny smith; the theme row is open above the composer with all 7 characters and mochi raised.">
+  <img src="assets/readme-search.png" width="200" alt="A reply about rice left out, with the sources sheet open listing the NHS / Food Standards Agency and FoodKeeper.">
 </p>
 
 ---
