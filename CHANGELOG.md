@@ -2,7 +2,7 @@
 
 Changes to the teemoon iPhone app, one section per public release, newest first. The date is that of the release commit on public `main`. Older sections state only what their GitHub release notes and audit pages say.
 
-## 1.2.1 (74) — 2026-12-16
+## 1.2.1 (74) — 2026-12-17
 
 ### Added
 - Settings ends with a version line, "teemoon 1.2.1 (74)". A long press copies it.
