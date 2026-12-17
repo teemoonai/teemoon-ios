@@ -65,6 +65,9 @@ final class ProviderStore {
     /// Cleared when near.ai is deleted; tests swap in their own.
     @ObservationIgnored
     var sealedModels: SealedModels = .app
+    /// Intel collateral and NVIDIA's key set on disk: cleared with the last near.ai provider.
+    @ObservationIgnored
+    var publicAttestationCache: PublicAttestationCache = .app
     @ObservationIgnored
     private var selectedProviderID: String?
     @ObservationIgnored
@@ -112,7 +115,7 @@ final class ProviderStore {
 
     /// The key one record per place is matched on. Trimmed, case-folded, and
     /// trailing slashes dropped, so `…/v1` and `…/V1/ ` are one endpoint.
-    static func endpointKey(_ endpoint: String) -> String {
+    nonisolated static func endpointKey(_ endpoint: String) -> String {
         var key = endpoint.trimmingCharacters(in: .whitespaces).lowercased()
         while key.hasSuffix("/") { key.removeLast() }
         return key
@@ -192,6 +195,7 @@ final class ProviderStore {
     func removeProvider(_ provider: Provider) {
         providers.removeAll { $0.id == provider.id }
         if provider.isNearAI { sealedModels.clear() }
+        if provider.isNearAI, !providers.contains(where: \.isNearAI) { publicAttestationCache.clear() }
         // Both accounts: the endpoint one this record uses, and any legacy UUID copy
         // that never got migrated. Leaving either behind is an unreachable secret.
         if let account = Self.keyAccount(for: provider) { try? Keychain.delete(for: account) }

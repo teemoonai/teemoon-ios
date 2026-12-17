@@ -69,7 +69,7 @@ struct KeySaveCheckTests {
         #expect(store.providers.isEmpty, "a refused key must not create the setup")
         #expect(form.conn == .failed(.unauthorized))
         #expect(form.keyFieldError == EndpointProbe.failureMessage(.unauthorized))
-        #expect(form.keyUncheckedNotice == nil)
+        #expect(form.keySaveNotice == nil)
         #expect(wire.requests.count == 1)
         #expect(wire.requests.first?.url?.absoluteString == "https://api.fireworks.ai/inference/v1/models")
         #expect(wire.requests.first?.value(forHTTPHeaderField: "Authorization") == "Bearer fw-bad")
@@ -91,18 +91,31 @@ struct KeySaveCheckTests {
         #expect(await form.saveChecked())
         let saved = try #require(store.providers.first)
         #expect(store.credential(for: saved) == "fw-good")
-        #expect(form.keyUncheckedNotice == nil)
+        #expect(form.keySaveNotice == nil)
         #expect(wire.requests.count == 1)
     }
 
-    /// A real key on an account with no credit is a real key: the 402 is the send's to explain.
-    @Test func noCredits402Saves() async {
+    /// #66: a real key on an account with no credit is a real key. It saves, and the no-credit alert says why sends
+    /// will fail, on each provider's own check (Fireworks /models, OpenRouter /auth/key, near.ai's report).
+    @Test(arguments: [Provider.fireworks.id, Provider.openRouter.id, Provider.nearAI.id])
+    func noCredits402SavesAndSaysSo(presetID: UUID) async throws {
+        let preset = try #require(Provider.presets.first { $0.id == presetID })
         let wire = KeyCheckWire(.status(402, "{}"))
-        let (form, store) = form(.fireworks, key: "fw-broke", wire: wire)
+        let (form, store) = form(preset, key: "key-broke", wire: wire)
         defer { cleanUp(store) }
         #expect(await form.saveChecked())
-        #expect(store.providers.count == 1)
-        #expect(form.keyUncheckedNotice == nil)
+        let saved = try #require(store.providers.first)
+        #expect(store.credential(for: saved) == "key-broke")
+        #expect(form.keySaveNotice == .noCredit)
+        #expect(form.keyFieldError == nil)
+        #expect(wire.requests.count == 1)
+    }
+
+    @Test func the402VerdictIsNoCreditAnd401And403Reject() {
+        #expect(SaveKeyProbe.verdict(status: 402, body: Data()) == .noCredit)
+        #expect(SaveKeyProbe.verdict(status: 401, body: Data()) == .rejected)
+        #expect(SaveKeyProbe.verdict(status: 403, body: Data()) == .rejected)
+        #expect(SaveKeyProbe.verdict(status: 200, body: Data()) == .accepted)
     }
 
     /// 5xx, 429, a timeout or offline say nothing about the key: it saves, and says it wasn't checked.
@@ -114,7 +127,7 @@ struct KeySaveCheckTests {
         #expect(await form.saveChecked())
         let saved = try #require(store.providers.first)
         #expect(store.credential(for: saved) == "fw-maybe")
-        #expect(form.keyUncheckedNotice == AddEditProviderModel.KeySaveCopy.unchecked)
+        #expect(form.keySaveNotice == .unchecked)
         #expect(wire.requests.count == 1)
     }
 
@@ -142,7 +155,7 @@ struct KeySaveCheckTests {
         defer { cleanUp(store) }
         #expect(await form.saveChecked())
         #expect(store.providers.count == 1)
-        #expect(form.keyUncheckedNotice == nil)
+        #expect(form.keySaveNotice == nil)
     }
 
     /// OpenRouter's /models is 200 to any bearer: its check is /auth/key.
@@ -155,23 +168,26 @@ struct KeySaveCheckTests {
         #expect(wire.requests.map { $0.url?.absoluteString } == [ProviderKeyValidator.openRouterAuthKeyURL])
     }
 
-    /// NVIDIA's /models accepts any key, so no check can say one is wrong there: no request, no "not checked" notice.
-    @Test func nvidiaMakesNoCall() async {
+    /// #66: NVIDIA's /models accepts any key, so no check can say one is wrong there: no request, and the save says
+    /// the key was not checked.
+    @Test func nvidiaMakesNoCallAndSaysTheKeyWasNotChecked() async {
         let wire = KeyCheckWire(.status(401, "{}"))
         let (form, store) = form(.nvidia, key: "nv-any", wire: wire)
         defer { cleanUp(store) }
         #expect(await form.saveChecked())
         #expect(wire.requests.isEmpty)
         #expect(store.providers.count == 1)
-        #expect(form.keyUncheckedNotice == nil)
+        #expect(form.keySaveNotice == .unchecked)
     }
 
-    /// Brave Answers has no list; its only check is a paid search. A keyless self-hosted box has nothing to check.
+    /// Brave Answers has no list; its only check is a paid search, so it saves unchecked and says so (#66).
+    /// A keyless self-hosted box has nothing to check and says nothing.
     @Test func noCheckForBraveOrAKeylessBox() async {
         let wire = KeyCheckWire(.status(401, "{}"))
         let (brave, braveStore) = form(.braveAnswers, key: "BSA-any", wire: wire)
         defer { cleanUp(braveStore) }
         #expect(await brave.saveChecked())
+        #expect(brave.keySaveNotice == .unchecked)
         let box = AddEditProviderModel(mode: .add)
         let boxStore = ProviderStore(inMemory: true)
         defer { cleanUp(boxStore) }
@@ -182,6 +198,29 @@ struct KeySaveCheckTests {
         box.model = "gemma4:e4b"
         box.name = "box"
         #expect(await box.saveChecked())
+        #expect(box.keySaveNotice == nil)
+        #expect(wire.requests.isEmpty)
+    }
+
+    /// Renaming a saved NVIDIA setup is not saving a key: no "not checked" alert. A new key is, and says so.
+    @Test func anUnchangedUncheckableKeyRaisesNoNoticeOnEdit() async throws {
+        let store = ProviderStore(inMemory: true)
+        var nvidia = Provider.nvidia
+        nvidia.id = UUID()
+        store.addProvider(nvidia)
+        defer { cleanUp(store) }
+        try store.setCredential("nv-old", forProviderID: nvidia.id)
+        let wire = KeyCheckWire(.status(401, "{}"))
+        let form = AddEditProviderModel(mode: .edit(nvidia))
+        form.providerStore = store
+        form.keyCheckHTTP = wire
+        form.loadInitialValues()
+        form.name = "nvidia, renamed"
+        #expect(await form.saveChecked())
+        #expect(form.keySaveNotice == nil)
+        form.apiKey = "nv-new"
+        #expect(await form.saveChecked())
+        #expect(form.keySaveNotice == .unchecked)
         #expect(wire.requests.isEmpty)
     }
 
@@ -236,5 +275,30 @@ struct KeyWording112Tests {
         #expect(KeyRejectedCopy.fixKey == "fix key")
         #expect(AddEditProviderModel.KeySaveCopy.uncheckedTitle == "key saved, not checked")
         #expect(AddEditProviderModel.KeySaveCopy.unchecked == "teemoon couldn't check this key with the provider, so it was saved as typed. if a message fails, check the key here.")
+    }
+
+    /// #66, final wording (the maintainer 2026-12-16).
+    @Test func theNoCreditCopyIsFinal() {
+        #expect(AddEditProviderModel.KeySaveNotice.noCredit.title == "key saved, no credit")
+        #expect(AddEditProviderModel.KeySaveNotice.noCredit.message
+                == "this account is out of credit, so messages will fail until you add credit with the provider.")
+    }
+}
+
+/// The UI journeys type `uitest-…` keys at near.ai and Fireworks, whose real save check refuses them. Under a DEBUG
+/// `--uitesting` launch such a key is accepted with no request; any other key, or any other launch, is checked.
+@Suite("Save key check UI-testing seam")
+struct SaveKeyUITestSeamTests {
+    @Test func uiTestingAcceptsTheFakeKeys() {
+        #expect(SaveKeyProbe.acceptsUITestKey("uitest-near-key", arguments: ["teemoon", "--uitesting"]))
+        #expect(SaveKeyProbe.acceptsUITestKey("sk-uitest-not-a-real-key", arguments: ["teemoon", "--uitesting"]))
+    }
+
+    @Test func uiTestingStillChecksARealKey() {
+        #expect(!SaveKeyProbe.acceptsUITestKey("sk-real", arguments: ["teemoon", "--uitesting"]))
+    }
+
+    @Test func outsideUITestingTheFakeKeyIsCheckedForReal() {
+        #expect(!SaveKeyProbe.acceptsUITestKey("uitest-near-key", arguments: ["teemoon"]))
     }
 }

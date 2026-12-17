@@ -70,6 +70,15 @@ struct TrustVerdictTests {
         #expect(bare.sendPolicy == .allow, "audits never gate")
     }
 
+    /// pm 2026-12-11 (b): the honest ambiguous copy is no reviewer's finding, so the hero never introduces it as one.
+    @Test func theAmbiguousCopyIsNotIntroducedAsAFinding() {
+        let v = TrustVerdict.make(input { $0.auditState = .leaks; $0.leaksExposure = AmbiguousPathCopy.finding })
+        #expect(!v.heroSubtitle.contains(AuditedSealText.leaksLead))
+        #expect(v.heroSubtitle.contains(AmbiguousPathCopy.finding))
+        #expect(v.everydayClaims.contains { $0.id == "audit" && $0.status == .alert && $0.title == AmbiguousPathCopy.finding },
+                "the sheet's audit row: orange, the honest copy")
+    }
+
     /// 1.1.2: the headline speaks for hardware and key only. A COMPROMISABLE review keeps today's warning (owner,
     /// 2026-11-24); a missing or incomplete review and an unchecked code check no longer change the headline.
     @Test func theHeadlineReadsOnlyAWarningReview() {

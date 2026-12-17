@@ -569,14 +569,6 @@ struct OllamaTagsResponse: Decodable {
 /// `POST /api/show` — request body.
 struct OllamaShowRequest: Encodable { let model: String }
 
-/// `POST /api/show` — model metadata. `capabilities` is the field teemoon reads,
-/// e.g. `["completion","tools","vision","thinking"]`. (Many more fields exist —
-/// `modelfile`, `parameters`, `template`, `details`, `model_info` — omitted; add
-/// here when consumed.)
-struct OllamaShowResponse: Decodable {
-    let capabilities: [String]?
-}
-
 /// `DELETE /api/delete` — request body.
 struct OllamaDeleteRequest: Encodable { let model: String }
 

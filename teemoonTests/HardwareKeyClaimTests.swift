@@ -49,56 +49,64 @@ struct HardwareKeyClaimTests {
     // MARK: - A1
 
     @Test func noAskLadderOrReportSaysVerifiedHardwareKeyInTheOutage() async throws {
-        let s = try await Self.outageAndProvenanceUnchecked()
-        #expect(s.dcapVerification?.hasUnchecked == true, "precondition: Intel couldn't be asked")
-        for state in [s, try await NoVerifiedClaimTests.pcsOutage()] {
-            for text in Self.visibleStrings(state) {
-                #expect(!text.lowercased().contains(Self.phrase), "\(text)")
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let s = try await Self.outageAndProvenanceUnchecked()
+            #expect(s.dcapVerification?.hasUnchecked == true, "precondition: Intel couldn't be asked")
+            for state in [s, try await NoVerifiedClaimTests.pcsOutage()] {
+                for text in Self.visibleStrings(state) {
+                    #expect(!text.lowercased().contains(Self.phrase), "\(text)")
+                }
             }
         }
     }
 
     /// Source-absent: the phrase is in no app source (behavior-ledger rule, android's ProvenanceAskClaimTest).
-    @Test func thePhraseIsAbsentFromTheAppSources() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appending(component: "teemoon")
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
-        #expect(files.count > 100, "did not find the app sources at \(root.path)")
-        var offenders: [String] = []
-        for file in files {
-            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
-            for (i, line) in lines.enumerated() where line.lowercased().contains(Self.phrase) {
-                offenders.append("\(file.lastPathComponent):\(i + 1)")
+    @Test func thePhraseIsAbsentFromTheAppSources() async throws {
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .appending(component: "teemoon")
+            let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)!
+                .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+            #expect(files.count > 100, "did not find the app sources at \(root.path)")
+            var offenders: [String] = []
+            for file in files {
+                let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+                for (i, line) in lines.enumerated() where line.lowercased().contains(Self.phrase) {
+                    offenders.append("\(file.lastPathComponent):\(i + 1)")
+                }
             }
+            #expect(offenders.isEmpty, "\"\(Self.phrase)\" is back → \(offenders)")
         }
-        #expect(offenders.isEmpty, "\"\(Self.phrase)\" is back → \(offenders)")
     }
 
     // MARK: - A2
 
     /// A quote Intel couldn't check binds nothing: the binding is not intact while DCAP is unchecked.
     @Test func anUncheckedQuoteIsNotAnIntactBinding() async throws {
-        let healthy = NoVerifiedClaimTests.healthy()
-        #expect(healthy.e2eeBindingIntact, "precondition: the healthy baseline's binding is intact")
-        let outage = try await NoVerifiedClaimTests.pcsOutage()
-        #expect(outage.dcapVerification?.hasUnchecked == true)
-        #expect(!outage.e2eeBindingIntact, "DCAP unchecked: the key isn't bound to verified hardware")
-        let both = try await Self.outageAndProvenanceUnchecked()
-        #expect(!both.e2eeBindingIntact)
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let healthy = NoVerifiedClaimTests.healthy()
+            #expect(healthy.e2eeBindingIntact, "precondition: the healthy baseline's binding is intact")
+            let outage = try await NoVerifiedClaimTests.pcsOutage()
+            #expect(outage.dcapVerification?.hasUnchecked == true)
+            #expect(!outage.e2eeBindingIntact, "DCAP unchecked: the key isn't bound to verified hardware")
+            let both = try await Self.outageAndProvenanceUnchecked()
+            #expect(!both.e2eeBindingIntact)
+        }
     }
 
     /// The outage still asks softly: sealed, "send sealed anyway" offered, never the red block.
     @Test func theOutageStaysASoftAsk() async throws {
-        for s in [try await NoVerifiedClaimTests.pcsOutage(), try await Self.outageAndProvenanceUnchecked()] {
-            #expect(!s.degradeIsHardFailure)
-            #expect(s.sendPolicy == .confirm)
-            #expect(s.softButSealed)
-            let ask = ChatViewModel().e2eeAsk(session: s)
-            #expect(ask.choices.contains(.sendSealedUnconfirmed), "\(ask.title): \(ask.choices)")
-            let verdict = NoVerifiedClaimTests.surface("outage", s).verdict
-            #expect(verdict.sendPolicy == .confirm)
-            #expect(verdict.chipMode == .softDegrade)
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            for s in [try await NoVerifiedClaimTests.pcsOutage(), try await Self.outageAndProvenanceUnchecked()] {
+                #expect(!s.degradeIsHardFailure)
+                #expect(s.sendPolicy == .confirm)
+                #expect(s.softButSealed)
+                let ask = ChatViewModel().e2eeAsk(session: s)
+                #expect(ask.choices.contains(.sendSealedUnconfirmed), "\(ask.title): \(ask.choices)")
+                let verdict = NoVerifiedClaimTests.surface("outage", s).verdict
+                #expect(verdict.sendPolicy == .confirm)
+                #expect(verdict.chipMode == .softDegrade)
+            }
         }
     }
 }

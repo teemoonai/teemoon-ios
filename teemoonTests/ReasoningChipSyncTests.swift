@@ -44,7 +44,7 @@ import Testing
         store.addProvider(provider)
         store.currentProviderID = provider.id.uuidString
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: Answers(), priorMessages: prior, events: events)
         }
         let vm = ChatViewModel()

@@ -86,9 +86,9 @@ struct ListedReviewedRowTests {
     static func row(_ enclaves: [ModelCandidates.Enclave]?, _ scopes: [TrustScope]?, listFailed: Bool = false)
         throws -> (state: EverydayAuditState?, leaksExposure: String?) {
         let audit = try audit()
-        return ModelNodeAudit.state(groups: [try readGroup(audit)], hasAttestation: true,
+        return ModelNodeAudit.state(groups: [try readGroup(audit)], hasAttestation: true, trace: .pending,
                                     listed: enclaves.map { ModelCandidates.Listed(enclaves: $0) }, listFailed: listFailed,
-                                    listedScopes: scopes, audit: audit)
+                                    listedScopes: scopes, host: nil, audit: audit)
     }
 
     @Test func theReadEnclaveAloneIsReviewed() throws {
@@ -120,6 +120,18 @@ struct ListedReviewedRowTests {
         let r = try Self.row([Self.enclave(Self.composeA), Self.enclave(Self.composeB)], [Self.scope(), Self.scope(onPath: [priv])])
         #expect(r.state == .reviewed)
         #expect(AuditIndex.VerdictClass(rawValue: "private") == .privateReview, "the index token, not an English word")
+    }
+
+    /// a8a25faab3 on 2026-12-11 (backlog #7): the log never attributes nginx, so the path is ambiguous and FLUX's
+    /// recipe page counts (the colour stays). Its sentence is about FLUX, so the row shows the honest copy instead.
+    @Test func anAmbiguousPathShowsTheHonestCopyNotTheFinding() throws {
+        let flux = Self.row("model-flux", Self.smallFile, Self.smallSHA)
+        var unsure = Self.scope(also: [flux])
+        unsure.chatPath = .ambiguous("nginx has no attributed revision")
+        let r = try Self.row([Self.enclave(Self.composeA), Self.enclave(Self.composeB)], [Self.scope(), unsure])
+        #expect(r.state == .leaks, "an ambiguous path still counts every running revision's page")
+        #expect(r.leaksExposure == AmbiguousPathCopy.finding)
+        #expect(r.leaksExposure != Self.leakSentence, "never the FLUX sentence as if it were this chat's")
     }
 
     @Test func anOffPathLeakOnAListedHostIsNotLeaks() throws {

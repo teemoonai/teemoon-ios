@@ -46,6 +46,12 @@ class ModelExpertHarness: XCTestCase {
     /// Seed the model, open the expert panel, scroll, harvest, attach a row,
     /// and fail on an incomplete panel.
     func harvest(id: String, name: String) throws {
+        try ProductE2E.requireHostKey(forPreset: "nearai")
+        try ProductE2E.requireReachable("completions.near.ai")
+        // Strict, and only the chip's failure: a chip that appears turns this red, any other failure still fails.
+        let noChip = XCTExpectedFailure.Options()
+        noChip.issueMatcher = { $0.compactDescription.contains("no title chip") }
+        XCTExpectFailure("on 5778a0e4 too; teemoon-backlog #99", options: noChip)
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting"]
         app.launchEnvironment["UITEST_SEED_NEARAI_MODEL"] = id

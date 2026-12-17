@@ -83,7 +83,7 @@ private struct ThemeGridCell: View {
 }
 
 /// A mini chat as a picture: drawn once off screen, then shown as an image until something it draws from changes. The
-/// live chat scrolled at 1.5 s of dropped frames over six flings (ThemeGridFramesUITests); never put it back in the cell.
+/// live chat scrolled at 1.5 s of dropped frames over six flings (ThemeProofClipUITests.testSixFlingsOverTheThemeGrid); never put it back in the cell.
 private struct ThemeMiniPicture: View {
     let theme: ThemeID
     let width: CGFloat
@@ -236,7 +236,7 @@ struct ThemeMiniChat: View {
             // a peeker behind the panel, over the ground in the panel's shape under its columns (ChatView.peekerCover)
             .background(alignment: .topTrailing) {
                 if let character, let size, character.seat == .peek {
-                    RoundedRectangle(cornerRadius: theme.drawnShape.panelRadius, style: .continuous).fill(theme.groundColor)
+                    RoundedRectangle(cornerRadius: theme.shape.panelRadius, style: .continuous).fill(theme.groundColor)
                         .mask(alignment: .topTrailing) {
                             Rectangle().frame(width: JumpCharacterGeometry.target(size) + 8).padding(.trailing, MascotPlacement.end - 4)
                         }

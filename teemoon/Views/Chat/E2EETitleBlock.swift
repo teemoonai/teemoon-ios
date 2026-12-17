@@ -40,8 +40,6 @@ struct VerifyingLock: View {
     let state: AttestationState
     var size: CGFloat = 12
     var sealedDespiteDegrade: Bool = false
-    /// The near.ai incident's lock (IncidentSheetRule.lockOrange): orange, still pulsing while it verifies.
-    var orange: Bool = false
     /// The pill's chip, for TitleLockTint.
     var chip: TrustChipMode? = nil
     /// The trust page hero's severity (TrustHero): the verified lock is green only when the hero is.
@@ -52,24 +50,27 @@ struct VerifyingLock: View {
     // "E2EE unavailable" (design review: glyph must match the words)
     private var glyph: String { (state == .degraded && !sealedDespiteDegrade) ? "lock.open.fill" : "lock.fill" }
 
-    private var tint: AnyShapeStyle {
-        switch TitleLockTint.of(chip: chip, state: state, incidentOrange: orange, hero: hero) {
-        case .red: AnyShapeStyle(.red)
-        case .orange: AnyShapeStyle(.orange)
-        case .grey: AnyShapeStyle(.secondary)
-        case .green: AnyShapeStyle(teeVerified)
-        case .label: AnyShapeStyle(.primary)
-        }
-    }
-
     var body: some View {
         Image(systemName: glyph)
             .scaledFont(size: size, weight: .semibold)
-            .foregroundStyle(tint)
+            .foregroundStyle(TitleLockTint.of(chip: chip, state: state, hero: hero).color)
             .symbolEffect(.pulse, options: .repeating, isActive: state == .verifying && !reduceMotion)
             .contentTransition(.symbolEffect(.replace))
             .animation(motion.swap.animation, value: glyph)
             .animation(motion.swap.animation, value: state == .verifying)
+    }
+}
+
+extension TitleLockTint {
+    /// The title lock's and the trust hero's colour; both draw through this, never their own switch.
+    var color: Color {
+        switch self {
+        case .red: .red
+        case .warningMark: Color.warningMark
+        case .grey: .secondary
+        case .green: teeVerified
+        case .label: .primary
+        }
     }
 }
 
@@ -94,8 +95,6 @@ struct E2EETitleBlock: View {
     /// Replies whose signature failed to verify this session. A red header cue:
     /// the session is still sealed, but a delivered reply couldn't be authenticated.
     var mismatchCount: Int = 0
-    /// The near.ai incident (IncidentSheetRule.lockOrange): until its sheet is seen, and while it is open. Red still wins.
-    var incidentLockOrange: Bool = false
     /// The trust page hero's severity (TrustHero.severity), for the lock's colour.
     var heroSeverity: AttestationSummary.HeaderSeverity = .ok
     /// Whether line 2 names the model.
@@ -113,14 +112,11 @@ struct E2EETitleBlock: View {
 
     @State private var showSheet = false
 
-    /// The packed poster's title block instead of the plain one; its date cell.
-    var poster: PosterStyle? = nil
-    var date: String? = nil
     /// The room between the bar's two round controls (ChatTitleSlot); nil: unbounded.
     var slotWidth: CGFloat? = nil
 
     private var chipMode: TrustChipMode {
-        PosterTrust.chipMode(state: state, provider: provider, isHardFailure: isHardFailure,
+        TitleTrust.chipMode(state: state, provider: provider, isHardFailure: isHardFailure,
                              hardwareUnconfirmedButSealed: hardwareUnconfirmedButSealed, mismatchCount: mismatchCount)
     }
 
@@ -250,9 +246,8 @@ struct E2EETitleBlock: View {
             Image(systemName: "lock.fill")
                 .scaledFont(size: 12, weight: .semibold).foregroundStyle(.red)
         case .none:
-            // a plain chat (Kimi K3 on near.ai) draws no lock, except the open one in orange for the incident
-            Image(systemName: "lock.open.fill")
-                .scaledFont(size: 12, weight: .semibold).foregroundStyle(.orange)
+            // a plain chat (Kimi K3 on near.ai) draws no lock; do not bring back an incident lock here
+            EmptyView()
         case .onDevice:
             // A phone, not a laptop and not a padlock. The distinction is the
             // whole point: "on your own machine" is a machine glyph because the
@@ -269,7 +264,7 @@ struct E2EETitleBlock: View {
                 .scaledFont(size: 12, weight: .semibold).foregroundStyle(.primary)
         default:
             VerifyingLock(state: state, size: 12,
-                          sealedDespiteDegrade: hardwareUnconfirmedButSealed, orange: incidentLockOrange, chip: chipMode, hero: heroSeverity)
+                          sealedDespiteDegrade: hardwareUnconfirmedButSealed, chip: chipMode, hero: heroSeverity)
         }
     }
 
@@ -280,18 +275,8 @@ struct E2EETitleBlock: View {
             #endif
             showSheet = true
         } label: {
-            if let poster {
-                // the same button: the tap is the trust ladder, the long-press and VoiceOver's "rename" below
-                CanTitleBar(poster: poster, title: title, caption: chipMode == .none ? nil : TrustVerdict.drawn(displayCaption),
-                            captionAlert: isAlert || state == .degraded || incidentLockOrange, captionColor: displayColor,
-                            captionInBanner: CanCaption.inBanner(chipMode, incidentOrange: incidentLockOrange),
-                            stamp: CanStamp.shows(chipMode, incidentOrange: incidentLockOrange),
-                            place: provider?.name, date: date)
-                    .contentShape(Rectangle())
-            } else {
-                // Three lines fill the bar's 44 pt at .large; one step up rides into the SE's clock (TitlePillSEClipUITests).
-                plainLabel.dynamicTypeSize(...TitlePill.largestTextSize)
-            }
+            // Three lines fill the bar's 44 pt at .large; one step up rides into the SE's clock (TitlePillSEClipUITests).
+            plainLabel.dynamicTypeSize(...TitlePill.largestTextSize)
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -327,7 +312,7 @@ struct E2EETitleBlock: View {
     private var plainLabel: some View {
             VStack(spacing: 1) {
                 HStack(spacing: 6) {
-                    if chipMode != .none || incidentLockOrange {
+                    if chipMode != .none {
                         lockView
                     }
                     // Chevron rides INLINE on the title line (iMessage-style) —
@@ -337,7 +322,7 @@ struct E2EETitleBlock: View {
                     // caption) it is the only hint the title is tappable.
                     // Affordance only: caption-grey, never a status color.
                     HStack(spacing: 4) {
-                        // The theme's display title; the coconut can's word-art is this title's alone (the maintainer, pm
+                        // The theme's display title; word-art is this title's alone (the maintainer, pm
                         // 2026-11-29: "Add word-art title"). The default draws the headline it always drew.
                         ThemeTitle(text: title, place: .chat, sticker: false)
                             .lineLimit(1)

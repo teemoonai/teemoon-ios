@@ -165,61 +165,26 @@ struct WebSearchOfferLifetimeTests {
     }
 }
 
-/// Frame 6 — the pending question, and the conditions under which it re-runs.
-///
-/// The view logic lives in ChatView; what is asserted here is the STATE
-/// machine, because its failure modes are silent: a retry that never fires
-/// leaves the user stranded in a thread that cannot search, and one that fires
-/// too eagerly re-asks an old question out of nowhere.
+/// Frame 6 — the pending question. The rules are in SearchKeyRetryRuleTests and
+/// SearchKeyRetryFromSettingsTests; this pins only that a turn does not reset it.
 @Suite("Pending search retry")
 @MainActor
 struct PendingSearchRetryTests {
 
-    @Test("tapping set it up records the thread and the question")
-    func recordsTheQuestion() {
-        let llm = ChatGeneration()
-        let thread = UUID(), userMessage = UUID()
-        llm.pendingSearchRetry = .init(threadID: thread, userMessageID: userMessage)
-
-        #expect(llm.pendingSearchRetry?.threadID == thread)
-        #expect(llm.pendingSearchRetry?.userMessageID == userMessage)
-    }
-
-    /// A new turn must NOT clear it. The user is away getting a key, and
-    /// generate() resets per-turn state — if the pending retry were reset with
-    /// it, coming back would do nothing at all.
+    /// The user is away getting a key while generate() resets per-turn state;
+    /// if the pending retry were reset with it, coming back would do nothing.
     @Test("a generation reset does not clear the pending retry")
     func survivesAGenerationReset() {
         let llm = ChatGeneration()
-        llm.pendingSearchRetry = .init(threadID: UUID(), userMessageID: UUID())
+        let place = Provider(name: "asked", endpoint: "http://127.0.0.1:9/v1", model: "m", requiresAPIKey: false)
+        llm.searchKeyRetry.offerRaised(PendingSearchRetry(threadID: UUID(), userMessageID: UUID(), askedOf: place))
 
         // What the top of generate() clears.
         llm.unconfiguredSearchQuery = nil
         llm.unconfiguredSearchThreadID = nil
         llm.isExecutingTools = false
 
-        #expect(llm.pendingSearchRetry != nil)
-    }
-
-    @Test("it is thread-scoped, so it cannot fire in another chat")
-    func isThreadScoped() {
-        let llm = ChatGeneration()
-        let intended = UUID()
-        llm.pendingSearchRetry = .init(threadID: intended, userMessageID: UUID())
-
-        #expect(llm.pendingSearchRetry?.threadID == intended)
-        #expect(llm.pendingSearchRetry?.threadID != UUID())
-    }
-
-    /// Consumed on the first sheet close whether or not a key arrived. Backing
-    /// out without one means the offer was dismissed; re-asking on some later,
-    /// unrelated settings visit would be a jump scare.
-    @Test("it is consumed even when no key was entered")
-    func consumedWithoutAKey() {
-        let llm = ChatGeneration()
-        llm.pendingSearchRetry = .init(threadID: UUID(), userMessageID: UUID())
-        llm.pendingSearchRetry = nil   // what runPendingSearchRetryIfReady does first
-        #expect(llm.pendingSearchRetry == nil)
+        #expect(llm.searchKeyRetry.pending != nil)
     }
 }
 
@@ -296,6 +261,82 @@ struct GroundingToolAttachmentTests {
         #expect(llm.makeGroundingTools(
             provider: .fireworks, groundingAPIKey: "k", threadID: thread
         ).count == 1)
+    }
+
+    /// Backlog #15 (2026-12-11): offline Gemma called web_search and the Brave setup card ("$5 of free
+    /// credit") appeared mid-answer. Keyless, the tool exists only to raise that card; offline it must not.
+    @Test("offline and keyless on device: no tool, so no setup card")
+    func offlineKeylessOnDeviceRaisesNoCard() async throws {
+        let llm = ChatGeneration()
+        llm.isNetworkSatisfied = { false }
+        let tools = llm.makeGroundingTools(
+            provider: .local(LocalModelCatalog.all[0]), groundingAPIKey: nil, threadID: UUID()
+        )
+        #expect(tools.isEmpty)
+        try await callEveryWebSearch(tools, query: "weather in tokyo")
+        let message = UUID()
+        llm.attachPendingOffer(to: message)
+        #expect(llm.offerByMessageID[message] == nil)
+    }
+
+    @Test("offline and keyless in the cloud attaches nothing either")
+    func offlineKeylessCloudAttachesNothing() {
+        let llm = ChatGeneration()
+        llm.isNetworkSatisfied = { false }
+        #expect(llm.makeGroundingTools(provider: .fireworks, groundingAPIKey: nil, threadID: UUID()).isEmpty)
+    }
+
+    /// The path can drop after the tool was attached: the call itself must not raise the card then.
+    @Test("network lost mid-turn: a keyless call raises no card")
+    func networkLostMidTurnRaisesNoCard() async throws {
+        let llm = ChatGeneration()
+        let online = LockedBox(true)
+        llm.isNetworkSatisfied = { online.value }
+        let tools = llm.makeGroundingTools(
+            provider: .local(LocalModelCatalog.all[0]), groundingAPIKey: nil, threadID: UUID()
+        )
+        #expect(tools.count == 1)
+        online.value = false
+        try await callEveryWebSearch(tools, query: "weather in tokyo")
+        let message = UUID()
+        llm.attachPendingOffer(to: message)
+        #expect(llm.offerByMessageID[message] == nil)
+    }
+
+    @Test("online and keyless on device still raises the card")
+    func onlineKeylessOnDeviceRaisesCard() async throws {
+        let llm = ChatGeneration()
+        llm.isNetworkSatisfied = { true }
+        let tools = llm.makeGroundingTools(
+            provider: .local(LocalModelCatalog.all[0]), groundingAPIKey: nil, threadID: UUID()
+        )
+        #expect(tools.count == 1)
+        try await callEveryWebSearch(tools, query: "weather in tokyo")
+        let message = UUID()
+        llm.attachPendingOffer(to: message)
+        #expect(llm.offerByMessageID[message] == "weather in tokyo")
+    }
+
+    @Test("offline with a key keeps the tool: its own fetch reports the failure")
+    func offlineWithKeyStillAttaches() {
+        let llm = ChatGeneration()
+        llm.isNetworkSatisfied = { false }
+        #expect(llm.makeGroundingTools(
+            provider: .local(LocalModelCatalog.all[0]), groundingAPIKey: "k", threadID: UUID()
+        ).count == 1)
+    }
+
+    /// Runs each web_search tool the way the engine would, then lets the main-actor offer capture land.
+    private func callEveryWebSearch(_ tools: [any Tool], query: String) async throws {
+        for tool in tools {
+            if let offer = tool as? WebSearchOfferTool {
+                _ = try await offer.call(arguments: .init(query: query))
+            } else if let brave = tool as? BraveWebSearchTool, brave.apiKey.isEmpty {
+                _ = try await brave.call(arguments: .init(query: query, freshness: nil,
+                                                          contextThresholdMode: nil, count: nil))
+            }
+        }
+        for _ in 0..<5 { await Task.yield() }
     }
 
     @Test("built-in grounding never attaches the tool")

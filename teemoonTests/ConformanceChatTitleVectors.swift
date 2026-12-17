@@ -31,7 +31,11 @@ struct ChatTitleVectors: Encodable {
         let settingOn: Bool
         let sendClear: Bool
         let triedThisLaunch: Bool
+        /// The thread's first reply completed this launch while the send was not clear.
+        let owed: Bool
         let request: Bool
+        /// Nothing is sent and the title is owed to the next clear complete reply.
+        let owe: Bool
     }
     struct WriteCase: Encodable {
         let name: String
@@ -52,7 +56,7 @@ struct ChatTitleVectors: Encodable {
 enum ConformanceChatTitleVectors {
     static let rules: [String: String] = [
         "sanitise": "1) Drop <think>…</think>; a reply with no answer after it is no title (reasoning never becomes the title). 2) The first non-empty line, trimmed. 3) Drop a leading \"chat title:\", \"title:\" or \"subject:\" (any case), then leading #, -, *, > and spaces. 4) Trim surrounding \" ' “ ” ‘ ’ 「 」 « » ` * _ and whitespace. 5) Remove every scalar with the Unicode Emoji property above U+00FF, emoji modifiers, U+FE00–FE0F, U+200D and U+20E3. 6) Collapse whitespace to one space; drop trailing . ! ? : ; , … and spaces; trim step 4's set again. 7) Lowercase. 8) If it has no space and is longer than 60 characters: no title. 9) With spaces: the first 6 words; without: the first 20 characters. Then at most 60 characters: words up to the first that would pass 60. 10) No letter or digit, or exactly title / untitled / new chat / chat / image: no title.",
-        "trigger": "Request a title only when the turn ended complete, it is the thread's first completed reply, the thread has no stored title text and no source (a title with no source reads as imported), the setting is on, the send policy would send without asking or blocking, and no title was tried for this thread since launch.",
+        "trigger": "Request a title only when the turn ended complete, it is the thread's first completed reply or its title is owed, the thread has no stored title text and no source (a title with no source reads as imported), the setting is on, the send policy would send without asking or blocking, and no title was tried for this thread since launch. When all of that holds but the send policy would ask or block, send nothing and owe the title (in memory, until relaunch): it is requested at the next complete reply whose send policy is clear, made from the first user text and the first reply.",
         "write": "A generated title is stored, with source generated, only when at write time the thread has no title text and no effective source. Otherwise nothing changes (manual and imported win, and so does an earlier generated title).",
         "prompt": "messages: [{system: prompt.system}, {user: firstUserText trimmed (\"[image]\" when empty), cut to prompt.cut characters, + prompt.separator + the first reply's answer with <think> removed, cut to prompt.cut characters}]. max_tokens prompt.maxTokens. No tools, no images, no user system prompt.",
     ]
@@ -103,9 +107,10 @@ enum ConformanceChatTitleVectors {
     ]
 
     static func t(_ name: String, end: String = "complete", replies: Int = 1, title: String? = nil, source: String? = nil,
-                  on: Bool = true, clear: Bool = true, tried: Bool = false, _ request: Bool) -> ChatTitleVectors.TriggerCase {
+                  on: Bool = true, clear: Bool = true, tried: Bool = false, owed: Bool = false, _ request: Bool,
+                  owe: Bool = false) -> ChatTitleVectors.TriggerCase {
         .init(name: name, turnEnd: end, completedReplies: replies, storedTitle: title, source: source, settingOn: on,
-              sendClear: clear, triedThisLaunch: tried, request: request)
+              sendClear: clear, triedThisLaunch: tried, owed: owed, request: request, owe: owe)
     }
 
     static let triggerCases = [
@@ -119,8 +124,18 @@ enum ConformanceChatTitleVectors {
         t("already-generated", title: "lisbon weekend", source: "generated", false),
         t("whitespace-title-no-source", title: "  ", true),
         t("setting-off", on: false, false),
-        t("send-would-ask", clear: false, false),
+        t("send-would-ask", clear: false, false, owe: true),
         t("tried-this-launch", tried: true, false),
+        // Backlog #46 (the maintainer 2026-12-12): a first reply sent before verification settled owes its title.
+        t("owed-next-clear-reply", replies: 2, owed: true, true),
+        t("owed-still-not-clear", replies: 2, clear: false, owed: true, false, owe: true),
+        t("owed-failed", end: "failed", replies: 2, owed: true, false),
+        t("owed-cancelled", end: "cancelled", replies: 2, owed: true, false),
+        t("owed-then-renamed", replies: 2, title: "my trip", source: "manual", owed: true, false),
+        t("owed-setting-off", replies: 2, on: false, owed: true, false),
+        t("not-clear-setting-off", on: false, clear: false, false),
+        t("not-clear-failed", end: "failed", clear: false, false),
+        t("second-reply-not-clear", replies: 2, clear: false, false),
     ]
 
     static func w(_ name: String, title: String?, source: String?, _ gen: String, _ rt: String?, _ rs: String?) -> ChatTitleVectors.WriteCase {
@@ -163,8 +178,11 @@ struct ConformanceChatTitleTests {
         let c = ConformanceChatTitleVectors.triggerCases[i]
         let state = ChatTitleTrigger.State(turnEnd: .init(rawValue: c.turnEnd)!, completedReplies: c.completedReplies,
                                            storedTitle: c.storedTitle, source: c.source.flatMap(ChatTitleSource.init(rawValue:)),
-                                           settingOn: c.settingOn, sendClear: c.sendClear, triedThisLaunch: c.triedThisLaunch)
+                                           settingOn: c.settingOn, sendClear: c.sendClear, triedThisLaunch: c.triedThisLaunch,
+                                           owed: c.owed)
         #expect(ChatTitleTrigger.shouldRequest(state) == c.request, "\(c.name)")
+        #expect(ChatTitleTrigger.shouldOwe(state) == c.owe, "\(c.name): owe")
+        #expect(!(c.request && c.owe), "\(c.name): a title is never both sent and owed")
     }
 
     @Test(arguments: ConformanceChatTitleVectors.writeCases.indices)
@@ -175,7 +193,7 @@ struct ConformanceChatTitleTests {
         #expect(r?.title == c.resultTitle && r?.source.rawValue == c.resultSource, "\(c.name)")
     }
 
-    @Test func itsKitVersion() { #expect(ConformanceVectors.kitVersion(for: "chattitles") == "0.1.0") }
+    @Test func itsKitVersion() { #expect(ConformanceVectors.kitVersion(for: "chattitles") == "0.2.0") }
 
     @Test func theCommittedFixtureMatchesTheTable() throws {
         guard TestFixture.sourceTreeAvailable() else { return }

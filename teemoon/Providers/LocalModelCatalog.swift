@@ -208,6 +208,12 @@ enum LocalModelStorage {
         directory(for: repoID).appending(component: "download.unverified")
     }
 
+    /// Free space for a download, or nil when the volume will not say.
+    static func availableBytes() -> Int64? {
+        try? baseDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            .volumeAvailableCapacityForImportantUsage
+    }
+
     /// Resume data the system handed back for an interrupted download, kept
     /// next to the bundle so `delete(_:)` clears it with everything else.
     static func resumeDataFile(for repoID: String) -> URL {
@@ -572,6 +578,10 @@ final class LocalModelDownloader {
     @ObservationIgnored
     var onInstalled: ((LocalModel) -> Void)?
 
+    /// Free disk, read before a download starts. Tests inject.
+    @ObservationIgnored
+    var availableDiskBytes: () -> Int64? = { LocalModelStorage.availableBytes() }
+
     /// The app uses the two background sessions. Tests pass their own, backed by
     /// an ephemeral configuration and a URLProtocol stub.
     init(sessions: [DownloadNetwork: LocalModelDownloadSession],
@@ -647,17 +657,32 @@ final class LocalModelDownloader {
     /// Resume data from an earlier cancel or failure is used when present. A
     /// download already running under a different network choice is cancelled
     /// (keeping its resume data) and continued under the new one.
-    func start(_ model: LocalModel, network: DownloadNetwork = .any) {
-        if let job = jobs[model.id], job.network == network, !job.parked { return }
+    /// False when a new download was refused for disk space; the row's failure says why.
+    @discardableResult
+    func start(_ model: LocalModel, network: DownloadNetwork = .any) -> Bool {
+        if let job = jobs[model.id], job.network == network, !job.parked { return true }
+        if jobs[model.id] == nil, let shortfall = spaceShortfall(for: model) {
+            record(failure: shortfall, for: model.id)
+            return false
+        }
         record(failure: nil, for: model.id)
         LocalModelStorage.clearRestartIntent(for: model.id)
         jobs[model.id] = Job(id: model.id, fraction: jobs[model.id]?.fraction ?? 0,
                              model: model, network: network)
         if network == .wifiOnly && pathIsRestricted {
             park(model.id)
-            return
+            return true
         }
         launch(model, network: network)
+        return true
+    }
+
+    /// The bytes still to come (resume data counts what is on disk) plus headroom, against free disk.
+    func spaceShortfall(for model: LocalModel) -> String? {
+        let total = Int64(model.sizeMB) * 1024 * 1024
+        let received = DownloadSpaceCheck.receivedBytes(resumeData: LocalModelStorage.resumeData(for: model.id))
+        return DownloadSpaceCheck.shortfallMessage(totalBytes: total, receivedBytes: received,
+                                                   availableBytes: availableDiskBytes())
     }
 
     /// The app's own wi-fi-only enforcement, fed from `NetworkPathObserver`.

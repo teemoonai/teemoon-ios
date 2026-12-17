@@ -265,10 +265,10 @@ struct ChatComposer: View {
                 .padding(.bottom, 12)
                 .frame(minHeight: 36, alignment: .bottom)
             // 34 tall items, 8 apart and 8 from the panel's edges; each in a 44 hit area that reaches 5 past it.
-            HStack(spacing: -2) {
+            // Not an HStack with a Spacer: it handed the slack to the chips' Menu, which centred the where chip in it.
+            ComposerRowLayout {
                 attachButton
                 if let rowChips { rowChips }
-                Spacer(minLength: 0)
                 // One container, so send and stop ride the row's motion; stop drew beside the photo on its own.
                 // Stop takes send's place on the send frame, with no crossfade (tools/measure_send_motion.py).
                 ZStack {
@@ -357,13 +357,13 @@ struct ChatComposer: View {
     /// The panel's glass: photos, text and the bottom row, one surface.
     private var card: some View {
         chatInputField
-            .modifier(ComposerSurface(shape: RoundedRectangle(cornerRadius: theme.drawnShape.panelRadius, style: .continuous),
+            .modifier(ComposerSurface(shape: RoundedRectangle(cornerRadius: theme.shape.panelRadius, style: .continuous),
                                       fallback: platformBackgroundColor, lift: lift))
-            .overlay(RoundedRectangle(cornerRadius: theme.drawnShape.panelRadius, style: .continuous)
+            .overlay(RoundedRectangle(cornerRadius: theme.shape.panelRadius, style: .continuous)
                 .strokeBorder(lift != nil ? theme.light.hairline.color : PlatformColors.separator,
                               lineWidth: lift?.hairlineWidth ?? 1 / displayScale))
             // The theme's outline (the cute themes, 2 pt); nothing for the others.
-            .themeOutline(theme, dark: lift == nil, shape: RoundedRectangle(cornerRadius: theme.drawnShape.panelRadius, style: .continuous))
+            .themeOutline(theme, dark: lift == nil, shape: RoundedRectangle(cornerRadius: theme.shape.panelRadius, style: .continuous))
             // Lift: the composer floats on the grey ground (android: 10dp elevation).
             .shadow(color: theme.light.ink.opacity(lift?.controlShadow.opacity ?? 0).color,
                     radius: lift?.controlShadow.radius ?? 0, y: lift?.controlShadow.y ?? 0)
@@ -379,7 +379,7 @@ struct ChatComposer: View {
                 .frame(width: 34, height: 34)
                 // SendLook's fill, not `.tint`: a disabled button greys the tint, and dark's idle is the fill at 30 %.
                 .background(Circle().fill(SendLook.fill(theme, dark: lift == nil, ready: !sendDisabled)))
-                // A ringed send wears the outline; an accent fill wears the theme's rim (the coconut can's red).
+                // A ringed send wears the outline; an accent fill wears the theme's rim.
                 .themeOutline(theme, dark: lift == nil, shape: Circle(), applies: theme.shape.send == .ringed)
                 .themeRim(theme, dark: lift == nil, shape: Circle(), applies: !sendDisabled)
                 // Dims on the send frame with the text, not over the send's motion (tools/measure_send_motion.py).

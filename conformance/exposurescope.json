@@ -1,8 +1,9 @@
 {
   "fixtureClass" : "exposurescope",
-  "kitVersion" : "0.2.0",
+  "kitVersion" : "0.3.1",
   "sourceOfTruth" : "teemoon-ios",
   "vectors" : {
+    "ambiguousCopy" : "couldn't trace which services handle this chat on this node; a finding elsewhere on it may apply",
     "cases" : [
       {
         "expected" : {
@@ -153,7 +154,7 @@
           "digest" : "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45",
           "image" : "docker.io/nearaidev/sglang"
         },
-        "note" : "the chat's last hop is a prefill/decode router that names an engine on the image on its command line: the walk doesn't follow it, so the page stays",
+        "note" : "the chat's last hop names, outside its command line, an off-path service on the image: the walk doesn't follow it, so the page stays",
         "number" : 6,
         "pathImage" : {
           "digest" : "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
@@ -166,9 +167,370 @@
           "page" : null
         },
         "service" : "pd-router-glm53-a"
+      },
+      {
+        "compose" : "services:\n  nginx:\n    image: docker.io/library/nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    ports:\n      - \"443:443\"\n    configs:\n      - source: nginx_conf\n        target: /etc/nginx/conf.d/default.conf\n  proxy-glm53:\n    image: docker.io/nearaidev/vllm-proxy-rs@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    environment:\n      - VLLM_BACKEND_URLS=http://pd-router-glm53-a:8000\n  pd-router-glm53-a:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--pd-disaggregation\", \"--prefill\", \"http://model-sg-qwen36-35b-a3b-fp8-tp1-r1:9100\"]\n  model-sg-qwen36-35b-a3b-fp8-tp1-r1:\n    image: docker.io/nearaidev/sglang@sha256:2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45\nconfigs:\n  nginx_conf:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name glm-5-3-flash.completions.near.ai;\n        location / { proxy_pass http://proxy-glm53:8000; }\n      }\n",
+        "expected" : {
+          "counted" : false,
+          "path" : [
+            "nginx",
+            "proxy-glm53",
+            "pd-router-glm53-a",
+            "model-sg-qwen36-35b-a3b-fp8-tp1-r1"
+          ]
+        },
+        "host" : "glm-5-3-flash.completions.near.ai",
+        "imagePage" : {
+          "digest" : "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45",
+          "image" : "docker.io/nearaidev/sglang",
+          "scope_kind" : "image",
+          "scoped_by" : "recipe",
+          "verdictClass" : "leaks"
+        },
+        "name" : "engine-behind-the-router-off-the-leak",
+        "note" : "a pd router names a Qwen engine on the FLUX image on its command line: the engine is a hop, and its revision's recipe page names FLUX only",
+        "number" : 7,
+        "revision" : {
+          "commit" : "2a23eb9c0503d730cb87bf65628a08e0ee8f74b0",
+          "file" : "prod/pack-small-models.yaml",
+          "fileSHA256" : "f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4",
+          "page" : {
+            "services" : [
+              "model-sg-flux2-klein-4b-tp1"
+            ],
+            "verdictClass" : "leaks"
+          }
+        },
+        "service" : "model-sg-qwen36-35b-a3b-fp8-tp1-r1"
+      },
+      {
+        "compose" : "services:\n  nginx:\n    image: docker.io/library/nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    ports:\n      - \"443:443\"\n    configs:\n      - source: nginx_conf\n        target: /etc/nginx/conf.d/default.conf\n  proxy-glm53:\n    image: docker.io/nearaidev/vllm-proxy-rs@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    environment:\n      - VLLM_BACKEND_URLS=http://pd-router-glm53-a:8000\n  pd-router-glm53-a:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--pd-disaggregation\", \"--prefill\", \"http://model-sg-flux2-klein-4b-tp1:9100\"]\n  model-sg-flux2-klein-4b-tp1:\n    image: docker.io/nearaidev/sglang@sha256:2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45\nconfigs:\n  nginx_conf:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name glm-5-3-flash.completions.near.ai;\n        location / { proxy_pass http://proxy-glm53:8000; }\n      }\n",
+        "expected" : {
+          "counted" : true,
+          "path" : [
+            "nginx",
+            "proxy-glm53",
+            "pd-router-glm53-a",
+            "model-sg-flux2-klein-4b-tp1"
+          ]
+        },
+        "host" : "glm-5-3-flash.completions.near.ai",
+        "imagePage" : {
+          "digest" : "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45",
+          "image" : "docker.io/nearaidev/sglang",
+          "scope_kind" : "image",
+          "scoped_by" : "recipe",
+          "verdictClass" : "leaks"
+        },
+        "name" : "flux-engine-behind-the-router",
+        "note" : "the router's engine is the service the recipe page names: the image's leak is on the path",
+        "number" : 8,
+        "revision" : {
+          "commit" : "2a23eb9c0503d730cb87bf65628a08e0ee8f74b0",
+          "file" : "prod/pack-small-models.yaml",
+          "fileSHA256" : "f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4",
+          "page" : {
+            "services" : [
+              "model-sg-flux2-klein-4b-tp1"
+            ],
+            "verdictClass" : "leaks"
+          }
+        },
+        "service" : "model-sg-flux2-klein-4b-tp1"
       }
     ],
-    "harness" : "Build an index with: the image page (images/<image>/sha256-<digest>.md) listed under images, with imagePage's verdictClass and exposure {scope_kind, scoped_by when present}; and, when revision.page is not null, the recipe page (manifests/nearai/cvm-compose-files/<file without .yaml>/sha256-<fileSHA256>.md) listed under manifests, with its verdictClass and exposure {scope_kind \"recipe\", services}. The chat path is one hop: service on revision, running image@digest. counted is whether the image page is among the pages that judge the chat; it must equal expected.counted. The image page is also one of the enclave's own pages (it came in through the enclave's image rows), and the hop runs pathImage when given, else the page's image; namedImage, when given, is the image of an off-path service the hop names (a router's engine on its command line).",
-    "rule" : "An image page's LEAKS exposure (scope_kind \"image\") with scoped_by \"recipe\", and a chat-path service S that runs that image: the image page judges the chat only when the gated page of the recipe revision that created S (the action log's up or whole-file up entry that attributes S: its file and file_sha256) has verdictClass \"leaks\" AND its exposure lists S in services. When that revision has no gated page, the image page judges the chat (fail toward warning). Several path services on the image: it judges the chat if any one of them makes it. Without scoped_by, the image page judges the chat whenever a path service runs the image (unchanged). A resolved path on which no service runs the image, and no service names an off-path service that runs it (a router's engines are named on its command line), drops the recipe-scoped image page (maintainer 2026-12-09); an ambiguous or unknown path still counts it."
+    "harness" : "Build an index with: the image page (images/<image>/sha256-<digest>.md) listed under images, with imagePage's verdictClass and exposure {scope_kind, scoped_by when present}; and, when revision.page is not null, the recipe page (manifests/nearai/cvm-compose-files/<file without .yaml>/sha256-<fileSHA256>.md) listed under manifests, with its verdictClass and exposure {scope_kind \"recipe\", services}. The chat path is one hop: service on revision, running image@digest. counted is whether the image page is among the pages that judge the chat; it must equal expected.counted. The image page is also one of the enclave's own pages (it came in through the enclave's image rows), and the hop runs pathImage when given, else the page's image; namedImage, when given, is the image of an off-path service the hop names outside its command line. When compose is given, the path is instead the walk (walkRule) from host over compose, every service in it running on revision; expected.path is its hops in order, and counted is read off that path.",
+    "quoteRule" : "When the rollup is LEAKS, the sheet's audit row and the hero quote the exposure summary of the first leaking page that judges the chat. On a path that is not resolved (ambiguous or unknown), a page whose reach depends on the path (a recipe page with services, or an image page scoped_by \"recipe\") is never quoted: the first leaking page that does not depend on it is quoted instead, and with none, ambiguousCopy. The colour is unchanged: an unresolved path still counts the page. Harness: the index of a case built as for cases, the path one hop (service on revision, running the page's image) or ambiguous; quotes is \"summary\" when the rollup's sentence is the image page's summary, \"ambiguousCopy\" when it is ambiguousCopy. 0.3.1 (maintainer 2026-12-16): ambiguousCopy is final and ends \"may apply\" (was \"applies\").",
+    "quotes" : [
+      {
+        "chatPath" : "ambiguous",
+        "expected" : {
+          "quotes" : "ambiguousCopy"
+        },
+        "imagePage" : {
+          "digest" : "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45",
+          "image" : "docker.io/nearaidev/sglang",
+          "scope_kind" : "image",
+          "scoped_by" : "recipe",
+          "verdictClass" : "leaks"
+        },
+        "name" : "ambiguous-path-scoped-page",
+        "note" : "a8a25faab3 on 2026-12-11: the recipe-scoped FLUX finding counts on an ambiguous path, but its sentence is about FLUX",
+        "number" : 1,
+        "revision" : {
+          "commit" : "2a23eb9c0503d730cb87bf65628a08e0ee8f74b0",
+          "file" : "prod/pack-small-models.yaml",
+          "fileSHA256" : "f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4",
+          "page" : {
+            "services" : [
+              "model-sg-flux2-klein-4b-tp1"
+            ],
+            "verdictClass" : "leaks"
+          }
+        },
+        "service" : "model-sg-qwen36-35b-a3b-fp8-tp1-r1"
+      },
+      {
+        "chatPath" : "ambiguous",
+        "expected" : {
+          "quotes" : "summary"
+        },
+        "imagePage" : {
+          "digest" : "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45",
+          "image" : "docker.io/nearaidev/sglang",
+          "scope_kind" : "image",
+          "verdictClass" : "leaks"
+        },
+        "name" : "ambiguous-path-unscoped-page",
+        "note" : "an image page that is not scoped leaks wherever its image runs: its sentence applies on any path",
+        "number" : 2,
+        "revision" : {
+          "commit" : "2a23eb9c0503d730cb87bf65628a08e0ee8f74b0",
+          "file" : "prod/pack-small-models.yaml",
+          "fileSHA256" : "f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4",
+          "page" : {
+            "services" : [
+              "model-sg-flux2-klein-4b-tp1"
+            ],
+            "verdictClass" : "leaks"
+          }
+        },
+        "service" : "model-sg-qwen36-35b-a3b-fp8-tp1-r1"
+      },
+      {
+        "chatPath" : "path",
+        "expected" : {
+          "quotes" : "summary"
+        },
+        "imagePage" : {
+          "digest" : "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45",
+          "image" : "docker.io/nearaidev/sglang",
+          "scope_kind" : "image",
+          "scoped_by" : "recipe",
+          "verdictClass" : "leaks"
+        },
+        "name" : "resolved-path-scoped-page",
+        "note" : "a resolved path through the service the recipe page names: the finding is this chat's, quoted",
+        "number" : 3,
+        "revision" : {
+          "commit" : "2a23eb9c0503d730cb87bf65628a08e0ee8f74b0",
+          "file" : "prod/pack-small-models.yaml",
+          "fileSHA256" : "f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4",
+          "page" : {
+            "services" : [
+              "model-sg-flux2-klein-4b-tp1"
+            ],
+            "verdictClass" : "leaks"
+          }
+        },
+        "service" : "model-sg-flux2-klein-4b-tp1"
+      }
+    ],
+    "rule" : "An image page's LEAKS exposure (scope_kind \"image\") with scoped_by \"recipe\", and a chat-path service S that runs that image: the image page judges the chat only when the gated page of the recipe revision that created S (the action log's up or whole-file up entry that attributes S: its file and file_sha256) has verdictClass \"leaks\" AND its exposure lists S in services. When that revision has no gated page, the image page judges the chat (fail toward warning). Several path services on the image: it judges the chat if any one of them makes it. Without scoped_by, the image page judges the chat whenever a path service runs the image (unchanged). A resolved path on which no service runs the image, and no service names an off-path service that runs it outside its command line, drops the recipe-scoped image page (maintainer 2026-12-09); an ambiguous or unknown path still counts it. A pd router's engines are hops (1.2.1): the walk follows them, so each is judged by its own creating revision's recipe page like any other path service.",
+    "walkRule" : "From host: the ingress (a running service with ports whose nginx config serves host from `location /`; the server block is chosen as nginx does: an exact name, case-insensitive, then the longest `*.suffix` or `.suffix` name, then the longest `prefix.*` name, then the first `~regex` (caseless, quoted or not) in file order; a host only a default_server would take is ambiguous; comments and quoted text are not syntax), its proxy_pass target (the proxy), the proxy's VLLM_BACKEND_URLS / VLLM_BASE_URL services, and so on breadth first. A hop past the proxy with no backend list is a router when its command line (command: or entrypoint:) names services, running or declared in its own file: each one not already on the path is a hop, in the order the command line names them. Every hop must be a running service whose block its attributing revision's file has, or the walk is ambiguous (the ingress included). More than 4 edges from the ingress is ambiguous. A name outside the command line is not walked.",
+    "walks" : [
+      {
+        "compose" : "services:\n  nginx:\n    image: docker.io/library/nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    ports:\n      - \"443:443\"\n    configs:\n      - source: nginx_conf\n        target: /etc/nginx/conf.d/default.conf\n  proxy-glm53:\n    image: docker.io/nearaidev/vllm-proxy-rs@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    environment:\n      - VLLM_BACKEND_URLS=http://pd-router-glm53-a:8000\n  pd-router-glm53-a:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--pd-disaggregation\", \"--prefill\", \"http://model-vllm-glm53-a-prefill0:9100\", \"--decode\", \"http://model-vllm-glm53-a-decode0:9110\"]\n  model-vllm-glm53-a-prefill0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\n  model-vllm-glm53-a-decode0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\nconfigs:\n  nginx_conf:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name glm-5-3-flash.completions.near.ai;\n        location / { proxy_pass http://proxy-glm53:8000; }\n      }\n",
+        "expected" : {
+          "ambiguous" : false,
+          "path" : [
+            "nginx",
+            "proxy-glm53",
+            "pd-router-glm53-a",
+            "model-vllm-glm53-a-prefill0",
+            "model-vllm-glm53-a-decode0"
+          ]
+        },
+        "host" : "glm-5-3-flash.completions.near.ai",
+        "name" : "router-to-its-engines",
+        "note" : "the router's command line names a prefill and a decode engine: both are hops, in that order",
+        "number" : 1,
+        "running" : [
+          "nginx",
+          "proxy-glm53",
+          "pd-router-glm53-a",
+          "model-vllm-glm53-a-prefill0",
+          "model-vllm-glm53-a-decode0"
+        ]
+      },
+      {
+        "compose" : "services:\n  nginx:\n    image: docker.io/library/nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    ports:\n      - \"443:443\"\n    configs:\n      - source: nginx_conf\n        target: /etc/nginx/conf.d/default.conf\n  proxy-glm53:\n    image: docker.io/nearaidev/vllm-proxy-rs@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    environment:\n      - VLLM_BACKEND_URLS=http://pd-router-glm53-a:8000\n  pd-router-glm53-a:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--pd-disaggregation\", \"--prefill\", \"http://model-vllm-glm53-a-prefill0:9100\", \"--decode\", \"http://model-vllm-glm53-a-decode0:9110\"]\n  model-vllm-glm53-a-prefill0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\nconfigs:\n  nginx_conf:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name glm-5-3-flash.completions.near.ai;\n        location / { proxy_pass http://proxy-glm53:8000; }\n      }\n",
+        "expected" : {
+          "ambiguous" : true
+        },
+        "host" : "glm-5-3-flash.completions.near.ai",
+        "name" : "a-named-engine-without-a-block",
+        "note" : "the log attributes the decode engine to this revision, but its file has no block for it: nothing says what it runs",
+        "number" : 2,
+        "running" : [
+          "nginx",
+          "proxy-glm53",
+          "pd-router-glm53-a",
+          "model-vllm-glm53-a-prefill0",
+          "model-vllm-glm53-a-decode0"
+        ]
+      },
+      {
+        "compose" : "services:\n  nginx:\n    image: docker.io/library/nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    ports:\n      - \"443:443\"\n    configs:\n      - source: nginx_conf\n        target: /etc/nginx/conf.d/default.conf\n  proxy-glm53:\n    image: docker.io/nearaidev/vllm-proxy-rs@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    environment:\n      - VLLM_BACKEND_URLS=http://pd-router-glm53-a:8000\n  pd-router-glm53-a:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--pd-disaggregation\", \"--prefill\", \"http://pd-router-glm53-mid:9000\"]\n  pd-router-glm53-mid:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--prefill\", \"http://model-vllm-glm53-a-prefill0:9100\"]\n  model-vllm-glm53-a-prefill0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\nconfigs:\n  nginx_conf:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name glm-5-3-flash.completions.near.ai;\n        location / { proxy_pass http://proxy-glm53:8000; }\n      }\n",
+        "expected" : {
+          "ambiguous" : false,
+          "path" : [
+            "nginx",
+            "proxy-glm53",
+            "pd-router-glm53-a",
+            "pd-router-glm53-mid",
+            "model-vllm-glm53-a-prefill0"
+          ]
+        },
+        "host" : "glm-5-3-flash.completions.near.ai",
+        "name" : "router-behind-a-router",
+        "note" : "the router names a second router, which names the engine: 4 edges from the ingress, the limit",
+        "number" : 3,
+        "running" : [
+          "nginx",
+          "proxy-glm53",
+          "pd-router-glm53-a",
+          "pd-router-glm53-mid",
+          "model-vllm-glm53-a-prefill0"
+        ]
+      },
+      {
+        "compose" : "services:\n  nginx:\n    image: docker.io/library/nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    ports:\n      - \"443:443\"\n    configs:\n      - source: nginx_conf\n        target: /etc/nginx/conf.d/default.conf\n  proxy-glm53:\n    image: docker.io/nearaidev/vllm-proxy-rs@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    environment:\n      - VLLM_BACKEND_URLS=http://pd-router-glm53-a:8000\n  pd-router-glm53-a:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--pd-disaggregation\", \"--prefill\", \"http://model-vllm-glm53-a-prefill0:9100\"]\n    environment:\n      - ROUTER_PEER_HINT=model-vllm-glm53-a-decode0\n  model-vllm-glm53-a-prefill0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\n  model-vllm-glm53-a-decode0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\nconfigs:\n  nginx_conf:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name glm-5-3-flash.completions.near.ai;\n        location / { proxy_pass http://proxy-glm53:8000; }\n      }\n",
+        "expected" : {
+          "ambiguous" : false,
+          "path" : [
+            "nginx",
+            "proxy-glm53",
+            "pd-router-glm53-a",
+            "model-vllm-glm53-a-prefill0"
+          ]
+        },
+        "host" : "glm-5-3-flash.completions.near.ai",
+        "name" : "a-name-off-the-command-line-is-not-walked",
+        "note" : "the router's environment names the decode engine; only the command line routes, so it stays off the path",
+        "number" : 4,
+        "running" : [
+          "nginx",
+          "proxy-glm53",
+          "pd-router-glm53-a",
+          "model-vllm-glm53-a-prefill0",
+          "model-vllm-glm53-a-decode0"
+        ]
+      },
+      {
+        "compose" : "services:\n  nginx:\n    image: docker.io/library/nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    ports:\n      - \"443:443\"\n    configs:\n      - source: nginx_conf\n        target: /etc/nginx/conf.d/default.conf\n  proxy-glm53:\n    image: docker.io/nearaidev/vllm-proxy-rs@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    environment:\n      - VLLM_BACKEND_URLS=http://pd-router-glm53-a:8000\n  pd-router-glm53-a:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--pd-disaggregation\", \"--prefill\", \"http://model-vllm-glm53-a-prefill0:9100\", \"--decode\", \"http://model-vllm-glm53-a-decode0:9110\"]\n  model-vllm-glm53-a-prefill0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\n  model-vllm-glm53-a-decode0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\nconfigs:\n  nginx_conf:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name glm-5-3-flash.completions.near.ai;\n        location / { proxy_pass http://proxy-glm53:8000; }\n      }\n",
+        "expected" : {
+          "ambiguous" : true
+        },
+        "host" : "glm-5-3-flash.completions.near.ai",
+        "name" : "the-ingress-the-log-never-attributes",
+        "note" : "a8a25faab3 on 2026-12-11: the retained log never attributes nginx, so the walk can't start (unchanged)",
+        "number" : 5,
+        "running" : [
+          "proxy-glm53",
+          "pd-router-glm53-a",
+          "model-vllm-glm53-a-prefill0",
+          "model-vllm-glm53-a-decode0"
+        ]
+      },
+      {
+        "compose" : "services:\n  nginx:\n    image: docker.io/library/nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    ports:\n      - \"443:443\"\n    configs:\n      - source: nginx_conf\n        target: /etc/nginx/conf.d/default.conf\n  proxy-glm53:\n    image: docker.io/nearaidev/vllm-proxy-rs@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    environment:\n      - VLLM_BACKEND_URLS=http://pd-router-glm53-a:8000\n  pd-router-glm53-a:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--pd-disaggregation\", \"--prefill\", \"http://model-vllm-glm53-a-prefill0:9100\", \"--decode\", \"http://model-vllm-glm53-a-decode0:9110\"]\n  model-vllm-glm53-a-prefill0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\n  model-vllm-glm53-a-decode0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\nconfigs:\n  nginx_conf:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name glm-5-3-flash.completions.near.ai;\n        location / { proxy_pass http://proxy-glm53:8000; }\n      }\n",
+        "expected" : {
+          "ambiguous" : true
+        },
+        "host" : "glm-5-3-flash.completions.near.ai",
+        "name" : "a-named-engine-the-log-never-attributes",
+        "note" : "the router names the decode engine its file declares, but the retained log attributes no revision to it: it might run anything",
+        "number" : 6,
+        "running" : [
+          "nginx",
+          "proxy-glm53",
+          "pd-router-glm53-a",
+          "model-vllm-glm53-a-prefill0"
+        ]
+      },
+      {
+        "compose" : "services:\n  nginx:\n    image: docker.io/library/nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    ports:\n      - \"443:443\"\n    configs:\n      - source: nginx_conf\n        target: /etc/nginx/conf.d/default.conf\n  proxy-glm53:\n    image: docker.io/nearaidev/vllm-proxy-rs@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    environment:\n      - VLLM_BACKEND_URLS=http://pd-router-glm53-a:8000\n  pd-router-glm53-a:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--pd-disaggregation\", \"--prefill\", \"http://model-vllm-glm53-a-prefill0:9100\"]\n  model-vllm-glm53-a-prefill0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\nconfigs:\n  nginx_conf:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name glm-5-3-flash.completions.near.ai \"~^glm-5-3-flash-b[0-9a-f]{12}\\.completions(-stg)?\\.near\\.ai$$\";\n        # per-backend names: a '{' in a comment opens no block\n        location / { proxy_pass http://proxy-glm53:8000; }\n      }\n",
+        "expected" : {
+          "ambiguous" : false,
+          "path" : [
+            "nginx",
+            "proxy-glm53",
+            "pd-router-glm53-a",
+            "model-vllm-glm53-a-prefill0"
+          ]
+        },
+        "host" : "glm-5-3-flash-b0123456789ab.completions.near.ai",
+        "name" : "a-quoted-regex-name-with-braces",
+        "note" : "near.ai's per-backend name (pack-small-models on main, 2026-12-12): a quoted regex whose {12} is part of it; a brace in a comment opens nothing",
+        "number" : 7,
+        "running" : [
+          "nginx",
+          "proxy-glm53",
+          "pd-router-glm53-a",
+          "model-vllm-glm53-a-prefill0"
+        ]
+      },
+      {
+        "compose" : "services:\n  nginx:\n    image: docker.io/library/nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    ports:\n      - \"443:443\"\n    configs:\n      - source: nginx_conf\n        target: /etc/nginx/conf.d/default.conf\n  proxy-glm53:\n    image: docker.io/nearaidev/vllm-proxy-rs@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    environment:\n      - VLLM_BACKEND_URLS=http://pd-router-glm53-a:8000\n  pd-router-glm53-a:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--pd-disaggregation\", \"--prefill\", \"http://model-vllm-glm53-a-prefill0:9100\"]\n  model-vllm-glm53-a-prefill0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\nconfigs:\n  nginx_conf:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name *.completions.near.ai;\n        location / { proxy_pass http://proxy-glm53:8000; }\n      }\n",
+        "expected" : {
+          "ambiguous" : false,
+          "path" : [
+            "nginx",
+            "proxy-glm53",
+            "pd-router-glm53-a",
+            "model-vllm-glm53-a-prefill0"
+          ]
+        },
+        "host" : "glm-5-3-flash.completions.near.ai",
+        "name" : "a-leading-wildcard-name",
+        "note" : "*.completions.near.ai serves every name under it, glmHost included",
+        "number" : 8,
+        "running" : [
+          "nginx",
+          "proxy-glm53",
+          "pd-router-glm53-a",
+          "model-vllm-glm53-a-prefill0"
+        ]
+      },
+      {
+        "compose" : "services:\n  nginx:\n    image: docker.io/library/nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    ports:\n      - \"443:443\"\n    configs:\n      - source: nginx_conf\n        target: /etc/nginx/conf.d/default.conf\n  proxy-glm53:\n    image: docker.io/nearaidev/vllm-proxy-rs@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    environment:\n      - VLLM_BACKEND_URLS=http://pd-router-glm53-a:8000\n  pd-router-glm53-a:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--pd-disaggregation\", \"--prefill\", \"http://model-vllm-glm53-a-prefill0:9100\"]\n  model-vllm-glm53-a-prefill0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\nconfigs:\n  nginx_conf:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name ~^glm-5-3-flash;\n        location / { proxy_pass http://proxy-other:8000; }\n      }\n      server {\n        listen 443 ssl;\n        server_name glm-5-3-flash.completions.near.ai;\n        location / { proxy_pass http://proxy-glm53:8000; }\n      }\n",
+        "expected" : {
+          "ambiguous" : false,
+          "path" : [
+            "nginx",
+            "proxy-glm53",
+            "pd-router-glm53-a",
+            "model-vllm-glm53-a-prefill0"
+          ]
+        },
+        "host" : "glm-5-3-flash.completions.near.ai",
+        "name" : "an-exact-name-beats-an-earlier-regex",
+        "note" : "nginx picks the exact name over a regex, wherever the regex's block sits in the file",
+        "number" : 9,
+        "running" : [
+          "nginx",
+          "proxy-glm53",
+          "pd-router-glm53-a",
+          "model-vllm-glm53-a-prefill0"
+        ]
+      },
+      {
+        "compose" : "services:\n  nginx:\n    image: docker.io/library/nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    ports:\n      - \"443:443\"\n    configs:\n      - source: nginx_conf\n        target: /etc/nginx/conf.d/default.conf\n  proxy-glm53:\n    image: docker.io/nearaidev/vllm-proxy-rs@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    environment:\n      - VLLM_BACKEND_URLS=http://pd-router-glm53-a:8000\n  pd-router-glm53-a:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--pd-disaggregation\", \"--prefill\", \"http://model-vllm-glm53-a-prefill0:9100\"]\n  model-vllm-glm53-a-prefill0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\nconfigs:\n  nginx_conf:\n    content: |\n      server {\n        listen 443 ssl default_server;\n        server_name _;\n        location / { proxy_pass http://proxy-glm53:8000; }\n      }\n",
+        "expected" : {
+          "ambiguous" : true
+        },
+        "host" : "glm-5-3-flash.completions.near.ai",
+        "name" : "a-host-only-a-default-server-takes",
+        "note" : "no name matches; nginx would hand the request to the default server, which the walk doesn't assume",
+        "number" : 10,
+        "running" : [
+          "nginx",
+          "proxy-glm53",
+          "pd-router-glm53-a",
+          "model-vllm-glm53-a-prefill0"
+        ]
+      }
+    ]
   }
 }

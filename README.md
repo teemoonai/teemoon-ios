@@ -91,7 +91,7 @@ one transport per place:
 | place | transport |
 |---|---|
 | this phone | `LiteRTTransport` — Gemma 4 E2B/E4B via LiteRT-LM |
-| home, cloud | `HTTPTransport` over HTTPS/SSE; on near.ai the request is sealed by `E2EEPeer` |
+| home, cloud | `HTTPTransport` over HTTPS/SSE; on near.ai the request is sealed as near.ai E2EE v4 (`E2EEV4`) to the model key `E2EEPeer` holds |
 
 `GenerationEngine` is transport-agnostic: the tool-calling loop, message construction, and streaming behave identically whether a model runs on near.ai or on the phone. output pacing is a `CADisplayLink` in the view layer; the model layer publishes tokens unthrottled.
 
@@ -178,7 +178,12 @@ security issues: please don't open a public issue — use [private vulnerability
 
 this distribution includes cryptographic software. the country in which you currently reside may have restrictions on the import, possession, use, and/or re-export to another country of encryption software. before using it, check your country's laws and regulations concerning the import, possession, use, and re-export of encryption software.
 
-the app declares `ITSAppUsesNonExemptEncryption = NO` for App Store export compliance. that is a deliberate claim, not an accident: every cryptographic operation teemoon performs uses standard, published algorithms (X25519/Ed25519, XChaCha20-Poly1305, HKDF, SHA-2, P-256 ECDSA for Sigstore verification, secp256k1 ECDSA recovery with Keccak-256 for response-signature verification, and TLS via the OS) for authentication, integrity, and end-to-end encryption of user content — the category 5, part 2 "standard algorithms" exemption under EAR §740.17(b) / the equivalent mass-market provisions. no proprietary or non-standard cryptography is implemented or exposed.
+the app declares `ITSAppUsesNonExemptEncryption = NO` for App Store export compliance. that is a deliberate claim, not an accident: every cryptographic operation teemoon performs uses standard, published algorithms (X25519/Ed25519; XChaCha20-Poly1305, with AES-GCM present
+only for a near.ai key type the app never selects; HKDF-SHA256 and HMAC-SHA256; SHA-2 (SHA-256,
+SHA-384, SHA-512); P-256 ECDSA for Intel TDX quote and Sigstore verification; P-384 ECDSA for
+NVIDIA's attestation token; secp256k1 ECDSA recovery with Keccak-256 for response-signature
+verification; SHA-1 only to name imported chats, never for security; and TLS and certificate
+validation via the OS) for authentication, integrity, and end-to-end encryption of user content — the category 5, part 2 "standard algorithms" exemption under EAR §740.17(b) / the equivalent mass-market provisions. no proprietary or non-standard cryptography is implemented or exposed.
 
 </details>
 

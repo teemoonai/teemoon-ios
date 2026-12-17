@@ -8,11 +8,11 @@ import SwiftUI
 extension TrustLadderView {
     // MARK: hero
 
-    func hero(incidentEveryday: Bool) -> some View {
+    func hero() -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Image(systemName: summary.headerIcon)
                 .scaledFont(size: 40, weight: .semibold, relativeTo: .title)
-                .foregroundStyle(heroColor(incidentEveryday: incidentEveryday))
+                .foregroundStyle(heroColor())
             Text(heroTitle)
                 .font(.title.weight(.bold))
                 .fixedSize(horizontal: false, vertical: true)
@@ -35,16 +35,10 @@ extension TrustLadderView {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// TrustVerdict.heroSeverity decides; a warning review, unchecked code or an everyday incident is orange, never red.
-    func heroColor(incidentEveryday: Bool) -> Color {
-        switch TrustVerdict.heroSeverity(summary.headerSeverity, auditState: modelNodeAuditState,
-                                         provenanceUnchecked: summary.provenanceState == .unchecked,
-                                         incidentEveryday: incidentEveryday) {
-        case .ok:       return teeVerified
-        case .advisory: return .orange
-        case .failed:   return .red
-        case .neutral:  return .secondary
-        }
+    /// TrustVerdict.heroSeverity decides, as for the title lock; a warning review or unchecked code is orange, never red.
+    func heroColor() -> Color {
+        TitleLockTint.hero(TrustVerdict.heroSeverity(summary.headerSeverity, auditState: modelNodeAuditState,
+                                                     provenanceUnchecked: summary.provenanceState == .unchecked)).color
     }
 
     var heroTitle: String { verdict.heroTitle }

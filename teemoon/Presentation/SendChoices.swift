@@ -54,6 +54,7 @@ enum E2EESendChoice: Equatable {
 
     static let keyRejected: [E2EESendChoice] = [.fixKey, .dontSend]
 
+    static let unavailableTitle = "end-to-end encryption unavailable"
     static let unavailableMessage = "teemoon couldn't seal this message to the model's enclave key. nothing has been sent."
 
     /// `cause` is the session's degrade reason; only a hard break names it.
@@ -86,9 +87,11 @@ struct E2EEAsk: Equatable {
     /// `deadlinePassed`: the checks gave up (`ConfidentialSession.deadlinePassed`), so nothing is "still checking".
     /// `enclaveListFailed`: `ConfidentialSession.enclaveListFailedAsks`; it outranks every soft ask, since nothing may send.
     /// `keyRejected`: `ConfidentialSession.keyRejectedAsks`; it outranks the list's ask, whose retry asks with the same key.
+    /// `readNodeUnreached`: `ConfidentialSession.readNodeUnreachedAsks`; nothing may send, so never a still-checking ask.
     static func make(hardFailure: Bool, pendingAsk: ConfidentialSession.PendingKind?,
                      softButSealed: Bool, cause: String?,
-                     deadlinePassed: Bool = false, enclaveListFailed: Bool = false, keyRejected: Bool = false) -> E2EEAsk {
+                     deadlinePassed: Bool = false, enclaveListFailed: Bool = false, keyRejected: Bool = false,
+                     readNodeUnreached: Bool = false) -> E2EEAsk {
         if !hardFailure, keyRejected {
             return E2EEAsk(title: KeyRejectedCopy.askTitle, message: KeyRejectedCopy.askMessage,
                            choices: E2EESendChoice.keyRejected)
@@ -96,6 +99,10 @@ struct E2EEAsk: Equatable {
         if !hardFailure, enclaveListFailed {
             return E2EEAsk(title: E2EESendChoice.listFailedTitle, message: E2EESendChoice.listFailedMessage,
                            choices: E2EESendChoice.listFailed)
+        }
+        if !hardFailure, readNodeUnreached {
+            return E2EEAsk(title: E2EESendChoice.unavailableTitle, message: E2EESendChoice.unavailableMessage,
+                           choices: E2EESendChoice.retryOrDontSend)
         }
         if !hardFailure, pendingAsk == nil, deadlinePassed, softButSealed {
             return E2EEAsk(title: E2EESendChoice.tierUncheckedTitle, message: E2EESendChoice.tierUncheckedMessage,
@@ -105,7 +112,7 @@ struct E2EEAsk: Equatable {
             return E2EEAsk(title: E2EESendChoice.stillCheckingTitle, message: E2EESendChoice.stillCheckingMessage,
                            choices: E2EESendChoice.stillChecking)
         }
-        let title = hardFailure ? "verification failed — sending blocked" : "end-to-end encryption unavailable"
+        let title = hardFailure ? "verification failed — sending blocked" : E2EESendChoice.unavailableTitle
         return E2EEAsk(title: title, message: E2EESendChoice.message(hardFailure: hardFailure, cause: cause),
                        choices: E2EESendChoice.retryOrDontSend)
     }

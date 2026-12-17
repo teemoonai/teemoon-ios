@@ -55,6 +55,18 @@ final class ChatTypingCostTests: XCTestCase {
         window.makeKeyAndVisible()
         Self.keep += [container, host, window]
         for _ in 0..<6 { settle(window, 0.2) }
+        // At rest before the first key, by count and not by a fixed wait: a redraw still arriving from the mount is
+        // not a keystroke's. Backlog #102: near.ai's model list, loaded live by the session and by the app host,
+        // landed in LiveCatalogStore.shared mid-typing in a full run (30 reads over 19 keys). No hosted session
+        // loads it now (HostedSessionAsksNoLiveHostTests); a screen that never rests still fails, here.
+        var quiet = 0, rested = sessionReads, waits = 0
+        while quiet < 3, waits < 50 {
+            settle(window, 0.2)
+            quiet = sessionReads == rested ? quiet + 1 : 0
+            rested = sessionReads
+            waits += 1
+        }
+        XCTAssertEqual(quiet, 3, "the hosted chat never came to rest: something redraws it with no key pressed")
         let composer = try XCTUnwrap(field(in: window), "no chat.composer text view in the hosted chat")
 
         let before = sessionReads

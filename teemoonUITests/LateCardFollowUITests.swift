@@ -30,7 +30,9 @@ final class LateCardFollowUITests: XCTestCase {
         XCUIDevice.shared.press(.home)   // resign active: the app writes its trace
         Thread.sleep(forTimeInterval: 1.5)
 
-        let trace = try XCTUnwrap(Self.appTrace(newerThan: started),
+        // Outside XCTUnwrap: an XCTSkip thrown inside its autoclosure is recorded as a failure, not a skip.
+        let written = try Self.appTrace(newerThan: started)
+        let trace = try XCTUnwrap(written,
                                   "no transcripttrace.log: build with OTHER_SWIFT_FLAGS='$(inherited) -DTEEMOON_FRAME_LOG'")
         let last = try XCTUnwrap(trace.split(separator: "\n").last { $0.contains(" off=") && $0.contains(" end=") },
                                  "the trace has no geometry line")

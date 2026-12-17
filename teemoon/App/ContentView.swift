@@ -91,7 +91,7 @@ struct ContentView: View {
                 exposureWatch.nearaiConfigured = configured
                 exposureWatch.refresh(context: modelContext)
             }
-            if configured || exposureWatch.nearaiHistory { AuditIndex.shared.loadIfNeeded() }
+            if configured || exposureWatch.nearaiHistory, !HostedTestRun.isActive { AuditIndex.shared.loadIfNeeded() }
         }
         // Re-read when the index changes, and each minute: an incident's warning period ends on the clock.
         .task(id: AuditIndex.shared.index?.incidents) {
@@ -135,6 +135,7 @@ struct ContentView: View {
             #if DEBUG
             guard !ProcessInfo.processInfo.arguments.contains("--uitesting") else { return }
             #endif
+            guard !HostedTestRun.isActive else { return }
             let moved = await providerStore.healRetiredNearAIModelsFromLive()
             if moved.contains(where: { $0.id.uuidString == providerStore.currentProviderID }) {
                 confidentialSession.refreshAttestation()
@@ -464,6 +465,8 @@ struct ContentView: View {
         // A near.ai export opened from Files or the share sheet: the import sheet reads it and asks first.
         .onOpenURL { url in
             if let bundleID = Bundle.main.bundleIdentifier, ShareInbox.entryID(from: url, bundleID: bundleID) != nil {
+                // Before the composer appears: the photo's send waits on this check, not on a fetch started at send.
+                confidentialSession.refreshOnReturn()
                 NotificationCenter.default.post(name: .teemoonShareArrived, object: nil)
                 return
             }

@@ -49,7 +49,7 @@ import Testing
         store.currentProviderID = provider.id.uuidString
         let llm = ChatGeneration()
         nonisolated(unsafe) var transport: GenerationTransport = Quick()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
         }
         let vm = ChatViewModel()

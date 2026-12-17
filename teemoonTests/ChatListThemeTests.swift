@@ -98,7 +98,7 @@ struct ChatListThemeTests {
     @Test func theSectionHeaderIsSettingsHeaderStyle() {
         for c in Self.cases {
             for title in ["today", "earlier this week", "results"] {
-                let got = width(ChatListSectionHeader(title: title, poster: nil), c)
+                let got = width(ChatListSectionHeader(title: title), c)
                 let settings = width(Text(title).textCase(.lowercase).modifier(LiftSectionLabel()), c)
                 #expect(abs(got - settings) < 0.5, "\(c) \"\(title)\": \(got) vs settings' \(settings)")
             }

@@ -44,7 +44,7 @@ final class TitleLongPressUITests: XCTestCase {
         row.tap()
         let transcript = app.transcript
         XCTAssertTrue(transcript.waitForExistence(timeout: 20), "never landed back in the thread")
-        let composer = app.descendants(matching: .any)["chat.composer"].firstMatch
+        let composer = app.composer
         XCTAssertTrue(composer.waitForExistence(timeout: 10), "no chat.composer")
         let titleBlock = app.descendants(matching: .any)["chat.titleBlock"].firstMatch
         XCTAssertTrue(titleBlock.waitForExistence(timeout: 10), "no chat.titleBlock")

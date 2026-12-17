@@ -99,7 +99,9 @@ container, so `.bold`/`.italic` read `environment.font` and the merge
 poster's enlarged numbers (`PosterNumbers`, design/120-coconut-v4) set a per-run
 font; inside `**…**` it was lost. Now the container starts from `run.font`. The
 markdown parser never sets `font`, so every other reply is unchanged
-(`PosterNumbersTests.everyOtherThemeParsesByteForByteAsBefore`).
+(`PosterNumbersTests.everyOtherThemeParsesByteForByteAsBefore`). The poster engine and that test were deleted
+(backlog #1 item 11, tag `archive/hidden-themes`); no app code sets a run font now. The patch stays: reverting it
+is a vendored change of its own.
 
 **Still deferred, deliberately**: table column widths resolve a pass late
 when Overflow's container width is still nil (points, not pages —

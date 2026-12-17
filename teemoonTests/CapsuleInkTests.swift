@@ -23,7 +23,7 @@ import Testing
 struct CapsuleInkTests {
     static func hex(_ c: LiftRGB) -> String { String(format: "#%06X", c.hex & 0xFFFFFF) }
 
-    /// Every theme the build defines (Debug: the hidden ones too) × light/dark × ok/warning/danger × every surface.
+    /// Every theme × light/dark × ok/warning/danger × every surface.
     @Test func everyCapsuleInkReadsOnItsCompositedFill() {
         var out: [String] = [], checked = 0
         for t in Themes.all { for dark in [false, true] { for tone in CapsuleInk.Tone.allCases {

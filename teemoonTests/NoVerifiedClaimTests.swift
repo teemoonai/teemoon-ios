@@ -162,84 +162,98 @@ struct NoVerifiedClaimTests {
     // MARK: - the baseline
 
     @Test func theHealthyBaselineIsOkAndSaysVerifiedOnlyInTheReport() {
-        let s = Self.surface("healthy", Self.healthy())
-        #expect(s.summary.state == .ok)
-        #expect(s.verdict.isOk, "the baseline must be ok, or every sweep below is vacuous")
-        #expect(s.shareFirstLine == "near.ai TEE Attestation (VERIFIED)")
-        #expect(s.metaLine.hasPrefix("checked just now"), "\(s.metaLine)")
+        NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            let s = Self.surface("healthy", Self.healthy())
+            #expect(s.summary.state == .ok)
+            #expect(s.verdict.isOk, "the baseline must be ok, or every sweep below is vacuous")
+            #expect(s.shareFirstLine == "near.ai TEE Attestation (VERIFIED)")
+            #expect(s.metaLine.hasPrefix("checked just now"), "\(s.metaLine)")
+        }
     }
 
     // MARK: - the hero meta line
 
     @Test func theMetaLineSaysCheckedNeverVerified() async throws {
-        for s in try await Self.namedStates() {
-            #expect(!s.metaLine.lowercased().contains("verified"), "\(s.name): \(s.metaLine)")
-            if s.verdict.sendPolicy != .allow {
-                #expect(s.metaLine.hasPrefix("could not verify"), "\(s.name) is paused: \(s.metaLine)")
-            } else if s.summary.state != .verifying {
-                #expect(s.metaLine.hasPrefix("checked "), "\(s.name): \(s.metaLine)")
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            for s in try await Self.namedStates() {
+                #expect(!s.metaLine.lowercased().contains("verified"), "\(s.name): \(s.metaLine)")
+                if s.verdict.sendPolicy != .allow {
+                    #expect(s.metaLine.hasPrefix("could not verify"), "\(s.name) is paused: \(s.metaLine)")
+                } else if s.summary.state != .verifying {
+                    #expect(s.metaLine.hasPrefix("checked "), "\(s.name): \(s.metaLine)")
+                }
             }
         }
     }
 
     @Test func theOutageIsPausedAndStaysCouldNotVerifyAfterSendAnyway() async throws {
-        let outage = try await Self.pcsOutage()
-        #expect(outage.attestationState == .degraded)
-        #expect(outage.sealedButHardwareUnconfirmed, "the outage's 'encrypted · hardware not confirmed'")
-        #expect(Self.surface("paused", outage).metaLine.hasPrefix("could not verify"))
-        outage.rememberConfirmation(pending: false, answering: .verification)
-        let after = Self.surface("after send anyway", outage)
-        #expect(!after.metaLine.lowercased().contains("verified"), "\(after.metaLine)")
-        #expect(!after.verdict.isOk)
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let outage = try await Self.pcsOutage()
+            #expect(outage.attestationState == .degraded)
+            #expect(outage.sealedButHardwareUnconfirmed, "the outage's 'encrypted · hardware not confirmed'")
+            #expect(Self.surface("paused", outage).metaLine.hasPrefix("could not verify"))
+            outage.rememberConfirmation(pending: false, answering: .verification)
+            let after = Self.surface("after send anyway", outage)
+            #expect(!after.metaLine.lowercased().contains("verified"), "\(after.metaLine)")
+            #expect(!after.verdict.isOk)
+        }
     }
 
-    @Test func theTimeFormsSayChecked() throws {
-        let fresh = Self.surface("healthy", Self.healthy()).summary
-        let record = try #require(fresh.attestation, "the session's own record: .preview stamps a new fetchedAt per read")
-        #expect(fresh.timestampText(now: record.fetchedAt) == "checked just now")
-        #expect(fresh.timestampText(now: record.fetchedAt.addingTimeInterval(90)) == "checked 1 min ago")
-        #expect(fresh.timestampText(now: record.fetchedAt.addingTimeInterval(300)) == "checked 5 mins ago")
-        let time = record.fetchedAt.formatted(date: .omitted, time: .shortened)
-        #expect(fresh.timestampText(now: record.fetchedAt.addingTimeInterval(7200)) == "checked \(time)")
-        let failed = Self.healthy()
-        failed.attestationFetchFailed = true
-        let refreshFailed = Self.surface("refresh failed", failed).summary
-        let failedAt = try #require(refreshFailed.attestation).fetchedAt
-        #expect(refreshFailed.timestampText(now: failedAt) == "checked just now (refresh failed)")
+    @Test func theTimeFormsSayChecked() async throws {
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let fresh = Self.surface("healthy", Self.healthy()).summary
+            let record = try #require(fresh.attestation, "the session's own record: .preview stamps a new fetchedAt per read")
+            #expect(fresh.timestampText(now: record.fetchedAt) == "checked just now")
+            #expect(fresh.timestampText(now: record.fetchedAt.addingTimeInterval(90)) == "checked 1 min ago")
+            #expect(fresh.timestampText(now: record.fetchedAt.addingTimeInterval(300)) == "checked 5 mins ago")
+            let time = record.fetchedAt.formatted(date: .omitted, time: .shortened)
+            #expect(fresh.timestampText(now: record.fetchedAt.addingTimeInterval(7200)) == "checked \(time)")
+            let failed = Self.healthy()
+            failed.attestationFetchFailed = true
+            let refreshFailed = Self.surface("refresh failed", failed).summary
+            let failedAt = try #require(refreshFailed.attestation).fetchedAt
+            #expect(refreshFailed.timestampText(now: failedAt) == "checked just now (refresh failed)")
+        }
     }
 
     // MARK: - the copied report
 
     @Test func theReportSaysVerifiedOnlyWhenTheVerdictIsOk() async throws {
-        for s in try await Self.namedStates() where s.summary.attestation != nil {
-            let expected = s.verdict.isOk ? "near.ai TEE Attestation (VERIFIED)" : "near.ai TEE Attestation (NOT FULLY VERIFIED)"
-            #expect(s.shareFirstLine == expected, "\(s.name)")
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            for s in try await Self.namedStates() where s.summary.attestation != nil {
+                let expected = s.verdict.isOk ? "near.ai TEE Attestation (VERIFIED)" : "near.ai TEE Attestation (NOT FULLY VERIFIED)"
+                #expect(s.shareFirstLine == expected, "\(s.name)")
+            }
+            let outage = try await Self.pcsOutage()
+            #expect(Self.surface("pcs outage", outage).shareFirstLine == "near.ai TEE Attestation (NOT FULLY VERIFIED)",
+                    "the gateway quote verified, but Intel couldn't be asked about the model's")
         }
-        let outage = try await Self.pcsOutage()
-        #expect(Self.surface("pcs outage", outage).shareFirstLine == "near.ai TEE Attestation (NOT FULLY VERIFIED)",
-                "the gateway quote verified, but Intel couldn't be asked about the model's")
     }
 
     /// Intel's PCS unreachable: the model quote's DCAP was never checked, so its report row is "Incomplete", never "Verified".
     @Test func theReportsDCAPRowIsIncompleteDuringAPCSOutage() async throws {
-        let outage = Self.surface("pcs outage", try await Self.pcsOutage())
-        let rows = outage.summary.shareText(verdictOk: outage.verdict.isOk, e2eeMessageCount: 1, verifiedResponseCount: 1,
-                                            mismatchedResponseCount: 0).components(separatedBy: "\n")
-        let dcap = rows.filter { $0.hasPrefix("Intel DCAP (dcap-qvl): ") }
-        #expect(dcap.count == 1, "\(rows)")
-        #expect(dcap.first?.hasPrefix("Intel DCAP (dcap-qvl): Incomplete") == true, "\(dcap)")
-        #expect(!rows.contains { $0.hasPrefix("Intel DCAP (dcap-qvl): Verified") }, "\(dcap)")
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let outage = Self.surface("pcs outage", try await Self.pcsOutage())
+            let rows = outage.summary.shareText(verdictOk: outage.verdict.isOk, e2eeMessageCount: 1, verifiedResponseCount: 1,
+                                                mismatchedResponseCount: 0).components(separatedBy: "\n")
+            let dcap = rows.filter { $0.hasPrefix("Intel DCAP (dcap-qvl): ") }
+            #expect(dcap.count == 1, "\(rows)")
+            #expect(dcap.first?.hasPrefix("Intel DCAP (dcap-qvl): Incomplete") == true, "\(dcap)")
+            #expect(!rows.contains { $0.hasPrefix("Intel DCAP (dcap-qvl): Verified") }, "\(dcap)")
+        }
     }
 
     // MARK: - the re-check run
 
     @Test func theRunHeroNeverSaysVerifiedHardware() async throws {
-        for s in try await Self.namedStates() {
-            let hero = s.runHero
-            #expect(!hero.title.contains("verified hardware"), "\(s.name): \(hero.title)")
-            #expect(!hero.subtitle.contains("hardware verified"), "\(s.name): \(hero.subtitle)")
-            #expect(hero.title == s.verdict.heroTitle && hero.subtitle == s.verdict.heroSubtitle,
-                    "\(s.name): the run's hero is the ladder's approved hero")
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            for s in try await Self.namedStates() {
+                let hero = s.runHero
+                #expect(!hero.title.contains("verified hardware"), "\(s.name): \(hero.title)")
+                #expect(!hero.subtitle.contains("hardware verified"), "\(s.name): \(hero.subtitle)")
+                #expect(hero.title == s.verdict.heroTitle && hero.subtitle == s.verdict.heroSubtitle,
+                        "\(s.name): the run's hero is the ladder's approved hero")
+            }
         }
     }
 
@@ -248,16 +262,18 @@ struct NoVerifiedClaimTests {
     /// Every state the session can be in, the named ones and each sendgate.json vector: a "verified" claim on the
     /// hero, the meta line, the report's first line, the chip caption or the run's hero only when the verdict is ok.
     @Test func noSurfaceClaimsVerifiedUnlessTheVerdictIsOk() async throws {
-        var surfaces = try await Self.namedStates()
-        if let v = try SendGateRuleTests.vectors() {
-            for vector in v.vectors {
-                surfaces.append(Self.surface("vector \(vector.name)", SendGateRuleTests().session(vector.change)))
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            var surfaces = try await Self.namedStates()
+            if let v = try SendGateRuleTests.vectors() {
+                for vector in v.vectors {
+                    surfaces.append(Self.surface("vector \(vector.name)", SendGateRuleTests().session(vector.change)))
+                }
+                #expect(surfaces.count > 30)
             }
-            #expect(surfaces.count > 30)
-        }
-        for s in surfaces {
-            for text in s.strings where Self.claimsVerified(text) {
-                #expect(s.verdict.isOk, "\(s.name): \"\(text)\" with the verdict not ok")
+            for s in surfaces {
+                for text in s.strings where Self.claimsVerified(text) {
+                    #expect(s.verdict.isOk, "\(s.name): \"\(text)\" with the verdict not ok")
+                }
             }
         }
     }
@@ -273,51 +289,57 @@ struct NoVerifiedClaimTests {
     ]
 
     @Test func theReportsRowClaimsAreKnown() async throws {
-        var surfaces = try await Self.namedStates()
-        if let v = try SendGateRuleTests.vectors() {
-            surfaces += v.vectors.map { Self.surface("vector \($0.name)", SendGateRuleTests().session($0.change)) }
-        }
-        var seen: [String: [String]] = [:]
-        for s in surfaces where !s.verdict.isOk {
-            let rows = s.summary.shareText(verdictOk: false, e2eeMessageCount: 1, verifiedResponseCount: 1,
-                                           mismatchedResponseCount: 0).components(separatedBy: "\n").dropFirst()
-            for row in rows where Self.claimsVerified(row) {
-                let known = Self.knownReportRowClaims.first { row.hasPrefix($0) }
-                #expect(known != nil, "\(s.name): an unlisted report claim \"\(row)\"")
-                if let known { seen[known, default: []].append(s.name) }
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            var surfaces = try await Self.namedStates()
+            if let v = try SendGateRuleTests.vectors() {
+                surfaces += v.vectors.map { Self.surface("vector \($0.name)", SendGateRuleTests().session($0.change)) }
             }
-        }
-        for (claim, states) in seen.sorted(by: { $0.key < $1.key }) {
-            print("KNOWN-CLAIM \(claim) | \(states.count) not-ok states | \(states.prefix(6).joined(separator: ", "))")
+            var seen: [String: [String]] = [:]
+            for s in surfaces where !s.verdict.isOk {
+                let rows = s.summary.shareText(verdictOk: false, e2eeMessageCount: 1, verifiedResponseCount: 1,
+                                               mismatchedResponseCount: 0).components(separatedBy: "\n").dropFirst()
+                for row in rows where Self.claimsVerified(row) {
+                    let known = Self.knownReportRowClaims.first { row.hasPrefix($0) }
+                    #expect(known != nil, "\(s.name): an unlisted report claim \"\(row)\"")
+                    if let known { seen[known, default: []].append(s.name) }
+                }
+            }
+            for (claim, states) in seen.sorted(by: { $0.key < $1.key }) {
+                print("KNOWN-CLAIM \(claim) | \(states.count) not-ok states | \(states.prefix(6).joined(separator: ", "))")
+            }
         }
     }
 
     /// "N verified this session" (responseSigDetail) renders only on a mismatch (the ladder's and the run's .stuck
     /// signature step), where it reads "N mismatch of M" instead.
     @Test func theSessionCountDetailNeverRendersVerified() async throws {
-        for s in try await Self.namedStates() where s.summary.responseSigState == .stuck {
-            #expect(!Self.claimsVerified(s.summary.responseSigDetail), "\(s.name): \(s.summary.responseSigDetail)")
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            for s in try await Self.namedStates() where s.summary.responseSigState == .stuck {
+                #expect(!Self.claimsVerified(s.summary.responseSigDetail), "\(s.name): \(s.summary.responseSigDetail)")
+            }
         }
     }
 
     /// The same rule over the verdict's own inputs: hero and chip never say verified, whatever the verdict.
     @Test func theVerdictsOwnSentencesNeverClaimVerified() {
-        let states: [AttestationState] = [.ok, .degraded, .verifying]
-        for state in states {
-            for paused in [false, true] {
-                for hard in [false, true] {
-                    for mismatches in [0, 1, 2] {
-                        for passed in [false, true] {
-                            let v = TrustVerdict.make(.init(attestationState: state, requiresConfirmation: paused,
-                                                            degradeIsHardFailure: hard, mismatchedResponseCount: mismatches,
-                                                            modelName: "GLM-5.3", e2eeKeyBound: true,
-                                                            listedEnclaves: .checked, provenanceState: .done,
-                                                            everyCheckPassed: passed))
-                            for text in [v.heroTitle, v.heroSubtitle, v.chipCaption] where Self.claimsVerified(text) {
-                                #expect(v.isOk, "\(state) paused=\(paused) hard=\(hard) mismatches=\(mismatches): \(text)")
-                            }
-                            if v.isOk {
-                                #expect(state == .ok && !paused && !hard && mismatches == 0 && passed)
+        NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            let states: [AttestationState] = [.ok, .degraded, .verifying]
+            for state in states {
+                for paused in [false, true] {
+                    for hard in [false, true] {
+                        for mismatches in [0, 1, 2] {
+                            for passed in [false, true] {
+                                let v = TrustVerdict.make(.init(attestationState: state, requiresConfirmation: paused,
+                                                                degradeIsHardFailure: hard, mismatchedResponseCount: mismatches,
+                                                                modelName: "GLM-5.3", e2eeKeyBound: true,
+                                                                listedEnclaves: .checked, provenanceState: .done,
+                                                                everyCheckPassed: passed))
+                                for text in [v.heroTitle, v.heroSubtitle, v.chipCaption] where Self.claimsVerified(text) {
+                                    #expect(v.isOk, "\(state) paused=\(paused) hard=\(hard) mismatches=\(mismatches): \(text)")
+                                }
+                                if v.isOk {
+                                    #expect(state == .ok && !paused && !hard && mismatches == 0 && passed)
+                                }
                             }
                         }
                     }

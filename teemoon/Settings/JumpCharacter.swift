@@ -6,6 +6,7 @@
 //  character stands whole on the composer's top edge, is the jump to latest while the chat is scrolled up (it beckons
 //  then), plays its reaction on every tap, and opens the theme row (ThemeRowPicker.swift) on a long press. Plain data and policy; the
 //  view is JumpCharacterView.swift. Nothing here names a theme: the character is `ThemeTokens.mascot`.
+//  At the end of the chat a tap opens the same row, sticky (backlog #13, variant A, pm 2026-12-12; ThemeRowStickyTests).
 //
 
 import CoreGraphics
@@ -18,18 +19,8 @@ enum JumpReaction: Sendable, CaseIterable {
     case wakeHopPat
     /// A squishy hop (mochi).
     case squishHop
-    /// Rises a little and floats down (cloud sheep).
-    case floatDown
     /// Tips back, rights itself, presses down and hops off (teemoon's moon).
     case tipAndDrop
-    /// Bobs, sails a little right and back, presses down (blue's paper boat).
-    case bobAndSail
-    /// Stretches up, squashes onto the edge, springs back (mono's ink drop).
-    case stretchAndDrip
-    /// Hops, lands with a squash and a splash, hops once more (coconut can's coconut).
-    case bounceAndSplash
-    /// Presses down while its steam (the part) puffs up and fades, then steams again (little bao).
-    case steamPuff
     /// Crouches, leaps up stretched, lands with a squash (pond's frog).
     case leap
     /// One slow sway to the side and back, about its foot (slow sloth).
@@ -38,14 +29,10 @@ enum JumpReaction: Sendable, CaseIterable {
     case wiggle
     /// The ears (the part) flick up twice, then a hop (shiba).
     case earFlickHop
-    /// Pressed down twice like a rice ball being shaped, no hop (onigiri).
-    case squish
-    /// The straw (the part) bobs up out of the lid twice, then the cup hops (boba).
-    case strawBob
 }
 
 /// A pose in the character's own size: +`dy` is down (never below 0, the edge), `rotation` in degrees, scales about
-/// (`pivotX`, `pivotY`) of its box, and the part's own offset, rotation, alpha and scale (the coconut's splash).
+/// (`pivotX`, `pivotY`) of its box, and the part's own offset, rotation, alpha and scale.
 struct JumpPose: Equatable, Sendable {
     var dx: CGFloat = 0
     var dy: CGFloat = 0
@@ -67,10 +54,8 @@ struct JumpPose: Equatable, Sendable {
 
 /// The poses (android JumpReactions at 87be0217; the round-2 seven at 6e60748d), pure so every frame can be checked.
 enum JumpReactions {
-    /// At rest the splash is hidden.
-    static func rest(_ kind: JumpReaction) -> JumpPose {
-        kind == .bounceAndSplash ? JumpPose(partAlpha: 0) : JumpPose()
-    }
+    /// Every reaction rests in the plain pose.
+    static func rest(_ kind: JumpReaction) -> JumpPose { JumpPose() }
 
     /// How far a press squashes the character onto the edge (about its foot), and widens it.
     static let pressDepth: CGFloat = 0.2
@@ -105,7 +90,6 @@ enum JumpReactions {
     private static func seg(_ p: CGFloat, _ a: CGFloat, _ b: CGFloat) -> CGFloat { min(max((p - a) / (b - a), 0), 1) }
     private static func easeOut(_ x: CGFloat) -> CGFloat { 1 - (1 - x) * (1 - x) }
     private static func s(_ x: CGFloat) -> CGFloat { sin(x * .pi) }
-    private static func easeIn(_ x: CGFloat) -> CGFloat { x * x }
     private static func press(_ a: CGFloat, _ base: JumpPose) -> JumpPose {
         var q = base; q.scaleY = 1 - pressDepth * s(a); q.scaleX = 1 + pressDepth * 0.6 * s(a); q.pivotY = 1; return q
     }
@@ -130,47 +114,11 @@ enum JumpReactions {
             }
             if p < 0.75 { let a = easeOut(seg(p, 0.55, 0.75)); return JumpPose(scaleX: 1.15 - 0.15 * a, scaleY: 0.85 + 0.15 * a) }
             return rest
-        case .floatDown:
-            if p < 0.35 {
-                let a = seg(p, 0, 0.35)
-                return JumpPose(dx: 0.04 * s(a), dy: -0.18 * easeOut(a), rotation: 4 * s(a))
-            }
-            let b = seg(p, 0.35, 1)
-            return JumpPose(dx: -0.04 * s(b * 2) * (1 - b), dy: -0.18 * (1 - b * b * (3 - 2 * b)),
-                            rotation: -4 * s(b * 2) * (1 - b))
         case .tipAndDrop:
             if p < 0.3 { return with(rest) { $0.rotation = -40 * easeOut(seg(p, 0, 0.3)) } }
             if p < 0.5 { return with(rest) { $0.rotation = -40 * (1 - easeOut(seg(p, 0.3, 0.5))) } }
             if p < 0.75 { return press(seg(p, 0.5, 0.75), rest) }
             return hop(seg(p, 0.75, 1), 0.15, rest)
-        case .bobAndSail:
-            if p < 0.35 { return hop((seg(p, 0, 0.35) * 2).truncatingRemainder(dividingBy: 1), 0.08, rest) }
-            if p < 0.7 { let a = seg(p, 0.35, 0.7); return with(rest) { $0.dx = 0.12 * s(a); $0.rotation = 8 * s(a) } }
-            return press(seg(p, 0.7, 1), rest)
-        case .stretchAndDrip:
-            if p < 0.3 {
-                let a = easeOut(seg(p, 0, 0.3))
-                return with(rest) { $0.scaleY = 1 + 0.35 * a; $0.scaleX = 1 - 0.2 * a; $0.pivotY = 1 }
-            }
-            if p < 0.55 {
-                let a = seg(p, 0.3, 0.55)
-                return with(rest) { $0.scaleY = 1.35 - 0.6 * easeIn(a); $0.scaleX = 0.8 + 0.35 * a; $0.pivotY = 1 }
-            }
-            let a = easeOut(seg(p, 0.55, 1))
-            return with(rest) { $0.scaleY = 0.75 + 0.25 * a; $0.scaleX = 1.15 - 0.15 * a; $0.pivotY = 1 }
-        case .bounceAndSplash:
-            if p < 0.2 { return with(rest) { $0.dy = -0.25 * easeOut(seg(p, 0, 0.2)) } }
-            if p < 0.35 { return with(rest) { $0.dy = -0.25 * (1 - easeIn(seg(p, 0.2, 0.35))) } }
-            if p < 0.5 {
-                let a = seg(p, 0.35, 0.5)
-                return with(press(a, rest)) { $0.partAlpha = s(a * 0.5); $0.partScale = 0.6 + 0.6 * a }
-            }
-            if p < 0.65 { let a = seg(p, 0.5, 0.65); return with(rest) { $0.partAlpha = 1 - a; $0.partScale = 1.2 } }
-            return hop(seg(p, 0.65, 1), 0.1, rest)
-        case .steamPuff:
-            if p < 0.3 { let a = seg(p, 0, 0.3); return with(press(a, rest)) { $0.partDy = -0.08 * easeOut(a); $0.partAlpha = 1 - 0.5 * a } }
-            if p < 0.6 { let a = seg(p, 0.3, 0.6); return with(rest) { $0.partDy = -0.08 - 0.1 * easeOut(a); $0.partAlpha = 0.5 * (1 - a) } }
-            return with(rest) { $0.partAlpha = easeOut(seg(p, 0.6, 1)) }
         case .leap:
             if p < 0.2 { let a = s(seg(p, 0, 0.2) * 0.5); return with(rest) { $0.scaleY = 1 - 0.14 * a; $0.scaleX = 1 + 0.1 * a } }
             if p < 0.6 {
@@ -190,14 +138,6 @@ enum JumpReactions {
             if p < 0.3 { return with(rest) { $0.partDy = -0.06 * s((seg(p, 0, 0.3) * 2).truncatingRemainder(dividingBy: 1)) } }
             if p < 0.45 { return press(seg(p, 0.3, 0.45), rest) }
             if p < 0.85 { return hop(seg(p, 0.45, 0.85), 0.25, rest) }
-            return rest
-        case .squish:
-            if p < 0.4 { let a = s(seg(p, 0, 0.4)); return with(rest) { $0.scaleY = 1 - 0.18 * a; $0.scaleX = 1 + 0.12 * a } }
-            if p < 0.75 { let a = s(seg(p, 0.4, 0.75)); return with(rest) { $0.scaleY = 1 - 0.09 * a; $0.scaleX = 1 + 0.06 * a } }
-            return rest
-        case .strawBob:
-            if p < 0.55 { return with(rest) { $0.partDy = -0.12 * s((seg(p, 0, 0.55) * 2).truncatingRemainder(dividingBy: 1)) } }
-            if p < 0.9 { return hop(seg(p, 0.55, 0.9), 0.12, rest) }
             return rest
         }
     }
@@ -331,8 +271,8 @@ enum ThemeSwitchCopy {
     static let previous = "previous theme"
 }
 
-/// VoiceOver: "jump to latest" (the jump button's approved label) and a button only while the jump is available; at the
-/// bottom, the theme's name and no activation. Either way two custom actions switch the theme, not the adjustable one.
+/// VoiceOver: "jump to latest" (the jump button's approved label) while the jump is available; at the bottom, the theme's
+/// name, and activation opens the theme row. Either way two custom actions switch the theme, not the adjustable one.
 enum JumpCharacterAccess {
     /// The custom actions, in the rotor's order, and the step each takes through `Themes.shown`.
     static let themeActions: [(name: String, delta: Int)] = [(ThemeSwitchCopy.next, 1), (ThemeSwitchCopy.previous, -1)]
@@ -341,7 +281,20 @@ enum JumpCharacterAccess {
         jumpAvailable ? JumpToLatestCopy.label : theme.label
     }
 
-    static func activates(jumpAvailable: Bool) -> Bool { jumpAvailable }
+    /// A button either way: the jump, or at the bottom the row (backlog #13).
+    static func activates(jumpAvailable: Bool) -> Bool { true }
+}
+
+/// What a tap on the character did.
+enum JumpCharacterTap: Equatable { case jumped, openedRow, closedRow, reacted }
+
+/// A touch while a tapped-open row is up: it picked a theme (applied), or only closed the row; `.none` when no such row
+/// is up and the touch is the screen's.
+enum ThemeRowTouch: Equatable { case picked(ThemeID), closed, none }
+
+/// VoiceOver in the open row: one element per theme, named by its approved name, in `Themes.shown`'s order.
+enum ThemeRowAccess {
+    static var labels: [String] { Themes.shown.map(\.id.label) }
 }
 
 /// The theme switch over the appearance page's own setter (`AppSettings.appTheme`): a preview draws without saving.
@@ -380,7 +333,7 @@ final class JumpCharacterModel {
     @ObservationIgnored private var rowTicks = RowTicks()
     /// When the tap's reaction started; nil when none plays.
     private(set) var reactionStart: Date?
-    /// The row a long press opened, and the character it was opened from (kept while the preview changes theme, so the
+    /// The row a long press or a tap opened, and the character it was opened from (kept while the preview changes theme, so the
     /// composer's strip never moves); both stay until the close's motion ends.
     private(set) var row: ThemeRowPicker?
     private(set) var rowCharacter: ThemeMascot?
@@ -391,15 +344,27 @@ final class JumpCharacterModel {
 
     func rowTime(_ now: Date) -> TimeInterval { now.timeIntervalSince(rowStart) }
 
+    /// The row a tap opened: up after the lift until a pick, a tap on the character or a tap anywhere outside it. While
+    /// `stickyRowOpen`, every touch on the screen is the row's (`stickyTouch`); none reaches the chat under it.
+    private(set) var rowSticky = false
+    var stickyRowOpen: Bool { rowSticky && row?.released == false }
+
     /// The long press: the row opens on `current` from `character`, the finger at `x` on screen.
     @discardableResult
     func openRow(current: ThemeID, character: ThemeMascot, atGlobalX x: CGFloat, reduceMotion: Bool, now: Date) -> Bool {
+        open(current: current, character: character, globalX: x, reduceMotion: reduceMotion, now: now)
+    }
+
+    /// `globalX` nil: no finger (a tap's row), so the start hops as the hover once the wave settles.
+    private func open(current: ThemeID, character: ThemeMascot, globalX: CGFloat?, reduceMotion: Bool, now: Date) -> Bool {
         guard row == nil, let layout = rowLayout, let start = Themes.shown.firstIndex(where: { $0.id == current }),
               layout.count == Themes.shown.count else { return false }
         rowStart = now
         rowTicks = RowTicks()
         rowCharacter = character
-        row = ThemeRowPicker(start: start, layout: layout, reduceMotion: reduceMotion, fingerX: x - layout.panelMinX)
+        rowSticky = false
+        row = ThemeRowPicker(start: start, layout: layout, reduceMotion: reduceMotion,
+                             fingerX: globalX.map { $0 - layout.panelMinX })
         return true
     }
 
@@ -427,6 +392,7 @@ final class JumpCharacterModel {
     func rowClosed() {
         row = nil
         rowCharacter = nil
+        rowSticky = false
     }
 
     /// The view went away mid-row: no theme saved.
@@ -434,6 +400,59 @@ final class JumpCharacterModel {
         guard let row else { return }
         if !row.released { switcher.preview(nil) }
         rowClosed()
+    }
+
+    /// A tap on the character (or VoiceOver's activation): closes a tapped-open row; while the jump is available, the
+    /// reaction and the jump as before; at the end, the row, sticky. No row to open (no layout yet): the reaction.
+    @discardableResult
+    func tapCharacter(current: ThemeID, character: ThemeMascot, reduceMotion: Bool, now: Date,
+                      switcher: ThemeSwitcher) -> JumpCharacterTap {
+        if stickyRowOpen {
+            closeStickyRow(now: now, switcher: switcher)
+            return .closedRow
+        }
+        if !jumpAvailable, open(current: current, character: character, globalX: nil, reduceMotion: reduceMotion, now: now) {
+            wake(now: now)
+            rowSticky = true
+            return .openedRow
+        }
+        let jumps = jumpAvailable
+        tap(reduceMotion: reduceMotion, now: now)
+        return jumps ? .jumped : .reacted
+    }
+
+    /// A touch at `p` on screen while the tapped-open row is up: on a slot it picks that theme, anywhere else it only
+    /// closes the row.
+    @discardableResult
+    func stickyTouch(at p: CGPoint, now: Date, switcher: ThemeSwitcher) -> ThemeRowTouch {
+        guard stickyRowOpen, let row else { return .none }
+        guard let slot = row.layout.slot(at: p) else {
+            closeStickyRow(now: now, switcher: switcher)
+            return .closed
+        }
+        return pickInRow(slot, now: now, switcher: switcher)
+    }
+
+    /// Slot `index` picked in the tapped-open row: applied and saved through the switcher; the start changes nothing.
+    @discardableResult
+    func pickInRow(_ index: Int, now: Date, switcher: ThemeSwitcher) -> ThemeRowTouch {
+        guard stickyRowOpen, var r = row else { return .none }
+        let pick = r.pick(index, at: rowTime(now))
+        guard r.released else { return .none }
+        row = r
+        guard let pick else {
+            switcher.preview(nil)
+            return .closed
+        }
+        let id = Themes.shown[pick].id
+        switcher.commit(id)
+        return .picked(id)
+    }
+
+    /// The tapped-open row closes on the start: nothing applied.
+    func closeStickyRow(now: Date, switcher: ThemeSwitcher) {
+        guard let start = row?.start else { return }
+        pickInRow(start, now: now, switcher: switcher)
     }
 
     /// Every tap reacts; it jumps only while the jump is available. Reduce Motion: the jump, no reaction.

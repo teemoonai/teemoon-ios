@@ -868,15 +868,7 @@ final class TranscriptViewController: UIViewController {
         didSet {
             bottomChromeInset = chrome.bottom.insetHeight - chrome.bottom.endTrim
             updateFadeOverlays()
-            applyPosterTopInset()
         }
-    }
-
-    /// A poster's title block is the host's, not the bar's, so no safe area carries it: the rows start under it
-    /// (`chrome.topInset`, window coordinates; this view is full-bleed from the window's top). 0: the bar's safe area.
-    private func applyPosterTopInset() {
-        let top = chrome.topInset > 0 ? max(0, chrome.topInset - view.safeAreaInsets.top) : 0
-        if collectionView.contentInset.top != top { collectionView.contentInset.top = top }
     }
 
     private var dataSource: UICollectionViewDiffableDataSource<TranscriptSection, TranscriptItem>!
@@ -998,7 +990,6 @@ final class TranscriptViewController: UIViewController {
         super.viewDidLayoutSubviews()
         updateFadeOverlays()
         updateBackdrop()
-        applyPosterTopInset()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -1460,6 +1451,8 @@ final class TranscriptViewController: UIViewController {
     private var cardHost: UIHostingController<AnyView>?
     private var cardHeight: CGFloat = 0
     private var cardKey: String?
+    /// The card was taken down (developer mode off), not swapped: the next pass may owe the viewport a clamp.
+    private var cardLeft = false
     /// Survives `setStreaming(nil)` zeroing `streamingHeight`. The hand-off
     /// apply can run after that zero; without this the seed is an unfitted
     /// ~400pt first measure and contentH drops by the whole reply
@@ -1644,20 +1637,14 @@ final class TranscriptViewController: UIViewController {
         RowFrameLog.transcript(content == nil ? "card-off" : (key == cardKey ? "card-same" : "card-on"), traceState)
         #endif
         guard let content, let key else {
-            guard let host = cardHost else { return }
-            host.willMove(toParent: nil)
-            host.view.removeFromSuperview()
-            host.removeFromParent()
-            cardHost = nil
-            cardHeight = 0
-            cardKey = nil
-            refreshSupplementalAccessibility()
-            collectionView.setNeedsLayout()
+            guard cardHost != nil else { return }
+            unmountCard()
+            cardLeft = true
             return
         }
         if cardHost != nil, key == cardKey { return }
         let follow = readerIsAtTheEnd
-        if cardHost != nil { setTailCard(nil, key: nil) }
+        if cardHost != nil { unmountCard() }
         let host = UIHostingController(rootView: AnyView(
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1681,6 +1668,29 @@ final class TranscriptViewController: UIViewController {
         if follow { followTheCard() }
         collectionView.setNeedsLayout()
         UIView.animate(withDuration: 0.25) { host.view.alpha = 1 }
+    }
+
+    private func unmountCard() {
+        guard let host = cardHost else { return }
+        host.willMove(toParent: nil)
+        host.view.removeFromSuperview()
+        host.removeFromParent()
+        cardHost = nil
+        cardHeight = 0
+        cardKey = nil
+        refreshSupplementalAccessibility()
+        collectionView.setNeedsLayout()
+    }
+
+    /// A free viewport is never clamped by UIKit when the card's ink leaves `contentSize`: bring an offset past the new
+    /// end in on the same pass, or the card's band stays blank (DeveloperCardToggleTranscriptTests).
+    private func bringInPastTheEndAfterTheCard() {
+        guard cardLeft else { return }
+        cardLeft = false
+        let cv = collectionView
+        guard !cv.isTracking, !cv.isDragging, !cv.isDecelerating, cv.contentOffset.y > cv.maxContentOffsetY + 0.5 else { return }
+        let end = cv.maxContentOffsetY
+        UIView.performWithoutAnimation { cv.contentOffset.y = end }
     }
 
     /// A card that changes after its turn (the title request's row under a new key, a late verdict) keeps a reader who
@@ -1730,6 +1740,7 @@ final class TranscriptViewController: UIViewController {
             // counted in `contentSize`, unlike the gap above.
             let card = layoutCard(after: cellsHeight, width: collectionView.bounds.width)
             setTrailing(ink: card, inset: max(chrome + (anchorGeometry()?.placeholder ?? 0), reflowInsetFloor ?? 0))
+            bringInPastTheEndAfterTheCard()
             return
         }
         let width = collectionView.bounds.width

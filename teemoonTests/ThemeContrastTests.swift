@@ -7,7 +7,7 @@
 //  text and the link on the grounds they sit on; the accent as text on the fills; the ink on the accent fill; the display
 //  title on its ground (and on white, the sticker's stroke); the word-art cycle; the trust hues. Glyphs 3:1: ink3, a raised
 //  disc's edge, the send and stop glyphs. A translucent rung is measured composited over the ground under it. Text and ink3 over the
-//  pattern (dots, the palm) at full strength. 196 pairs at teemoon and mochi; 715 at all seven (the title over the pattern, pm 2026-11-30).
+//  pattern at full strength. 196 pairs at teemoon and mochi; 731 at all seven (the title over the pattern, pm 2026-11-30).
 //
 
 import Foundation
@@ -98,24 +98,20 @@ struct ThemeContrastTests {
         #expect(checked >= Themes.all.count * 80, "the generator covers every theme (\(checked) pairs)")
     }
 
-    /// Android's count, for parity: 196 over teemoon and mochi; 715 over the first seven (822 less butter tin's 107, removed
-    /// pm themes-1.1.md:492); 1571 over all fifteen (the round-2 eight, 107 each as cloud sheep's; android's 1,766 over
-    /// its sixteen counts the checks its ThemeContrastTest added since a72975c9).
+    /// Android's count, for parity: 196 over teemoon and mochi (89 and 107); 731 over the seven shipping themes (teemoon's
+    /// 89 and the six animals' 107 each; android counts the checks its ThemeContrastTest added since a72975c9 too).
     @Test func theGeneratorsCountIsAndroids() {
         let first = [Themes.teemoon, Themes.mochi]
         #expect(first.flatMap { t in [false, true].flatMap { Self.pairs(t, dark: $0) } }.count == 196)
-        #expect(Themes.all.prefix(7).flatMap { t in [false, true].flatMap { Self.pairs(t, dark: $0) } }.count == 715)
-        #expect(Themes.all.flatMap { t in [false, true].flatMap { Self.pairs(t, dark: $0) } }.count == 1571)
+        #expect(Themes.all.flatMap { t in [false, true].flatMap { Self.pairs(t, dark: $0) } }.count == 731)
     }
 
     /// iOS's dark composer as drawn (Liquid Glass over the system's secondary background at 85%, on the theme's ground;
     /// ComposerPlaceholderPinnedTests reads it): the iOS glass the dark placeholder is solved on (pm 2026-12-01). Android's
     /// dark composer is its opaque panel, so its values differ (pm themes-120/placeholder/tokens.md, "iOS glass").
     static let iosDarkGlass: [ThemeID: UInt32] = [
-        .teemoon: 0x353536, .blue: 0x353536, .mono: 0x353536,
-        .coconutCan: 0x353536, .mochi: 0x3A383B, .napCat: 0x383939, .cloudSheep: 0x38383E,
-        .littleBao: 0x393838, .momo: 0x3A3839, .pond: 0x373939, .slowSloth: 0x37393A, .axolotl: 0x39373B, .shiba: 0x393838,
-        .onigiri: 0x373839, .boba: 0x383738,
+        .teemoon: 0x353536, .mochi: 0x3A383B, .napCat: 0x383939,
+        .pond: 0x373939, .slowSloth: 0x37393A, .axolotl: 0x39373B, .shiba: 0x393838,
     ]
 
     /// The composer's placeholder is a hint (pm 2026-11-30; android ThemeContrastTest): 3.0-3.3 on what the composer
@@ -152,39 +148,5 @@ struct ThemeContrastTests {
                 }
             }
         }
-    }
-
-    // MARK: - the coconut can's poster (android README "Contrast", every pair ≥4.5)
-
-    private static func posterPairs(_ p: PosterStyle) -> [Pair] {
-        func ink(_ n: String, _ i: PosterInk) -> Pair { Pair(what: n, fg: i.ink, bg: i.fill, floor: 4.5) }
-        var out = [ink("title", p.title), ink("provider cell", p.providerCell), ink("caption cell", p.captionCell),
-                   ink("date cell", p.dateCell), ink("left column", p.leftColumn), ink("right column", p.rightColumn),
-                   ink("starburst", p.stamp), ink("face hero", p.hero), ink("face provider", p.faceProvider),
-                   ink("face caption", p.faceCaption), ink("control", p.control),
-                   Pair(what: "user sticker", fg: p.userSticker.ink, bg: p.userSticker.fill, floor: 4.5)]
-        out += p.faceClaims.map { ink("claim \($0.text)", $0.ink) }
-        for (i, panel) in p.panels.enumerated() {
-            out += [Pair(what: "panel \(i) body", fg: panel.ink, bg: panel.fill, floor: 4.5),
-                    Pair(what: "panel \(i) ink2", fg: panel.ink2, bg: panel.fill, floor: 4.5),
-                    Pair(what: "panel \(i) link", fg: panel.link, bg: panel.fill, floor: 4.5),
-                    Pair(what: "panel \(i) lead", fg: panel.lead, bg: panel.fill, floor: 4.5),
-                    Pair(what: "panel \(i) numbers", fg: panel.number, bg: panel.fill, floor: 4.5),
-                    ink("panel \(i) fine print", panel.finePrint)]
-        }
-        return out
-    }
-
-    @Test func everyPosterTextPairMeetsFourAndAHalf() {
-        let posters = Themes.all.compactMap(\.poster)
-        #expect(posters == [PosterStyle.can])
-        let pairs = Self.posterPairs(.can)
-        #expect(pairs.count == 26)
-        for pair in pairs {
-            #expect(LiftRGB.contrast(pair.fg, pair.bg) >= pair.floor, "\(pair.what): \(LiftRGB.contrast(pair.fg, pair.bg))")
-        }
-        // red TEXT on yellow is the darker red: #E60012 there would be 3.66
-        #expect(PosterStyle.can.stamp.ink == LiftRGB(hex: 0xB00010))
-        #expect(LiftRGB.contrast(PosterStyle.red, PosterStyle.yellow) < 4.5)
     }
 }

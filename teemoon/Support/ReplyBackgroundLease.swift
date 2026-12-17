@@ -166,15 +166,18 @@ final class SystemReplyBackgroundScheduler: ReplyBackgroundScheduling {
             guard registered else { return refused(nil) }
             let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: "\(title)", subtitle: "\(subtitle)")
             request.strategy = .fail
+            // Keep the compiler gate: Xcode 26.x (Swift 6.3) has no async submit and fails the build on this name.
+            #if compiler(>=6.4)
             if #available(iOS 27.0, *) {
                 Task.detached {
                     do { try await scheduler.submitTaskRequest(request) } catch {
                         await MainActor.run { refused(error) }
                     }
                 }
-            } else {
-                do { try scheduler.submit(request) } catch { refused(error) }
+                return
             }
+            #endif
+            do { try scheduler.submit(request) } catch { refused(error) }
             return
         }
         #endif

@@ -2,6 +2,56 @@
 
 Changes to the teemoon iPhone app, one section per public release, newest first. The date is that of the release commit on public `main`. Older sections state only what their GitHub release notes and audit pages say.
 
+## 1.2.1 (74) — 2026-12-16
+
+### Added
+- Settings ends with a version line, "teemoon 1.2.1 (74)". A long press copies it.
+- The near.ai incident card on the trust screen has an X. It hides the card for that incident on this device; the card comes back when near.ai updates the incident. The X is display only: the incident stays listed in the expert view, and the one-time sheet, the locks and the send checks never read it.
+- At the end of a chat, a tap on the theme's character opens the theme row, and the row stays open: a tap on a theme applies it and closes the row; a tap on the current theme, or anywhere else, only closes it. Scrolled back, a tap still jumps to the latest message. The long press is unchanged. VoiceOver reads each theme as a button, and escape closes the row.
+- Saving a key says more. A key the provider accepts for an account with no credit (HTTP 402) is saved with "key saved, no credit". NVIDIA and Brave Answers have no free request that can tell a wrong key from a right one, so the save sends no request and the key is saved with "key saved, not checked"; the form's own connection check does send the key to the provider when it runs. A key the provider rejects is still not saved.
+- A Brave key added in Settings → search re-asks the question that was waiting for web search, once, when Brave accepts the key: only if that chat is on screen, nothing is generating, and it is still the chat's latest question.
+- Before a new on-device model download starts, teemoon checks the phone's free space against the bytes still to download plus 500 MB. With too little, the download doesn't start and the row says how much is needed and how much is free. When free space can't be read, the download starts as before.
+
+### Security
+- A review finding whose reach depends on which services handle the chat follows the chat's path through the enclave. On a traced path, such a page counts toward the lock and the trust screen's verdict only when it names a service on that path, the path runs its image, or a service on the path names another that runs that image or whose image can't be read; a page for services off the path no longer colours the lock. On an ambiguous path every running revision's page counts, as in 1.2.0, and on a path teemoon can't trace they count too; the audit row then reads "couldn't trace which services handle this chat on this node; a finding elsewhere on it may apply" instead of quoting a finding that may not apply. Such a finding is held as pending only while the trace is still running (1.2.1 audit, FIX 2).
+- The path is read more closely: the engines a router names on its command line are steps on the path, each judged by its own revision's page; an engine the router's own file declares but the action log attributes to no revision makes the path ambiguous (an engine that file doesn't declare and the log doesn't attribute is not seen); and nginx's `server_name` is matched the way nginx matches it (exact name, then wildcard, then regex).
+- A question waiting for web search, when the key is added in Settings, is re-asked only of the place it was asked of: the same provider, model and server address. If the place changed, the waiting question is dropped and sent nowhere. A key pasted in the chat's own setup card re-asks at once, of the place selected now.
+- Web search you turned off stays off. Closing Settings checks a Brave key, turns search on and re-asks only when the key was added or changed during that visit; tapping into the key field and out with the key unchanged sends nothing to Brave.
+- When Intel's collateral fails verification, the cached copy is dropped, so "retry verification" asks Intel again. In 1.2.0 the cached copy was reused and the failure repeated until the app was relaunched.
+- Intel's collateral (TCB info, QE identity and the two CRLs) and NVIDIA's key set are kept on the device across launches, in protected files out of backups. Both are public. Intel's collateral is signed; NVIDIA's key set is not, it is what NVIDIA's server returned over TLS. A kept copy only saves the download: dcap-qvl checks every signature and the validity window on each use, and NVIDIA's token is still verified against the key. Collateral is never used past the earliest "next update" its signed contents name; NVIDIA's key set is kept for at most an hour and not across a restart; a clock set back to before the download ends it, a smaller set-back does not. Deleting the last near.ai place deletes both files; a download already running then can write its file again.
+- When the model node's own report can't be fetched, the send is blocked as an outage with "retry verification" or "don't send". The reason reads "couldn't reach the attestation server.", unless a reason that ranks above it, such as the model node's TLS line, shows instead; in 1.2.0 it read as "this enclave isn't on near.ai's list". A report that arrives and names no listed enclave still blocks as before.
+- The block a turn leaves when it went out unsealed belongs to the record it was sent under: a new record clears it and that record's own checks gate the next send. A failed refetch keeps the block.
+
+### Changed
+- near.ai's checks start earlier and run side by side:
+  - the requests to Intel go out together (the root CRL right after the QE identity that names it) instead of one after another;
+  - the list of enclaves is asked as soon as the model's key arrives, beside the gateway and GPU requests;
+  - the model node's TLS probe starts with the attestation fetch;
+  - returning to the app, or sharing into it, refetches a stale record then, not at the next send;
+  - a launch reads the kept Intel and NVIDIA data instead of downloading it (see Security).
+- near.ai's incident notice is information only. It no longer turns the title lock or the trust screen's verdict orange, read or unread, open or closed; a verified lock takes the colour of the trust screen's verdict. The sheet, the card, the divider and the chats filter are unchanged.
+- Warning marks (the incident triangle, the title lock, the trust screen's verdict mark) are one orange in every theme.
+- Themes that were never offered, their art and fonts, and unreferenced code are deleted. Nothing visible changes.
+- Fireworks prices are re-read (2026-12-16): one new serverless model is priced.
+- List prices for custom first-party endpoints are refreshed (2026-12-16).
+
+### Fixed
+- An on-device model with no network and no Brave key no longer shows the Brave key setup card in the middle of an answer.
+- The composer's + and chips sit at the left whatever the model name's length; a short name no longer spreads them across the row.
+- Turning developer mode off no longer leaves an empty gap where the last-request card was.
+- Retrying a question that has photos, on a model that can't read images, is refused before the request goes out: the question and its photos stay, and so does a finished old reply (an interrupted, failed or empty one is replaced).
+- The theme's character and pattern, hidden while a trust screen is up, come back when the last trust screen closes and only then; nested sheets, a swipe-dismiss or a double dismiss no longer leave the count wrong.
+- A chat whose first reply was sent before the checks were clear gets its title at the next reply that is clear in the same launch, instead of never.
+- The verified lock on a chat's title draws the trust screen's colour in every state, and grey when the verdict is neutral.
+
+### Tests
+- The UI walkthrough is one light and one dark tour instead of twelve.
+- A test pins one of the two mutants the 1.2.0 audit left alive. The code under the other is gone, since the incident no longer reaches the lock, and a test pins that it stays out.
+- Hosted unit tests ask no live host: near.ai's directory, record fetch, TLS probe and tier list are injected, and the on-device model pins are checked against a committed fixture.
+- The iOS 27 background-task call is compiled only by Swift 6.4 or newer; Xcode 26 (Swift 6.3), which the public test workflow's runner ships, skips it.
+
+[`v1.2.1`](https://github.com/teemoonai/teemoon-ios/tree/v1.2.1) · [GitHub release](https://github.com/teemoonai/teemoon-ios/releases/tag/v1.2.1) · [audits](https://github.com/teemoonai/audits/tree/main/client/teemoon-ios)
+
 ## 1.2.0 (73) — 2026-12-10
 
 ### Added

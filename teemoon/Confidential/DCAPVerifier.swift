@@ -69,6 +69,12 @@ protocol CollateralProvider: Sendable {
     /// descriptive reason (which PCS call, HTTP status, parse error) so a
     /// failure is diagnosable from the UI, not swallowed into a bare nil.
     func collateralJSON(forQuote rawQuote: Data) async throws -> Data
+    /// dcap-qvl rejected a verify that used this quote's collateral: a cached copy must not be served again.
+    func discardCollateral(forQuote rawQuote: Data) async
+}
+
+extension CollateralProvider {
+    func discardCollateral(forQuote rawQuote: Data) async {}
 }
 
 struct DCAPVerifier {
@@ -96,6 +102,7 @@ struct DCAPVerifier {
             return .verified(tcbStatus: status, mrConfigIdHex: mrConfig, reportDataHex: reportData)
         } catch {
             logger.error("[dcap] verification failed: \(error)")
+            await collateral.discardCollateral(forQuote: rawQuote)
             return .failed("\(error)")
         }
     }

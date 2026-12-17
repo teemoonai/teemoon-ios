@@ -26,7 +26,8 @@ import os
 private let logger = Logger(subsystem: "ai.teemoon", category: "endpoints")
 
 actor EndpointDirectory {
-    static let shared = EndpointDirectory()
+    /// The app's one directory. In the host of a unit-test run it asks nobody: the saved copy answers, or nothing.
+    static let shared = EndpointDirectory(session: SessionNetwork.publicHostSession)
 
     private let url = URL(string: "https://completions.near.ai/endpoints")!
     private let ttl: TimeInterval = 3600

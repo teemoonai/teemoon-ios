@@ -171,7 +171,7 @@ final class TrustUi112RenderTests: XCTestCase {
                 }
             }
         }
-        // iOS-only: an open incident keeps the shield orange.
+        // An open incident: the card, with the shield in the proof's own colour (the maintainer 2026-12-12: the notice is informational).
         try shoot("light_everyday_incidentOpen", height: 1700, dark: false) { ladder(.everyday, previewIncidentAudit(open: true)) }
         let ax = DynamicTypeSize.accessibility5
         try shoot("light200_incidentSheet", dark: false, size: ax) { sheet(notice, exposed: 1) }

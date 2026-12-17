@@ -25,7 +25,7 @@ final class ThemeMascotChatTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        TrustPresence.shared.count = 0
+        TrustPresence.shared.reset()
         // An earlier suite can load the live audits index into AuditIndex.shared (TrustLadderView does); ChatView then
         // puts its one-time incident sheet, a trust surface, over the strip unless this device has seen the incident.
         for n in IncidentNotice.all(.shared, now: Date()) where !IncidentSheetSeen.shared.isSeen(n) {
@@ -35,7 +35,7 @@ final class ThemeMascotChatTests: XCTestCase {
     }
 
     override func tearDown() {
-        TrustPresence.shared.count = 0
+        TrustPresence.shared.reset()
         for key in markedSeen { UserDefaults.standard.removeObject(forKey: key) }
         markedSeen = []
         super.tearDown()
@@ -160,10 +160,10 @@ final class ThemeMascotChatTests: XCTestCase {
         let w = host(chat(theme: Themes.mochi))
         defer { w.isHidden = true }
         XCTAssertGreaterThan(try mascotInk(w).count, 40)
-        TrustPresence.shared.count = 1
+        _ = TrustPresence.shared.present()
         pump(w)
         XCTAssertEqual(try mascotInk(w).count, 0, "the mascot stayed under a trust screen")
-        TrustPresence.shared.count = 0
+        TrustPresence.shared.reset()
         pump(w)
         XCTAssertGreaterThan(try mascotInk(w).count, 40, "the mascot did not come back")
     }
@@ -182,17 +182,6 @@ final class ThemeMascotChatTests: XCTestCase {
             XCTAssertEqual(holeTop, fieldTop, accuracy: 4,
                            "\(theme.id.label): the band's hole starts \(fieldTop - holeTop) pt above the panel")
         }
-    }
-
-    /// The coconut can's empty chat settles with the palm placed and the moon lifted clear of it. The moon's lift once
-    /// read its own offset and never settled: the host hung on this screen (2026-11-30).
-    func testTheCoconutCansEmptyChatSettles() throws {
-        let w = host(chat(theme: Themes.coconutCan), settle: 6)
-        defer { w.isHidden = true }
-        let start = Date()
-        pump(w, 4)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 3, "the empty chat kept re-laying out")
-        XCTAssertNotNil(composerField(w))
     }
 
     /// The transcript's bottom band: the shown fade view that runs to the transcript's bottom edge.

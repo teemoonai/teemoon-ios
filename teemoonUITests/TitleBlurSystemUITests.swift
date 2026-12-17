@@ -55,15 +55,22 @@ final class TitleBlurSystemUITests: XCTestCase {
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name))
     }
 
-    /// The clip: nap cat light, one slow drag down (~3.5 s) so lines pass out from under the pills.
+    /// The title pill's clip (pm 2026-12-04): teemoon light, a slow drag down so the chat passes out from under the pill
+    /// and the bar, then a tap on the pill opens the trust sheet.
     @MainActor
-    func testTheChatPassesOutFromUnderThePills() throws {
-        let app = openSeededChat(theme: "napCat", mode: "light")
-        print("CLIP top epoch \(Date().timeIntervalSince1970)")
+    func testTheChatPassesUnderTheTitlePillThenThePillOpens() throws {
+        let app = openSeededChat(theme: "teemoon", mode: "light")
+        let title = app.descendants(matching: .any)["chat.titleBlock"].firstMatch
+        print("CLIP pill epoch \(Date().timeIntervalSince1970)")
         let window = app.windows.firstMatch.frame
-        drag(app, from: CGPoint(x: window.midX - 40, y: window.minY + 200), by: 320, velocity: 90, hold: 0.4)
+        drag(app, from: CGPoint(x: window.midX - 40, y: window.minY + 200), by: 220, velocity: 70, hold: 0.4)
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
-        log("end", CGPoint(x: window.midX - 40, y: window.minY + 520))
+        let tap = CGPoint(x: title.frame.minX + title.frame.width * 0.12, y: title.frame.midY)
+        log("tap", tap)
+        app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: tap.x, dy: tap.y)).tap()
+        XCTAssertTrue(app.navigationBars["who can read this?"].waitForExistence(timeout: 5), "a tap on the title pill opened no trust sheet")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.2))
+        log("end", tap)
         app.terminate()
     }
 
@@ -92,7 +99,7 @@ final class TitleBlurSystemUITests: XCTestCase {
             throw XCTSkip("set TEEMOON_FAKE_SSE to the fake SSE server's base URL")
         }
         let app = openSeededChat(theme: "napCat", mode: "light", endpoint: endpoint)
-        let composer = app.textViews["chat.composer"]
+        let composer = app.composer
         XCTAssertTrue(composer.waitForExistence(timeout: 20), "no composer")
         composer.tap()
         composer.typeText("go")

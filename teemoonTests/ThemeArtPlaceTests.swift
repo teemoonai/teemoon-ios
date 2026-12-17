@@ -2,9 +2,10 @@
 //  ThemeArtPlaceTests.swift
 //  teemoonTests
 //
-//  The coconut can's palm as big as the mock the maintainer picked (pm 2026-11-30; android ThemeEngineTest at 6b8b2267 and
-//  a7503f19): 260 wide on the mock's 340 × 560 screen, 30 past the right edge, its foot 60 up at the composer's top,
-//  never taller than 338/560 of the screen; and the empty chat's moon a moon-width clear above it.
+//  ArtPlace, the background art layer's placement (kit background.art.place; android ThemeEngineTest at 6b8b2267 and
+//  a7503f19), on the mock the maintainer picked for a 200 × 260 element (pm 2026-11-30): 260 wide on the mock's 340 × 560 screen,
+//  30 past the right edge, its foot 60 up at the composer's top, never taller than 338/560 of the screen; and the empty
+//  chat's moon a moon-width clear above it. No shipping theme sets an art layer.
 //
 
 import CoreGraphics
@@ -12,8 +13,8 @@ import Testing
 @testable import teemoon
 
 struct ThemeArtPlaceTests {
-    private let place = Themes.coconutCan.background!.place!
-    /// backdrop_coconut_palm.svg: viewport 200 × 260.
+    private let place = ArtPlace(width: 260.0 / 340, overhang: 30.0 / 260, bottom: 60.0 / 560, maxHeight: 338.0 / 560)
+    /// The mock's element: viewport 200 × 260.
     private let aspect: CGFloat = 260.0 / 200.0
 
     @Test func onTheMocksScreenItLandsWhereTheMockDrawsIt() {
@@ -50,10 +51,5 @@ struct ThemeArtPlaceTests {
 
     @Test func aMoonAlreadyClearStaysPut() {
         #expect(place.lift(in: CGSize(width: 402, height: 874), aspect: aspect, markTop: 100, mark: 32, gap: 32) == 0)
-    }
-
-    /// The asset's own aspect is what the drawing uses.
-    @Test func theAssetsAspectIsTheViewports() {
-        #expect(abs(ThemeArt.aspect(of: "ThemeBackdropCoconutPalm") - aspect) < 0.01)
     }
 }

@@ -204,7 +204,7 @@ final class MarketingCaptureUITests: XCTestCase {
 
         save(XCUIScreen.main.screenshot(), as: "hero-00-before-send")
 
-        let field = app.descendants(matching: .any)["chat.composer"]
+        let field = app.composer
         XCTAssertTrue(field.waitForExistence(timeout: 15), "composer missing")
         field.tap()
         // Short, visual prompt — answer should look good on a phone screen.

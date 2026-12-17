@@ -68,7 +68,7 @@ struct LiftStyle: Equatable, Sendable {
     static func current(_ scheme: ColorScheme) -> LiftStyle? { scheme == .light ? .lift : nil }
 }
 
-/// A token as a SwiftUI colour. Theme-aware surfaces read `ThemeTokens.surface(_:defaultDark:)`.
+/// A token as a SwiftUI colour. Theme-aware surfaces read `ThemeTokens.uiSurface(_:defaultDark:)`.
 enum LiftTone {
     static func of(_ rgb: LiftRGB) -> Color { Color(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b, opacity: rgb.alpha) }
 }
@@ -126,16 +126,9 @@ struct TranscriptRowPadding: ViewModifier {
         return (lift.transcriptMargin, lift.turnGap / 2)
     }
 
-    @Environment(\.posterStyle) private var poster
-
     func body(content: Content) -> some View {
-        if let poster {
-            // the poster's panels touch, between its two columns
-            content.padding(.horizontal, poster.columnWidth + 4)
-        } else {
-            let i = Self.insets(LiftStyle.current(colorScheme))
-            content.padding(.horizontal, i.horizontal).padding(.vertical, i.vertical)
-        }
+        let i = Self.insets(LiftStyle.current(colorScheme))
+        content.padding(.horizontal, i.horizontal).padding(.vertical, i.vertical)
     }
 }
 

@@ -23,6 +23,8 @@ enum KeyCustodyCopy {
             || scopes?.contains(where: \.hardBreak) == true {
             return .failed
         }
+        // The read node never answered: it can't be matched to a listed entry, so never "checked".
+        if record.readReportUnreached { return .unfinished }
         guard let enclaves = record.modelCandidates?.enclaves, let dcap, dcap.listed.count == enclaves.count, let gpu,
               let scopes, scopes.count == enclaves.count else {
             return waiting

@@ -20,35 +20,27 @@ struct JumpCharacterLogicTests {
 
     // MARK: - data
 
-    /// Every theme's character and reaction (android line/112: 980df11d; butter tin removed, pm themes-1.1.md:492; the
-    /// round-2 cute themes 6e60748d, kit 0.2.0 proposal "Round 2"); the mascots are 62/96, the others objects at 40.
+    /// Every theme's character and reaction (android line/112: 980df11d; the round-2 cute themes 6e60748d, kit 0.2.0
+    /// proposal "Round 2"); every reaction is a shipping theme's, and the mascots are 62.
     @Test func eachThemesCharacterAndReaction() {
         let reactions = Dictionary(uniqueKeysWithValues: Themes.all.compactMap { t in t.jumpCharacter.map { (t.id.rawValue, "\($0.reaction)") } })
-        #expect(reactions == ["teemoon": "tipAndDrop", "blue": "bobAndSail", "mono": "stretchAndDrip",
-                              "coconutCan": "bounceAndSplash", "mochi": "squishHop", "napCat": "wakeHopPat", "cloudSheep": "floatDown",
-                              "littleBao": "steamPuff", "momo": "squishHop", "pond": "leap", "slowSloth": "slowSway",
-                              "axolotl": "wiggle", "shiba": "earFlickHop", "onigiri": "squish", "boba": "strawBob"])
-        // the B3 moon is no mascot but has its own 76 (theMoonIsAPeekerAt76)
-        for t in Themes.all where t.mascot == nil && t.id != .teemoon {
-            #expect(t.jumpCharacter?.peek == 40, "\(t.id.label)")
-        }
-        #expect(Themes.coconutCan.jumpCharacter?.part == "JumpCoconutSplash")
+        #expect(reactions == ["teemoon": "tipAndDrop", "mochi": "squishHop", "napCat": "wakeHopPat", "pond": "leap",
+                              "slowSloth": "slowSway", "axolotl": "wiggle", "shiba": "earFlickHop"])
+        #expect(Set(reactions.values) == Set(JumpReaction.allCases.map { "\($0)" }), "a reaction no theme plays")
         let assets = Dictionary(uniqueKeysWithValues: Themes.all.compactMap { t in t.mascot.map { (t.id.rawValue, [$0.asset] + ($0.part.map { [$0] } ?? [])) } })
-        #expect(assets == ["mochi": ["ThemeMascotMochi"], "napCat": ["ThemeMascotNapCat"], "cloudSheep": ["ThemeMascotCloudSheep"],
-                           "littleBao": ["JumpLittleBao", "JumpLittleBaoSteam"], "momo": ["JumpMomo"], "pond": ["JumpPond"],
-                           "slowSloth": ["JumpSlowSloth"], "axolotl": ["JumpAxolotl"], "shiba": ["JumpShiba", "JumpShibaEars"],
-                           "onigiri": ["JumpOnigiri"], "boba": ["JumpBoba", "JumpBobaStraw"]])
+        #expect(assets == ["mochi": ["ThemeMascotMochi"], "napCat": ["ThemeMascotNapCat"], "pond": ["JumpPond"],
+                           "slowSloth": ["JumpSlowSloth"], "axolotl": ["JumpAxolotl"], "shiba": ["JumpShiba", "JumpShibaEars"]])
         for t in Themes.all where t.mascot != nil { #expect(t.mascot?.peek == 62, "\(t.id.label)") }
     }
 
-    /// A part the reaction poses moves in it (the bao's steam, the shiba's ears, the boba's straw, the coconut's splash),
-    /// and a drawn-twice part (ears, straw) covers its drawing at rest: shown, unmoved.
+    /// A part the reaction poses moves in it (the shiba's ears), and a drawn-twice part covers its drawing at rest: shown,
+    /// unmoved.
     @Test func everyPartMovesInItsReaction() {
         for t in Themes.all { guard let c = t.jumpCharacter, c.part != nil else { continue }
             let poses = samples.map { JumpReactions.pose(c.reaction, $0) }
             #expect(poses.contains { $0.partDy != 0 || $0.partAlpha != JumpReactions.rest(c.reaction).partAlpha || $0.partScale != 1 },
                     "\(t.id.label): the part never moves")
-            if c.reaction != .bounceAndSplash { #expect(JumpReactions.rest(c.reaction) == JumpPose(), "\(t.id.label): the part is not at rest") }
+            #expect(JumpReactions.rest(c.reaction) == JumpPose(), "\(t.id.label): the part is not at rest")
         }
     }
 
@@ -127,7 +119,7 @@ struct JumpCharacterLogicTests {
         for file in ["teemoon/Settings/JumpCharacter.swift", "teemoon/Views/Chat/JumpCharacterView.swift"] {
             let src = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
             let code = src.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
-            #expect(code.range(of: #"ThemeID\.[a-z]|Themes\.(teemoon|blue|mono|coconutCan|mochi|napCat|cloudSheep|littleBao|momo|pond|slowSloth|axolotl|shiba|onigiri|boba)|isDefault"#,
+            #expect(code.range(of: #"ThemeID\.[a-z]|Themes\.(teemoon|mochi|napCat|pond|slowSloth|axolotl|shiba)|isDefault"#,
                                options: .regularExpression) == nil, "\(file) names a theme")
             #expect(code.range(of: #"JumpChevron|chevron|Badge"#, options: .regularExpression) == nil, "\(file) draws a chevron")
         }
@@ -209,12 +201,12 @@ struct JumpCharacterLogicTests {
         let t0 = Date(timeIntervalSinceReferenceDate: 1000)
         #expect(!JumpCharacterMotion.idles(reduceMotion: true))
         #expect(bobs(m, t0, reduceMotion: true).allSatisfy { $0 == 0 }, "at the bottom it idles under Reduce Motion")
-        #expect(poses(m, .floatDown, t0, reduceMotion: true).allSatisfy { $0 == JumpReactions.rest(.floatDown) })
+        #expect(poses(m, .squishHop, t0, reduceMotion: true).allSatisfy { $0 == JumpReactions.rest(.squishHop) })
         m.jumpAvailable = true
         #expect(bobs(m, t0, reduceMotion: true).allSatisfy { $0 == 0 }, "scrolled up it moves under Reduce Motion")
-        #expect(poses(m, .floatDown, t0, reduceMotion: true).allSatisfy { $0 == JumpReactions.cue(.floatDown) })
+        #expect(poses(m, .squishHop, t0, reduceMotion: true).allSatisfy { $0 == JumpReactions.cue(.squishHop) })
         m.jumpAvailable = false
-        #expect(m.pose(.floatDown, at: t0, since: t0, reduceMotion: true) == JumpReactions.rest(.floatDown))
+        #expect(m.pose(.squishHop, at: t0, since: t0, reduceMotion: true) == JumpReactions.rest(.squishHop))
     }
 
     /// Reduce Motion's cue: a static pose that stands up a little and leans, never below the edge.
@@ -271,12 +263,13 @@ struct JumpCharacterLogicTests {
     // MARK: - VoiceOver
 
     /// "jump to latest" is the jump button's approved label (JumpToLatestCopy, pm 2026-11-27), reused; offered only while
-    /// scrolled up. At the bottom the element reads the theme's approved name and activates nothing.
+    /// scrolled up. At the bottom the element reads the theme's approved name and activation opens the theme row
+    /// (backlog #13, ThemeRowStickyTests).
     @Test func voiceOverOffersTheJumpOnlyWhenNotAtTheBottom() {
         #expect(JumpCharacterAccess.label(jumpAvailable: true, theme: .mochi) == JumpToLatestCopy.label)
         #expect(JumpCharacterAccess.activates(jumpAvailable: true))
         #expect(JumpCharacterAccess.label(jumpAvailable: false, theme: .mochi) == "mochi")
-        #expect(!JumpCharacterAccess.activates(jumpAvailable: false))
+        #expect(JumpCharacterAccess.activates(jumpAvailable: false))
     }
 
     // MARK: - the poses
@@ -310,15 +303,11 @@ struct JumpCharacterLogicTests {
     // MARK: - geometry
 
     /// the maintainer via pm 2026-12-02: "animals peek, objects whole" ("It used to be half hidden by the composer which was nice").
-    /// The creatures peek; the objects (and momo's peach, onigiri, boba) stand whole on the edge. The B3 moon rises (pm
-    /// 2026-12-03): it peeks.
+    /// Every shipping character is a creature and peeks; the B3 moon rises (pm 2026-12-03): it peeks too.
     @Test func eachCharacterHasItsSeat() throws {
-        let peekers: Set<ThemeID> = [.teemoon, .mochi, .napCat, .cloudSheep, .littleBao, .pond, .slowSloth, .axolotl, .shiba]
-        let standers: Set<ThemeID> = [.blue, .mono, .coconutCan, .momo, .onigiri, .boba]
-        #expect(peekers.union(standers) == Set(Themes.all.map(\.id)), "every theme is listed once")
         for t in Themes.all {
             let c = try #require(t.jumpCharacter)
-            #expect(c.seat == (peekers.contains(t.id) ? .peek : .stand), "\(t.id.label): \(c.seat)")
+            #expect(c.seat == .peek, "\(t.id.label): \(c.seat)")
         }
     }
 
@@ -428,8 +417,8 @@ struct JumpCharacterLogicTests {
         #expect(s.shownTheme == .mochi && s.appTheme == .teemoon)
         sw.preview(nil)
         #expect(s.shownTheme == .teemoon)
-        sw.preview(.blue); sw.commit(.blue)
-        #expect(s.appTheme == .blue && s.themePreview == nil && s.shownTheme == .blue)
+        sw.preview(.pond); sw.commit(.pond)
+        #expect(s.appTheme == .pond && s.themePreview == nil && s.shownTheme == .pond)
     }
 
     /// VoiceOver's theme switch is two custom actions, Android's words (the maintainer's wording go 2026-11-30, themes-1.1.md):
@@ -447,8 +436,8 @@ struct JumpCharacterLogicTests {
         #expect(sw.step(by: -1) == Themes.shown.last!.id && s.appTheme == Themes.shown.last!.id)
     }
 
-    /// pm 2026-12-03: the Debug smoke sheet showed blue, mono and coconut can in the picker. Debug compiles the hidden
-    /// themes for the kit and tests; every list a person sees still offers only the shown ones (7 since cloud sheep was hidden, pm 2026-12-03), in every build.
+    /// pm 2026-12-03: the Debug smoke sheet showed hidden themes in the picker. Every list a person sees offers only the
+    /// shown ones, in every build.
     @Test func everyThemeListOffersOnlyTheShownThemes() {
         #expect(Themes.shown.map(\.id) == ThemeID.shown)
         #expect(Themes.shown.map(\.id) == [.teemoon, .mochi, .napCat, .pond, .slowSloth, .axolotl, .shiba])

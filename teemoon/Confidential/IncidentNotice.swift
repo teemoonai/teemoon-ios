@@ -107,9 +107,11 @@ enum IncidentNoticeCopy {
     static func title(_ n: IncidentNotice.Notice) -> String { n.open ? titleOpen(since: n.dates) : title(dates: n.dates) }
     static let expertSection = "incidents"
     static let showAffected = "show chats that may have been exposed"
+    /// The card's X, read by VoiceOver only (#60).
+    static let dismiss = "dismiss"
 
     static let sampleDates = "6\u{2013}8 november"
-    static let all = [title(dates: sampleDates), titleOpen(since: "6 november"), expertSection, showAffected]
+    static let all = [title(dates: sampleDates), titleOpen(since: "6 november"), expertSection, showAffected, dismiss]
 }
 
 /// The one-time incident sheet. Approved: the maintainer 2026-11-27 in pm ("Approve").

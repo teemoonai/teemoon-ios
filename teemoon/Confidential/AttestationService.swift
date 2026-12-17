@@ -132,7 +132,20 @@ enum AttestationService {
         }
 
         let rejection = KeyRejection()
-        let gateway = await fetchGatewayAttestation(baseURL: baseURL, apiKey: apiKey, http: http, rejection: rejection)
+        // The list is asked the moment a key arrives, beside the gateway and GPU legs; its rejection counts only if
+        // the record adopts it below, so a list asked for a key the record drops changes nothing.
+        let listRejection = KeyRejection()
+        let listTask: Task<(body: Data, nonce: String)?, Never>? = modelAttTask.map { modelAttTask in
+            Task {
+                guard await modelAttTask.value?.ed25519PubKey != nil, !Task.isCancelled else { return nil }
+                return await candidateList(baseURL: baseURL, model: model, apiKey: apiKey, http: http,
+                                           rejection: listRejection)
+            }
+        }
+        defer { listTask?.cancel() }
+        let gateway = await withTaskCancellationHandler {
+            await fetchGatewayAttestation(baseURL: baseURL, apiKey: apiKey, http: http, rejection: rejection)
+        } onCancel: { listTask?.cancel() }
         let gpu = await gpuTask?.value
         // Do not block the record on the model leg's full retry budget: what
         // the other legs proved is usable now; refreshAttestationIfStale refetches.
@@ -203,8 +216,9 @@ enum AttestationService {
         // C3: every enclave near.ai lists for the model holds the key the request is sealed to.
         // Asked only once a key exists to check against: a leg that gave nothing costs no extra request.
         if !model.isEmpty, let key = modelAtt?.ed25519PubKey {
-            if let (body, nonce) = await candidateList(baseURL: baseURL, model: model, apiKey: apiKey, http: http,
-                                                       rejection: rejection) {
+            let listed = await withTaskCancellationHandler { await listTask?.value } onCancel: { listTask?.cancel() }
+            if let status = listRejection.status { rejection.note(status: status, keyed: !apiKey.isEmpty) }
+            if let (body, nonce) = listed ?? nil {
                 record.modelCandidates = adoptCandidates(body: body, nonce: nonce, sealedKey: key)
             }
             record.modelCandidatesListFailed = record.modelCandidates == nil

@@ -209,10 +209,18 @@ extension AttestationRecord {
 
     /// The SDK seals only to a listed entry that passed (inference-sdk 9cc67f72 inference.rs:1025-1038): a read enclave
     /// near.ai doesn't list is evidence, and so is a read report that names none (fail closed). No list: listFailed gates.
+    /// No report at all is `readReportUnreached`, an outage: never fold it in here.
     var readInstanceUnlisted: Bool {
-        guard let enclaves = modelCandidates?.enclaves, !enclaves.isEmpty else { return false }
+        guard let enclaves = modelCandidates?.enclaves, !enclaves.isEmpty, gpuNodeReportJSON != nil else { return false }
         guard readInstanceID != nil else { return true }
         return !enclaves.contains { isReadInstance($0.instanceID) }
+    }
+
+    /// The direct GPU-node leg gave no report beside a loaded list: nothing names the read enclave. No send, but retryable,
+    /// never evidence (`readNodeUnreachedAsks`).
+    var readReportUnreached: Bool {
+        guard let enclaves = modelCandidates?.enclaves, !enclaves.isEmpty else { return false }
+        return gpuNodeReportJSON == nil
     }
 
     /// The read enclave isn't one near.ai lists, or its report names another instance than its boot log: evidence.

@@ -45,13 +45,14 @@ extension WhereSheetView {
     }
 
     func startAndSelect(_ model: LocalModel, network: DownloadNetwork) {
+        // Refused for disk space: stay open, the row shows why.
+        guard downloader.start(model, network: network) else { return }
         let provider = providerStore.providers.first { $0.localModelID == model.id }
             ?? Provider.local(model)
         if !providerStore.providers.contains(where: { $0.id == provider.id }) {
             providerStore.addProvider(provider)
         }
         providerStore.activate(modelID: provider.model, on: provider)
-        downloader.start(model, network: network)
         Haptics.play()
         dismiss()
     }

@@ -58,7 +58,7 @@ struct AppFontsTests {
 struct BundledFontRegistrationTests {
     @Test func everyThemeFontResolvesWithoutAPlistKey() {
         ThemeFont.registerBundled()
-        for f in [ThemeFont.mochiyPopOne, .mPlusRounded1c, .archivoBlack, .notoSansSCBlack] {
+        for f in [ThemeFont.mochiyPopOne, .mPlusRounded1c] {
             #expect(UIFont(name: f.rawValue, size: 17) != nil, "\(f.rawValue) did not register")
         }
         #expect(Bundle.main.object(forInfoDictionaryKey: "UIAppFonts") == nil, "fonts are registered in code, not the plist")

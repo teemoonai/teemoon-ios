@@ -25,6 +25,7 @@ final class ProductLiveE2ETests: XCTestCase {
     /// name the seeded model once the live record lands.
     func testLiveAttestationSheetNamesTheModel() throws {
         try ProductE2E.requireHostKey(forPreset: "nearai")
+        try ProductE2E.requireReachable("cloud-api.near.ai")
         let app = ProductE2E.launchNearAI(model: Self.model)
         let title = ProductE2E.titleBlock(app)
         XCTAssertTrue(title.waitForExistence(timeout: 15), "title block missing")
@@ -47,6 +48,7 @@ final class ProductLiveE2ETests: XCTestCase {
     /// must not stamp "didn't check out" or "sending blocked".
     func testLiveTwoTurnReplySignatureChecksOut() throws {
         try ProductE2E.requireHostKey(forPreset: "nearai")
+        try ProductE2E.requireReachable("cloud-api.near.ai")
         let app = ProductE2E.launchNearAI(model: Self.model)
         XCTAssertTrue(ProductE2E.titleBlock(app).waitForExistence(timeout: 15))
         if !ProductE2E.waitUntilVerified(app) {
@@ -103,6 +105,7 @@ final class ProductLiveE2ETests: XCTestCase {
     /// this is the layout that used to jerk when the panel popped in.
     func testLiveTwoTurnWithDebugPanelShowsE2EE() throws {
         try ProductE2E.requireHostKey(forPreset: "nearai")
+        try ProductE2E.requireReachable("cloud-api.near.ai")
         let app = ProductE2E.launchNearAI(model: Self.model, developerMode: true)
         XCTAssertTrue(ProductE2E.titleBlock(app).waitForExistence(timeout: 15))
         if !ProductE2E.waitUntilVerified(app) {
@@ -145,6 +148,7 @@ final class ProductLiveE2ETests: XCTestCase {
     /// self-verify script on the clipboard.
     func testReverifyRefreshesTheStampAndCopyPutsTheScriptOnTheClipboard() throws {
         try ProductE2E.requireHostKey(forPreset: "nearai")
+        try ProductE2E.requireReachable("cloud-api.near.ai")
         let app = ProductE2E.launchNearAI(model: Self.model)
         let title = ProductE2E.titleBlock(app)
         XCTAssertTrue(title.waitForExistence(timeout: 15), "title block missing")
@@ -200,6 +204,7 @@ final class ProductLiveE2ETests: XCTestCase {
     /// is not one). NOT asserted: "nothing is saved" — save does not consult the check (AddEditProviderModel.save, on
     /// both platforms); whether it should is an open product question (2026-10-05).
     func testARejectedCloudKeyIsSaidByTheForm() throws {
+        try ProductE2E.requireReachable("openrouter.ai")
         let app = ProductE2E.launch(environment: ["UITEST_SEED_LOCAL_ENDPOINT": "http://127.0.0.1:9/v1", "UITEST_SEED_LOCAL_MODEL": "fake-model"])
         ProductE2E.whereChip(app).tap()
         app.buttons["cloud"].firstMatch.tap()

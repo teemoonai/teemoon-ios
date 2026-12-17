@@ -124,19 +124,9 @@ struct ChatListRow: View {
 /// A date bucket's or the results' header.
 struct ChatListSectionHeader: View {
     let title: String
-    let poster: PosterStyle?
 
     var body: some View {
-        if let poster {
-            // the section as a poster banner, square
-            Text(title).font(poster.face(20)).foregroundStyle(poster.faceCaption.ink.color)
-                .padding(.horizontal, 10).padding(.vertical, 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(poster.faceCaption.fill.color)
-                .textCase(nil)
-        } else {
-            Text(title).listSectionHeader()
-        }
+        Text(title).listSectionHeader()
     }
 }
 
@@ -144,7 +134,6 @@ struct ChatListSectionHeader: View {
 
 struct ChatsListView: View {
     @Environment(AppSettings.self) private var settings
-    private var poster: PosterStyle? { Themes.of(settings.appTheme).poster }
     @Environment(\.theme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) var dismiss
@@ -257,12 +246,9 @@ struct ChatsListView: View {
                                         }
                                     }
                                     .tag(thread)
-                                    #if os(iOS)
-                                    .modifier(PosterListRow(squared: poster != nil))
-                                    #endif
                             }
                         } header: {
-                            ChatListSectionHeader(title: section.title, poster: poster)
+                            ChatListSectionHeader(title: section.title)
                         }
                     }
                     // 4A: a separate, deliberate action, offered only while filtered, behind a confirm.
@@ -325,7 +311,7 @@ struct ChatsListView: View {
                     Text(ExposureFilterCopy.deleteMessage(exposedIDs.count))
                 }
                 #if os(iOS)
-                .modifier(PosterListStyle(squared: poster != nil))
+                .listStyle(.insetGrouped)
                 #elseif os(macOS) || os(visionOS)
                 .listStyle(.sidebar)
                 #endif

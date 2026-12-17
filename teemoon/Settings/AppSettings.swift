@@ -270,14 +270,18 @@ final class AppSettings {
     /// Brave key for a turn, or nil when grounding is off or unset.
     /// `ChatViewModel` takes this instead of opening Keychain itself.
     var groundingAPIKey: String? {
-        guard braveGroundingEnabled else { return nil }
+        braveGroundingEnabled ? savedSearchKey : nil
+    }
+
+    /// The stored Brave key, trimmed, whether or not the web chip is on; nil when none.
+    var savedSearchKey: String? {
         let key = braveSearchKey.trimmingCharacters(in: .whitespaces)
         return key.isEmpty ? nil : key
     }
 
     /// A key is stored but the web chip is off. Not the same as keyless: there is no offer to trigger.
     var searchKeyTurnedOff: Bool {
-        !braveGroundingEnabled && !braveSearchKey.trimmingCharacters(in: .whitespaces).isEmpty
+        !braveGroundingEnabled && savedSearchKey != nil
     }
 
     /// The stored Brave Search API key ("" when none). Setting an empty

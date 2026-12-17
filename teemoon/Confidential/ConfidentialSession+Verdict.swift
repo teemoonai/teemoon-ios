@@ -33,6 +33,11 @@ extension ConfidentialSession {
         attestation?.modelCandidatesListFailed == true && !degradeIsHardFailure && !sealedModelWentPlain
     }
 
+    /// The read node's report never came beside a loaded list: no send, the ask offers re-verify or don't send.
+    var readNodeUnreachedAsks: Bool {
+        attestation?.readReportUnreached == true && !degradeIsHardFailure && !sealedModelWentPlain
+    }
+
     /// near.ai rejected the key the record was asked with: no send, the ask offers fix key or don't send. A hard break
     /// outranks it.
     var keyRejectedAsks: Bool {
@@ -167,6 +172,8 @@ extension ConfidentialSession {
         if tierGaveUp { return .degraded }
         // C3: the list of enclaves holding the key never came, came empty or over the cap: no sealed send (`sendPolicy`).
         if attestation.modelCandidatesListFailed { return .degraded }
+        // The read node's report never came: nothing names the read enclave, so no sealed send (`sendPolicy`).
+        if attestation.readReportUnreached { return .degraded }
         // near.ai rejected the key the record was asked with: soft, and no send (`keyRejectedAsks`).
         if attestation.keyRejected { return .degraded }
         // Rule 7: no gateway evidence, so no pin for the chat: soft, the send asks (formal GatewayPin NoSilentUnpinnedSend).
@@ -284,6 +291,7 @@ extension ConfidentialSession {
         }
         // The mildest reasons: last, so they never mask a worse one in the hero. A failed list is no send at all.
         if attestation.modelCandidatesListFailed { return ListedEnclaveReason.listFailed }
+        if attestation.readReportUnreached { return "couldn't reach the attestation server." }
         if gatewayUnchecked { return GatewayNoEvidence.reasonLine }
         if tierGaveUp { return VerdictDeadline.tierReason }
         return nil
@@ -308,7 +316,7 @@ extension ConfidentialSession {
               // Not hard is not verified: a quote Intel couldn't check binds nothing (android's rule).
               !couldntCheckHardware,
               att.codeIdentityVerified != false,
-              att.nonceEchoed != false, !att.candidatesBroken, !att.readInstanceBroken,
+              att.nonceEchoed != false, !att.candidatesBroken, !att.readInstanceBroken, !att.readReportUnreached,
               let key = att.modelEd25519PubKey, key.count == 32,
               att.modelQuoteVerification?.isVerified == true,
               att.e2eeKeyBoundToModelTEE != false else { return false }
@@ -369,7 +377,8 @@ extension ConfidentialSession {
         let policy = TrustVerdict.sendPolicy(requiresConfirmation: requiresE2EEConfirmation,
                                              hardFailure: degradeIsHardFailure)
         // near.ai controls the list and is the party checked: a list that didn't load is never "send anyway" (the SDK's rule).
-        return policy == .confirm && enclaveListFailedAsks ? .block : policy
+        // The same for a read node that never answered: nothing names the enclave the send would reach.
+        return policy == .confirm && (enclaveListFailedAsks || readNodeUnreachedAsks) ? .block : policy
     }
 
     /// Whether sending a message requires user confirmation because E2EE is expected

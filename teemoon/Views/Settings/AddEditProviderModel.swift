@@ -168,8 +168,8 @@ final class AddEditProviderModel {
     /// left a reappearing row with no explanation. Same surfacing as
     /// `keySaveError`.
     var modelDeleteError: String?
-    /// Set when `saveChecked` saved a key it couldn't check: the screen says so once, then dismisses.
-    var keyUncheckedNotice: String?
+    /// Set when `saveChecked` saved a key with a caveat: the screen says so once, then dismisses.
+    var keySaveNotice: KeySaveNotice?
     /// The save's key check is out: the save button waits.
     var checkingKeyForSave = false
     // Saved "none" state — restored when the user returns to the none preset.
@@ -736,17 +736,28 @@ final class AddEditProviderModel {
     typealias SaveKeyCheck = SaveKeyProbe.Verdict
 
     /// `save()` behind one check of the key with this provider (1.1.2): a rejected key is not stored.
-    /// Offline, a timeout, a 5xx or a 429 say nothing about the key: it saves, and `keyUncheckedNotice` says so.
+    /// Offline, a timeout, a 5xx or a 429 say nothing about the key: it saves, and `keySaveNotice` says so.
     /// A key or endpoint edited while the check was out saves nothing on the stale answer.
     func saveChecked() async -> Bool {
-        keyUncheckedNotice = nil
+        keySaveNotice = nil
+        if SaveKeyProbe.hasNoFreeCheck(endpoint: fullEndpoint) {
+            let newKey = keyDiffersFromStored
+            guard save() else { return false }
+            if newKey { keySaveNotice = .unchecked }
+            return true
+        }
         guard isValid, !missingRequiredKey, let base = probeBaseURL, fixedModelID == nil, localKind == .unknown,
               let request = SaveKeyProbe.request(host: fullEndpointURL?.host, base: base, model: model, key: apiKey,
                                                  authHeaderName: authHeaderName) else { return save() }
         let askedKey = apiKey, askedEndpoint = fullEndpoint, before = conn
         checkingKeyForSave = true
         onAnimatedChange { self.conn = .testing }
-        let verdict: SaveKeyCheck = await SaveKeyProbe.check(request, http: keyCheckHTTP)
+        let verdict: SaveKeyCheck
+        if SaveKeyProbe.acceptsUITestKey(apiKey) {
+            verdict = .accepted
+        } else {
+            verdict = await SaveKeyProbe.check(request, http: keyCheckHTTP)
+        }
         checkingKeyForSave = false
         guard apiKey == askedKey, fullEndpoint == askedEndpoint else {
             if conn == .testing { conn = before }
@@ -763,18 +774,43 @@ final class AddEditProviderModel {
             return false
         case .unchecked:
             conn = before
-        case .accepted:
+        case .accepted, .noCredit:
             conn = .connected
         }
         guard save() else { return false }
-        if verdict == .unchecked { keyUncheckedNotice = KeySaveCopy.unchecked }
+        switch verdict {
+        case .unchecked: keySaveNotice = .unchecked
+        case .noCredit: keySaveNotice = .noCredit
+        case .accepted, .rejected: break
+        }
         return true
+    }
+
+    /// A non-empty key that is not the one already stored for the setup being edited.
+    private var keyDiffersFromStored: Bool {
+        let key = apiKey.trimmingCharacters(in: .whitespaces)
+        guard !key.isEmpty else { return false }
+        guard let editingProvider, let providerStore else { return true }
+        let byID = providerStore.credential(for: editingProvider)
+        let stored = byID.isEmpty ? (providerStore.credential(forEndpoint: editingProvider.endpoint) ?? "") : byID
+        return key != stored
     }
 
     /// The save check's words. Final wording (the maintainer, typed in ios 2026-11-26): change only with his go.
     enum KeySaveCopy {
         static let uncheckedTitle = "key saved, not checked"
         static let unchecked = "teemoon couldn't check this key with the provider, so it was saved as typed. if a message fails, check the key here."
+        // Final wording (the maintainer 2026-12-16): change only with his go.
+        static let noCreditTitle = "key saved, no credit"
+        static let noCredit = "this account is out of credit, so messages will fail until you add credit with the provider."
+    }
+
+    /// The one alert a checked save can raise after the key is stored.
+    enum KeySaveNotice: Equatable {
+        case unchecked, noCredit
+
+        var title: String { self == .noCredit ? KeySaveCopy.noCreditTitle : KeySaveCopy.uncheckedTitle }
+        var message: String { self == .noCredit ? KeySaveCopy.noCredit : KeySaveCopy.unchecked }
     }
 
     /// True when everything saved and the screen should dismiss. False keeps the

@@ -93,7 +93,8 @@ jobs:
   # sends, hang probes). Offline: embedded fake SSE, no API keys.
   teemoon-ui-e2e:
     runs-on: macos-26
-    timeout-minutes: 25
+    # ~11 min build + ~16 min for 31 tests on the hosted runner; 25 cut 1.0.6-1.1.1 mid-run.
+    timeout-minutes: 40
     steps:
       # lfs: see the note on the teemoon-tests checkout.
       - uses: actions/checkout@v4

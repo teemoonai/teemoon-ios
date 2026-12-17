@@ -52,11 +52,12 @@ final class TrustLadderLayoutTests: XCTestCase {
         window.layoutIfNeeded()
     }
 
-    /// Host the sheet at an explicit viewport height.
+    /// Host the sheet at an explicit viewport height. A fixed audit index: the sheet loads `.shared` from GitHub.
     private func host(rung: TrustRung, height: CGFloat,
                       session: ConfidentialSession, store: ProviderStore) -> UIWindow {
+        let audit = SendGateRuleTests.emptyAudit()
         let host = UIHostingController(
-            rootView: NavigationStack { TrustLadderView(initialRung: rung) }
+            rootView: NavigationStack { TrustLadderView(initialRung: rung, audit: audit) }
                 .environment(session)
                 .environment(store))
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: height))

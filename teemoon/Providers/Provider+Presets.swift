@@ -317,7 +317,7 @@ extension KnownModel {
     //
     // Rates are per 1M tokens, uncached input/output, Standard tier (never Fast,
     // Priority, or a US-only premium), from docs.fireworks.ai/serverless/pricing,
-    // last re-read 2026-12-09. The catalog generator verifies every id upstream
+    // last re-read 2026-12-16. The catalog generator verifies every id upstream
     // (serverless, READY, not deprecated) and reports live models with no price.
     //
     // The pricing page is not the whole catalogue: some models are priced only
@@ -353,6 +353,7 @@ extension KnownModel {
         "accounts/fireworks/models/ember-1":                       "$3.00/$15.00",
         "accounts/fireworks/models/deepseek-v4p1-flash":           "$0.30/$1.20",
         "accounts/fireworks/models/deepseek-v4p1-flash-1017":      "$0.30/$1.20",
+        "accounts/fireworks/models/deepseek-v4p1-flash-1214":      "$0.15/$0.60",
         "accounts/fireworks/models/muse-spark-open":               "$1.25/$4.25",
         "accounts/fireworks/models/glm-5p3":                       "$1.40/$4.40",
         "accounts/fireworks/models/glm-5p3-flash":                 "$0.15/$0.50",

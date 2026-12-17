@@ -132,6 +132,14 @@ enum PlatformColors {
 /// and held. Everything that is not verified stays gray — this colour is never decorative, and never the green tint.
 let teeVerified = ThemeTokens.default.dynamic(\.ok)
 
+extension Color {
+    /// Every orange mark (the incident triangle, the title lock, the trust hero, the ladder's triangles); not for text.
+    static let warningMark: Color = {
+        let (l, d) = (ThemeTokens.warningMark(dark: false), ThemeTokens.warningMark(dark: true))
+        return PlatformColors.dynamic(light: (l.r, l.g, l.b), dark: (d.r, d.g, d.b))
+    }()
+}
+
 /// The same signal as a background wash rather than a foreground: capsule fills
 /// and section tints behind `teeVerified` text.
 let teeVerifiedSoft = PlatformColors.dynamic(

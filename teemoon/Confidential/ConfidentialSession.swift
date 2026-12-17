@@ -233,6 +233,11 @@ final class ConfidentialSession {
     var listedTrustScopes: [TrustScope]?
     @ObservationIgnored
     var listedTrustScopeTask: Task<Void, Never>?
+    /// The read enclave's chat-path trace. No scope and no task: no node report, so it is never traced.
+    var chatPathTrace: PathTrace {
+        guard let trustScope else { return trustScopeTask != nil ? .pending : .untraceable }
+        return trustScope.pathTrace(host: attestation?.gpuNodeHost)
+    }
     /// (c), the running-code comparison: information only. Never read it in `verdictsPending` or anything that holds a send.
     @ObservationIgnored
     var runningComparisonTask: Task<Void, Never>?
@@ -245,6 +250,16 @@ final class ConfidentialSession {
 
     @ObservationIgnored
     var tlsTask: Task<Void, Never>?
+    @ObservationIgnored
+    let tlsHeadStart: TLSHeadStart
+    /// The model node's TLS probe; the override is a seam so a test can see when it starts.
+    @ObservationIgnored
+    var tlsProbeOverride: (@Sendable (URL) async -> TLSAttestation)?
+    var tlsProbe: @Sendable (URL) async -> TLSAttestation {
+        if let tlsProbeOverride { return tlsProbeOverride }
+        let service = tlsService
+        return { await service.verify(directBaseURL: $0) }
+    }
 
     /// The (provider, model) the current attestation-derived state belongs to.
     /// A change means a real switch → every derived field must be reset so the
@@ -259,16 +274,26 @@ final class ConfidentialSession {
          tlsService: TLSAttestationVerifier = TLSAttestationVerifier(),
          runningPairCheck: RunningPairCheck = RunningPairCheck(),
          deadline: VerdictDeadline? = nil,
-         sealedModels: SealedModels = .app) {
+         sealedModels: SealedModels = .app,
+         network: SessionNetwork? = nil) {
+        // nil in the app: the live defaults stand. Only a test, or the host of a unit-test run, has one.
+        let network = network ?? SessionNetwork.hostedTestDefault
         self.providers = providers
         self.runningPairCheck = runningPairCheck
         self.sealedModels = sealedModels
         sealedModels.moveOutOfDefaults()
-        self.deadline = deadline ?? VerdictDeadline()
+        self.deadline = deadline ?? VerdictDeadline(loadTierList: network?.loadTierList)
         self.provenanceService = provenanceService
         self.dcapService = dcapService
         self.nrasService = nrasService
         self.tlsService = tlsService
+        self.tlsHeadStart = TLSHeadStart()
+        // Before the first refresh: it starts the probe and the fetch with whatever is set here.
+        if let network {
+            directBase = network.directBase
+            fetchRecord = network.fetchRecord
+            tlsProbeOverride = network.tlsProbe
+        }
         refreshAttestation()
     }
 

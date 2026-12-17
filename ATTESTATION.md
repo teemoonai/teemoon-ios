@@ -195,7 +195,9 @@ your conversation. The gaps below are structural, not bugs:
   `X-Client-Pub-Key` and `X-Model-Pub-Key` headers, when each request is sent, the envelope's
   length (padded to a Padme bucket, so it shows the request's size roughly, not exactly), and
   the count, padded size and timing of the reply's frames, and the reply's outer metadata
-  around them (`E2EEV4.outerMetadataKeys`), including its token counts (`usage`).
+  around them (`E2EEV4.outerMetadataKeys`), including its token counts (`usage`). The gateway
+  also reads your near.ai API key, sent in the `Authorization` header of every request, so it
+  knows which account each request belongs to.
 - **A per-chat routing id, to three cloud providers.** So that a provider can reuse its cache
   for a chat's next turn, requests to Fireworks (`x-session-affinity`), xAI (`x-grok-conv-id`)
   and OpenRouter (`x-session-id`) carry an id that stays the same for that chat across launches.
@@ -220,9 +222,12 @@ your conversation. The gaps below are structural, not bugs:
   cover. That connection is pinned instead (`GatewayPin`): the system's certificate and hostname
   checks run first, and then the leaf certificate's SPKI hash must be the gateway's TLS key
   fingerprint its quote binds (`GatewayTLSBinding`); a connection that fails either is refused
-  and nothing is sent. A refused connection fails the turn. When
-  the gateway gave no attested key to pin, a sealed send asks first, and 'send anyway' sends it
-  sealed over ordinary TLS. The probe's
+  and nothing is sent. A refused connection fails the turn. The send
+  is blocked if the gateway's quote fails verification, if its report names no TLS key
+  fingerprint or one its quote doesn't bind, or if that fingerprint differs from the key of the
+  connection the report came over. When there is no gateway report, or it carries no quote,
+  there is no attested key to pin: a sealed send asks first, and 'send anyway' sends it sealed
+  over ordinary TLS. The probe's
   value is detecting an interceptor in front of the direct host; it prevents nothing, which is
   why the probe carries no credentials.
 - **Rekor gives an inclusion promise, not an inclusion proof.** The signed entry timestamp

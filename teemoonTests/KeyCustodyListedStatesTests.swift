@@ -78,10 +78,14 @@ struct KeyCustodyListedStatesTests {
     }
 
     /// Audit trust1d: every entry passing never reads "checked every enclave" when the read enclave isn't one of them,
-    /// or its report names none: that blocks the send (3fddf63a), so the key-custody line says a check failed.
+    /// or its report names none: that blocks the send (3fddf63a), so the key-custody line says a check failed. No report
+    /// at all is an outage (backlog #11): unfinished, never checked and never failed.
     @Test func aReadEnclaveNearAIDoesntListNeverReadsChecked() {
         let d = Self.dcap([Self.upToDate, Self.upToDate])
-        for read in [SendGateRuleTests.readReport(SendGateRuleTests.iid("i9")), SendGateRuleTests.readReport(nil), SendGateRuleTests.readReport(""), nil] as [Data?] {
+        var unreached = Self.record([.clean, .clean])
+        unreached.gpuNodeReportJSON = nil
+        #expect(KeyCustodyCopy.listed(record: unreached, dcap: d, gpu: .verified, scopes: Self.clean(2)) == .unfinished)
+        for read in [SendGateRuleTests.readReport(SendGateRuleTests.iid("i9")), SendGateRuleTests.readReport(nil), SendGateRuleTests.readReport("")] as [Data?] {
             var r = Self.record([.clean, .clean])
             r.gpuNodeReportJSON = read
             #expect(KeyCustodyCopy.listed(record: r, dcap: d, gpu: .verified, scopes: Self.clean(2)) == .failed)

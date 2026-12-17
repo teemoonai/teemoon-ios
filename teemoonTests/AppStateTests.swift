@@ -246,6 +246,7 @@ struct ConfidentialSessionTests {
         #expect(session.dcapTask != nil && session.tlsTask != nil, "a verifier was left unlaunched")
         #expect(session.verdictsPending, "an adopted record must hold the send until its checks answer")
         session.dcapTask?.cancel(); session.nrasTask?.cancel(); session.tlsTask?.cancel()
+        session.provenanceTask?.cancel()   // adopt's own pass: left running it asks GitHub (backlog #102)
     }
 
     /// A verdict that never lands is not a pass: the wait is bounded and the

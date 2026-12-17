@@ -47,7 +47,7 @@ final class DeviceCheckUITests: XCTestCase {
         return app
     }
 
-    private func composer(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["chat.composer"].firstMatch }
+    private func composer(_ app: XCUIApplication) -> XCUIElement { app.composer }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot())

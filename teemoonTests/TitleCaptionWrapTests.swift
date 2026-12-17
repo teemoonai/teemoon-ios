@@ -101,7 +101,7 @@ final class TitleCaptionWrapTests: XCTestCase {
         let reference = try letteringExtent(Self.cases.last!, size: setting)
         var failures: [String] = []
         for c in Self.cases {
-            let mode = PosterTrust.chipMode(state: c.state, provider: nil, isHardFailure: c.hardFailure,
+            let mode = TitleTrust.chipMode(state: c.state, provider: nil, isHardFailure: c.hardFailure,
                                             hardwareUnconfirmedButSealed: c.hardwareUnconfirmed, mismatchCount: c.mismatch)
             let caption = TrustVerdict.chipCaption(mode: mode, state: c.state, hardwareUnconfirmedButSealed: c.hardwareUnconfirmed)
             let alert = mode == .hardBlock || mode == .mismatch || mode == .softDegrade

@@ -38,88 +38,98 @@ struct ListedGPUEvidenceTests {
     }
 
     @Test func listedEvidenceThatEchoesTheListsNonceVerifies() async throws {
-        let f = try NRASServiceTests.loadFixture()
-        #expect(try await gpuVerdict(listed: [f.nvidiaPayload, f.nvidiaPayload], listNonce: f.requestNonce) == .verified)
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let f = try NRASServiceTests.loadFixture()
+            #expect(try await gpuVerdict(listed: [f.nvidiaPayload, f.nvidiaPayload], listNonce: f.requestNonce) == .verified)
+        }
     }
 
     @Test func aListedEnclavesRejectedEvidenceFailsTheRecord() async throws {
-        let f = try NRASServiceTests.loadFixture()
-        let verdict = try await gpuVerdict(listed: [f.nvidiaPayload, f.nvidiaPayload], listNonce: String(repeating: "00", count: 32))
-        #expect(verdict?.isHardFailure == true, "\(String(describing: verdict))")
-        // Audit 1.1.1 A10: the rejection names the listed enclave, in the GPU row and in the reason line.
-        #expect(verdict?.reason == "an enclave near.ai lists for this model failed verification.")
-        let s = ModelCandidatesGateTests.session(ModelCandidatesGateTests.listed([.clean, .clean]))
-        s.gpuAttestation = verdict
-        #expect(s.e2eeDegradedReason == "an enclave near.ai lists for this model failed verification.")
-        s.gpuAttestation = .failed("NVIDIA rejected the evidence")
-        #expect(s.e2eeDegradedReason == "nvidia gpu attestation failed verification.", "the read enclave's own line is unchanged")
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let f = try NRASServiceTests.loadFixture()
+            let verdict = try await gpuVerdict(listed: [f.nvidiaPayload, f.nvidiaPayload], listNonce: String(repeating: "00", count: 32))
+            #expect(verdict?.isHardFailure == true, "\(String(describing: verdict))")
+            // Audit 1.1.1 A10: the rejection names the listed enclave, in the GPU row and in the reason line.
+            #expect(verdict?.reason == "an enclave near.ai lists for this model failed verification.")
+            let s = ModelCandidatesGateTests.session(ModelCandidatesGateTests.listed([.clean, .clean]))
+            s.gpuAttestation = verdict
+            #expect(s.e2eeDegradedReason == "an enclave near.ai lists for this model failed verification.")
+            s.gpuAttestation = .failed("NVIDIA rejected the evidence")
+            #expect(s.e2eeDegradedReason == "nvidia gpu attestation failed verification.", "the read enclave's own line is unchanged")
+        }
     }
 
     /// Audit trust1d: the read enclave's own listed entry is the read enclave: NVIDIA rejecting its evidence reads the
     /// read enclave's GPU line, never "another enclave", in the reason, the GPU row and the evidence line.
     @Test func theReadEnclavesListedEvidenceRejectedReadsItsOwnLine() async throws {
-        let f = try NRASServiceTests.loadFixture()
-        let badNonce = String(repeating: "00", count: 32)
-        let nvidia = await f.service(response: f.responseData).verify(payloadJSON: f.nvidiaPayload, expectedNonceHex: badNonce)
-        let verdict = try #require(try await gpuVerdict(listed: [f.nvidiaPayload], listNonce: badNonce, readInstance: SendGateRuleTests.iid("i")))
-        #expect(verdict == nvidia, "the read enclave's verdict, as its own leg gives it")
-        let s = ModelCandidatesGateTests.session(ModelCandidatesGateTests.listed([.clean]))
-        s.gpuAttestation = verdict
-        #expect(s.e2eeDegradedReason == "nvidia gpu attestation failed verification.")
-        let summary = AttestationSummary(
-            attestation: .preview, state: .degraded, timedOut: false, provider: .nearAI,
-            lastRequestUsedE2EE: true, lastE2EEFailReason: nil, verifiedResponseCount: 0, mismatchedResponseCount: 0,
-            attestationFetchFailed: false, nrasVerification: verdict)
-        for line in [verdict.reason, summary.gpuRowDetail, summary.nrasDetail, summary.nrasEvidence] {
-            #expect(line?.contains("another enclave") != true, "\(line ?? "nil")")
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let f = try NRASServiceTests.loadFixture()
+            let badNonce = String(repeating: "00", count: 32)
+            let nvidia = await f.service(response: f.responseData).verify(payloadJSON: f.nvidiaPayload, expectedNonceHex: badNonce)
+            let verdict = try #require(try await gpuVerdict(listed: [f.nvidiaPayload], listNonce: badNonce, readInstance: SendGateRuleTests.iid("i")))
+            #expect(verdict == nvidia, "the read enclave's verdict, as its own leg gives it")
+            let s = ModelCandidatesGateTests.session(ModelCandidatesGateTests.listed([.clean]))
+            s.gpuAttestation = verdict
+            #expect(s.e2eeDegradedReason == "nvidia gpu attestation failed verification.")
+            let summary = AttestationSummary(
+                attestation: .preview, state: .degraded, timedOut: false, provider: .nearAI,
+                lastRequestUsedE2EE: true, lastE2EEFailReason: nil, verifiedResponseCount: 0, mismatchedResponseCount: 0,
+                attestationFetchFailed: false, nrasVerification: verdict)
+            for line in [verdict.reason, summary.gpuRowDetail, summary.nrasDetail, summary.nrasEvidence] {
+                #expect(line?.contains("another enclave") != true, "\(line ?? "nil")")
+            }
+            let other = try #require(try await gpuVerdict(listed: [f.nvidiaPayload], listNonce: badNonce, readInstance: SendGateRuleTests.iid("j")))
+            #expect(other.reason == "an enclave near.ai lists for this model failed verification.", "another instance keeps A10")
         }
-        let other = try #require(try await gpuVerdict(listed: [f.nvidiaPayload], listNonce: badNonce, readInstance: SendGateRuleTests.iid("j")))
-        #expect(other.reason == "an enclave near.ai lists for this model failed verification.", "another instance keeps A10")
     }
 
     /// Audit 1.1.1 A10: 976543da stored a listed enclave's NVIDIA rejection as the A10 line alone, so NVIDIA's own
     /// reason for that enclave was lost. Only the expert GPU row adds it back; every other line stays the A10 line.
     @Test func theExpertGPURowKeepsNVIDIAsReasonBesideAListedEnclavesLine() async throws {
-        let f = try NRASServiceTests.loadFixture()
-        let badNonce = String(repeating: "00", count: 32)
-        let nvidia = await f.service(response: f.responseData).verify(payloadJSON: f.nvidiaPayload, expectedNonceHex: badNonce)
-        let nvidiaReason = try #require(nvidia.reason)
-        #expect(nvidia.isHardFailure, "\(nvidia)")
-        let a10 = "an enclave near.ai lists for this model failed verification."
-        let verdict = try #require(try await gpuVerdict(listed: [f.nvidiaPayload], listNonce: badNonce))
-        #expect(verdict.isHardFailure)
-        #expect(verdict.reason == a10, "the verdict's reason stays the A10 line")
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let f = try NRASServiceTests.loadFixture()
+            let badNonce = String(repeating: "00", count: 32)
+            let nvidia = await f.service(response: f.responseData).verify(payloadJSON: f.nvidiaPayload, expectedNonceHex: badNonce)
+            let nvidiaReason = try #require(nvidia.reason)
+            #expect(nvidia.isHardFailure, "\(nvidia)")
+            let a10 = "an enclave near.ai lists for this model failed verification."
+            let verdict = try #require(try await gpuVerdict(listed: [f.nvidiaPayload], listNonce: badNonce))
+            #expect(verdict.isHardFailure)
+            #expect(verdict.reason == a10, "the verdict's reason stays the A10 line")
 
-        let s = ModelCandidatesGateTests.session(ModelCandidatesGateTests.listed([.clean]))
-        s.gpuAttestation = verdict
-        #expect(s.e2eeDegradedReason == a10, "the everyday reason line is exactly the A10 line")
+            let s = ModelCandidatesGateTests.session(ModelCandidatesGateTests.listed([.clean]))
+            s.gpuAttestation = verdict
+            #expect(s.e2eeDegradedReason == a10, "the everyday reason line is exactly the A10 line")
 
-        var record = AttestationRecord.preview
-        record.nvidiaPayload = "{}"
-        func summary(_ nras: NRASVerification) -> AttestationSummary {
-            AttestationSummary(
-                attestation: record, state: .degraded, timedOut: false, provider: .nearAI,
-                lastRequestUsedE2EE: true, lastE2EEFailReason: nil, verifiedResponseCount: 0, mismatchedResponseCount: 0,
-                attestationFetchFailed: false, nrasVerification: nras)
+            var record = AttestationRecord.preview
+            record.nvidiaPayload = "{}"
+            func summary(_ nras: NRASVerification) -> AttestationSummary {
+                AttestationSummary(
+                    attestation: record, state: .degraded, timedOut: false, provider: .nearAI,
+                    lastRequestUsedE2EE: true, lastE2EEFailReason: nil, verifiedResponseCount: 0, mismatchedResponseCount: 0,
+                    attestationFetchFailed: false, nrasVerification: nras)
+            }
+            let listed = summary(verdict)
+            #expect(listed.nrasState == .stuck)
+            #expect(listed.gpuRowDetail.contains(a10), "\(listed.gpuRowDetail)")
+            #expect(listed.gpuRowDetail.contains(nvidiaReason), "expert keeps NVIDIA's reason: \(listed.gpuRowDetail)")
+            #expect(listed.nrasDetail == a10, "outside the expert GPU row the line is the A10 line alone")
+
+            // The read enclave's own GPU failure is unchanged.
+            let own = summary(nvidia)
+            #expect(own.gpuRowDetail == nvidiaReason)
+            s.gpuAttestation = nvidia
+            #expect(s.e2eeDegradedReason == "nvidia gpu attestation failed verification.")
         }
-        let listed = summary(verdict)
-        #expect(listed.nrasState == .stuck)
-        #expect(listed.gpuRowDetail.contains(a10), "\(listed.gpuRowDetail)")
-        #expect(listed.gpuRowDetail.contains(nvidiaReason), "expert keeps NVIDIA's reason: \(listed.gpuRowDetail)")
-        #expect(listed.nrasDetail == a10, "outside the expert GPU row the line is the A10 line alone")
-
-        // The read enclave's own GPU failure is unchanged.
-        let own = summary(nvidia)
-        #expect(own.gpuRowDetail == nvidiaReason)
-        s.gpuAttestation = nvidia
-        #expect(s.e2eeDegradedReason == "nvidia gpu attestation failed verification.")
     }
 
     @Test func aListedEnclaveWithNoEvidenceCouldNotBeChecked() async throws {
-        let f = try NRASServiceTests.loadFixture()
-        let verdict = try await gpuVerdict(listed: [f.nvidiaPayload, nil], listNonce: f.requestNonce)
-        #expect(verdict == .listedInconclusive(nvidia: NRASVerification.evidenceAbsent))
-        #expect(verdict?.reason == Self.unfinished, "never the read enclave's evidence-absent line")
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let f = try NRASServiceTests.loadFixture()
+            let verdict = try await gpuVerdict(listed: [f.nvidiaPayload, nil], listNonce: f.requestNonce)
+            #expect(verdict == .listedInconclusive(nvidia: NRASVerification.evidenceAbsent))
+            #expect(verdict?.reason == Self.unfinished, "never the read enclave's evidence-absent line")
+        }
     }
 
     static let unfinished = "teemoon couldn't finish checking the enclaves near.ai listed."
@@ -138,54 +148,60 @@ struct ListedGPUEvidenceTests {
     /// ("nvidia gpu attestation couldn't be completed (service unreachable)."). It names the listed enclaves (A7's
     /// unfinished line), asks, and only the expert GPU row adds NVIDIA's reason.
     @Test func aListedEnclavesUnreachableNVIDIANamesTheListedEnclaves() async throws {
-        let f = try NRASServiceTests.loadFixture()
-        let when = Date(timeIntervalSince1970: f.verifiedAt)
-        let service = NRASService(http: ListedLegUnreachable(response: f.responseData),
-                                  keys: NRASServiceTests.StaticKeys(data: f.jwksData), now: { when })
-        let verdict = try #require(try await gpuVerdict(listed: [" " + f.nvidiaPayload], listNonce: f.requestNonce, service: service))
-        #expect(!verdict.isHardFailure && !verdict.isVerified && verdict.isUnverified, "\(verdict)")
-        #expect(verdict.reason == Self.unfinished, "\(verdict)")
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let f = try NRASServiceTests.loadFixture()
+            let when = Date(timeIntervalSince1970: f.verifiedAt)
+            let service = NRASService(http: ListedLegUnreachable(response: f.responseData),
+                                      keys: NRASServiceTests.StaticKeys(data: f.jwksData), now: { when })
+            let verdict = try #require(try await gpuVerdict(listed: [" " + f.nvidiaPayload], listNonce: f.requestNonce, service: service))
+            #expect(!verdict.isHardFailure && !verdict.isVerified && verdict.isUnverified, "\(verdict)")
+            #expect(verdict.reason == Self.unfinished, "\(verdict)")
 
-        let s = ModelCandidatesGateTests.session(ModelCandidatesGateTests.listed([.clean]))
-        s.gpuAttestation = verdict
-        #expect(s.e2eeDegradedReason == Self.unfinished)
-        #expect(s.sendPolicy == .confirm, "soft: asks, never blocks")
-        #expect(!s.degradeIsHardFailure)
+            let s = ModelCandidatesGateTests.session(ModelCandidatesGateTests.listed([.clean]))
+            s.gpuAttestation = verdict
+            #expect(s.e2eeDegradedReason == Self.unfinished)
+            #expect(s.sendPolicy == .confirm, "soft: asks, never blocks")
+            #expect(!s.degradeIsHardFailure)
 
-        var record = AttestationRecord.preview
-        record.nvidiaPayload = "{}"
-        let summary = AttestationSummary(
-            attestation: record, state: .degraded, timedOut: false, provider: .nearAI,
-            lastRequestUsedE2EE: true, lastE2EEFailReason: nil, verifiedResponseCount: 0, mismatchedResponseCount: 0,
-            attestationFetchFailed: false, nrasVerification: verdict)
-        #expect(summary.nrasState == .unchecked)
-        #expect(summary.nrasDetail == Self.unfinished, "outside the expert GPU row the line is the A7 line alone")
-        #expect(summary.gpuRowDetail == "\(Self.unfinished) \(Self.unreachable)", "\(summary.gpuRowDetail)")
+            var record = AttestationRecord.preview
+            record.nvidiaPayload = "{}"
+            let summary = AttestationSummary(
+                attestation: record, state: .degraded, timedOut: false, provider: .nearAI,
+                lastRequestUsedE2EE: true, lastE2EEFailReason: nil, verifiedResponseCount: 0, mismatchedResponseCount: 0,
+                attestationFetchFailed: false, nrasVerification: verdict)
+            #expect(summary.nrasState == .unchecked)
+            #expect(summary.nrasDetail == Self.unfinished, "outside the expert GPU row the line is the A7 line alone")
+            #expect(summary.gpuRowDetail == "\(Self.unfinished) \(Self.unreachable)", "\(summary.gpuRowDetail)")
 
-        // The read enclave's own unreachable NVIDIA keeps its line, and wins a tie with a listed one's.
-        s.gpuAttestation = .inconclusive(Self.unreachable)
-        #expect(s.e2eeDegradedReason == "nvidia gpu attestation couldn't be completed (service unreachable).")
-        #expect(s.sendPolicy == .confirm)
-        #expect(try await gpuVerdict(listed: [f.nvidiaPayload], listNonce: f.requestNonce, service: f.service(response: nil))
-                == .inconclusive(Self.unreachable))
+            // The read enclave's own unreachable NVIDIA keeps its line, and wins a tie with a listed one's.
+            s.gpuAttestation = .inconclusive(Self.unreachable)
+            #expect(s.e2eeDegradedReason == "nvidia gpu attestation couldn't be completed (service unreachable).")
+            #expect(s.sendPolicy == .confirm)
+            #expect(try await gpuVerdict(listed: [f.nvidiaPayload], listNonce: f.requestNonce, service: f.service(response: nil))
+                    == .inconclusive(Self.unreachable))
+        }
     }
 
     @Test func listedEvidenceDoesNotStandInForTheModelLegs() async throws {
-        let f = try NRASServiceTests.loadFixture()
-        #expect(try await gpuVerdict(listed: [f.nvidiaPayload], listNonce: f.requestNonce, modelPayload: false)
-                == .inconclusive(NRASVerification.evidenceAbsent))
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let f = try NRASServiceTests.loadFixture()
+            #expect(try await gpuVerdict(listed: [f.nvidiaPayload], listNonce: f.requestNonce, modelPayload: false)
+                    == .inconclusive(NRASVerification.evidenceAbsent))
+        }
     }
 
     @Test func theWorstVerdictWins() {
-        #expect(NRASVerification.worst([.verified, .inconclusive("a"), .failed("b")]) == .failed("b"))
-        #expect(NRASVerification.worst([.verified, .inconclusive("a")]) == .inconclusive("a"))
-        #expect(NRASVerification.worst([.verified, .verified]) == .verified)
-        #expect(NRASVerification.worst([]) == nil)
-        // A listed couldn't-check is soft: any failure beats it, and the read enclave's own couldn't-check wins the tie.
-        let listedSoft = NRASVerification.listedInconclusive(nvidia: "x")
-        #expect(NRASVerification.worst([.verified, listedSoft]) == listedSoft)
-        #expect(NRASVerification.worst([listedSoft, .listedFailed(nvidia: "y")]) == .listedFailed(nvidia: "y"))
-        #expect(NRASVerification.worst([listedSoft, .failed("b")]) == .failed("b"))
-        #expect(NRASVerification.worst([listedSoft, .inconclusive("a")]) == .inconclusive("a"))
+        NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            #expect(NRASVerification.worst([.verified, .inconclusive("a"), .failed("b")]) == .failed("b"))
+            #expect(NRASVerification.worst([.verified, .inconclusive("a")]) == .inconclusive("a"))
+            #expect(NRASVerification.worst([.verified, .verified]) == .verified)
+            #expect(NRASVerification.worst([]) == nil)
+            // A listed couldn't-check is soft: any failure beats it, and the read enclave's own couldn't-check wins the tie.
+            let listedSoft = NRASVerification.listedInconclusive(nvidia: "x")
+            #expect(NRASVerification.worst([.verified, listedSoft]) == listedSoft)
+            #expect(NRASVerification.worst([listedSoft, .listedFailed(nvidia: "y")]) == .listedFailed(nvidia: "y"))
+            #expect(NRASVerification.worst([listedSoft, .failed("b")]) == .failed("b"))
+            #expect(NRASVerification.worst([listedSoft, .inconclusive("a")]) == .inconclusive("a"))
+        }
     }
 }

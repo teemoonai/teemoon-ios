@@ -9,7 +9,7 @@
 //
 //  `emitConformanceVectors` is the writer, and it is off unless asked: it writes
 //  into the source tree, so it belongs to a local `make conformance`, never to a
-//  CI or on-device run. CI's job is the freshness check (§13.2) — regenerate,
+//  CI or on-device run. CI's job is the freshness check (`make conformance-check`) — regenerate,
 //  then `git diff --exit-code conformance/`.
 //
 

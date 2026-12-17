@@ -300,8 +300,9 @@ struct DowngradeConsentIsTheShownAskTests {
         let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let c = Chat(store: store, session: s, sealed: sealed, container: container)
+        c.vm.makeTitleTransport = { _, _, _ in nil }   // the title after a first reply has its own transport: nil sends nothing
         let transport = c.transport, sealedAtSend = c.sealedAtSend
-        c.llm.makeLanguageModel = { _, _, prior, tee, events in
+        c.llm.makeLanguageModel = { _, _, prior, tee, events, _ in
             sealedAtSend.value = sealedAtSend.value + [tee?.e2eePeer != nil]
             return TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
         }
@@ -513,7 +514,7 @@ struct SealedArmingTests {
         config.protocolClasses = [WireStub.self]
         let urlSession = URLSession(configuration: config)
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { provider, key, prior, context, events in
+        llm.makeLanguageModel = { provider, key, prior, context, events, _ in
             ConfidentialLanguageModel(provider: provider, apiKey: key, priorMessages: prior, context: context,
                                       events: events, urlSession: urlSession)
         }

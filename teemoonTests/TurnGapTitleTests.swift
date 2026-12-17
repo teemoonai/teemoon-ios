@@ -27,7 +27,7 @@ final class TurnGapTitleTests: XCTestCase {
         super.setUp()
         // Two tests walk every sticker theme in light and dark (~8 s each); 2 min is too short at 11 themes.
         executionTimeAllowance = 300
-        TrustPresence.shared.count = 0
+        TrustPresence.shared.reset()
         for n in IncidentNotice.all(.shared, now: Date()) where !IncidentSheetSeen.shared.isSeen(n) {
             IncidentSheetSeen.shared.markSeen(n)
             markedSeen.append(IncidentSheetSeen.key(n))
@@ -35,7 +35,7 @@ final class TurnGapTitleTests: XCTestCase {
     }
 
     override func tearDown() {
-        TrustPresence.shared.count = 0
+        TrustPresence.shared.reset()
         for key in markedSeen { UserDefaults.standard.removeObject(forKey: key) }
         markedSeen = []
         super.tearDown()
@@ -193,18 +193,14 @@ final class TurnGapTitleTests: XCTestCase {
         zip(ink, ink.dropFirst()).map { $1.lowerBound - $0.upperBound }
     }
 
-    private static let gapThemes: [ThemeID] = [.mochi, .napCat, .cloudSheep, .teemoon] + (Themes.all.contains { $0.id == .coconutCan } ? [.coconutCan] : [])
-
     // MARK: Bug 1: the gap between turns
 
-    /// The phone's path: the chat was on screen in another theme (the poster's taller rows), then the theme changed
-    /// under it. Every gap within 4 pt of the same theme's fresh open.
+    /// The phone's path: the chat was on screen in another theme (taller rows), then the theme changed under it. Every
+    /// gap within 4 pt of the same theme's fresh open.
     func testTurnGapsFollowAThemeChange() throws {
         let dark = true
-        // From the poster's taller rows into each theme, and between two plain themes whose fonts differ.
-        let poster = Themes.all.first { $0.poster != nil }?.id
-        let pairs: [(ThemeID, ThemeID)] = Self.gapThemes.compactMap { id in poster.flatMap { $0 == id ? nil : ($0, id) } }
-            + [(.mochi, .teemoon)]
+        // From a sticker theme's rounded fonts into the system font's shorter rows.
+        let pairs: [(ThemeID, ThemeID)] = [(.mochi, .teemoon)]
         for (previous, id) in pairs {
             let (fresh, _) = chat(turns: 4, suite: "turn-gap-fresh-\(id.rawValue)", theme: id)
             let fw = host(fresh, dark: dark, height: 874)
@@ -247,7 +243,7 @@ final class TurnGapTitleTests: XCTestCase {
     /// height in that theme, not a floor taken somewhere else (the spare height centres the row: a band above it and
     /// one under its sources chip).
     func testALandedReplyKeepsNoSpareHeightInAThemedChat() throws {
-        for id in Self.gapThemes {
+        for id in [ThemeID.mochi, .napCat, .teemoon] {
             let theme = Themes.of(id)
             func m(_ role: Role, _ text: String) -> Message {
                 Message(role: role, content: text, generatingTime: role == .assistant ? 2.1 : nil,
@@ -343,7 +339,7 @@ final class TurnGapTitleTests: XCTestCase {
     /// Every sticker theme, a long title that arrives after the chat is up (the first reply names the chat): the title
     /// block between the two bar buttons, inside the window, and none of its lettering under or past the gear.
     func testALongStickerTitleStaysBetweenTheBarButtons() throws {
-        for theme in Themes.all where theme.title == .sticker && theme.poster == nil { for dark in [true, false] {
+        for theme in Themes.all where theme.title == .sticker { for dark in [true, false] {
             let name = "title-\(theme.id.rawValue)-\(dark ? "dark" : "light")"
             let (v, _) = chat(turns: 1, suite: "turn-title-\(theme.id.rawValue)", theme: theme.id)
             let w = host(v, dark: dark, height: 874)

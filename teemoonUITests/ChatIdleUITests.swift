@@ -33,7 +33,7 @@ final class ChatIdleUITests: XCTestCase {
         let row = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "question 0:")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20), "seeded long thread not in the chats list")
         row.tap()
-        let composer = app.descendants(matching: .any)["chat.composer"].firstMatch
+        let composer = app.composer
         XCTAssertTrue(composer.waitForExistence(timeout: 20), "no chat.composer")
         let character = app.descendants(matching: .any)["chat.jumpCharacter"].firstMatch
         XCTAssertTrue(character.waitForExistence(timeout: 10), "no chat.jumpCharacter")

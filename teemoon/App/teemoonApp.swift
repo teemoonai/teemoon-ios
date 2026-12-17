@@ -70,13 +70,6 @@ struct TeemoonApp: App {
             UserDefaults.standard.set(ProcessInfo.processInfo.environment["UITEST_DEVELOPER_MODE"] == "1",
                                       forKey: "developerModeEnabled")
         }
-        // A device launch that has to look like a first install. Deleting the
-        // app clears its container, but iOS keeps its keychain, so the keys
-        // would survive and every preset row would read as already set up.
-        // DEBUG-only: the store build cannot take this flag.
-        if ProcessInfo.processInfo.arguments.contains("--fresh-install") {
-            try? Keychain.deleteAll()
-        }
         #endif
         let settings = AppSettings()
         // A UI TEST MUST NOT TOUCH REAL PROVIDERS EITHER: test seeding calls
@@ -191,32 +184,6 @@ struct TeemoonApp: App {
         // silently run without persistence. Pinned by `UITestIsolationTests`.
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--uitesting") {
-            // REAL CONTENT, SANDBOXED. `UITEST_COPY_REAL_STORE=1` copies the
-            // app's own store into tmp and opens THE COPY — a UI test drives
-            // the user's actual conversations (the content that matters)
-            // while every write lands in a file that evaporates. Exists
-            // because a full day of synthetic seeds failed to reproduce
-            // freezes that real threads hit in seconds (2026-08-07). The
-            // real store is read for the copy and never opened by the test.
-            if ProcessInfo.processInfo.environment["UITEST_COPY_REAL_STORE"] == "1" {
-                do {
-                    let fm = FileManager.default
-                    let realDir = URL.applicationSupportDirectory
-                    let tmpDir = fm.temporaryDirectory.appending(path: "uitest-store")
-                    try? fm.removeItem(at: tmpDir)
-                    try fm.createDirectory(at: tmpDir, withIntermediateDirectories: true)
-                    for suffix in ["", "-shm", "-wal"] {
-                        let src = realDir.appending(path: "default.store" + suffix)
-                        if fm.fileExists(atPath: src.path) {
-                            try fm.copyItem(at: src, to: tmpDir.appending(path: "default.store" + suffix))
-                        }
-                    }
-                    let copy = ModelConfiguration(url: tmpDir.appending(path: "default.store"))
-                    return try ModelContainer(for: schema, configurations: [copy])
-                } catch {
-                    fatalError("Could not copy the real store for a UI test: \(error)")
-                }
-            }
             if let orphaned = UITestStoreSeeding.orphanedStoreIfRequested() { return orphaned }
             let ephemeral = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
             do {
@@ -466,7 +433,7 @@ struct TeemoonApp: App {
         // started over once a scene is on screen — see `scenePhaseChanged`.
         .onChange(of: scenePhase, initial: true) { _, phase in
             LocalModelDownloader.shared.scenePhaseChanged(isActive: phase == .active)
-            if phase == .active { confidentialSession.refetchUnavailable() }
+            if phase == .active { confidentialSession.refreshOnReturn() }
             // The phone turn is abandoned in the background; a swipe-away then is not an OS kill.
             if phase == .background { PhoneImageMemory.KillStore.shared.ended() }
             // Launch (`initial: true`) and every return: backgrounding evicts

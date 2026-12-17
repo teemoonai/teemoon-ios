@@ -2,13 +2,11 @@
 //  HiddenThemesMigrationTests.swift
 //  teemoonTests
 //
-//  1.2.0 ships teemoon and six animals only (the maintainer, pm features/themes-1.1.md:504, 2026-12-02: "I think i only want
-//  animals and the default teemoon" … "i want to keep them around just not in this build"). Blue, mono, the coconut can,
-//  little bao, momo, onigiri, boba and (pm 2026-12-03) cloud sheep are hidden, and the store build does not compile them at all (pm/release
-//  2026-12-02, App Review 2.3.1 and the 4+ rating). A saved choice of one, of the removed butter tin, or a 1.1.x tint
-//  must read as a SHOWN theme, decided by explicit tables with no chains; the stored value is read, never rewritten.
-//  android ThemeMigration.hidden / .tints (Themes.kt). Nothing here depends on which themes this build compiles, so it
-//  holds in the store configuration too: every read goes through `ThemeID.shown`, never `Themes.all`.
+//  1.2.0 ships teemoon and six animals only (the maintainer, pm features/themes-1.1.md:504, 2026-12-02). Blue, mono, the coconut
+//  can, little bao, momo, onigiri, boba and (pm 2026-12-03) cloud sheep were hidden, then deleted from the code (backlog #1
+//  item 11, the maintainer 2026-12-09: "Delete them"; recoverable at tag archive/hidden-themes). A saved choice of one, of the
+//  removed butter tin, or a 1.1.x tint must read as a SHOWN theme, decided by explicit tables with no chains; the stored
+//  value is read, never rewritten. android ThemeMigration.hidden / .tints (Themes.kt).
 //
 
 import Foundation
@@ -31,7 +29,7 @@ struct HiddenThemesMigrationTests {
         #expect(Themes.shown.map(\.id) == ThemeID.shown)
     }
 
-    /// The hidden and removed ids, as plain strings (they are not cases in the store build), each to its final theme.
+    /// The removed ids, as plain strings (they are no longer cases), each to its final theme.
     @Test func aSavedHiddenOrRemovedThemeReadsAsItsShownTheme() {
         let expected: [String: ThemeID] = [
             "blue": .teemoon, "mono": .teemoon, "coconutCan": .teemoon, "littleBao": .teemoon,
@@ -70,9 +68,8 @@ struct HiddenThemesMigrationTests {
     @Test func everyMigrationTargetIsAShownTheme() {
         for (stored, theme) in ThemeMigration.hidden { #expect(ThemeID.shown.contains(theme), "\(stored) → \(theme)") }
         for tint in AppTintColor.allCases { #expect(ThemeID.shown.contains(ThemeMigration.of(tint)), "\(tint)") }
-        // every id this build compiles past the shown ones has its row
-        let hiddenHere = ThemeID.allCases.filter { !ThemeID.shown.contains($0) }.map(\.rawValue)
-        #expect(Set(hiddenHere).isSubset(of: Set(ThemeMigration.hidden.keys)))
+        // every id this build compiles is shown: a removed theme lives only as a row
+        #expect(ThemeID.allCases == ThemeID.shown)
         // no chains: a target is never itself a key
         #expect(Set(ThemeMigration.hidden.values.map(\.rawValue)).isDisjoint(with: Set(ThemeMigration.hidden.keys)))
     }
@@ -90,6 +87,23 @@ struct HiddenThemesMigrationTests {
         #expect(s.appTheme == .teemoon)
         s.settleThemeFromTint()
         #expect(d.string(forKey: UserDefaultsKey.appTheme) == "teemoon")
+    }
+
+    /// Every theme id the app ever saved and no longer ships, through the saved setting itself: it reads as a shipping
+    /// theme, the rows are exactly the deleted ids, and none of them is a case again (a case would shadow its row).
+    @Test func everyDeletedThemesSavedIdReadsAsAShippingTheme() {
+        let deleted = ["blue", "mono", "coconutCan", "cloudSheep", "littleBao", "momo", "onigiri", "boba", "butterTin"]
+        #expect(Set(ThemeMigration.hidden.keys) == Set(deleted))
+        #expect(Set(ThemeID.allCases.map(\.rawValue)).isDisjoint(with: deleted))
+        for id in deleted {
+            let d = defaults()
+            d.set(id, forKey: UserDefaultsKey.appTheme)
+            let s = AppSettings(defaults: d)
+            #expect(ThemeID.shown.contains(s.appTheme), "\(id) → \(s.appTheme)")
+            #expect(s.appTheme == ThemeMigration.hidden[id], "\(id)")
+            #expect(Themes.shown.contains { $0.id == s.appTheme }, "\(id): its theme has a card")
+            #expect(d.string(forKey: UserDefaultsKey.appTheme) == id, "\(id): the saved value is rewritten")
+        }
     }
 
     /// Read, never rewritten: a theme that comes back later brings its users with it.

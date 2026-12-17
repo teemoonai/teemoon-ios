@@ -82,11 +82,6 @@ struct MessageView: View {
     @Environment(\.themeMotion) private var motion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.theme) private var theme
-    /// The poster in force: replies on alternating panels, the user's turns as stickers.
-    @Environment(\.posterStyle) private var poster
-    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
-    /// Starts at the last panel's width, so a landing reply's first layout already has its lead (no jump at landing).
-    @State private var panelWidth: CGFloat = CanPanelWidth.last
     private var lift: LiftStyle? { LiftStyle.current(colorScheme) }
     @State private var collapsed = true
     let message: Message
@@ -95,8 +90,6 @@ struct MessageView: View {
     /// Long-press "Think Harder" on a reply: the same question again at high effort.
     var onThinkHarder: (() -> Void)? = nil
     var thinkHarderAvailable: () -> Bool = { true }
-    /// This reply's place among the chat's replies: picks its panel in the poster's cycle.
-    var replyIndex: Int = 0
 
     // MARK: - Cached thinking-content parse
     //
@@ -221,14 +214,14 @@ struct MessageView: View {
         // On iOS a long-press is the reply's menu (`ReplyActionsMenu`); double-tap selects.
         #if os(iOS)
         if structured {
-            TranscriptMarkdownText(markdown: markdown)
+            StructuredText.cached(markdown)
                 .textual.textSelection(.enabled)
         } else {
             Text(MessageView.cachedAttr(markdown, key: message.id.uuidString + cacheKeySuffix))
         }
         #else
         if structured {
-            TranscriptMarkdownText(markdown: markdown)
+            StructuredText.cached(markdown)
                 .textual.textSelection(.enabled)
         } else {
             Text(MessageView.cachedAttr(markdown, key: message.id.uuidString + cacheKeySuffix))
@@ -312,8 +305,6 @@ struct MessageView: View {
                                         renderedAssistantText(thinking, cacheKeySuffix: "t",
                                                               structured: parse.thinkingNeedsStructuredText)
                                             .foregroundStyle(.secondary)
-                                            // the panel's big numbers are the answer's, not the thinking's
-                                            .environment(\.canPanel, nil)
                                     }
                                     // The Capsule takes any height offered; without this the text centres in it.
                                     .fixedSize(horizontal: false, vertical: true)
@@ -329,17 +320,8 @@ struct MessageView: View {
 
                     let sources = message.groundingSources
                     if let afterThink = ReplyMarkerWords.answerToDraw(afterThink) {
-                        let hasSources = !sources.isEmpty
-                        if let poster, let split = posterLead(afterThink, poster: poster) {
-                            CanLeadLine(text: split.lead, size: posterLeadSize(poster), panel: poster.panel(replyIndex), poster: poster)
-                            if let rest = ReplyMarkerWords.answerToDraw(split.rest) {
-                                renderedAssistantText(rest, cacheKeySuffix: "r", structured: true)
-                                    .padding(.bottom, hasSources ? 12 : 0)
-                            }
-                        } else {
-                            renderedAssistantText(afterThink, cacheKeySuffix: "c", structured: true)
-                                .padding(.bottom, hasSources ? 12 : 0)
-                        }
+                        renderedAssistantText(afterThink, cacheKeySuffix: "c", structured: true)
+                            .padding(.bottom, sources.isEmpty ? 0 : 12)
                     }
 
                     if !sources.isEmpty {
@@ -379,10 +361,6 @@ struct MessageView: View {
 
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .modifier(PosterReplySurface(poster: poster, index: replyIndex,
-                                             finePrint: CanFinePrint.of(generatingTime: message.generatingTime, sources: message.groundingSources.count,
-                                                                        arrivedAt: message.timestamp),
-                                             width: $panelWidth))
                 #if os(iOS)
                 .modifier(ReplyActionsMenu(actions: replyActions(copyText: afterThink ?? message.content)))
                 #else
@@ -410,8 +388,7 @@ struct MessageView: View {
                     .padding(.horizontal, 16 * 2 / 3)
                     .padding(.vertical, 8)
                 #endif
-                    .modifier(UserBubbleSurface(poster: poster, theme: theme, lift: lift,
-                                                platformBackground: Self.platformBackgroundColor))
+                    .modifier(UserBubbleSurface(theme: theme, lift: lift, platformBackground: Self.platformBackgroundColor))
                     .overlay(alignment: .bottomTrailing) {
                         if onRetry != nil {
                             Button { onRetry?() } label: {
@@ -447,7 +424,6 @@ struct MessageView: View {
                     .padding(.leading, 48)
                 }
                 }
-                .padding(.vertical, poster?.userTurnGap ?? 0)
             }
         }
         .onAppear {
@@ -469,62 +445,26 @@ struct MessageView: View {
     }
 
     static let platformBackgroundColor = PlatformColors.secondaryBackground
-
-    /// The lead on a poster panel, measured at the panel's width and the lead's size (cached per reply and width).
-    private func posterLead(_ answer: String, poster: PosterStyle) -> CanLead.Split? {
-        let key = "\(message.id.uuidString)|\(Int(panelWidth))|\(Int(posterLeadSize(poster) * 10))|\(answer.count)" as NSString
-        if let hit = Self.leadCache.object(forKey: key) { return hit.value }
-        let split = PosterMeasure.lead(answer, font: poster.font, size: posterLeadSize(poster), width: panelWidth)
-        if panelWidth > 0 { Self.leadCache.setObject(CacheEntry(split), forKey: key) }
-        return split
-    }
-
-    private func posterLeadSize(_ poster: PosterStyle) -> CGFloat { poster.leadSize(textScale) }
-
-    private static let leadCache = NSCache<NSString, CacheEntry<CanLead.Split?>>()
 }
 
-/// A reply's surface, saved or streaming: its poster panel (the content's width measured for the lead), or nothing.
-struct PosterReplySurface: ViewModifier {
-    let poster: PosterStyle?
-    let index: Int
-    let finePrint: String?
-    @Binding var width: CGFloat
-
-    func body(content: Content) -> some View {
-        if let poster {
-            CanReplyPanel(poster: poster, index: index, finePrint: finePrint) {
-                content.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0; CanPanelWidth.last = $0 }
-            }
-        } else {
-            content
-        }
-    }
-}
-
-/// The user's turn: the theme's bubble, or the poster's tilted sticker.
+/// The user's turn: the theme's bubble.
 private struct UserBubbleSurface: ViewModifier {
-    let poster: PosterStyle?
     let theme: ThemeTokens
     let lift: LiftStyle?
     let platformBackground: Color
 
     func body(content: Content) -> some View {
-        if let poster {
-            content.modifier(CanSticker(style: poster.userSticker))
-        } else {
-            content
-                // Light: the user's turn is a flat warm #ECEAE6 on the ground, no edge or shadow (1.2.0, pm 2026-11-29).
-                .background(lift != nil ? LiftTone.of(theme.light.bubbleFill)
-                            : theme.isDefault ? platformBackground : theme.dark.bubbleFill.color)
-            #if os(iOS) || os(visionOS)
-                .mask(RoundedRectangle(cornerRadius: theme.shape.bubbleRadius))
-                .themeOutline(theme, dark: lift == nil, shape: RoundedRectangle(cornerRadius: theme.shape.bubbleRadius),
-                              applies: theme.shape.bubble == .outline)
-            #elseif os(macOS)
-                .mask(RoundedRectangle(cornerRadius: 16))
-            #endif
-        }
+        content
+            // Light: the user's turn is a flat warm #ECEAE6 on the ground, no edge or shadow (1.2.0, pm 2026-11-29).
+            .background(lift != nil ? LiftTone.of(theme.light.bubbleFill)
+                        : theme.isDefault ? platformBackground : theme.dark.bubbleFill.color)
+        #if os(iOS) || os(visionOS)
+            .mask(RoundedRectangle(cornerRadius: theme.shape.bubbleRadius))
+            .themeOutline(theme, dark: lift == nil, shape: RoundedRectangle(cornerRadius: theme.shape.bubbleRadius),
+                          applies: theme.shape.bubble == .outline)
+        #elseif os(macOS)
+            .mask(RoundedRectangle(cornerRadius: 16))
+        #endif
     }
 }
 

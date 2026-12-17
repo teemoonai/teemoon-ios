@@ -36,6 +36,13 @@ enum AuditedSealText {
     /// A COMPROMISABLE review: it was reviewed, so never reuse `notReviewed` for it.
     static let compromisable = "sealed to the model's hardware on the way in. teemoon's review found code inside that could expose it \u{2014} see below."
     static let leaksLead = "sealed to the model's hardware on the way in. a review of this exact build found:"
+    static let sealedOnTheWayIn = "sealed to the model's hardware on the way in."
+}
+
+/// The audit row and hero on a path that isn't resolved, in place of a path-scoped finding's sentence (pm 2026-12-11,
+/// option b). Final wording (the maintainer 2026-12-16): change it only here, with his go; kit exposurescope pins it.
+enum AmbiguousPathCopy {
+    static let finding = "couldn't trace which services handle this chat on this node; a finding elsewhere on it may apply"
 }
 
 /// The model enclave's everyday audit state, from the rows whose code can read the unlocked message, and
@@ -45,25 +52,26 @@ enum AuditedSealText {
 enum ModelNodeAudit {
     typealias Rollup = (state: EverydayAuditState, leaksExposure: String?)
 
+    /// `host`: the record's GPU-node host, which every listed scope's walk starts from too.
     static func state(groups: [EnclaveGroup], hasAttestation: Bool,
-                      chatPath: ChatPath.Result? = nil, runningSources: [ActionLogReading.Source] = [],
+                      trace: PathTrace, runningSources: [ActionLogReading.Source] = [],
                       composeManager: ActionLogReading.ComposeManagerSeat? = nil,
                       listed: ModelCandidates.Listed? = nil, listFailed: Bool = false, listedScopes: [TrustScope]? = nil,
-                      audit: AuditIndex = .shared) -> (state: EverydayAuditState?, leaksExposure: String?) {
+                      host: String?, audit: AuditIndex = .shared) -> (state: EverydayAuditState?, leaksExposure: String?) {
         guard hasAttestation, let group = groups.first(where: { $0.primary }) else { return (nil, nil) }
         let relevant = group.images.filter { $0.plaintextRole != nil || $0.kind == .local || $0.kind == .guestOS }
         guard !relevant.isEmpty else { return (nil, nil) }
         var urls = relevant.compactMap(\.auditURL)
         if let u = group.configAuditURL { urls.append(u) }
         if let u = group.recipe?.auditURL { urls.append(u) }
-        var all = [rollup(urls, covered: relevant.allSatisfy { $0.auditURL != nil }, chatPath: chatPath,
+        var all = [rollup(urls, covered: relevant.allSatisfy { $0.auditURL != nil }, trace: trace,
                           runningSources: runningSources, wholeHost: false, composeManager: composeManager, audit: audit)]
         // A list that failed names no holder; a scope not in yet is not a review.
         if listFailed { all.append((.incomplete, nil)) }
         if let enclaves = listed?.enclaves, !enclaves.isEmpty {
             let scopes = listedScopes?.count == enclaves.count ? listedScopes : nil
             for (i, enclave) in enclaves.enumerated() {
-                all.append(listedState(enclave, scope: scopes?[i], audit: audit))
+                all.append(listedState(enclave, scope: scopes?[i], host: host, audit: audit))
             }
         }
         let worst = worst(all)
@@ -71,32 +79,51 @@ enum ModelNodeAudit {
     }
 
     /// One listed enclave, scoped by everything its host runs: its measured compose, its guest OS and every running
-    /// revision must have a review. An off-path LEAKS page still drops out (`onPath`). nil scope: pending.
-    static func listedState(_ enclave: ModelCandidates.Enclave, scope: TrustScope?, audit: AuditIndex) -> Rollup {
+    /// revision must have a review. An off-path page still drops out (`onPath`). nil scope: (a)(b) not back yet, pending.
+    static func listedState(_ enclave: ModelCandidates.Enclave, scope: TrustScope?, host: String?, audit: AuditIndex) -> Rollup {
         guard let scope else { return (.incomplete, nil) }
         let measured = enclave.result == .clean ? audit.measuredAuditURL(composeHash: enclave.composeHash) : nil
         let os = enclave.osImageHash.flatMap { audit.osAuditURL(osImageHash: $0) }
         let sources = scope.running.map(\.service.source)
         let covered = measured != nil && os != nil && !scope.listedEvidenceAbsent
             && sources.allSatisfy { audit.manifestAuditURL(path: $0.file, fileSHA256: $0.fileSHA256) != nil }
-        return rollup([measured, os].compactMap { $0 }, covered: covered, chatPath: scope.chatPath, runningSources: sources,
+        return rollup([measured, os].compactMap { $0 }, covered: covered, trace: scope.pathTrace(host: host), runningSources: sources,
                       wholeHost: true, composeManager: scope.composeManager, audit: audit)
     }
 
     /// The read enclave's computation, on one enclave's pages.
-    static func rollup(_ base: [URL], covered: Bool, chatPath: ChatPath.Result?, runningSources: [ActionLogReading.Source],
+    static func rollup(_ base: [URL], covered: Bool, trace: PathTrace, runningSources: [ActionLogReading.Source],
                        wholeHost: Bool, composeManager: ActionLogReading.ComposeManagerSeat?, audit: AuditIndex) -> Rollup {
-        let urls = onPath(base, chatPath: chatPath, runningSources: runningSources, wholeHost: wholeHost, audit: audit)
+        let chatPath = trace.path
+        let urls = onPath(base, trace: trace, runningSources: runningSources, wholeHost: wholeHost, audit: audit)
         // A week-old index is no index for the everyday claim; the expert stamp still shows its age.
         guard audit.isFreshForEveryday else { return (.incomplete, nil) }
-        let classes = urls.map { audit.verdictClass(for: $0) }
+        // Only `.pending` makes a path-scoped finding a gap; `.untraceable` counts it like `.ambiguous`, never green.
+        let classes = urls.map { url -> AuditIndex.VerdictClass? in
+            let c = audit.verdictClass(for: url)
+            return trace == .pending && (c == .leaks || c == .compromisable) && pathScoped(audit.exposure(for: url)) ? nil : c
+        }
         let managerUnreviewed = TrustScope.runningManagerUnreviewed(composeManager) {
             audit.imageAuditURL(image: "nearaidev/compose-manager", digest: "sha256:\($0)")
         }
         let state = everydayAuditState(classes: classes, allTouchersCovered: covered && !managerUnreviewed)
-        let exposure = state == .leaks
-            ? urls.first { audit.verdictClass(for: $0) == .leaks }.flatMap(audit.exposureSummary(for:)) : nil
-        return (state, exposure)
+        return (state, state == .leaks ? leaksQuote(urls, chatPath: chatPath, audit: audit) : nil)
+    }
+
+    /// The first leaking page's sentence. Off a resolved path, never a page whose reach depends on the path (it counts,
+    /// but may be about a sibling service): the first that doesn't, else `AmbiguousPathCopy` (kit exposurescope quoteRule).
+    static func leaksQuote(_ urls: [URL], chatPath: ChatPath.Result?, audit: AuditIndex) -> String? {
+        let leaking = urls.filter { audit.verdictClass(for: $0) == .leaks }
+        if case .path? = chatPath { return leaking.first.flatMap(audit.exposureSummary(for:)) }
+        guard let firm = leaking.first(where: { !pathScoped(audit.exposure(for: $0)) }) else { return AmbiguousPathCopy.finding }
+        return audit.exposureSummary(for: firm)
+    }
+
+    /// A page an unresolved path never quotes (kit exposurescope quoteRule): a recipe page with services, or a
+    /// recipe-scoped image page.
+    static func pathScoped(_ e: AuditIndex.Exposure?) -> Bool {
+        guard let e else { return false }
+        return (e.scope_kind == "recipe" && e.services != nil) || (e.scope_kind == "image" && e.scoped_by == "recipe")
     }
 
     /// leaks > incomplete > reviewedWithCaveat > reviewed; the first leaking enclave's sentence.
@@ -108,11 +135,11 @@ enum ModelNodeAudit {
 }
 
 extension ModelNodeAudit {
-    /// The pages that judge this chat (audit 2026-11-06, chat_path): add the pages of every revision and image on
-    /// the path, and drop a recipe LEAKS page whose services the path never touches. Ambiguous: every running
-    /// revision's page counts, so a leak anywhere on the CVM counts. A page without `services` always counts.
+    /// The pages that judge this chat. On a resolved path, any class of page scoped off the path drops (a recipe page
+    /// naming no hop, an image page no hop runs); never drop off one. A page without exposure counts.
+    /// `.untraceable` is walked as `.ambiguous`: every running revision's page counts. Only `.pending` adds none.
     /// `wholeHost` (a listed enclave, A5): every running revision's page counts too, before the off-path filter.
-    static func onPath(_ urls: [URL], chatPath: ChatPath.Result?, runningSources: [ActionLogReading.Source],
+    static func onPath(_ urls: [URL], trace: PathTrace, runningSources: [ActionLogReading.Source],
                        wholeHost: Bool = false, audit: AuditIndex) -> [URL] {
         var out = urls
         if wholeHost {
@@ -120,8 +147,8 @@ extension ModelNodeAudit {
                 if let u = audit.manifestAuditURL(path: source.file, fileSHA256: source.fileSHA256) { out.append(u) }
             }
         }
-        switch chatPath {
-        case .path(let hops)?:
+        switch trace {
+        case .traced(.path(let hops)):
             for source in Set(hops.map(\.source)) {
                 if let u = audit.manifestAuditURL(path: source.file, fileSHA256: source.fileSHA256) { out.append(u) }
             }
@@ -130,16 +157,17 @@ extension ModelNodeAudit {
             }
             let path = Set(hops.map(\.service))
             out = out.filter { url in
-                guard audit.verdictClass(for: url) == .leaks, let e = audit.exposure(for: url) else { return true }
+                guard let e = audit.exposure(for: url) else { return true }
                 if e.scope_kind == "recipe", let services = e.services { return !path.isDisjoint(with: services) }
-                if e.scope_kind == "image", e.scoped_by == "recipe" { return recipeCarries(url, hops: hops, audit: audit) }
-                return true
+                guard e.scope_kind == "image" else { return true }
+                if e.scoped_by == "recipe", audit.verdictClass(for: url) == .leaks { return recipeCarries(url, hops: hops, audit: audit) }
+                return pathRuns(url, hops: hops, audit: audit)
             }
-        case .ambiguous?:
+        case .traced(.ambiguous), .untraceable:
             for source in Set(runningSources) {
                 if let u = audit.manifestAuditURL(path: source.file, fileSHA256: source.fileSHA256) { out.append(u) }
             }
-        case nil:
+        case .pending:
             break
         }
         var seen = Set<URL>()
@@ -152,21 +180,25 @@ extension ModelNodeAudit {
     /// 2026-12-09, kit exposurescope 0.2.0 cases 5 and 6); only reached for `.path`, so an ambiguous or unknown path
     /// still counts the page.
     static func recipeCarries(_ image: URL, hops: [ChatPath.Hop], audit: AuditIndex) -> Bool {
-        let runners = hops.filter { hop in
-            hop.image.flatMap { audit.imageAuditURL(image: $0.image, digest: "sha256:\($0.digest)") } == image
-        }
-        guard !runners.isEmpty else {
-            // Off the path only when no service a hop names runs it, or might: an engine behind a router is named on
-            // the router's command line, not walked (option a, 1.2.1). An unreadable named image keeps the page.
-            return hops.flatMap(\.named).contains { ref in
-                guard let ref else { return true }
-                return audit.imageAuditURL(image: ref.image, digest: "sha256:\(ref.digest)") == image
-            }
-        }
+        let runners = hops.filter { runs($0, image, audit: audit) }
+        guard !runners.isEmpty else { return pathRuns(image, hops: hops, audit: audit) }
         return runners.contains { hop in
             guard let page = audit.manifestAuditURL(path: hop.source.file, fileSHA256: hop.source.fileSHA256) else { return true }
             return audit.verdictClass(for: page) == .leaks && audit.exposure(for: page)?.services?.contains(hop.service) == true
         }
+    }
+
+    /// An image page is on a resolved path when a hop runs the image, or a service a hop names off its command line
+    /// runs it or might (an unreadable named image keeps the page). Never widen this to "the node runs it".
+    static func pathRuns(_ image: URL, hops: [ChatPath.Hop], audit: AuditIndex) -> Bool {
+        hops.contains { runs($0, image, audit: audit) } || hops.flatMap(\.named).contains { ref in
+            guard let ref else { return true }
+            return audit.imageAuditURL(image: ref.image, digest: "sha256:\(ref.digest)") == image
+        }
+    }
+
+    private static func runs(_ hop: ChatPath.Hop, _ image: URL, audit: AuditIndex) -> Bool {
+        hop.image.flatMap { audit.imageAuditURL(image: $0.image, digest: "sha256:\($0.digest)") } == image
     }
 }
 
@@ -201,6 +233,19 @@ enum TrustSendPolicy: Equatable {
 enum TrustChipMode: Equatable, CaseIterable {
     case verified, verifying, softDegrade, hardBlock, mismatch
     case onDevice, selfHosted, none
+}
+
+/// The chat title's verdict from the title block's own inputs; ChatView and E2EETitleBlock must read the same one.
+enum TitleTrust {
+    static func chipMode(state: AttestationState, provider: Provider?, isHardFailure: Bool,
+                         hardwareUnconfirmedButSealed: Bool, mismatchCount: Int) -> TrustChipMode {
+        TrustVerdict.chipMode(.init(
+            attestationState: state, requiresConfirmation: false, degradeIsHardFailure: isHardFailure,
+            mismatchedResponseCount: mismatchCount, modelName: "", isLocal: provider?.isLocal == true,
+            isSelfHosted: provider?.isSelfHosted == true, provenanceDetail: "", hasSigningAddress: false,
+            quantDrift: false, deviceBoundary: "", deviceSubject: "",
+            hardwareUnconfirmedButSealed: hardwareUnconfirmedButSealed))
+    }
 }
 
 /// Everyday verdict: hero, chip, send policy, chain claims.
@@ -371,11 +416,11 @@ struct TrustVerdict: Equatable {
                           jumpTitle: "see the proof", jumpTarget: "expert", jumpAtEveryday: true)
     }
 
-    /// The hero shield's tint: a warning review, unchecked code or an everyday incident (an open one always is) demotes
-    /// green to orange, never red. The view maps the result to a colour.
+    /// The hero shield's tint: a warning review or unchecked code demotes green to orange, never red. A near.ai incident
+    /// is not an input: it is informational. The view maps the result to a colour.
     static func heroSeverity(_ severity: AttestationSummary.HeaderSeverity, auditState: EverydayAuditState?,
-                             provenanceUnchecked: Bool = false, incidentEveryday: Bool) -> AttestationSummary.HeaderSeverity {
-        severity == .ok && (reviewWarns(auditState) || provenanceUnchecked || incidentEveryday) ? .advisory : severity
+                             provenanceUnchecked: Bool = false) -> AttestationSummary.HeaderSeverity {
+        severity == .ok && (reviewWarns(auditState) || provenanceUnchecked) ? .advisory : severity
     }
 
     private static func settled(_ claims: [TrustClaim], halted: Bool) -> [TrustClaim] {
@@ -423,6 +468,10 @@ struct TrustVerdict: Equatable {
             return "your session is still sealed and encrypted to \(input.modelName), but \(phrase) couldn't be verified — read below."
         }
         if input.auditState == .leaks {
+            // AmbiguousPathCopy is no reviewer's finding: never after `leaksLead`.
+            if input.leaksExposure == AmbiguousPathCopy.finding {
+                return "\(AuditedSealText.sealedOnTheWayIn) \(AmbiguousPathCopy.finding)."
+            }
             return input.leaksExposure.map { "\(AuditedSealText.leaksLead) \($0)" } ?? AuditedSealText.notReviewed
         }
         if input.auditState == .reviewedWithCaveat { return AuditedSealText.compromisable }

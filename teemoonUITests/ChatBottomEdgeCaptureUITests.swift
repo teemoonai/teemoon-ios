@@ -40,7 +40,7 @@ final class ChatBottomEdgeCaptureUITests: XCTestCase {
         app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = model
         app.launch()
 
-        let composer = app.textViews["chat.composer"]
+        let composer = app.composer
         XCTAssertTrue(composer.waitForExistence(timeout: 20), "composer never appeared")
 
         // The fade lives on ConversationView, which an empty thread never mounts.

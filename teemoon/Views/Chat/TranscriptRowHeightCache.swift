@@ -72,8 +72,8 @@ enum TranscriptRowHeightCache {
 
     private static var style: AnyHashable?
 
-    /// The theme and text size the remembered heights were taken under. A change drops them all: a row measured in the
-    /// poster's panels is no floor for mochi's, and the floor only ever grows (TurnGapTitleTests). Returns whether rows
+    /// The theme and text size the remembered heights were taken under. A change drops them all: a row measured under
+    /// one theme's fonts is no floor for another's, and the floor only ever grows (TurnGapTitleTests). Returns whether rows
     /// already on screen need building again.
     @discardableResult
     static func use(style new: AnyHashable) -> Bool {

@@ -275,7 +275,7 @@ final class ContrastHost {
 
     /// `sheet`: presented as a sheet is, on the elevated level (dark's sheet grounds).
     func host<V: View>(_ view: V, height: CGFloat = 874, sheet: Bool = true, settle: Int = 7) -> Frame {
-        TrustPresence.shared.count = 0
+        TrustPresence.shared.reset()
         Self.retire()
         _ = ContrastWalk.enableAccessibility
         let root = view.modifier(AppFonts(theme: theme, design: .standard, width: .standard)).modifier(LiftInk())
@@ -363,12 +363,12 @@ class SheetContrastCase: XCTestCase {
     override func setUp() {
         super.setUp()
         executionTimeAllowance = 300
-        TrustPresence.shared.count = 0
+        TrustPresence.shared.reset()
     }
 
     override func tearDown() {
         ContrastHost.retire()
-        TrustPresence.shared.count = 0
+        TrustPresence.shared.reset()
         super.tearDown()
     }
 
@@ -717,6 +717,13 @@ final class InkContrastPinnedTests: SheetContrastCase {
             let c = h.container()
             for (i, title) in titles.enumerated() { _ = self.thread(title, "About three days.", in: c, ago: Double(i) * 90_000 + 60) }
             return h.host(h.env(ContrastListHost(), c))
+        }
+    }
+
+    /// 5. Settings' version line (backlog #64): caption in ink2 under the last section, drawn in every theme.
+    func testSettingsVersionLineReads() {
+        pinned("pinned-ink2-version", pick: { $0.label.hasPrefix("teemoon ") }) { h in
+            h.host(h.env(ContrastSettingsHost(), h.container()), height: h.size.isAccessibilitySize ? 2600 : 1200)
         }
     }
 

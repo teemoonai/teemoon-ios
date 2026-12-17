@@ -49,7 +49,8 @@ actor RunningPairCheck {
     private let timeout: Duration
     private static let cacheKey = "runningPairCheck.outcomes"
 
-    init(session: URLSession = .shared, defaults: UserDefaults = .standard, timeout: Duration = .seconds(5)) {
+    init(session: URLSession = SessionNetwork.publicHostSession, defaults: UserDefaults = .standard,
+         timeout: Duration = .seconds(5)) {
         self.session = session
         self.defaults = defaults
         self.timeout = timeout

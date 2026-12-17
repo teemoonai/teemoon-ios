@@ -104,7 +104,7 @@ extension TrustLadderView {
     func incidentRow(_ n: IncidentNotice.Notice) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: n.everyday ? "exclamationmark.triangle.fill" : "info.circle")
-                .font(.body).foregroundStyle(n.everyday ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
+                .font(.body).foregroundStyle(n.everyday ? AnyShapeStyle(Color.warningMark) : AnyShapeStyle(.secondary))
                 .glyphColumn(18, relativeTo: .body)
             VStack(alignment: .leading, spacing: 4) {
                 Text(IncidentNoticeCopy.title(n)).font(.callout).fontWeight(.medium)

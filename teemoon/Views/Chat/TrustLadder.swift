@@ -237,7 +237,7 @@ private struct ChainRow: View {
                 .foregroundStyle(node.dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(teeVerified))
         case .alert:
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.body).foregroundStyle(.orange)
+                .font(.body).foregroundStyle(Color.warningMark)
         case .info:
             // Informational, not a break — grey so it never reads as a warning
             // (the chain stays green above and below it).
@@ -268,7 +268,7 @@ private struct ChainRow: View {
         if node.dimmed || node.railGrey { return Self.separator }
         switch node.status {
         case .ok, .origin, .info: return teeVerified.opacity(0.55)
-        case .alert:              return .orange.opacity(0.55)
+        case .alert:              return Color.warningMark.opacity(0.55)
         case .fail:               return .red
         case .pending, .notChecked: return Self.separator
         }

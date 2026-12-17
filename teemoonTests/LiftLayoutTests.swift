@@ -335,6 +335,55 @@ final class LiftLayoutTests: XCTestCase {
                                  "the chevron ends the capsule, no empty run inside it: \(pt)")
     }
 
+    /// The row reads `+ · where · web … send`, packed left at the table's 8 between capsules whatever the name's length
+    /// (backlog #47, the maintainer 2026-12-12: with "grok 4.7" the where chip floated mid-row and web sat by send; with
+    /// glm-5.3-flash they sat together). Measured on the hairlines 12 pt above the row's middle, where no ink reaches.
+    func testTheRowsChipsPackLeftAtEightWhateverTheNamesLength() throws {
+        for model in ["x-ai/grok-4.7", "z-ai/glm-5.3-flash"] {
+            let s = 3
+            let w = host(chat(model: model), dark: false, settle: 12)
+            defer { w.isHidden = true }
+            let pw = Int(w.bounds.width) * s, ph = Int(w.bounds.height) * s
+            var data = [UInt8](repeating: 0, count: pw * ph * 4)
+            data.withUnsafeMutableBytes { buf in
+                let ctx = CGContext(data: buf.baseAddress, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: pw * 4,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                ctx.translateBy(x: 0, y: CGFloat(ph)); ctx.scaleBy(x: CGFloat(s), y: -CGFloat(s))
+                w.layer.render(in: ctx)
+            }
+            func lum(_ x: Int, _ y: Int) -> Int { let i = (y * pw + x) * 4; return (Int(data[i]) + Int(data[i + 1]) + Int(data[i + 2])) / 3 }
+            let band = (ph - 110 * s)..<ph
+            let plus = band.flatMap { y in (0..<(70 * s)).filter { lum($0, y) < 90 }.map { (x: $0, y: y) } }
+            XCTAssertFalse(plus.isEmpty, "\(model): no + in the panel")
+            guard !plus.isEmpty else { continue }
+            let midY = plus.map(\.y).reduce(0, +) / plus.count
+            let plusX = plus.map(\.x).reduce(0, +) / plus.count
+            let dy: CGFloat = 12
+            let edgeY = midY - Int(dy) * s
+            // Rising edges right of the +'s centre: the + circle's right, where's two ends, web's two ends, then send.
+            var rising: [Int] = [], falling: [Int] = []
+            var inEdge = false
+            for x in plusX..<pw {
+                let e = lum(x, edgeY) < 245
+                if e && !inEdge { rising.append(x) }
+                if !e && inEdge { falling.append(x) }
+                inEdge = e
+            }
+            let pt = rising.map { $0 / s }
+            XCTAssertGreaterThanOrEqual(rising.count, 6, "\(model): edges right of the +: \(pt)")
+            XCTAssertGreaterThanOrEqual(falling.count, 5, "\(model): edges right of the +: \(pt)")
+            guard rising.count >= 6, falling.count >= 5 else { continue }
+            // At dy from the middle a 34 pt end sits r − √(r² − dy²) in from its tangent, on both sides of each gap.
+            let r = ControlMetrics.pillHeight / 2
+            let inset = 2 * (r - (r * r - dy * dy).squareRoot())
+            let plusRight = CGFloat(falling[0]) / CGFloat(s), whereLeft = CGFloat(rising[1]) / CGFloat(s)
+            let whereRight = CGFloat(falling[2]) / CGFloat(s), webLeft = CGFloat(rising[3]) / CGFloat(s)
+            XCTAssertEqual(whereLeft - plusRight - inset, 8, accuracy: 1.5, "\(model): + to where, edges \(pt)")
+            XCTAssertEqual(webLeft - whereRight - inset, 8, accuracy: 1.5, "\(model): where to web, edges \(pt)")
+        }
+    }
+
     /// No capsule behind the title in light (pm 2026-11-29 pick 7, the maintainer; android 5604ee32): the title and its caption
     /// sit on the ground, so nothing in the block is lighter than the ground (a white capsule was).
     func testNoCapsuleBehindTheTitleInLight() throws {
@@ -383,10 +432,10 @@ final class LiftLayoutTests: XCTestCase {
         near(disc(composer(dark: true, prompt: "hi")), LiftRGB(hex: 0xFF7A1A), "dark ready send")
     }
 
-    /// The ready send is the theme's accent fill in both modes (1.2.0 themes; the tints retired): blue fills #066CD2 in
-    /// light, mochi #FF9DB0 in dark.
+    /// The ready send is the theme's accent fill in both modes (1.2.0 themes; the tints retired): pond's in light, mochi
+    /// #FF9DB0 in dark.
     func testTheReadySendTakesTheThemesAccent() throws {
-        near(disc(composer(dark: false, prompt: "hi", theme: Themes.blue)), Themes.blue.accentFill(dark: false), "blue send, light")
+        near(disc(composer(dark: false, prompt: "hi", theme: Themes.pond)), Themes.pond.accentFill(dark: false), "pond send, light")
         near(disc(composer(dark: true, prompt: "hi", theme: Themes.mochi)), Themes.mochi.accentFill(dark: true), "mochi send, dark")
     }
 

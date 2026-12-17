@@ -91,8 +91,8 @@ import Testing
 
         let transport = Counting()
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
-            TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
+        llm.makeLanguageModel = { _, _, prior, _, events, images in
+            TransportLanguageModel(transport: transport, priorMessages: prior, events: events, promptImages: images)
         }
         let vm = ChatViewModel()
         vm.prompt = prompt
@@ -146,14 +146,13 @@ import Testing
         #expect(run.vm.prompt == "and one more thing", "the new draft was taken")
     }
 
-    /// Case 2: the gated message's picked images go with it. The test hook never receives prompt images, so this
-    /// checks the turn answered the gated question and that question still holds both attachments: the send
-    /// path reads a question's images from its attachments (`ImageAttachment.images(of:)`).
+    /// Case 2: the gated message's picked images go with it, on the wire and in the store.
     @Test func sendAnywaySendsTheGatedMessagesImages() async throws {
         let images = [ComposerImageTests.kept(1), ComposerImageTests.kept(2)]
         let run = try await gatedThenSendAnyway(prompt: "what is this", images: images)
         #expect(run.transport.calls.value == 1)
         #expect(run.transport.lastUser.value?.text.hasPrefix("what is this") == true)
+        #expect(run.transport.lastUser.value?.images == 2, "send anyway sent the question without its images")
         let question = try #require(run.thread?.sortedMessages.last { $0.role == .user })
         #expect(question.content == "what is this")
         #expect(ImageAttachment.images(of: question).count == 2, "the gated question lost its images")
@@ -216,8 +215,8 @@ import Testing
 
         let transport = Counting()
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
-            TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
+        llm.makeLanguageModel = { _, _, prior, _, events, images in
+            TransportLanguageModel(transport: transport, priorMessages: prior, events: events, promptImages: images)
         }
         let vm = ChatViewModel()
         vm.retry(from: question, currentThread: &thread, modelContext: context, settings: AppSettings(),
@@ -265,8 +264,8 @@ import Testing
         defer { ConfidentialSession.verifierSettleTimeout = previous }
         let transport = Counting()
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
-            TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
+        llm.makeLanguageModel = { _, _, prior, _, events, images in
+            TransportLanguageModel(transport: transport, priorMessages: prior, events: events, promptImages: images)
         }
         let vm = ChatViewModel()
         vm.prompt = "hello"
@@ -302,8 +301,8 @@ import Testing
         defer { ConfidentialSession.verifierSettleTimeout = previous }
         let transport = Counting()
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
-            TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
+        llm.makeLanguageModel = { _, _, prior, _, events, images in
+            TransportLanguageModel(transport: transport, priorMessages: prior, events: events, promptImages: images)
         }
         let vm = ChatViewModel()
         vm.prompt = "hello"
@@ -352,8 +351,8 @@ import Testing
         try context.save()
         let transport = Counting()
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
-            TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
+        llm.makeLanguageModel = { _, _, prior, _, events, images in
+            TransportLanguageModel(transport: transport, priorMessages: prior, events: events, promptImages: images)
         }
         let vm = ChatViewModel()
         vm.retry(from: question, currentThread: &thread, modelContext: context, settings: AppSettings(),
@@ -425,8 +424,8 @@ import Testing
         defer { ConfidentialSession.verifierSettleTimeout = previous }
         let transport = Counting()
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
-            TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
+        llm.makeLanguageModel = { _, _, prior, _, events, images in
+            TransportLanguageModel(transport: transport, priorMessages: prior, events: events, promptImages: images)
         }
         let vm = ChatViewModel()
         vm.prompt = "hello"
@@ -459,7 +458,7 @@ import Testing
         let transport = Counting()
         let sealedAtSend = LockedBox<[Bool]>([])
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, tee, events in
+        llm.makeLanguageModel = { _, _, prior, tee, events, _ in
             sealedAtSend.value = sealedAtSend.value + [tee?.e2eePeer != nil]
             return TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
         }
@@ -499,8 +498,8 @@ import Testing
         defer { ConfidentialSession.verifierSettleTimeout = previous }
         let transport = Counting()
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
-            TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
+        llm.makeLanguageModel = { _, _, prior, _, events, images in
+            TransportLanguageModel(transport: transport, priorMessages: prior, events: events, promptImages: images)
         }
         #expect(store.activeProvider?.capabilities.contains(.attestation) == true, "precondition: starts attestable")
         let vm = ChatViewModel()
@@ -539,8 +538,8 @@ import Testing
         ConfidentialSession.verifierSettleTimeout = .milliseconds(200)
         let transport = Counting()
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
-            TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
+        llm.makeLanguageModel = { _, _, prior, _, events, images in
+            TransportLanguageModel(transport: transport, priorMessages: prior, events: events, promptImages: images)
         }
         let vm = ChatViewModel()
         var thread: ChatThread?

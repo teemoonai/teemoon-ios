@@ -20,7 +20,7 @@ final class teemoonUITests: XCTestCase {
 
     @MainActor
     func testLaunchShowsChatInput() throws {
-        let messageField = app.textFields["message"]
+        let messageField = app.composer
         XCTAssertTrue(messageField.waitForExistence(timeout: 5), "Chat input field should exist on launch")
     }
 
@@ -61,7 +61,7 @@ final class teemoonUITests: XCTestCase {
         closeButton.tap()
 
         // Chat input should be visible again
-        let messageField = app.textFields["message"]
+        let messageField = app.composer
         XCTAssertTrue(messageField.waitForExistence(timeout: 5), "Chat input should be visible after dismissing settings")
     }
 
@@ -115,7 +115,7 @@ final class teemoonUITests: XCTestCase {
 
     @MainActor
     func testSendButtonDisabledWhenEmpty() throws {
-        let messageField = app.textFields["message"]
+        let messageField = app.composer
         guard messageField.waitForExistence(timeout: 5) else {
             XCTFail("Message field not found")
             return
@@ -130,7 +130,7 @@ final class teemoonUITests: XCTestCase {
 
     @MainActor
     func testTypeInChatInputEnablesSend() throws {
-        let messageField = app.textFields["message"]
+        let messageField = app.composer
         guard messageField.waitForExistence(timeout: 5) else {
             XCTFail("Message field not found")
             return

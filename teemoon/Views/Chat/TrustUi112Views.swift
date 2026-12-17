@@ -62,20 +62,27 @@ struct IncidentLinkLine: View {
 
 // MARK: - 3A: the incident card and the chat's one-time sheet
 
-/// The orange card above the proof: the title, the index's summary verbatim, "what happened".
+/// The orange card above the proof: the title, the index's summary verbatim, "what happened", and the X (#60).
 struct IncidentCard: View {
     let notice: IncidentNotice.Notice
+    /// nil draws no X. The X hides this card only; the incidents list and sheets still show the incident.
+    var dismissal: IncidentCardDismissal? = .shared
+    @State private var hiddenKey: String?
     @Environment(\.theme) private var theme
     @ScaledMetric(relativeTo: .subheadline) private var glyph = TrustUi112Layout.cardGlyph
 
     var body: some View {
+        if hiddenKey != IncidentCardDismissal.key(notice) { card }
+    }
+
+    @ViewBuilder private var card: some View {
         let l = TrustUi112Layout.self
-        // The theme's warning, android's warningText: the system orange read 2.1-2.3:1 as text in light.
+        // Text and edge: the theme's warning, android's warningText (the mark's orange reads 2.0:1 as text in light).
         let warning = theme.dynamic(\.warning)
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .resizable().scaledToFit().frame(width: glyph, height: glyph)
-                .foregroundStyle(warning).padding(.top, 2)
+                .foregroundStyle(Color.warningMark).padding(.top, 2)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(IncidentNoticeCopy.title(notice)).font(.subheadline.weight(.semibold)).foregroundStyle(warning)
@@ -86,10 +93,28 @@ struct IncidentCard: View {
                 IncidentLinkLine(text: IncidentExposureCopy.dividerLink, url: notice.url)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // Keeps the text out from under the X's target.
+            .padding(.trailing, dismissal == nil ? 0 : IncidentCardDismissal.target - l.cardPad)
         }
         .padding(l.cardPad)
         // The edge only, no fill: on a tint the title and the link read under 4.5:1 (android 29523e0b).
         .overlay(RoundedRectangle(cornerRadius: l.cardRadius).stroke(warning.opacity(0.40), lineWidth: 1))
+        // The target sits in the corner, so the glyph centres 22 pt in, level with the title's first line.
+        .overlay(alignment: .topTrailing) {
+            if let dismissal {
+                Button {
+                    dismissal.dismiss(notice)
+                    withAnimation { hiddenKey = IncidentCardDismissal.key(notice) }
+                } label: {
+                    Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .frame(width: IncidentCardDismissal.target, height: IncidentCardDismissal.target)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(IncidentNoticeCopy.dismiss)
+                .accessibilityIdentifier("trust.incidentCard.dismiss")
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trust.incidentCard")
     }
@@ -98,8 +123,8 @@ struct IncidentCard: View {
 /// The one-time sheet over a near.ai chat (pick B): the title, the summary verbatim, "what happened", "show chats
 /// that may have been exposed" from one marked chat, and "got it". System-drawn: a native half sheet, not android's motion.
 /// The sheet's colours, "1 · neutral" (the maintainer, pm 2026-11-28; android 5c4e1cc8): ink "got it", "show chats…" outlined in
-/// the secondary ink with ink text, orange only on the triangle. "what happened" is a link: the accent, underlined (pm
-/// 2026-11-29, android 3f2020d6; it was the fixed #1A5FD0 / #0099FF). Plain values so IncidentSheetColorsTests pins them.
+/// the secondary ink with ink text, warningMark only on the triangle. "what happened" is the theme's link, underlined.
+/// Plain values so IncidentSheetColorsTests pins them.
 enum IncidentSheetColors {
     static let outlineWidth: CGFloat = 1
 
@@ -111,7 +136,7 @@ enum IncidentSheetColors {
         dark ? LiftRGB(hex: 0x000000) : theme.light.ground
     }
     static func link(_ theme: ThemeTokens = .default, dark: Bool) -> LiftRGB {
-        theme.accentText(dark: dark)
+        theme.tokens(dark: dark).link
     }
 }
 
@@ -130,7 +155,7 @@ struct IncidentSheetView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .resizable().scaledToFit().frame(width: glyph, height: glyph)
-                    .foregroundStyle(.orange).accessibilityHidden(true)
+                    .foregroundStyle(Color.warningMark).accessibilityHidden(true)
                 Text(IncidentSheetCopy.drawn(IncidentSheetCopy.title(notice))).font(.title3.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)

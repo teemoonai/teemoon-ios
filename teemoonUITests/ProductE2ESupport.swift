@@ -58,6 +58,26 @@ enum ProductE2E {
         }
     }
 
+    /// Skip when `host` does not answer HTTPS from this runner. Any HTTP status counts as an answer: only a transport
+    /// failure (offline, DNS, refused, timeout) skips, so a live server that misbehaves still fails its test.
+    static func requireReachable(_ host: String, timeout: TimeInterval = 8) throws {
+        guard let url = URL(string: "https://\(host)/") else { throw XCTSkip("bad host \(host)") }
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpMethod = "HEAD"
+        var failure: Error?
+        var answered = false
+        let done = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: request) { _, response, error in
+            answered = response != nil
+            failure = error
+            done.signal()
+        }.resume()
+        _ = done.wait(timeout: .now() + timeout + 2)
+        guard answered else {
+            throw XCTSkip("live server \(host) unreachable from this runner (\(failure?.localizedDescription ?? "timed out"))")
+        }
+    }
+
     /// Simulator-wide tmp the UI-test runner (iOS) can write with FileManager.
     /// Not the app sandbox — `Process`/`simctl` are unavailable in this target.
     static func stagedKeysDirectory() -> URL? {
@@ -271,7 +291,7 @@ enum ProductE2E {
     }
 
     static func composer(_ app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any)["chat.composer"].firstMatch
+        app.composer
     }
 
     static func titleBlock(_ app: XCUIApplication) -> XCUIElement {
@@ -288,10 +308,24 @@ enum ProductE2E {
     static func typeIntoComposer(_ app: XCUIApplication, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let field = composer(app)
         XCTAssertTrue(field.waitForExistence(timeout: 15), "composer not found", file: file, line: line)
+        // typeText on an unfocused field fails the test outright, so the retry below never ran: a tap while a sheet
+        // is still going away lands on the sheet. Tap until the composer holds the keyboard, then type.
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        func takeFocus() -> Bool {
+            for _ in 0..<4 {
+                if focused.evaluate(with: field) { return true }
+                field.tap()
+                let took = XCTNSPredicateExpectation(predicate: focused, object: field)
+                if XCTWaiter().wait(for: [took], timeout: 2) == .completed { return true }
+            }
+            return false
+        }
         var typed = false
         for _ in 0..<3 where !typed {
-            field.tap()
-            Thread.sleep(forTimeInterval: 0.3)
+            guard takeFocus() else {
+                XCTFail("the composer never took the keyboard after four taps (hittable=\(field.isHittable))", file: file, line: line)
+                return
+            }
             field.typeText(text)
             for _ in 0..<10 {
                 let value = (field.value as? String) ?? field.label
@@ -391,6 +425,8 @@ enum ProductE2E {
         } else {
             app.swipeDown(velocity: .fast)
         }
+        // gone, not going: the next tap otherwise lands on the sheet as it slides away
+        _ = app.navigationBars["settings"].waitForNonExistence(timeout: 5)
     }
 
     static func openChats(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {

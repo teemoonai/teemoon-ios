@@ -74,9 +74,9 @@ struct ColorTokens: Equatable, Sendable {
     var raisedEdge = LiftRGB(hex: 0x636366)
     var platter = LiftRGB(hex: 0x69696F)
     var alertMessage = LiftRGB(hex: 0xEBEBF5, alpha: 0.6)
-    /// A ring round every accent fill (the coconut can's red rim, 2 pt: the send, primary pills); nil: none.
+    /// A ring round every accent fill (2 pt: the send, primary pills); nil: none.
     var rim: LiftRGB? = nil
-    /// Word-art: the chat title's characters cycle these, spaces skipped (the coconut can); empty: the one `title`.
+    /// Word-art: the chat title's characters cycle these, spaces skipped; empty: the one `title`.
     var titleCycle: [LiftRGB] = []
 
     /// What sits on a fill: white where it reads at 4.5:1, else black (q12's rule, every tint).
@@ -134,8 +134,6 @@ struct ThemeTokens: Equatable, Sendable {
     var character: ThemeMascot? = nil
     /// How it moves (ThemeMotion.swift); views read the resolved set from `\.themeMotion`, never this.
     var motion: ThemeMotion = .teemoon
-    /// The packed poster chrome (PosterStyle.swift); nil: the plain chrome.
-    var poster: PosterStyle? = nil
 
     var isDefault: Bool { id == .teemoon }
     /// The jump character drawn on the composer's edge (JumpCharacter.swift).
@@ -152,15 +150,6 @@ struct ThemeTokens: Equatable, Sendable {
         return t
     }
 
-    /// The corners screens draw: a poster squares every bubble and panel.
-    var drawnShape: ThemeShape {
-        guard poster != nil else { return shape }
-        var s = shape
-        s.bubbleRadius = 0
-        s.panelRadius = 0
-        return s
-    }
-
     func tokens(for scheme: ColorScheme) -> ColorTokens { scheme == .dark ? dark : light }
     func tokens(dark: Bool) -> ColorTokens { dark ? self.dark : light }
 
@@ -169,6 +158,11 @@ struct ThemeTokens: Equatable, Sendable {
     func accentOnFill(dark: Bool) -> LiftRGB { tokens(dark: dark).accentOnFill }
     func accentFill(dark: Bool) -> LiftRGB { tokens(dark: dark).accentFill }
     func onAccent(dark: Bool) -> LiftRGB { tokens(dark: dark).onAccent }
+
+    /// An orange mark (triangle, shield, lock): systemOrange, one value in every theme. Never text: 2.0:1 on the light
+    /// ground; orange text takes `warning`.
+    func warningMark(dark: Bool) -> LiftRGB { Self.warningMark(dark: dark) }
+    static func warningMark(dark: Bool) -> LiftRGB { LiftRGB(hex: dark ? 0xFF9F0A : 0xFF9500) }
 
     /// The default theme. Light is 1.2.0's warm pair; dark is 1.1.1's values but the tertiary (#78787C, was #636366).
     static let `default` = ThemeTokens(
@@ -231,10 +225,6 @@ struct ThemeTokens: Equatable, Sendable {
     func uiSurface(_ token: KeyPath<ColorTokens, LiftRGB>, defaultDark system: UIColor) -> UIColor {
         let (l, d, own) = (light[keyPath: token], dark[keyPath: token], !isDefault)
         return UIColor { $0.userInterfaceStyle == .dark ? (own ? d.uiColor : system.resolvedColor(with: $0)) : l.uiColor }
-    }
-
-    func surface(_ token: KeyPath<ColorTokens, LiftRGB>, defaultDark system: UIColor) -> Color {
-        Color(uiColor: uiSurface(token, defaultDark: system))
     }
 
     /// The chat's ground: dark's default is `systemBackground`, the black the screen always had.

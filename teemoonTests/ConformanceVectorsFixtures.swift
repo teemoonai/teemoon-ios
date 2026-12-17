@@ -8,7 +8,7 @@
 //  build, and Brave's answer/context bodies with what teemoon shows the
 //  model and the user. Every expectation here is COMPUTED from the production
 //  code path over a frozen fixture, so the bytes are stable and a Kotlin
-//  port that disagrees is wrong by definition (§7.2).
+//  port that disagrees is wrong by definition (docs/ANDROID_PORT.md §7).
 //
 import Foundation
 import Testing

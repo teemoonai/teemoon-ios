@@ -126,7 +126,7 @@ struct ChatGenerationTests {
 
         let transport = ScriptedTransport(turns: [TurnOutput(content: "hi from the stub")])
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(
                 transport: transport,
                 priorMessages: prior,
@@ -164,7 +164,7 @@ struct ChatGenerationTests {
         report.isE2EEActive = true
         let transport = ScriptedTransport(turns: [TurnOutput(content: "sealed reply", report: report)])
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
         }
 
@@ -194,7 +194,7 @@ struct ChatGenerationTests {
         defer { withExtendedLifetime(container) {} }
 
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: StalledTransport(), priorMessages: prior, events: events)
         }
         var provider = Provider.braveAnswers
@@ -234,7 +234,7 @@ struct ChatGenerationTests {
         provider.endpoint = "https://api.example.com/v1"
 
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: InterruptedTransport(), priorMessages: prior, events: events)
         }
         _ = await llm.generate(provider: provider, thread: thread, systemPrompt: "",
@@ -250,7 +250,7 @@ struct ChatGenerationTests {
 
         // A user stop on a stalled turn: remembered? No.
         let stopped = ChatGeneration()
-        stopped.makeLanguageModel = { _, _, prior, _, events in
+        stopped.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: StalledTransport(), priorMessages: prior, events: events)
         }
         let turn = Task {
@@ -274,7 +274,7 @@ struct ChatGenerationTests {
         var provider = Provider.braveAnswers
         provider.endpoint = "https://api.example.com/v1"
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: InterruptedTransport(), priorMessages: prior, events: events)
         }
         _ = await llm.generate(provider: provider, thread: thread, systemPrompt: "",
@@ -294,7 +294,7 @@ struct ChatGenerationTests {
 
         let transport = ScriptedTransport(turns: [TurnOutput(content: "")])
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(
                 transport: transport,
                 priorMessages: prior,
@@ -332,7 +332,7 @@ struct ChatGenerationTests {
         let transport = DelayedScriptedTransport(turns: [TurnOutput(content: "done")],
                                                  delay: .milliseconds(80))
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(
                 transport: transport,
                 priorMessages: prior,
@@ -436,6 +436,8 @@ struct TransportLanguageModel: LanguageModel {
     let transport: any GenerationTransport
     let priorMessages: [WireMessage]
     let events: StreamCallbacks
+    /// The question's images, as the hook's last argument hands them over; the engine sends them as image parts.
+    var promptImages: [WireImage] = []
 
     private func engine(session: LanguageModelSession, prompt: Prompt) -> GenerationEngine {
         GenerationEngine(
@@ -443,6 +445,7 @@ struct TransportLanguageModel: LanguageModel {
             tools: session.tools,
             initialMessages: priorMessages,
             prompt: prompt.description,
+            promptImages: promptImages,
             transport: transport
         )
     }

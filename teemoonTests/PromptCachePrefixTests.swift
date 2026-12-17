@@ -183,10 +183,12 @@ private final class RawBodyProtocol: URLProtocol {
             let session = URLSession(configuration: config)
             let effort = LockedBox<ReasoningEffort?>(ReasoningEffort.chatDefault)
             self.effort = effort
-            llm.makeLanguageModel = { provider, key, prior, tee, events in
+            llm.makeLanguageModel = { provider, key, prior, tee, events, _ in
                 ConfidentialLanguageModel(provider: provider, apiKey: key, priorMessages: prior, context: tee,
                                           events: events, urlSession: session, effort: effort.value)
             }
+            // The title after a first reply has its own transport, and is no part of the chat's prefix: nil sends nothing.
+            vm.makeTitleTransport = { _, _, _ in nil }
         }
         let effort: LockedBox<ReasoningEffort?>
 

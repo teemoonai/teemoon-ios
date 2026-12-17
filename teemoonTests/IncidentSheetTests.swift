@@ -4,9 +4,10 @@
 //
 //  Ports android IncidentSheetTest (b253688a + e13abe87, the maintainer's pick "B + lock tweak", 2026-11-27 in pm). The band under
 //  the chat title is gone; the first near.ai chat (sealed or plain) shows a half sheet once per incident record per
-//  device, and the title lock is orange until it is seen, and after that only while an incident is open. Audit on
-//  b253688a: every everyday record is read, not the first (a seen closed record sorting first hid an open one), and
-//  "seen" is keyed on page|status|from|to, so a reopened or widened record shows again.
+//  device. Audit on b253688a: every everyday record is read, not the first (a seen closed record sorting first hid an
+//  open one), and "seen" is keyed on page|status|from|to, so a reopened or widened record shows again. The lock's
+//  orange for the incident ("lock tweak") is gone: the maintainer 2026-12-12, backlog #8, "the hack notice is inforrmational and
+//  shouldnt change to orange" (IncidentInformationalTests).
 //
 
 import Foundation
@@ -14,7 +15,7 @@ import Testing
 @testable import teemoon
 
 @MainActor
-@Suite("The incident's one-time sheet and the lock")
+@Suite("The incident's one-time sheet")
 struct IncidentSheetTests {
     static let now = IncidentNoticeTests.date("2026-11-26T12:00:00Z")
     static let page = IncidentNoticeTests.page
@@ -24,7 +25,6 @@ struct IncidentSheetTests {
     struct Read {
         let notices: [IncidentNotice.Notice]
         let sheet: IncidentNotice.Notice?
-        let lockOrange: Bool
     }
 
     static func defaults() -> UserDefaults {
@@ -51,8 +51,7 @@ struct IncidentSheetTests {
 
     static func read(_ s: ConfidentialSession, _ audit: AuditIndex, _ seen: IncidentSheetSeen) -> Read {
         let n = s.incidentNotices(audit: audit)
-        return Read(notices: n, sheet: IncidentSheetRule.sheet(n, seen: seen.isSeen),
-                    lockOrange: TrustHero.incidentDemotes(n, seen: seen.isSeen))
+        return Read(notices: n, sheet: IncidentSheetRule.sheet(n, seen: seen.isSeen))
     }
 
     /// A sealed near.ai chat, settled.
@@ -127,31 +126,26 @@ struct IncidentSheetTests {
         for other in [Provider.fireworks, .openRouter, .nvidia] {
             let o = Self.read(plainSession(other), try Self.audit(), seen)
             #expect(o.sheet == nil, "\(other.name) never shows it")
-            #expect(!o.lockOrange, "\(other.name)'s lock is never orange for it")
         }
     }
 
-    @Test func aClosedIncidentsLockIsNormalOnceSeen() throws {
+    @Test func aClosedIncidentsCardStaysOnceSeen() throws {
         let seen = Self.seen()
         let before = sealed(try Self.audit(), seen)
-        #expect(before.lockOrange, "orange until the sheet is seen")
-        #expect(plain(try Self.audit(), seen).lockOrange, "a plain chat's too")
         seen.markSeen(try #require(before.sheet))
         let after = sealed(try Self.audit(), seen)
-        #expect(!after.lockOrange, "a closed incident, seen: the lock is normal again")
+        #expect(after.sheet == nil)
         #expect(after.notices.first(where: \.everyday) != nil, "the trust card stays")
-        #expect(!plain(try Self.audit(), seen).lockOrange, "a plain chat's open lock is back to none")
     }
 
-    @Test func anOpenIncidentsLockStaysOrangeBeforeAndAfterTheSheet() throws {
+    @Test func anOpenIncidentsSheetShowsOnceToo() throws {
         for audit in [try Self.openNoEnd(), try Self.openWithEnd()] {
             let seen = Self.seen()
-            #expect(sealed(audit, seen).lockOrange)
-            #expect(plain(audit, seen).lockOrange)
+            #expect(plain(audit, seen).sheet != nil)
             seen.markSeen(try #require(sealed(audit, seen).sheet))
             #expect(sealed(audit, seen).sheet == nil)
-            #expect(sealed(audit, seen).lockOrange, "open: orange after the sheet too")
-            #expect(plain(audit, seen).lockOrange, "open: a plain chat's too")
+            #expect(plain(audit, seen).sheet == nil, "nor on a plain chat")
+            #expect(sealed(audit, seen).notices.contains { $0.open && $0.everyday }, "the open record's card stays")
         }
     }
 
@@ -163,12 +157,11 @@ struct IncidentSheetTests {
                 "an open record with an end date is still open")
     }
 
-    /// The existing everyday rule ends it (window.to + 30 days = 2026-12-08): no sheet and no orange after.
+    /// The existing everyday rule ends it (window.to + 30 days = 2026-12-08): no sheet after.
     @Test func itEndsWithTheEverydayPeriod() throws {
         let seen = Self.seen()
         let after = sealed(try Self.audit(), seen, at: IncidentNoticeTests.date("2026-12-10T00:00:00Z"))
         #expect(after.sheet == nil)
-        #expect(!after.lockOrange)
         #expect(!after.notices.isEmpty, "the expert row still lists it")
     }
 
@@ -181,7 +174,7 @@ struct IncidentSheetTests {
         return try IncidentNoticeTests.audit([closedPage: i, openPage: changed(i, status: "open", from: "2026-11-20", to: .some(nil))])
     }
 
-    /// A seen closed record that sorts first must not hide an unseen open one's sheet, nor the open one's orange lock.
+    /// A seen closed record that sorts first must not hide an unseen open one's sheet.
     @Test func aSeenClosedRecordDoesNotHideAnOpenOne() throws {
         let seen = Self.seen()
         let first = sealed(try Self.two(), seen)
@@ -189,11 +182,8 @@ struct IncidentSheetTests {
         seen.markSeen(try #require(first.notices.first { $0.page == Self.closedPage }))
         let after = sealed(try Self.two(), seen)
         #expect(after.sheet?.page == Self.openPage, "the open record's sheet still shows")
-        #expect(after.lockOrange, "the open record keeps the lock orange")
         seen.markSeen(try #require(after.sheet))
-        let both = sealed(try Self.two(), seen)
-        #expect(both.sheet == nil)
-        #expect(both.lockOrange, "open, seen: still orange")
+        #expect(sealed(try Self.two(), seen).sheet == nil)
     }
 
     @Test func anOpenRecordsSheetComesFirst() throws {

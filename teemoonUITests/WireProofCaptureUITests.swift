@@ -105,7 +105,7 @@ final class WireProofCaptureUITests: XCTestCase {
         app.launch()
 
         // 1 — send.
-        let composer = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        let composer = app.composer
         XCTAssertTrue(composer.waitForExistence(timeout: 10), "composer not found")
         // Type, then CONFIRM the text landed before sending. Observed flake:
         // typeText can run before the composer has focus, the characters go

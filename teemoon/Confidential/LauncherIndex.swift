@@ -45,7 +45,8 @@ actor LauncherIndex {
     private static let negativeKey = "launcherIndex.notFoundAt"
 
     /// `session` lends only its protocol classes (tests' stubs); the lookup always runs on an isolated session.
-    init(session: URLSession = .shared, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) {
+    init(session: URLSession = SessionNetwork.publicHostSession, defaults: UserDefaults = .standard,
+         now: @escaping () -> Date = Date.init) {
         self.session = session === URLSession.shared ? Self.isolated : Self.isolatedSession(from: session)
         self.defaults = defaults
         self.now = now

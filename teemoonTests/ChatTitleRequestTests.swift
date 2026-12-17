@@ -53,7 +53,7 @@ import Testing
         store.addProvider(provider)
         store.currentProviderID = provider.id.uuidString
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: turn, priorMessages: prior, events: events)
         }
         let suite = "ChatTitleRequestTests.\(UUID().uuidString)"
@@ -361,7 +361,7 @@ import Testing
             return out
         }
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: turn, priorMessages: prior, events: events)
         }
         let settings = AppSettings(defaults: UserDefaults(suiteName: "ChatTitleRequestTests.\(UUID().uuidString)")!)
@@ -441,6 +441,112 @@ import Testing
             store.currentProviderID = other.id.uuidString
         }
         #expect(run.title.seen.value.isEmpty, "the title went out for a place the session no longer serves")
+    }
+
+    // MARK: A first reply whose send was not clear (backlog #46; the maintainer 2026-12-12, a near.ai chat stuck on "What is":
+    // the first send went out on "send anyway" while a check still ran, so its title was not due, and from the second
+    // reply on `completedReplies == 1` never held again)
+
+    /// The first send is confirmed while TLS is still checking: no title then. Once the check passes, the next complete
+    /// reply asks for it, sealed, once, from the first exchange; a third reply asks nothing.
+    @Test func aTitleNotClearAtTheFirstReplyIsAskedAtTheNextClearOne() async throws {
+        var provider = Provider.nearAI
+        provider.model = AttestationRecord.preview.model ?? provider.model
+        provider.requiresAPIKey = false
+        NearAIModelCatalog.recordTiers([provider.model: .teeOwn])
+        let store = ProviderStore(inMemory: true)
+        store.addProvider(provider)
+        store.currentProviderID = provider.id.uuidString
+        let session = ConfidentialSession(providers: store)
+        session.attestationTask?.cancel()
+        session.attestation = AttestationRecord.preview
+        session.lastRequestUsedE2EE = true
+        session.imageProvenance = .allVerified(verified: [], thirdParty: [])
+        session.provenanceSettled = true
+        let ok = DCAPVerification.verified(tcbStatus: .upToDate, mrConfigIdHex: "", reportDataHex: "")
+        var dcap = RecordDCAPVerification()
+        dcap.gateway = ok; dcap.model = ok
+        session.dcapVerification = dcap
+        session.gpuAttestation = .verified
+        session.trustScope = TrustScope(binding: .bound, boot: .matches)
+        session.tlsAttestation = nil
+        let never = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+        defer { never.cancel() }
+        session.tlsTask = never
+        let previous = ConfidentialSession.verifierSettleTimeout
+        ConfidentialSession.verifierSettleTimeout = .milliseconds(200)
+        defer { ConfidentialSession.verifierSettleTimeout = previous }
+
+        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let answers = ["The Louvre.", "Then the Seine.", "Then Montmartre."]
+        let turns = LockedBox(0)
+        let turn = Scripted { partial in
+            let text = answers[min(turns.value, answers.count - 1)]
+            turns.value += 1
+            partial(text)
+            var out = TurnOutput(content: text, finish: .stop)
+            out.report.isE2EEActive = true
+            return out
+        }
+        let llm = ChatGeneration()
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
+            TransportLanguageModel(transport: turn, priorMessages: prior, events: events)
+        }
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "ChatTitleRequestTests.\(UUID().uuidString)")!)
+        settings.generatedTitlesEnabled = true
+        let title = Self.answer("Paris Highlights")
+        let calls = TitleCalls()
+        let vm = ChatViewModel()
+        vm.makeTitleTransport = { _, _, tee in calls.tees.value.append(tee); return title }
+        var thread: ChatThread?
+        func settled() async throws {
+            for _ in 0..<250 where vm.generatingThreadID != nil { try await Task.sleep(for: .milliseconds(20)) }
+            try #require(vm.generatingThreadID == nil, "the turn is still running")
+            await vm.titleTask?.value
+        }
+        func lastReply() -> String? { thread?.sortedMessages.last { $0.role == .assistant }?.content }
+
+        // 1. Sent on "send anyway" while TLS checks: the reply completes, the send was not clear.
+        vm.prompt = "what should i see in paris?"
+        vm.generate(currentThread: &thread, modelContext: container.mainContext, settings: settings,
+                    providers: store, session: session, llm: llm)
+        for _ in 0..<250 where vm.generatingThreadID != nil { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(vm.hardwareConfirmRequested, "precondition: the gate asked while TLS was checking")
+        session.rememberConfirmation(pending: true, answering: .verification)
+        vm.generate(currentThread: &thread, modelContext: container.mainContext, settings: settings,
+                    providers: store, session: session, llm: llm, acceptedDegrade: true)
+        try await settled()
+        try #require(lastReply() == "The Louvre.", "precondition: the first reply came back")
+        #expect(title.seen.value.isEmpty, "a title went out while the send was not clear")
+        #expect(thread?.title == nil)
+
+        // 2. TLS passes; the next reply is sent with the gate clear.
+        never.cancel()
+        session.tlsTask = nil
+        session.tlsAttestation = .verified
+        try #require(session.sendPolicy == .allow && !session.sendPending, "precondition: the gate is clear now")
+        vm.prompt = "and then?"
+        vm.generate(currentThread: &thread, modelContext: container.mainContext, settings: settings,
+                    providers: store, session: session, llm: llm)
+        try await settled()
+        try #require(lastReply() == "Then the Seine.", "precondition: the second reply came back")
+        #expect(title.seen.value.count == 1, "the title never came once the send was clear")
+        #expect(!calls.tees.value.isEmpty && calls.tees.value.allSatisfy { $0?.e2eePeer != nil },
+                "the late title went to near.ai without a sealed context")
+        let expected = ChatTitleRequest.messages(firstUserText: "what should i see in paris?", firstReply: "The Louvre.")
+        #expect(title.seen.value.first?.messages.map { $0["content"] as? String } == expected.map { $0["content"] as? String },
+                "the late title is made from the first exchange")
+        #expect(thread?.title == "paris highlights")
+        #expect(thread?.titleSource == .generated)
+
+        // 3. Titled: a third clear reply asks nothing.
+        vm.prompt = "and after that?"
+        vm.generate(currentThread: &thread, modelContext: container.mainContext, settings: settings,
+                    providers: store, session: session, llm: llm)
+        try await settled()
+        try #require(lastReply() == "Then Montmartre.", "precondition: the third reply came back")
+        #expect(title.seen.value.count == 1, "asked for a title again after the chat had one")
     }
 }
 

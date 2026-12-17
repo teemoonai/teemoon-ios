@@ -39,7 +39,6 @@ struct MessageImagesRow: View {
             // Zooms from its thumbnail and back, as Photos and Messages (motion audit #7); the system fades instead
             // under Reduce Motion.
             ImageViewer(images: images.map(\.data), start: start.index) { zoomPage = $0 }
-                .offPanel()
                 .navigationTransition(.zoom(sourceID: MessageImageGrid.zoomTile(page: zoomPage ?? start.index), in: zoom))
         }
         #else

@@ -46,8 +46,7 @@ struct StreamingMarkdownView: View {
                 let rendered = (index == blocks.count - 1 && !split.tail.isEmpty)
                     ? MarkdownStreamSplitter.displayTail(block)
                     : block
-                // on a poster panel, the landed reply's numbers and inks from the first token (TranscriptMarkdownText)
-                TranscriptMarkdownText(markdown: rendered)
+                StructuredText.cached(rendered)
                     .modifier(FadeInOnAppear(active: fadingText.map { fades(block, in: $0) } ?? false))
                     .padding(.top, index == 0 ? 0 : gap(blocks[index - 1], block))
             }

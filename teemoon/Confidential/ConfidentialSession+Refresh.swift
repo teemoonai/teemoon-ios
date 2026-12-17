@@ -79,6 +79,11 @@ extension ConfidentialSession {
         attestationAttemptedAt = Date()
         let fetch = fetchRecord
         let attempt = attestationAttempt
+        // Beside the fetch, not after it: the probe needs only the direct host. `adopt` takes it for this attempt.
+        if !freezeAttestationFixtures {
+            tlsHeadStart.start(context: context, attempt: attempt, model: provider.model,
+                               lookup: directBase, probe: tlsProbe)
+        }
         attestationFetchInFlight = true
         attestationTask = Task { [weak self] in
             defer { if self?.attestationAttempt == attempt { self?.attestationFetchInFlight = false } }
@@ -92,9 +97,11 @@ extension ConfidentialSession {
                 let fetched = try await fetch(provider, base, apiKey)
                 guard !Task.isCancelled, self?.attestedContext == context else {
                     logger.info("Discarding stale attestation result (context switched mid-fetch)")
+                    self?.tlsHeadStart.cancel(attempt: attempt)
                     return
                 }
                 guard let record = fetched else {
+                    self?.tlsHeadStart.cancel(attempt: attempt)
                     // See `outcome(whenNoDirectHostFor:)`.
                     // `.none` — "ordinary model, nothing to verify" — is honest
                     // ONLY for a tier that claims no encryption: proxied, or
@@ -123,6 +130,7 @@ extension ConfidentialSession {
                 self?.adopt(record, for: provider)
             } catch {
                 logger.error("Attestation fetch failed: \(error)")
+                self?.tlsHeadStart.cancel(attempt: attempt)
                 guard !Task.isCancelled, let self, self.attestedContext == context else { return }
                 // Keep the cached record for E2EE — a stale key is better than plaintext.
                 if self.attestation?.providerID == provID {
@@ -182,11 +190,17 @@ extension ConfidentialSession {
     /// Never split this with an await: `verdictsPending` only sees a launched
     /// task, so a record without its verifiers would let a send through.
     func adopt(_ record: AttestationRecord, for provider: Provider) {
+        // An unsealed turn's block belongs to the record it went out under; the new record's verdicts gate new sends.
+        // Its reply keeps its own mark (Message.isE2EE). Never clear `true`: a turn may be in flight.
+        if lastRequestUsedE2EE == false {
+            lastRequestUsedE2EE = nil
+            lastE2EEFailReason = nil
+        }
         attestation = record
         verifyImageProvenance(for: record)
         verifyQuotes(for: record)
         verifyGPU(for: record)
-        verifyTLS(for: provider)
+        verifyTLS(for: provider, headStart: tlsHeadStart.take(context: attestedContext, attempt: attestationAttempt))
     }
 
     /// Resets all attestation-derived display state on a provider/model switch
@@ -200,6 +214,7 @@ extension ConfidentialSession {
         dcapTask?.cancel(); dcapTask = nil
         nrasTask?.cancel(); nrasTask = nil
         tlsTask?.cancel(); tlsTask = nil
+        tlsHeadStart.cancel()
         trustScopeTask?.cancel(); trustScopeTask = nil
         trustScope = nil
         listedTrustScopeTask?.cancel(); listedTrustScopeTask = nil
@@ -233,6 +248,14 @@ extension ConfidentialSession {
     /// `refreshAttestationIfStale`'s rule (a key near.ai rejected waits out its interval). Never poll from here.
     func refetchUnavailable() {
         guard attestationFetchFailed, !attestationFetchInFlight else { return }
+        refreshAttestationIfStale()
+    }
+
+    /// A foreground or a share arriving: the refetch the next send's `prepareTurn` would start, started now. Once per
+    /// return, never on a timer; a fetch in flight is never doubled, and with no record only the failed-fetch rule acts.
+    func refreshOnReturn() {
+        if attestationFetchInFlight, attestationTask?.isCancelled == false { return }
+        guard attestation != nil else { refetchUnavailable(); return }
         refreshAttestationIfStale()
     }
 

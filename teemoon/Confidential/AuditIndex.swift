@@ -171,6 +171,8 @@ final class AuditIndex {
         let scope: [Scope]
         let window: Window
         let sources: [String]?
+        /// When the record last changed upstream, if the index publishes it; the card's dismissal keys on it.
+        var updated: String? = nil
     }
 
     struct Exposure: Decodable, Equatable {

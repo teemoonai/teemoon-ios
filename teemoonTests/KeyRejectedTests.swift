@@ -260,69 +260,79 @@ struct ComposerRefetchBeforeAskTests {
 
     /// The AVD trace: offline answer, back online, tap, and the ask is "near.ai rejected this key".
     @Test func theFirstTapOnlineGetsTheFixKeyAsk() async throws {
-        let s = try await offlineThen { throw AttestationKeyRejected(status: 401) }
-        let vm = ChatViewModel()
-        vm.prompt = "hi"
-        let first = tap(vm, s)
-        #expect(first == .confirmE2EE, "the stale answer is a soft degrade")
-        #expect(await vm.refetchBeforeAsk(session: s) == .readAgain, "the tap asks near.ai again before it asks the user")
-        #expect(tap(vm, s) == .blockedE2EE)
-        #expect(vm.e2eeAsk(session: s).choices == [.fixKey, .dontSend])
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let s = try await offlineThen { throw AttestationKeyRejected(status: 401) }
+            let vm = ChatViewModel()
+            vm.prompt = "hi"
+            let first = tap(vm, s)
+            #expect(first == .confirmE2EE, "the stale answer is a soft degrade")
+            #expect(await vm.refetchBeforeAsk(session: s) == .readAgain, "the tap asks near.ai again before it asks the user")
+            #expect(tap(vm, s) == .blockedE2EE)
+            #expect(vm.e2eeAsk(session: s).choices == [.fixKey, .dontSend])
+        }
     }
 
     /// A retry held for the ask is retired when the tap reads the gate again: the re-read holds it again if it still
     /// asks, and a later "send anyway" on another ask must never resend it.
     @Test func aHeldRetryIsRetiredOnTheReRead() async throws {
-        let s = try await offlineThen { throw AttestationKeyRejected(status: 401) }
-        let vm = ChatViewModel()
-        vm.holdRetryForAlert(Message(role: .user, content: "q"), effort: .chatDefault)
-        #expect(vm.pendingRetry != nil)
-        #expect(await vm.refetchBeforeAsk(session: s) == .readAgain)
-        #expect(vm.pendingRetry == nil)
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let s = try await offlineThen { throw AttestationKeyRejected(status: 401) }
+            let vm = ChatViewModel()
+            vm.holdRetryForAlert(Message(role: .user, content: "q"), effort: .chatDefault)
+            #expect(vm.pendingRetry != nil)
+            #expect(await vm.refetchBeforeAsk(session: s) == .readAgain)
+            #expect(vm.pendingRetry == nil)
+        }
     }
 
     /// Still offline: the generic ask, on an answer this tap's own fetch met, and no second fetch on the re-read.
     @Test func stillOfflineAsksOnItsOwnAnswerOnce() async throws {
-        let s = try await offlineThen { throw URLError(.notConnectedToInternet) }
-        let vm = ChatViewModel()
-        vm.prompt = "hi"
-        #expect(tap(vm, s) == .confirmE2EE)
-        let before = s.attestationAttempt
-        #expect(await vm.refetchBeforeAsk(session: s) == .readAgain)
-        #expect(s.attestationAttempt == before + 1)
-        #expect(!vm.refetchingBeforeAsk, "the running flag resets")
-        #expect(tap(vm, s) == .confirmE2EE)
-        #expect(!s.keyRejectedAsks)
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let s = try await offlineThen { throw URLError(.notConnectedToInternet) }
+            let vm = ChatViewModel()
+            vm.prompt = "hi"
+            #expect(tap(vm, s) == .confirmE2EE)
+            let before = s.attestationAttempt
+            #expect(await vm.refetchBeforeAsk(session: s) == .readAgain)
+            #expect(s.attestationAttempt == before + 1)
+            #expect(!vm.refetchingBeforeAsk, "the running flag resets")
+            #expect(tap(vm, s) == .confirmE2EE)
+            #expect(!s.keyRejectedAsks)
+        }
     }
 
     /// near.ai already rejected this key, seconds ago: the fix-key ask at once, no refetch (the same key, the same answer).
     @Test func aRecentRejectionAsksAtOnce() async throws {
-        let s = session()
-        s.fetchRecord = { _, _, _ in throw AttestationKeyRejected(status: 401) }
-        s.refreshAttestation()
-        #expect(try await EnclaveListAskTests.until { s.attestationKeyRejected })
-        let vm = ChatViewModel()
-        vm.prompt = "hi"
-        #expect(tap(vm, s) == .blockedE2EE)
-        let before = s.attestationAttempt
-        #expect(await vm.refetchBeforeAsk(session: s) == .askNow)
-        #expect(s.attestationAttempt == before)
-        #expect(vm.e2eeAsk(session: s).choices == [.fixKey, .dontSend])
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let s = session()
+            s.fetchRecord = { _, _, _ in throw AttestationKeyRejected(status: 401) }
+            s.refreshAttestation()
+            #expect(try await EnclaveListAskTests.until { s.attestationKeyRejected })
+            let vm = ChatViewModel()
+            vm.prompt = "hi"
+            #expect(tap(vm, s) == .blockedE2EE)
+            let before = s.attestationAttempt
+            #expect(await vm.refetchBeforeAsk(session: s) == .askNow)
+            #expect(s.attestationAttempt == before)
+            #expect(vm.e2eeAsk(session: s).choices == [.fixKey, .dontSend])
+        }
     }
 
     /// audit's guard: the user switched model while the tap's refetch waited; the old tap neither asks nor re-reads.
     @Test func aSwitchDuringTheWaitDropsTheTap() async throws {
-        let s = try await offlineThen { try await Task.sleep(for: .seconds(2)); throw AttestationKeyRejected(status: 401) }
-        let vm = ChatViewModel()
-        vm.prompt = "hi"
-        #expect(tap(vm, s) == .confirmE2EE)
-        async let outcome = vm.refetchBeforeAsk(session: s)
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(vm.refetchingBeforeAsk)
-        #expect(await vm.refetchBeforeAsk(session: s) == .drop, "a second tap meanwhile is dropped")
-        s.attestedContext = "another|model"
-        #expect(await outcome == .drop)
-        #expect(!vm.refetchingBeforeAsk)
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let s = try await offlineThen { try await Task.sleep(for: .seconds(2)); throw AttestationKeyRejected(status: 401) }
+            let vm = ChatViewModel()
+            vm.prompt = "hi"
+            #expect(tap(vm, s) == .confirmE2EE)
+            async let outcome = vm.refetchBeforeAsk(session: s)
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(vm.refetchingBeforeAsk)
+            #expect(await vm.refetchBeforeAsk(session: s) == .drop, "a second tap meanwhile is dropped")
+            s.attestedContext = "another|model"
+            #expect(await outcome == .drop)
+            #expect(!vm.refetchingBeforeAsk)
+        }
     }
 }
 

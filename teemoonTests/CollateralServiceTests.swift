@@ -168,6 +168,82 @@ struct CollateralServiceTests {
         #expect(!DCAPVerifier.couldntCheck(IntelPCSCollateralProvider.CollateralError.quoteMissingPCKChain))
     }
 
+    // MARK: - Re-verify after a collateral failure (VERIFY_FAILURES gap 10, row 36)
+
+    /// Serves the snapshot, counting `/tcb` fetches. `badTCBFetches` of the first TCB answers are bit-flipped:
+    /// a copy dcap-qvl rejects (stale past `nextUpdate`, or corrupted), which used to sit in the per-FMSPC cache
+    /// for the app's life, so every re-verify reused it and failed the same way until relaunch.
+    actor CountingPCS: CollateralHTTPClient {
+        let stub: StubHTTP
+        let tamperedStub: StubHTTP
+        let badTCBFetches: Int
+        private(set) var tcbFetches = 0
+
+        init(_ snapshot: Snapshot, badTCBFetches: Int) throws {
+            struct NoTCB: Error {}
+            guard let tcbURL = snapshot.responses.keys.first(where: { $0.contains("/tcb?") }) else { throw NoTCB() }
+            stub = StubHTTP(responses: snapshot.responses)
+            tamperedStub = StubHTTP(responses: snapshot.responses, tamper: [tcbURL])
+            self.badTCBFetches = badTCBFetches
+        }
+
+        func get(_ url: URL) async throws -> (body: Data, headers: [String: String]) {
+            guard url.absoluteString.contains("/tcb?") else { return try await stub.get(url) }
+            tcbFetches += 1
+            return try await (tcbFetches <= badTCBFetches ? tamperedStub : stub).get(url)
+        }
+    }
+
+    @Test func aReverifyAfterARejectedCollateralFetchesItAgain() async throws {
+        let snapshot = try Self.loadSnapshot()
+        let pcs = try CountingPCS(snapshot, badTCBFetches: 1)
+        let verifier = DCAPVerifier(collateral: IntelPCSCollateralProvider(http: pcs))
+
+        let first = await verifier.verify(quoteHex: snapshot.quoteHex, nowSecs: snapshot.nowSecs)
+        #expect(first.isHardFailure && !first.isUnchecked, "the bad copy must fail hard: \(first)")
+        let reverify = await verifier.verify(quoteHex: snapshot.quoteHex, nowSecs: snapshot.nowSecs)
+        #expect(await pcs.tcbFetches == 2, "re-verify reused the rejected collateral")
+        #expect(reverify.isVerified, "the fresh copy verifies: \(reverify)")
+    }
+
+    @Test func aPassingVerificationKeepsTheCachedCollateral() async throws {
+        let snapshot = try Self.loadSnapshot()
+        let pcs = try CountingPCS(snapshot, badTCBFetches: 0)
+        let verifier = DCAPVerifier(collateral: IntelPCSCollateralProvider(http: pcs))
+        for _ in 0..<3 {
+            let result = await verifier.verify(quoteHex: snapshot.quoteHex, nowSecs: snapshot.nowSecs)
+            #expect(result.isVerified, "\(result)")
+        }
+        #expect(await pcs.tcbFetches == 1)
+    }
+
+    @Test func aFreshCopyThatIsAlsoRejectedStillFailsClosed() async throws {
+        let snapshot = try Self.loadSnapshot()
+        let pcs = try CountingPCS(snapshot, badTCBFetches: .max)
+        let verifier = DCAPVerifier(collateral: IntelPCSCollateralProvider(http: pcs))
+        for _ in 0..<2 {
+            let result = await verifier.verify(quoteHex: snapshot.quoteHex, nowSecs: snapshot.nowSecs)
+            #expect(result.isHardFailure && !result.isUnchecked, "\(result)")
+        }
+        #expect(await pcs.tcbFetches == 2)
+    }
+
+    /// Expired at the verify time (row 36's other face): the re-verify asks Intel again; the same expired
+    /// window still fails — refetching never widens what dcap-qvl accepts.
+    @Test func expiredCollateralIsRefetchedAndStillFailsAtTheSameTime() async throws {
+        let snapshot = try Self.loadSnapshot()
+        let pcs = try CountingPCS(snapshot, badTCBFetches: 0)
+        let verifier = DCAPVerifier(collateral: IntelPCSCollateralProvider(http: pcs))
+        let late = snapshot.nowSecs + 2 * 365 * 86400
+        for _ in 0..<2 {
+            let result = await verifier.verify(quoteHex: snapshot.quoteHex, nowSecs: late)
+            #expect(result.isHardFailure && !result.isUnchecked, "\(result)")
+        }
+        #expect(await pcs.tcbFetches == 2)
+        #expect(await verifier.verify(quoteHex: snapshot.quoteHex, nowSecs: snapshot.nowSecs).isVerified)
+        #expect(await pcs.tcbFetches == 3)
+    }
+
     // MARK: - Byte-exact sub-object extraction
 
     @Test func rawJSONObject_extractsByteExactSubobject() throws {

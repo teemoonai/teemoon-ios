@@ -24,7 +24,7 @@ final class JumpCharacterChatTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        TrustPresence.shared.count = 0
+        TrustPresence.shared.reset()
         for n in IncidentNotice.all(.shared, now: Date()) where !IncidentSheetSeen.shared.isSeen(n) {
             IncidentSheetSeen.shared.markSeen(n)
             markedSeen.append(IncidentSheetSeen.key(n))
@@ -32,7 +32,7 @@ final class JumpCharacterChatTests: XCTestCase {
     }
 
     override func tearDown() {
-        TrustPresence.shared.count = 0
+        TrustPresence.shared.reset()
         for key in markedSeen { UserDefaults.standard.removeObject(forKey: key) }
         markedSeen = []
         super.tearDown()
@@ -142,8 +142,7 @@ final class JumpCharacterChatTests: XCTestCase {
             let character = try XCTUnwrap(theme.jumpCharacter, "\(theme.id.label) has no character")
             let w = host(chat(theme: theme, turns: 1, reply: "start in alfama."))
             defer { w.isHidden = true }
-            // A poster's panel is the red frame round the field: its top edge is the field's less the frame's inset.
-            let top = try panelTop(w) - (theme.poster != nil ? PosterComposerFrame.topInset : 0)
+            let top = try panelTop(w)
             let size = Int(character.peek)
             // the theme's own ink test: the moon has no dark outline, only its pale disc off the ground
             let margin = try assetTopInk(character.asset, size: size, ink: ink(theme, ground: (255, 255, 255)))
@@ -294,7 +293,7 @@ final class JumpCharacterChatTests: XCTestCase {
     }
 
     private func seat(_ w: UIWindow, _ theme: ThemeTokens, scale k: Int) throws -> Seat {
-        let edge = Int(((try panelTop(w)) - (theme.poster != nil ? PosterComposerFrame.topInset : 0)) * CGFloat(k))
+        let edge = Int((try panelTop(w)) * CGFloat(k))
         // the widest columns over every sample: one frame's faint outline pixels come and go with the bob's sub-pixel
         // offset, and a 1 px narrower frame read a 44 pt sloth as 43 (moon-green1.log)
         var samples: [(t: Double, top: Int)] = [], cols: ClosedRange<Int>?, widths: ClosedRange<Int>?
@@ -398,19 +397,6 @@ final class JumpCharacterChatTests: XCTestCase {
     func testAPeekerHidesItsShareOfItsDrawingAtTheChatSize() throws { try checkPeekers(keyboard: 0) }
 
     func testAPeekerHidesItsShareOfItsDrawingWithTheKeyboardUp() throws { try checkPeekers(keyboard: 336) }
-
-    /// A stander stays whole: its ink ends on or above the panel's top edge (within a point). No shown theme stands since
-    /// the B3 moon: the hidden ones keep this honest.
-    func testAStanderStaysWholeOnTheEdge() throws {
-        executionTimeAllowance = 300
-        var failures: [String] = []
-        for theme in Themes.all where theme.jumpCharacter?.seat == .stand && theme.poster == nil {
-            let m = try measure(theme, keyboard: 0)
-            if m.below > 1 { failures.append(String(format: "%@: %.1f pt of a stander behind the panel", theme.id.label, m.below)) }
-            failures += m.failures
-        }
-        XCTAssert(failures.isEmpty, failures.joined(separator: "\n"))
-    }
 
     /// the maintainer 2026-12-03 via pm ("ok lets do b3"; pm/evidence/1.2.0-ui/moon-b3): teemoon's moon is a moonrise, a 76 pt
     /// box in a chat with 0.45 ± 0.03 of its disc behind the panel, at rest and with the keyboard up; its part above the
@@ -541,7 +527,7 @@ final class JumpCharacterChatTests: XCTestCase {
     private func checkLastTurnClearsTheCharacter(keyboard: Bool, category: UIContentSizeCategory) throws {
         executionTimeAllowance = 300
         var failures: [String] = []
-        for theme in Themes.shown where theme.poster == nil {
+        for theme in Themes.shown {
             let bare = hostChat(theme, turns: 0, keyboard: keyboard, category: category)
             let s = try seat(bare, theme, scale: 1)
             bare.isHidden = true
@@ -657,7 +643,7 @@ final class JumpCharacterChatTests: XCTestCase {
                     let full = "\(theme.id.label) \(label) \(category == .large ? "default" : "AX3")"
                     let w = hostSized(theme, empty: empty, keyboard: keyboard, category: category)
                     defer { w.isHidden = true }
-                    let edge = Int(try panelTop(w) - (theme.poster != nil ? PosterComposerFrame.topInset : 0))
+                    let edge = Int(try panelTop(w))
                     let p = pixels(w)
                     guard let box = inkBox(p, xs: (p.w - 150)..<(p.w - 16), ys: (edge - 150)..<edge,
                                            ink: ink(theme, ground: screenGround(theme))) else {
@@ -703,7 +689,7 @@ final class JumpCharacterChatTests: XCTestCase {
                 cv.abandonGlide()
                 cv.contentOffset.y = cv.maxContentOffsetY
                 pump(w, 3)
-                let edge = try panelTop(w) - (theme.poster != nil ? PosterComposerFrame.topInset : 0)
+                let edge = try panelTop(w)
                 let p = pixels(w)
                 // the transcript's text: left of the character's columns, from the title bar down to the edge
                 guard let rows = inkRows(p, xs: 24..<(p.w - 150), ys: 140..<Int(edge) - 1) else {

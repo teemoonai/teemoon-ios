@@ -92,7 +92,7 @@ struct EvidenceRow: View {
         switch state {
         case .some(.done):  Image(systemName: "checkmark.circle.fill").foregroundStyle(teeVerified)
         case .some(.stuck): Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
-        case .some(.unchecked): Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        case .some(.unchecked): Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.warningMark)
         case .some(.live), .some(.pending), .none: ProgressView().controlSize(.small)
         }
     }

@@ -54,7 +54,7 @@ import Testing
         store.currentProviderID = provider.id.uuidString
         let llm = ChatGeneration()
         let callbacks = LockedBox<[StreamCallbacks]>([])
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             let index = callbacks.value.count
             callbacks.value = callbacks.value + [events]
             return TransportLanguageModel(transport: transports[min(index, transports.count - 1)], priorMessages: prior,

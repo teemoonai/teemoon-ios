@@ -36,8 +36,12 @@
 		  `ProcessInfo.systemUptime` is read by the main-thread hang reporter
 		  (teemoon/Support/MainThreadHangReporter.swift) to time watchdog
 		  ping/pong, and by the streaming traces (teemoon/Views/Chat/
-		  ScrollTrace.swift) to timestamp frames on one monotonic clock. The
-		  value is never stored, never sent, and never used as an identifier.
+		  ScrollTrace.swift) to timestamp frames on one monotonic clock. Those
+		  values are never stored, never sent, and never used as an identifier.
+		  The boot session (kern.bootsessionuuid, else kern.boottime) and the
+		  monotonic clock are kept on-device beside the cached Intel/NVIDIA
+		  signing data (teemoon/Confidential/PublicAttestationCache.swift) only
+		  to measure how long ago it was fetched; never sent off the device.
 		-->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>

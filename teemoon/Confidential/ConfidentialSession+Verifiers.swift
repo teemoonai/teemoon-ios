@@ -291,24 +291,30 @@ extension ConfidentialSession {
     /// fetch); not the chat's gateway connection. Runs against the model's authoritative direct host; when the
     /// model has no direct host, TLS attestation isn't applicable
     /// (`.notPerformed`). Fail-closed: a `.failed` verdict degrades the state.
-    func verifyTLS(for provider: Provider) {
-        if freezeAttestationFixtures { return } // planted verdicts stay; a live answer must not replace them
+    /// `headStart`: the same probe, started beside this record's fetch (`TLSHeadStart`); nil probes now.
+    func verifyTLS(for provider: Provider, headStart: Task<TLSAttestation, Never>? = nil) {
+        if freezeAttestationFixtures { headStart?.cancel(); return } // planted verdicts stay; a live answer must not replace them
         tlsTask?.cancel()
         tlsAttestation = nil
-        let service = tlsService
+        let probe = tlsProbe
         let model = provider.model
         let lookup = directBase
         tlsTask = Task { [weak self] in
-            guard let directBase = await lookup(model) else {
-                // A cancelled lookup writes nothing: a newer check may be pending on this session.
-                guard !Task.isCancelled else { return }
-                self?.tlsAttestation = .notPerformed
-                return
+            let result: TLSAttestation
+            if let headStart {
+                result = await withTaskCancellationHandler { await headStart.value } onCancel: { headStart.cancel() }
+            } else {
+                guard let directBase = await lookup(model) else {
+                    // A cancelled lookup writes nothing: a newer check may be pending on this session.
+                    guard !Task.isCancelled else { return }
+                    self?.tlsAttestation = .notPerformed
+                    return
+                }
+                // No credential is passed: the probe is deliberately unauthenticated
+                // (see TLSAttestationVerifier.makeProbeRequest) — it rides an
+                // any-trust connection whose peer is only verified AFTER the fact.
+                result = await probe(directBase)
             }
-            // No credential is passed: the probe is deliberately unauthenticated
-            // (see TLSAttestationVerifier.makeProbeRequest) — it rides an
-            // any-trust connection whose peer is only verified AFTER the fact.
-            let result = await service.verify(directBaseURL: directBase)
             guard !Task.isCancelled else { return }
             self?.tlsAttestation = result
             if case .failed(let why) = result { logger.warning("[tls] failed — \(why, privacy: .public)") }

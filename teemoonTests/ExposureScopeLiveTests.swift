@@ -45,7 +45,7 @@ struct ExposureScopeLiveTests {
     }
 
     static func states(_ listed: ModelCandidates.Listed, _ scopes: [TrustScope], _ audit: AuditIndex) -> [EverydayAuditState] {
-        zip(listed.enclaves, scopes).map { ModelNodeAudit.listedState($0, scope: $1, audit: audit).state }
+        zip(listed.enclaves, scopes).map { ModelNodeAudit.listedState($0, scope: $1, host: nil, audit: audit).state }
     }
 
     /// The capture as build 65 read it: one listed enclave, e4b83d92, its chat path ending on an sglang 2321e3c2 engine.

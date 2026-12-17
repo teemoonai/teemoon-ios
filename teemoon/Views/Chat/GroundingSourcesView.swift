@@ -114,7 +114,7 @@ struct GroundingSourcesView: View {
                 .listRowSeparatorTint(.gray.opacity(0.3))
             }
             #if os(iOS) || os(visionOS)
-            .listStyle(.insetGrouped)
+            .groupedListStyle()
             .themeGroupedGround()
             #endif
             .navigationTitle("sources")
@@ -232,7 +232,6 @@ struct SourceStackChipView: View {
         .accessibilityLabel("\(sources.count) source\(sources.count == 1 ? "" : "s")")
         .sheet(isPresented: $showSources) {
             GroundingSourcesView(sources: sources)
-                .offPanel()
             #if os(iOS) || os(visionOS)
                 .presentationDetents(Self.detents(for: sources.count))
                 .presentationDragIndicator(.visible)

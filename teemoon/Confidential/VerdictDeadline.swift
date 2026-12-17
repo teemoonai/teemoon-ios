@@ -40,7 +40,9 @@ final class VerdictDeadline {
          loadTierList: (@MainActor (Provider) async -> Bool)? = nil) {
         self.after = after
         self.tierRetryDelays = tierRetryDelays
-        self.loadTierList = loadTierList ?? VerdictDeadline.publicTierList(from: .shared)
+        // nil in the app: only the host of a unit-test run has one.
+        let hosted = SessionNetwork.hostedTestDefault?.loadTierList
+        self.loadTierList = loadTierList ?? hosted ?? VerdictDeadline.publicTierList(from: .shared)
     }
 
     /// near.ai answers `/v1/models` without a key; never send one here.

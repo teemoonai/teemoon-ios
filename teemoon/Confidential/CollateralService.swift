@@ -87,16 +87,31 @@ actor IntelPCSCollateralProvider: CollateralProvider {
     let baseURL: String
 
     /// Per-FMSPC collateral fields (everything except pck_certificate_chain),
-    /// keyed by "tee|fmspc|ca". Long PCS validity windows make session-lived
-    /// caching safe and it also keeps well clear of Intel PCS rate limits.
-    private var fmspcCache: [String: [String: Any]] = [:]
+    /// keyed by "tee|fmspc|ca". Kept until dcap-qvl rejects a verify that used it
+    /// (`discardCollateral`); never keep a rejected copy, never skip dcap-qvl's window check.
+    private var fmspcCache: [String: Cached] = [:]
+    /// A fetch in flight per key: a record's quotes and its trust scopes ask at once, and Intel answers once.
+    private var fmspcInFlight: [String: Task<FMSPCFields, Error>] = [:]
+
+    struct FMSPCFields: Sendable { let fields: [String: String] }
+
+    /// `kept` is set for a copy read from disk: it is dropped at its nextUpdate, never used past it.
+    private struct Cached {
+        let fields: [String: String]
+        let kept: CollateralDiskCache.Kept?
+    }
+
+    /// Across launches; nil keeps the cache in memory only.
+    let disk: CollateralDiskCache?
 
     static let intelPCS = "https://api.trustedservices.intel.com"
 
     init(http: CollateralHTTPClient = URLSessionCollateralHTTP(),
-         baseURL: String = IntelPCSCollateralProvider.intelPCS) {
+         baseURL: String = IntelPCSCollateralProvider.intelPCS,
+         disk: CollateralDiskCache? = nil) {
         self.http = http
         self.baseURL = baseURL
+        self.disk = disk
     }
 
     func collateralJSON(forQuote rawQuote: Data) async throws -> Data {
@@ -126,6 +141,19 @@ actor IntelPCSCollateralProvider: CollateralProvider {
         }
     }
 
+    /// dcap-qvl rejected collateral for this quote: the next fetch for its FMSPC goes to Intel.
+    func discardCollateral(forQuote rawQuote: Data) {
+        guard let quote = try? DcapQvl.parseQuote(rawQuote: rawQuote),
+              let fmspc = quote.fmspc, let ca = quote.ca else { return }
+        let key = Self.cacheKey(fmspc: fmspc, ca: ca, tee: quote.kind == .sgx ? "sgx" : "tdx")
+        fmspcCache[key] = nil
+        disk?.remove(key)
+    }
+
+    private static func cacheKey(fmspc: String, ca: String, tee: String) -> String {
+        "\(tee)|\(fmspc.lowercased())|\(ca)"
+    }
+
     private func assemble(rawQuote: Data) async throws -> Data {
         let quote = try DcapQvl.parseQuote(rawQuote: rawQuote)
         // near.ai quotes embed the PCK chain (cert_type 5); the encrypted-PPID
@@ -135,43 +163,77 @@ actor IntelPCSCollateralProvider: CollateralProvider {
         }
         let tee = quote.kind == .sgx ? "sgx" : "tdx"
 
-        // Shared per-FMSPC fields (cached), then this quote's own PCK chain.
+        // Shared per-FMSPC fields (cached), then this quote's own PCK chain. Sorted keys: the same bytes from disk or Intel.
         var collateral = try await fmspcFields(fmspc: fmspc, ca: ca, tee: tee)
         collateral["pck_certificate_chain"] = pckChain
-        return try JSONSerialization.data(withJSONObject: collateral)
+        return try JSONSerialization.data(withJSONObject: collateral, options: [.sortedKeys])
     }
 
     /// The eight collateral fields that are identical for every machine of the
     /// same FMSPC (TCB info, QE identity, PCK CRL, root CA CRL + their issuer
     /// chains/signatures). Fetched once per FMSPC and cached; the machine-
     /// specific `pck_certificate_chain` is added by the caller, never here.
-    private func fmspcFields(fmspc: String, ca: String, tee: String) async throws -> [String: Any] {
-        let key = "\(tee)|\(fmspc.lowercased())|\(ca)"
-        if let cached = fmspcCache[key] { return cached }
+    private func fmspcFields(fmspc: String, ca: String, tee: String) async throws -> [String: String] {
+        let key = Self.cacheKey(fmspc: fmspc, ca: ca, tee: tee)
+        if let cached = fmspcCache[key] {
+            if let kept = cached.kept, let disk, kept.expired(at: disk.clock.read()) {
+                fmspcCache[key] = nil
+            } else {
+                return cached.fields
+            }
+        }
+        if let running = fmspcInFlight[key] { return try await running.value.fields }
+        if let kept = disk?.fields(for: key) {
+            fmspcCache[key] = Cached(fields: kept.fields, kept: kept)
+            return kept.fields
+        }
+        let running = Task { try await self.fetchFMSPCFields(fmspc: fmspc, ca: ca, tee: tee) }
+        fmspcInFlight[key] = running
+        defer { fmspcInFlight[key] = nil }
+        let fields = try await running.value.fields
+        fmspcCache[key] = Cached(fields: fields, kept: nil)
+        disk?.store(fields, for: key)
+        return fields
+    }
 
-        // TCB info (tee-specific, by FMSPC).
-        let tcb = try await get("\(baseURL)/\(tee)/certification/v4/tcb?fmspc=\(fmspc.lowercased())")
-        let tcbIssuerChain = try issuerChain(tcb.headers, "TCB-Info-Issuer-Chain", "SGX-TCB-Info-Issuer-Chain")
-        let (tcbInfo, tcbSignature) = try signedBody(tcb.body, key: "tcbInfo", what: "TCB info")
-
-        // QE identity (tee-specific).
-        let qe = try await get("\(baseURL)/\(tee)/certification/v4/qe/identity?update=standard")
-        let qeIssuerChain = try issuerChain(qe.headers, "SGX-Enclave-Identity-Issuer-Chain")
-        let (qeIdentity, qeSignature) = try signedBody(qe.body, key: "enclaveIdentity", what: "QE identity")
-
-        // PCK CRL (always under /sgx/, DER body).
-        let pckCRL = try await get("\(baseURL)/sgx/certification/v4/pckcrl?ca=\(ca)&encoding=der")
-        let pckCRLIssuerChain = try issuerChain(pckCRL.headers, "SGX-PCK-CRL-Issuer-Chain")
-
+    /// The four requests run at once (the root CRL after the QE identity that names it), but are read in the serial
+    /// order: when two fail, the error is the one the serial fetch threw (sendgate.json `pcsStatus`).
+    private func fetchFMSPCFields(fmspc: String, ca: String, tee: String) async throws -> FMSPCFields {
+        let base = baseURL
+        let http = http
+        let tcbTask = Task { try await Self.get("\(base)/\(tee)/certification/v4/tcb?fmspc=\(fmspc.lowercased())", http) }
+        let qeTask = Task { try await Self.get("\(base)/\(tee)/certification/v4/qe/identity?update=standard", http) }
+        let pckCRLTask = Task { try await Self.get("\(base)/sgx/certification/v4/pckcrl?ca=\(ca)&encoding=der", http) }
         // Root CA CRL. Intel PCS has no /rootcacrl endpoint — the CRL lives at
         // the distribution point named by the (pinned-root-validated) root
         // cert of the QE identity issuer chain. Non-Intel PCCS bases serve it
         // hex-encoded at /rootcacrl; fall back to the distribution point.
-        let rootCACRL = try await fetchRootCACRL(qeIssuerChain: qeIssuerChain)
+        let rootTask = Task { () throws -> Data in
+            let qe = try await qeTask.value
+            let chain = try Self.issuerChain(qe.headers, "SGX-Enclave-Identity-Issuer-Chain")
+            return try await Self.fetchRootCACRL(qeIssuerChain: chain, baseURL: base, http: http)
+        }
+        defer { tcbTask.cancel(); qeTask.cancel(); pckCRLTask.cancel(); rootTask.cancel() }
+
+        // TCB info (tee-specific, by FMSPC).
+        let tcb = try await tcbTask.value
+        let tcbIssuerChain = try Self.issuerChain(tcb.headers, "TCB-Info-Issuer-Chain", "SGX-TCB-Info-Issuer-Chain")
+        let (tcbInfo, tcbSignature) = try signedBody(tcb.body, key: "tcbInfo", what: "TCB info")
+
+        // QE identity (tee-specific).
+        let qe = try await qeTask.value
+        let qeIssuerChain = try Self.issuerChain(qe.headers, "SGX-Enclave-Identity-Issuer-Chain")
+        let (qeIdentity, qeSignature) = try signedBody(qe.body, key: "enclaveIdentity", what: "QE identity")
+
+        // PCK CRL (always under /sgx/, DER body).
+        let pckCRL = try await pckCRLTask.value
+        let pckCRLIssuerChain = try Self.issuerChain(pckCRL.headers, "SGX-PCK-CRL-Issuer-Chain")
+
+        let rootCACRL = try await rootTask.value
 
         // Byte fields are hex strings: dcap-qvl's collateral serde uses the
         // serde-human-bytes crate, which is hex in human-readable formats.
-        let fields: [String: Any] = [
+        let fields: [String: String] = [
             "pck_crl_issuer_chain": pckCRLIssuerChain,
             "root_ca_crl": rootCACRL.hexString,
             "pck_crl": pckCRL.body.hexString,
@@ -182,11 +244,10 @@ actor IntelPCSCollateralProvider: CollateralProvider {
             "qe_identity": qeIdentity,
             "qe_identity_signature": qeSignature.hexString,
         ]
-        fmspcCache[key] = fields
-        return fields
+        return FMSPCFields(fields: fields)
     }
 
-    private func get(_ url: String) async throws -> (body: Data, headers: [String: String]) {
+    private static func get(_ url: String, _ http: CollateralHTTPClient) async throws -> (body: Data, headers: [String: String]) {
         guard let url = URL(string: url) else {
             throw CollateralError.quoteFieldsInvalid("bad URL \(url)")
         }
@@ -194,7 +255,7 @@ actor IntelPCSCollateralProvider: CollateralProvider {
     }
 
     /// Returns the first present issuer-chain header, URL-decoded to PEM.
-    private func issuerChain(_ headers: [String: String], _ names: String...) throws -> String {
+    private static func issuerChain(_ headers: [String: String], _ names: String...) throws -> String {
         for name in names {
             guard let raw = headers.first(where: { $0.key.caseInsensitiveCompare(name) == .orderedSame })?.value
             else { continue }
@@ -221,18 +282,19 @@ actor IntelPCSCollateralProvider: CollateralProvider {
         return (raw, signature)
     }
 
-    private func fetchRootCACRL(qeIssuerChain: String) async throws -> Data {
-        if baseURL != Self.intelPCS,
-           let (body, _) = try? await get("\(baseURL)/sgx/certification/v4/rootcacrl"),
+    private static func fetchRootCACRL(qeIssuerChain: String, baseURL: String,
+                                       http: CollateralHTTPClient) async throws -> Data {
+        if baseURL != intelPCS,
+           let (body, _) = try? await get("\(baseURL)/sgx/certification/v4/rootcacrl", http),
            let hex = String(data: body, encoding: .utf8),
            let der = try? Data(hexString: hex) {
             return der
         }
-        guard let rootDER = Self.pemCertificatesDER(qeIssuerChain).last,
-              let crlURL = Self.crlDistributionPointURI(certDER: rootDER) else {
+        guard let rootDER = pemCertificatesDER(qeIssuerChain).last,
+              let crlURL = crlDistributionPointURI(certDER: rootDER) else {
             throw CollateralError.malformedResponse("no CRL distribution point in root CA cert")
         }
-        return try await get(crlURL).body
+        return try await get(crlURL, http).body
     }
 
     // MARK: - Byte-exact JSON sub-object extraction

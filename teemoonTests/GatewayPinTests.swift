@@ -199,7 +199,7 @@ struct GatewayPinTests {
         PinRefusalStub.seen.value = 0
         PinRefusalStub.onStart = { GatewayPin.noteRefusal(on: refusing) }
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { provider, key, prior, ctx, events in
+        llm.makeLanguageModel = { provider, key, prior, ctx, events, _ in
             ConfidentialLanguageModel(provider: provider, apiKey: key, priorMessages: prior, context: ctx,
                                       events: events, urlSession: refusing)
         }

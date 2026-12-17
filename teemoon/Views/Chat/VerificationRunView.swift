@@ -39,12 +39,13 @@ struct VerificationRunView: View {
                                     modelLayerManifest: session.modelLayerManifest,
                                     modelLayerVerification: session.modelLayerVerification).groups(),
             hasAttestation: session.attestation != nil,
-            chatPath: session.trustScope?.chatPath,
+            trace: session.chatPathTrace,
             runningSources: session.trustScope?.running.map(\.service.source) ?? [],
             composeManager: session.trustScope?.composeManager,
             listed: session.attestation?.modelCandidates,
             listFailed: session.attestation?.modelCandidatesListFailed == true,
-            listedScopes: session.listedTrustScopes)
+            listedScopes: session.listedTrustScopes,
+            host: session.attestation?.gpuNodeHost)
     }
 
     private var summary: AttestationSummary {
@@ -191,14 +192,7 @@ struct VerificationRunView: View {
         session.refreshAttestation()
     }
 
-    private var heroColor: Color {
-        switch summary.headerSeverity {
-        case .ok:       return teeVerified
-        case .advisory: return .orange
-        case .failed:   return .red
-        case .neutral:  return .secondary
-        }
-    }
+    private var heroColor: Color { TitleLockTint.hero(summary.headerSeverity).color }
 
     private var primerSection: some View {
         Section {
@@ -454,7 +448,7 @@ private struct RunSectionRow: View {
     @ViewBuilder private func stepIcon(_ status: RunStepStatus) -> some View {
         switch status {
         case .pass:    Image(systemName: "checkmark.circle.fill").foregroundStyle(teeVerified)
-        case .flag:    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        case .flag:    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.warningMark)
         case .fail:    Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
         case .running: ProgressView().controlSize(.small)
         case .pending: Image(systemName: "circle.dotted").foregroundStyle(.tertiary)

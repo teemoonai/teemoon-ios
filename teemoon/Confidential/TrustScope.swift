@@ -50,6 +50,12 @@ struct TrustScope: Equatable, Sendable {
         return (rows, host.map { h in ChatPath.resolve(host: h, running: services) { texts[$0] } })
     }
 
+    /// (c) walks only a bound log from a host (`running`): anything else can never be traced, so never read it as pending.
+    func pathTrace(host: String?) -> PathTrace {
+        if let chatPath { return .traced(chatPath) }
+        return binding == .bound && host != nil ? .pending : .untraceable
+    }
+
     /// A running file that doesn't match its pinned hash.
     var runningMismatch: Bool { running.contains { $0.outcome == .mismatch } }
 

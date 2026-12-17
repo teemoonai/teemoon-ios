@@ -28,6 +28,12 @@ final class UseCaseJourneysTests: XCTestCase {
         ProductE2E.elementContaining(app, fragment)
     }
 
+    /// Settings opens at the medium detent and its forms are lazy: a row below the fold is not in the tree. The first
+    /// swipe grows the sheet, the rest scroll.
+    private func reveal(_ app: XCUIApplication, _ row: XCUIElement, swipes: Int = 6) {
+        for _ in 0..<swipes where !(row.exists && row.isHittable) { app.swipeUp() }
+    }
+
     /// B2: stop mid-stream leaves what streamed, shows no error, and the next send works.
     func testStopMidStreamShowsNoErrorAndTheNextSendWorks() throws {
         server.stop()
@@ -187,6 +193,8 @@ final class UseCaseJourneysTests: XCTestCase {
 
     /// F1: a turn persists — new chat clears it away, the chats list brings it back with its reply.
     func testAChatPersistsAndTheListBringsItBack() {
+        // the list names a chat by its generated title (06156a14); give it one of its own, not the reply's echo
+        server.titleReply = "remembered harbour chat"
         let app = ProductE2E.launchLocal(server: server)
         ProductE2E.sendAndWait(app, "remember-this-one")
         XCTAssertTrue(element(app, "use-case-reply-alpha").waitForExistence(timeout: 10), "no reply")
@@ -198,7 +206,10 @@ final class UseCaseJourneysTests: XCTestCase {
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: app.navigationBars["chats"]); waitForExpectations(timeout: 5)
         ProductE2E.openChats(app)
-        element(app, "remember-this-one").tap()
+        let row = element(app, "remembered harbour chat")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "the list does not show the chat")
+        row.tap()
+        XCTAssertTrue(element(app, "remember-this-one").waitForExistence(timeout: 10), "the reopened chat lost its question")
         XCTAssertTrue(element(app, "use-case-reply-alpha").waitForExistence(timeout: 10), "the reopened chat lost its reply")
     }
 
@@ -226,6 +237,7 @@ final class UseCaseJourneysTests: XCTestCase {
         ProductE2E.openSettings(app)
         app.buttons["chats"].firstMatch.tap()
         let deleteAll = element(app, "delete all chats")
+        reveal(app, deleteAll)   // under the titles toggle and import (06156a14, 478b3bc3)
         XCTAssertTrue(deleteAll.waitForExistence(timeout: 5), "delete all chats is missing")
         deleteAll.tap()
         XCTAssertTrue(app.alerts["are you sure?"].waitForExistence(timeout: 5), "delete all did not ask")
@@ -237,10 +249,12 @@ final class UseCaseJourneysTests: XCTestCase {
         XCTAssertTrue(element(app, "no chats yet").waitForExistence(timeout: 5), "the chats list is not empty after delete all")
     }
 
-    /// E1: degraded — the first send asks; "don't send" keeps the draft; the bypass sends.
-    /// The way out is a visible plain button: iOS 26 hid the sheet's role-.cancel button in the popover (2026-10-30).
+    /// E1: degraded with no verified key — every send asks, "don't send" keeps the draft and sends nothing, and the ask
+    /// never offers "send without encryption" (3c6a29a4, the maintainer 2026-12-04: "Remove it"; SendChoicesTests and
+    /// formal AskOffersPlainOnlyIfSendable pin the rule). The way out is a visible plain button: iOS 26 hid the sheet's
+    /// role-.cancel button in the popover (2026-10-30).
     /// glm-5.2, not 5.3-flash: under this seed 5.3-flash reads "sealed, image unpublished", which sends without asking.
-    func testTheDegradedGateDontSendKeepsTheDraftAndTheBypassSends() {
+    func testTheDegradedGateDontSendKeepsTheDraftAndOffersNoPlainSend() {
         let app = ProductE2E.launch(environment: [
             "UITEST_SEED_NEARAI_MODEL": "z-ai/glm-5.2",
             "UITEST_SEED_ATTESTATION": "degraded",
@@ -248,26 +262,21 @@ final class UseCaseJourneysTests: XCTestCase {
         ])
         XCTAssertTrue(ProductE2E.titleBlock(app).waitForExistence(timeout: 15), "title block missing")
         ProductE2E.typeIntoComposer(app, "hello-anyway")
-        app.buttons["chat.send"].tap()
         let dialog = ProductE2E.sendGateDialog(app)
-        XCTAssertTrue(dialog.waitForExistence(timeout: 10), "a degraded send did not ask")
-        XCTAssertTrue(element(app, "nothing has been sent").waitForExistence(timeout: 5), "the question does not say nothing was sent")
-        let dontSend = app.buttons["don't send"].firstMatch
-        XCTAssertTrue(dontSend.waitForExistence(timeout: 5) && dontSend.isHittable,
-                      "no visible way out: \(dialog.buttons.allElementsBoundByIndex.map(\.label))")
-        dontSend.tap()
-        XCTAssertTrue(dialog.waitForNonExistence(timeout: 5), "don't send left the question up")
-        XCTAssertFalse(app.buttons["chat.stop"].exists, "don't send sent")
-        XCTAssertTrue((ProductE2E.composer(app).value as? String ?? "").contains("hello-anyway"), "don't send lost the draft")
-        app.buttons["chat.send"].tap()
-        XCTAssertTrue(dialog.waitForExistence(timeout: 10), "the second send did not ask")
-        let bypass = app.buttons["send without encryption"].firstMatch
-        XCTAssertTrue(bypass.waitForExistence(timeout: 5),
-                      "a soft degrade offered no way to send: \(dialog.buttons.allElementsBoundByIndex.map(\.label))")
-        bypass.tap()
-        XCTAssertTrue(app.buttons["chat.stop"].waitForExistence(timeout: 15)
-                      || app.descendants(matching: .any)["chat.error"].firstMatch.waitForExistence(timeout: 15),
-                      "the bypass did not send")
+        for attempt in ["first", "second"] {
+            app.buttons["chat.send"].tap()
+            XCTAssertTrue(dialog.waitForExistence(timeout: 10), "the \(attempt) degraded send did not ask")
+            XCTAssertTrue(element(app, "nothing has been sent").waitForExistence(timeout: 5), "the question does not say nothing was sent")
+            let labels = dialog.buttons.allElementsBoundByIndex.map(\.label)
+            XCTAssertTrue(app.buttons["retry verification"].firstMatch.exists, "the no-key ask offers no retry: \(labels)")
+            XCTAssertFalse(app.buttons["send without encryption"].firstMatch.exists, "the no-key ask offers a plain send: \(labels)")
+            let dontSend = app.buttons["don't send"].firstMatch
+            XCTAssertTrue(dontSend.waitForExistence(timeout: 5) && dontSend.isHittable, "no visible way out: \(labels)")
+            dontSend.tap()
+            XCTAssertTrue(dialog.waitForNonExistence(timeout: 5), "don't send left the question up")
+            XCTAssertFalse(app.buttons["chat.stop"].exists, "don't send sent")
+            XCTAssertTrue((ProductE2E.composer(app).value as? String ?? "").contains("hello-anyway"), "don't send lost the draft")
+        }
     }
 
     // MARK: - batch 2
@@ -364,8 +373,13 @@ final class UseCaseJourneysTests: XCTestCase {
 #endif
         XCTAssertTrue(ProductE2E.waitUntilSettled(app, timeout: 60), "the turn did not finish after a rotation")
         XCTAssertFalse(app.descendants(matching: .any)["chat.error"].firstMatch.exists, "the rotation broke the turn")
-        XCTAssertEqual(server.requestBodies.filter { $0.contains("turn-me-around") }.count, 1, "the rotation re-sent the turn")
+        // the chat-title request (docs/CHAT_TITLES.md) carries the question too; only the turn's own requests count
+        let turns = server.requestBodies.filter { $0.contains("turn-me-around") && !$0.contains(Self.titleRequestMark) }
+        XCTAssertEqual(turns.count, 1, "the rotation re-sent the turn: \(turns.map { $0.prefix(200) })")
     }
+
+    /// ChatTitlePrompt.system's opening: only the title request's body carries it.
+    private static let titleRequestMark = "Write a title for this chat"
 
     /// B7 (part): a long press on the question offers copy, and the question is what lands on the pasteboard.
     func testLongPressingTheQuestionCopiesIt() {
@@ -428,6 +442,12 @@ final class UseCaseJourneysTests: XCTestCase {
 
     // MARK: - batch 3
 
+    /// near.ai's get-section PRESET row, by its title: its caption is approved copy (ac83e6e2) and moves. The ready row
+    /// above it starts with the model's name.
+    private func nearAIPreset(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ AND identifier != %@", "near.ai,", "chat.whereChip")).firstMatch
+    }
+
     /// A where row by a fragment of its label — the rows are buttons, not table cells.
     private func cells(_ app: XCUIApplication, containing fragment: String) -> XCUIElement {
         // never the chat's own where chip behind the sheet, which names the same model
@@ -480,11 +500,19 @@ final class UseCaseJourneysTests: XCTestCase {
         let confirm = app.buttons["delete provider"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "delete did not ask")
         // cancel first: asking means saying no keeps it. iOS 26 draws the dialog with no Cancel button on a phone —
-        // a tap outside it (on the form, not above the sheet) is the cancel
-        let cancel = app.buttons["Cancel"].firstMatch
+        // a tap outside it (on the form, not above the sheet) is the cancel. The dialog hangs off the whole form, so on
+        // 27.2 the label field's centre can be the dialog itself
+        let cancel = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "cancel")).firstMatch
         let outside = app.otherElements["PopoverDismissRegion"].firstMatch
-        if cancel.exists { cancel.tap() } else if outside.exists { outside.tap() }
-        else { app.textFields["label"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        if cancel.exists && cancel.isHittable { cancel.tap() }
+        else if outside.exists && outside.isHittable { outside.tap() }
+        else {
+            let box = ProductE2E.sendGateDialog(app).exists ? ProductE2E.sendGateDialog(app).frame : confirm.frame
+            let window = app.windows.firstMatch.frame
+            let y = box.midY > window.midY ? box.minY - 40 : box.maxY + 40
+            app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: window.midX, dy: y)).tap()
+        }
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)
         XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed, "the delete dialog did not go away: \(app.debugDescription.prefix(4000))")
         XCTAssertTrue(app.textFields["label"].firstMatch.waitForExistence(timeout: 5), "cancelling the delete left the form")
@@ -504,13 +532,12 @@ final class UseCaseJourneysTests: XCTestCase {
             XCTAssertTrue(app.navigationBars["appearance"].waitForExistence(timeout: 5))
         }
         func pick(_ row: String, _ option: String) {
+            // the font rows sit under the theme grid (bfbff60a); the picker's ROW is the button, its text is not hittable
             let r = app.descendants(matching: .any)["appearance.\(row)"].firstMatch
-            if r.waitForExistence(timeout: 3) { r.tap() } else {
-                // the picker's ROW is the button; its label's text is not hittable on its own
-                let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", row)).firstMatch
-                if !b.isHittable { app.swipeUp() }   // the sheet's medium detent can put the font rows below the fold
-                b.tap()
-            }
+            let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", row)).firstMatch
+            reveal(app, row == "size" ? r : b, swipes: 8)
+            XCTAssertTrue(r.exists || b.exists, "no \(row) row under the theme grid")
+            (r.exists ? r : b).tap()
             let o = app.buttons[option].firstMatch.exists ? app.buttons[option].firstMatch : app.staticTexts[option].firstMatch
             XCTAssertTrue(o.waitForExistence(timeout: 5), "\(row) offers no \(option)")
             o.tap()
@@ -523,9 +550,10 @@ final class UseCaseJourneysTests: XCTestCase {
         app.terminate()
         app = ProductE2E.launchLocal(server: server)
         openAppearance()
-        XCTAssertTrue(element(app, "serif").waitForExistence(timeout: 5), "the design did not survive a relaunch")
         // the size row carries its choice as the row's VALUE, not as a label
         let size = app.descendants(matching: .any)["appearance.size"].firstMatch
+        reveal(app, size, swipes: 8)
+        XCTAssertTrue(element(app, "serif").waitForExistence(timeout: 5), "the design did not survive a relaunch")
         XCTAssertTrue(size.waitForExistence(timeout: 5), "the size row is missing")
         XCTAssertEqual(size.value as? String, "xlarge", "the size did not survive a relaunch")
         pick("design", "standard"); pick("size", "system")
@@ -566,7 +594,10 @@ final class UseCaseJourneysTests: XCTestCase {
     }
 
     /// C4 (part): unequip a cloud model from where — the row's menu offers "unequip", and the row leaves the list.
-    func testUnequippingACloudModelTakesItOffTheList() {
+    func testUnequippingACloudModelTakesItOffTheList() throws {
+        // re-equipping browses near.ai's live catalogue: keyless, the preset row opens the key form instead
+        try ProductE2E.requireHostKey(forPreset: "nearai")
+        try ProductE2E.requireReachable("cloud-api.near.ai")
         let app = ProductE2E.launch(environment: [
             "UITEST_SEED_NEARAI_MODEL": "z-ai/glm-5.3-flash",
             "UITEST_SEED_ALSO_LOCAL_ENDPOINT": server.baseURL,
@@ -584,7 +615,7 @@ final class UseCaseJourneysTests: XCTestCase {
         XCTAssertTrue(NSPredicate(format: "exists == false").evaluate(with: row) || !row.waitForExistence(timeout: 3), "the unequipped model is still listed")
         // re-equip it from browse: the catalogue still has it, and picking it puts it back in ready now
         app.buttons["cloud"].firstMatch.tap()
-        let browse = cells(app, containing: "open models in enclaves")
+        let browse = nearAIPreset(app)
         XCTAssertTrue(browse.waitForExistence(timeout: 10), "no near.ai preset row to browse from")
         browse.tap()
         let search = app.searchFields["search models"].firstMatch
@@ -600,12 +631,15 @@ final class UseCaseJourneysTests: XCTestCase {
     }
 
     /// C7 (part): browse near.ai's catalogue from where — a search narrows it, and picking a model makes it the chat's.
-    func testBrowsingACloudPicksAModelForTheChat() {
+    func testBrowsingACloudPicksAModelForTheChat() throws {
+        // the only journey on a live server: near.ai's catalogue, browsed with the Mac's key
+        try ProductE2E.requireHostKey(forPreset: "nearai")
+        try ProductE2E.requireReachable("cloud-api.near.ai")
         let app = ProductE2E.launch(environment: ["UITEST_SEED_NEARAI_MODEL": "z-ai/glm-5.3-flash"])
         ProductE2E.whereChip(app).tap()
         app.buttons["cloud"].firstMatch.tap()
         // the get section's near.ai PRESET row — keyed, it browses; the ready row above SELECTS its model instead
-        let browse = cells(app, containing: "open models in enclaves")
+        let browse = nearAIPreset(app)
         XCTAssertTrue(browse.waitForExistence(timeout: 10), "no near.ai preset row on the cloud filter")
         browse.tap()
         let search = app.searchFields["search models"].firstMatch
@@ -851,6 +885,7 @@ final class UseCaseJourneysTests: XCTestCase {
     /// which searches and answers.
     func testAnOfferedSearchKeyIsCheckedAndTheQuestionIsAskedAgain() {
         server.emitToolRound = true
+        server.titleReply = "paris weather"
         let app = ProductE2E.launchLocal(server: server, extraEnv: ["UITEST_BRAVE_ENDPOINT": server.braveEndpoint])
         ProductE2E.typeIntoComposer(app, "what is the weather in paris")
         ProductE2E.send(app)
@@ -862,10 +897,16 @@ final class UseCaseJourneysTests: XCTestCase {
 #endif
         paste.tap()
         // the system's paste consent, when it asks
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let allow = springboard.buttons["Allow Paste"].firstMatch
-        if allow.waitForExistence(timeout: 3) { allow.tap() }
-        XCTAssertTrue(element(app, "brave accepted this key").waitForExistence(timeout: 15), "the pasted key was not checked")
+        // the system's paste consent, in the app or in springboard depending on the OS
+        let consent = NSPredicate(format: "label IN %@", ["Allow Paste", "Allow"])
+        for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+            let allow = owner.buttons.matching(consent).firstMatch
+            if allow.waitForExistence(timeout: 3) { allow.tap(); break }
+        }
+        // the fact, not "brave accepted this key", which is on screen for 1.7 s only
+        let checked = XCTNSPredicateExpectation(predicate: NSPredicate { [server] _, _ in (server?.braveRequests ?? 0) >= 1 }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [checked], timeout: 15), .completed,
+                       "the pasted key was not checked: \(app.debugDescription.prefix(3000))")
         XCTAssertTrue(element(app, server.toolFollowUpReply).waitForExistence(timeout: 30), "the re-asked question was not answered")
         XCTAssertGreaterThanOrEqual(server.braveRequests, 1, "the key was never checked with brave")
         XCTAssertTrue(server.requestBodies.last?.contains("web_search") == true, "the re-ask went out without the search tool")
@@ -975,9 +1016,12 @@ final class UseCaseJourneysTests: XCTestCase {
             XCTAssertTrue(preset.exists, "no \(row) row on the cloud filter")
             preset.tap()
             // the link names the vendor's console ("get xai api key" on grok's form), so it is found, not spelled
-            let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ AND label ENDSWITH[c] %@", "get ", "api key")).firstMatch
+            // a SwiftUI Link, reported as a button or as a link depending on the OS
+            let link = app.descendants(matching: .any).matching(NSPredicate(
+                format: "(elementType == %d OR elementType == %d) AND label BEGINSWITH[c] %@ AND label ENDSWITH[c] %@",
+                XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.link.rawValue, "get ", "api key")).firstMatch
             for _ in 0..<3 where !link.waitForExistence(timeout: 3) { app.swipeUp() }
-            XCTAssertTrue(link.exists, "\(row)'s key form has no get-a-key link")
+            XCTAssertTrue(link.exists, "\(row)'s key form has no get-a-key link: \((app.links.allElementsBoundByIndex + app.buttons.allElementsBoundByIndex).map(\.label).filter { !$0.isEmpty }.prefix(30))")
             link.tap()
             XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "\(row)'s link did not open the browser")
             let at = safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", host, host)).firstMatch
@@ -1005,9 +1049,13 @@ final class UseCaseJourneysTests: XCTestCase {
         let app = ProductE2E.launch(environment: ["UITEST_SEED_NEARAI_MODEL": "z-ai/glm-5.3-flash", "UITEST_SEED_ATTESTATION": state])
         let title = ProductE2E.titleBlock(app)
         XCTAssertTrue(title.waitForExistence(timeout: 15), "\(state): title block missing", file: file, line: line)
-        title.tap()
         let opened = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "who can read this", "end-to-end")).firstMatch
-        XCTAssertTrue(opened.waitForExistence(timeout: 8), "\(state): the title opened no sheet", file: file, line: line)
+        // a tap while the seeded title settles can be dropped: tap again only while no sheet is up
+        for _ in 0..<3 where !opened.exists {
+            title.tap()
+            if opened.waitForExistence(timeout: 8) { break }
+        }
+        XCTAssertTrue(opened.exists, "\(state): the title opened no sheet", file: file, line: line)
         return app
     }
 
@@ -1103,9 +1151,10 @@ final class UseCaseJourneysTests: XCTestCase {
     func testPartOfAnAnswerCanBeSelectedAndCopied() {
         let answer = "Selectable alpha bravo charlie delta echo foxtrot golf hotel india juliet."
         server.replies = [answer]
+        server.titleReply = "phonetic list"   // else the title pill is the answer's first words, and the tap opens trust
         let app = ProductE2E.launchLocal(server: server)
         ProductE2E.sendAndWait(app, "say-the-alphabet")
-        let reply = element(app, "charlie")
+        let reply = app.transcript.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "charlie")).firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 15), "the answer is not in the transcript")
         // by coordinate: Textual's text reports not-hittable to XCUITest. A tap at the start point puts the answer into
         // selection and a second (XCUITest's double tap) takes the word under it, with the Copy · Share… menu — a part,

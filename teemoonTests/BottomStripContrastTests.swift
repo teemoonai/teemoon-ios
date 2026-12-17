@@ -39,7 +39,7 @@ final class BottomStripContrastTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        TrustPresence.shared.count = 0
+        TrustPresence.shared.reset()
         for n in IncidentNotice.all(.shared, now: Date()) where !IncidentSheetSeen.shared.isSeen(n) {
             IncidentSheetSeen.shared.markSeen(n)
             markedSeen.append(IncidentSheetSeen.key(n))
@@ -47,7 +47,7 @@ final class BottomStripContrastTests: XCTestCase {
     }
 
     override func tearDown() {
-        TrustPresence.shared.count = 0
+        TrustPresence.shared.reset()
         for key in markedSeen { UserDefaults.standard.removeObject(forKey: key) }
         markedSeen = []
         super.tearDown()
@@ -178,7 +178,7 @@ final class BottomStripContrastTests: XCTestCase {
         pump(w, 4)
 
         let field = try XCTUnwrap(all(w).first { $0.accessibilityIdentifier == "chat.composer" }, "\(label): no composer")
-        let edge = field.convert(field.bounds, to: w).minY - (theme.poster != nil ? PosterComposerFrame.topInset : 0)
+        let edge = field.convert(field.bounds, to: w).minY
         let transcript = try XCTUnwrap(cv.delegate as? TranscriptViewController, label)
         let band = transcript.chrome.bottom
         let canvas = transcript.view.convert(transcript.view.bounds, to: w)

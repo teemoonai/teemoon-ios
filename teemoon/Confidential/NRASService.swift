@@ -114,16 +114,47 @@ protocol NRASKeySource: Sendable {
 }
 
 actor LiveNRASKeys: NRASKeySource {
-    static let shared = LiveNRASKeys()
+    static let shared = LiveNRASKeys(disk: .app)
     static let url = URL(string: "https://nras.attestation.nvidia.com/.well-known/jwks.json")!
-    private var cached: (data: Data, at: Date)?
+    typealias Fetch = @Sendable (URL) async throws -> (Data, URLResponse)
+    private let fetch: Fetch
+    private let disk: NRASKeysDiskCache?
+    private let clock: AttestationClock
+    private var cached: (data: Data, fetched: AttestationClock.Reading)?
+    private var diskTried = false
 
+    init(fetch: @escaping Fetch = { try await URLSession.shared.data(from: $0) },
+         disk: NRASKeysDiskCache? = nil, clock: AttestationClock = .system) {
+        self.fetch = fetch
+        self.disk = disk
+        self.clock = clock
+    }
+
+    /// Memory, then disk (once per process), then NVIDIA. Both copies keep the 1 h rule on both clocks.
     func jwks(refresh: Bool) async throws -> Data {
-        if !refresh, let cached, Date().timeIntervalSince(cached.at) < 3600 { return cached.data }
-        let (data, response) = try await URLSession.shared.data(from: Self.url)
+        if !refresh {
+            if let cached, Self.usable(cached.fetched, now: clock.read()) { return cached.data }
+            if !diskTried, let kept = disk?.keys() {
+                diskTried = true
+                cached = (kept.data, kept.fetched)
+                return kept.data
+            }
+            diskTried = true
+        }
+        let (data, response) = try await fetch(Self.url)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        cached = (data, Date())
+        let fetched = clock.read()
+        cached = (data, fetched)
+        disk?.store(data, fetched: fetched)
         return data
+    }
+
+    /// The disk rule; with no boot to name on either side, the wall clock alone, as before.
+    static func usable(_ fetched: AttestationClock.Reading, now: AttestationClock.Reading) -> Bool {
+        if fetched.boot == nil, now.boot == nil {
+            return now.wall >= fetched.wall && now.wall - fetched.wall < NRASKeysDiskCache.maxAge
+        }
+        return NRASKeysDiskCache.usable(fetched, now: now)
     }
 }
 

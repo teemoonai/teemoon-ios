@@ -71,26 +71,26 @@ struct EverydayLadder112Tests {
         #expect(TrustVerdict.make(Self.input { $0.isSelfHosted = true }).everydayFoot == nil)
     }
 
-    /// Orange for a COMPROMISABLE review and while an incident warns everyday (an open one always does); a failure stays red.
+    /// Orange for a COMPROMISABLE or LEAKS review; a failure stays red. An incident is no input (the maintainer 2026-12-12,
+    /// backlog #8: "the hack notice is inforrmational"; IncidentInformationalTests).
     @Test func theHeroTintPerState() {
-        #expect(TrustVerdict.heroSeverity(.ok, auditState: .reviewedWithCaveat, incidentEveryday: false) == .advisory, "COMPROMISABLE")
-        #expect(TrustVerdict.heroSeverity(.ok, auditState: .leaks, incidentEveryday: false) == .advisory, "LEAKS")
-        #expect(TrustVerdict.heroSeverity(.ok, auditState: .reviewed, incidentEveryday: true) == .advisory, "an incident in its everyday period")
-        #expect(TrustVerdict.heroSeverity(.ok, auditState: .reviewed, incidentEveryday: false) == .ok, "clean")
-        #expect(TrustVerdict.heroSeverity(.ok, auditState: .incomplete, incidentEveryday: false) == .ok)
-        #expect(TrustVerdict.heroSeverity(.ok, auditState: .reviewed, provenanceUnchecked: true, incidentEveryday: false) == .advisory,
+        #expect(TrustVerdict.heroSeverity(.ok, auditState: .reviewedWithCaveat) == .advisory, "COMPROMISABLE")
+        #expect(TrustVerdict.heroSeverity(.ok, auditState: .leaks) == .advisory, "LEAKS")
+        #expect(TrustVerdict.heroSeverity(.ok, auditState: .reviewed) == .ok, "clean")
+        #expect(TrustVerdict.heroSeverity(.ok, auditState: .incomplete) == .ok)
+        #expect(TrustVerdict.heroSeverity(.ok, auditState: .reviewed, provenanceUnchecked: true) == .advisory,
                 "iOS's unchecked-code rule stays")
-        #expect(TrustVerdict.heroSeverity(.failed, auditState: .reviewedWithCaveat, incidentEveryday: true) == .failed, "a failure stays red")
-        #expect(TrustVerdict.heroSeverity(.neutral, auditState: nil, incidentEveryday: true) == .neutral)
+        #expect(TrustVerdict.heroSeverity(.failed, auditState: .reviewedWithCaveat) == .failed, "a failure stays red")
+        #expect(TrustVerdict.heroSeverity(.neutral, auditState: nil) == .neutral)
     }
 
-    /// An open incident is everyday by construction, so its shield is orange whatever its age.
-    @Test func anOpenIncidentTintsTheHero() {
+    /// An open incident is everyday by construction (its card and filter stay), whatever its age; it no longer tints the
+    /// hero (the maintainer 2026-12-12, backlog #8).
+    @Test func anOpenIncidentIsEverydayWhateverItsAge() {
         let open = AuditIndex.Incident(status: "open", summary: nil, scope: [.init(kind: "provider", id: "nearai")],
                                        window: .init(from: "2026-11-20", to: nil), sources: nil)
         let now = ISO8601DateFormatter().date(from: "2027-06-01T00:00:00Z")!
-        let everyday = IncidentWarning.level(of: open, now: now) == .everyday
-        #expect(TrustVerdict.heroSeverity(.ok, auditState: .reviewed, incidentEveryday: everyday) == .advisory)
+        #expect(IncidentWarning.level(of: open, now: now) == .everyday)
     }
 
     /// Wording go (pm 2026-12-06, "Add it", features/incident-exposure-filter.md): the sealed step names v3 only when the

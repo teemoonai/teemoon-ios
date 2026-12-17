@@ -154,7 +154,7 @@ extension ChatGeneration {
         promptImages: [WireImage] = []
     ) -> (any LanguageModel)? {
         if let makeLanguageModel {
-            return makeLanguageModel(provider, apiKey, priorMessages, teeContext, callbacks)
+            return makeLanguageModel(provider, apiKey, priorMessages, teeContext, callbacks, promptImages)
         }
         if let localModelID = provider.localModelID {
             guard let ref = LocalModelStorage.ref(for: localModelID) else {

@@ -65,14 +65,6 @@ struct MascotClipTests {
         }
         #expect(Set(Themes.all.compactMap(\.jumpCharacter?.asset)).count == Themes.all.count, "one character per theme")
     }
-
-    /// The splash shows only during the reaction: hidden at rest, in the still cue and at the ends.
-    @Test(arguments: [JumpReaction.bounceAndSplash])
-    func aPartShowsOnlyDuringItsReaction(_ kind: JumpReaction) {
-        #expect(JumpReactions.rest(kind).partAlpha == 0 && JumpReactions.cue(kind).partAlpha == 0)
-        #expect(JumpReactions.pose(kind, 0).partAlpha == 0 && JumpReactions.pose(kind, 1).partAlpha == 0)
-        #expect((0...100).contains { JumpReactions.pose(kind, CGFloat($0) / 100).partAlpha > 0.5 })
-    }
 }
 
 #endif

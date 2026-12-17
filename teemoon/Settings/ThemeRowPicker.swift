@@ -2,7 +2,8 @@
 //  ThemeRowPicker.swift
 //  teemoon
 //
-//  The theme row a long press on the jump character opens (the maintainer 2026-12-03, "row", via pm). Every number is the picked
+//  The theme row a long press on the jump character opens (the maintainer 2026-12-03, "row", via pm), or a tap at the end of the
+//  chat, sticky (backlog #13, variant A, pm 2026-12-12). Every number is the picked
 //  mock's (pm/evidence/1.2.0-ui/row-picker/row-picker-v3.html). Plain data and pure motion; ThemeRowView draws it.
 //
 
@@ -136,6 +137,22 @@ struct ThemeRowLayout: Equatable, Sendable {
     /// the row, down to the screen's bottom, follows x.
     func away(_ p: CGPoint) -> Bool {
         p.y < panelMinY - size - Self.awayAbove || p.x < panelMinX || p.x > panelMinX + width
+    }
+
+    /// How far under the panel's edge a touch still lands on the row (a finger aimed at a character's foot).
+    static let slotBelow: CGFloat = 8
+    /// The top of the row's touch band on screen: over a hovered character (hopped, scaled about its foot).
+    private var slotTop: CGFloat { panelMinY - size * ThemeRowMotion.hoverScale - ThemeRowMotion.hop }
+
+    /// Slot `i`'s touch band on screen; VoiceOver's frame for its theme.
+    func slotFrame(_ i: Int) -> CGRect {
+        CGRect(x: panelMinX + step * CGFloat(i), y: slotTop, width: step, height: panelMinY + Self.slotBelow - slotTop)
+    }
+
+    /// The slot a touch at `p` on screen lands on in the open row, or nil (outside the row).
+    func slot(at p: CGPoint) -> Int? {
+        guard p.x >= panelMinX, p.x <= panelMinX + width, p.y >= slotTop, p.y <= panelMinY + Self.slotBelow else { return nil }
+        return nearest(p.x - panelMinX)
     }
 
     var count: Int { characters.count }
@@ -372,6 +389,18 @@ struct ThemeRowPicker: Sendable {
         released = true
         if !closing { close(at: t) }
         return hover == start ? nil : hover
+    }
+
+    /// A tap on slot `n` in a row a tap opened: it becomes the hover and the row closes on it, as a lift there would.
+    /// The index to save, or nil when it is the start (or the row already took its pick).
+    mutating func pick(_ n: Int, at t: TimeInterval) -> Int? {
+        guard !released, !closing, (0..<layout.count).contains(n) else { return nil }
+        if n != hover {
+            crossed += abs(n - hover)
+            setHover(n, at: t)
+            slotChanges += 1
+        }
+        return release(at: t)
     }
 
     /// When the close has ended and the row can go.

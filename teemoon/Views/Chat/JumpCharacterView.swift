@@ -5,6 +5,7 @@
 //  The jump character as drawn (android JumpCharacter.kt at 87be0217; policy in JumpCharacter.swift): ChatView seats it
 //  by its seat, a stander whole on the composer panel's top edge, a peeker half behind the panel. A tap plays the reaction and, while
 //  the chat is scrolled up, takes the jump; a long press opens the theme row (ThemeRowView) and a slide re-themes live.
+//  At the end a tap opens the same row and it stays (ThemeRowCatcher takes the screen's touches until it closes).
 //
 
 #if os(iOS)
@@ -103,7 +104,7 @@ struct JumpCharacterView: View {
         .accessibilityLabel(JumpCharacterAccess.label(jumpAvailable: model.jumpAvailable, theme: settings.appTheme))
         .accessibilityValue(model.jumpAvailable ? settings.appTheme.label : "")
         .modifier(JumpActivation(activates: JumpCharacterAccess.activates(jumpAvailable: model.jumpAvailable)) {
-            model.tap(reduceMotion: reduceMotion)
+            tapCharacter()
         })
         .accessibilityAction(named: Text(verbatim: JumpCharacterAccess.themeActions[0].name)) {
             stepTheme(JumpCharacterAccess.themeActions[0].delta)
@@ -132,11 +133,16 @@ struct JumpCharacterView: View {
                 press = nil
                 switch release {
                 case .tap where below && focusComposer != nil: focusComposer?()
-                case .tap: model.tap(reduceMotion: reduceMotion)
+                case .tap: tapCharacter()
                 case .row: model.releaseRow(now: Date(), switcher: ThemeSwitcher(settings: settings))
                 case .nothing: break
                 }
             }
+    }
+
+    private func tapCharacter() {
+        model.tapCharacter(current: settings.appTheme, character: character, reduceMotion: reduceMotion, now: Date(),
+                           switcher: ThemeSwitcher(settings: settings))
     }
 
     /// A theme action: the neighbour applied, saved and announced.
@@ -175,7 +181,7 @@ struct JumpCharacterArt: View {
                         .opacity(glow.opacity)
                 }
             }
-            // the part grows about the foot (the splash at the coconut's base), turns about its middle
+            // the part grows about the foot, turns about its middle
             .overlay {
                 if let part = character.part {
                     drawing(part).resizable().scaledToFit()
@@ -197,7 +203,7 @@ extension EnvironmentValues {
     @Entry var jumpCharacter: JumpCharacterModel? = nil
 }
 
-/// VoiceOver's activation exists only while the jump is available.
+/// VoiceOver's activation, while `JumpCharacterAccess.activates`.
 private struct JumpActivation: ViewModifier {
     let activates: Bool
     let action: () -> Void
@@ -224,6 +230,66 @@ struct ThemeRowView: View {
                 .accessibilityHidden(true)
                 .accessibilityIdentifier("chat.themeRow")
         }
+    }
+}
+
+/// While a row a tap opened is up (`JumpCharacterModel.stickyRowOpen`) every touch on the screen is the row's, with nothing
+/// drawn: on a slot it picks, anywhere else it only closes the row. Never let one through to the chat under it.
+struct ThemeRowCatcher: View {
+    let model: JumpCharacterModel
+    @Environment(AppSettings.self) private var settings
+    @AccessibilityFocusState private var focus: Int?
+
+    var body: some View {
+        if model.stickyRowOpen, let row = model.row {
+            GeometryReader { proxy in
+                let origin = proxy.frame(in: .global).origin
+                ZStack(alignment: .topLeading) {
+                    // VoiceOver: each theme its own button over its slot
+                    ForEach(0..<row.layout.count, id: \.self) { i in
+                        let f = row.layout.slotFrame(i)
+                        Color.clear
+                            .frame(width: f.width, height: f.height)
+                            .position(x: f.midX - origin.x, y: f.midY - origin.y)
+                            .accessibilityElement()
+                            .accessibilityLabel(Text(verbatim: ThemeRowAccess.labels[i]))
+                            .accessibilityAddTraits(i == row.start ? [.isButton, .isSelected] : [.isButton])
+                            .accessibilityAction { finish { model.pickInRow(i, now: Date(), switcher: switcher) } }
+                            .accessibilityFocused($focus, equals: i)
+                    }
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global).onEnded { value in
+                    finish { model.stickyTouch(at: value.startLocation, now: Date(), switcher: switcher) }
+                })
+            }
+            .ignoresSafeArea()
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape) {
+                finish {
+                    model.closeStickyRow(now: Date(), switcher: switcher)
+                    return .closed
+                }
+            }
+            .accessibilityIdentifier("chat.themeRow.catcher")
+            .onAppear {
+                UIAccessibility.post(notification: .screenChanged, argument: nil)
+                focus = row.start
+            }
+        }
+    }
+
+    private var switcher: ThemeSwitcher { ThemeSwitcher(settings: settings) }
+
+    /// The touch, with the theme's 0.2 s crossfade (the long press's preview); VoiceOver hears the close and the pick.
+    private func finish(_ touch: () -> ThemeRowTouch) {
+        let result = withAnimation(.easeInOut(duration: ThemeRowMotion.themeFade)) { touch() }
+        guard result != .none else { return }
+        var picked: String?
+        if case .picked(let id) = result { picked = id.label }
+        UIAccessibility.post(notification: .screenChanged, argument: picked)
     }
 }
 

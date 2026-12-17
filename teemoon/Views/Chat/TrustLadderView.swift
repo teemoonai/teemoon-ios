@@ -123,9 +123,9 @@ struct TrustLadderView: View {
                         notAttestableView
                     } else {
                         let incidents = self.incidents
-                        hero(incidentEveryday: TrustHero.incidentDemotes(incidents, seen: IncidentSheetSeen.shared.isSeen))
+                        hero()
                         // 3A: an incident in its everyday period is a card above the proof, its summary verbatim.
-                        if rung == .everyday, let notice = incidents.first(where: \.everyday) {
+                        if rung == .everyday, let notice = IncidentCardDismissal.shared.card(incidents) {
                             IncidentCard(notice: notice)
                         }
                         if showsRungPicker { RungPicker(rung: $rung) }

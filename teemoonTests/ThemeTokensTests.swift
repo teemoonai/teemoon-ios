@@ -112,7 +112,6 @@ struct ThemeTokensTests {
         #expect(failing.isEmpty, "under 4.5:1 → \(failing)")
         #expect(theme.accentFill(dark: false).hex == 0xFF7A1A && theme.onAccent(dark: false) == Self.black)
         #expect(theme.onAccent(dark: true) == Self.black, "dark orange's white was 2.61:1")
-        #expect(Themes.blue.onAccent(dark: false) == Self.white)
     }
 
     /// The ready send is accent.fill under the on-accent ink in both modes: black on #FF7A1A (dark's white was 2.61:1).

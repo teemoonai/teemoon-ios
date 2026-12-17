@@ -71,10 +71,11 @@ import Testing
         let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: SealedAnswer(), priorMessages: prior, events: events)
         }
         let vm = ChatViewModel()
+        vm.makeTitleTransport = { _, _, _ in nil }   // the title after a first reply has its own transport: nil sends nothing
         vm.prompt = "private question"
         var thread: ChatThread?
         vm.generate(currentThread: &thread, modelContext: container.mainContext, settings: AppSettings(),
@@ -119,10 +120,11 @@ import Testing
         let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: SealedAnswer(), priorMessages: prior, events: events)
         }
         let vm = ChatViewModel()
+        vm.makeTitleTransport = { _, _, _ in nil }   // the title after a first reply has its own transport: nil sends nothing
         vm.prompt = "private question"
         var thread: ChatThread?
         vm.generate(currentThread: &thread, modelContext: container.mainContext, settings: AppSettings(),

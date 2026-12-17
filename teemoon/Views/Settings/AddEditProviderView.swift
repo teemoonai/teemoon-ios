@@ -186,12 +186,12 @@ struct AddEditProviderView: View {
                     form.model = ref
                     form.autofillPlaceLabel()
                 }))
-            .alert(AddEditProviderModel.KeySaveCopy.uncheckedTitle,
-                   isPresented: Binding(get: { form.keyUncheckedNotice != nil },
-                                        set: { if !$0 { form.keyUncheckedNotice = nil; dismiss() } })) {
+            .alert(form.keySaveNotice?.title ?? "",
+                   isPresented: Binding(get: { form.keySaveNotice != nil },
+                                        set: { if !$0 { form.keySaveNotice = nil; dismiss() } })) {
                 Button("ok", role: .cancel) {}
             } message: {
-                Text(form.keyUncheckedNotice ?? "")
+                Text(form.keySaveNotice?.message ?? "")
             }
             .modifier(ProviderConfirmations(
                 showDeleteConfirm: $form.showDeleteConfirm,
@@ -322,9 +322,9 @@ struct AddEditProviderView: View {
         }
     }
 
-    /// A key it couldn't check saves and says so before the sheet closes.
+    /// A key saved with a caveat (not checked, no credit) says so before the sheet closes.
     private func saveChecked() {
-        Task { if await form.saveChecked(), form.keyUncheckedNotice == nil { dismiss() } }
+        Task { if await form.saveChecked(), form.keySaveNotice == nil { dismiss() } }
     }
 
     /// Split a full endpoint URL string into (scheme, host+path).

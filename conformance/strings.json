@@ -6,9 +6,9 @@
  "generator": "tools/conformance/gen_strings_inventory.py (hand decisions in tools/conformance/strings.in.json)",
  "rule": "One row per user-facing string. id is the shared key (iOS Localizable.xcstrings key, Android strings.xml name with dots as underscores). english is copied byte for byte from the iOS source; {name} marks a placeholder, typed in placeholders (string → %N$@ / %N$s, int → %N$lld / %N$d). plural rows carry plural.arg (the int placeholder the form is chosen by) and plural.forms keyed by CLDR category (zero, one, two, few, many, other); English has one and other, other locales fill whatever categories their CLDR rules use. catalog names the iOS catalog when it is not Localizable.xcstrings (InfoPlist.xcstrings, AppShortcuts.xcstrings). glossary rows are translated only against pm's security glossary. sites and restructure are inventory notes for the implementation phase, not part of the contract the apps test.",
  "counts": {
-  "keys": 1397,
+  "keys": 1384,
   "glossary": 661,
-  "plurals": 25,
+  "plurals": 24,
   "restructure": 83
  },
  "strings": [
@@ -7758,33 +7758,6 @@
    ]
   },
   {
-   "id": "settings.can_fine_print.of",
-   "english": "{sources} sources",
-   "plural": {
-    "arg": "sources",
-    "forms": {
-     "one": "1 source",
-     "other": "{sources} sources"
-    }
-   },
-   "placeholders": [
-    {
-     "name": "sources",
-     "type": "int"
-    },
-    {
-     "name": "append_sources",
-     "type": "int"
-    }
-   ],
-   "glossary": false,
-   "screen": "PosterStyle",
-   "sites": [
-    "Settings/PosterStyle.swift:176"
-   ],
-   "symbol": "CanFinePrint.of"
-  },
-  {
    "id": "settings.chats_settings.after_first_reply_app_asks",
    "english": "after the first reply, the app asks your chosen model for a short title.",
    "glossary": false,
@@ -9047,46 +9020,6 @@
    "symbol": "PlacesKeysHubView.body"
   },
   {
-   "id": "settings.poster_style.chats_saved_phone",
-   "english": "chats are saved on this phone",
-   "glossary": false,
-   "screen": "PosterStyle",
-   "sites": [
-    "Settings/PosterStyle.swift:123"
-   ],
-   "symbol": "PosterStyle"
-  },
-  {
-   "id": "settings.poster_style.empty_title",
-   "english": "new chat",
-   "glossary": false,
-   "screen": "PosterStyle",
-   "sites": [
-    "Settings/PosterStyle.swift:79"
-   ],
-   "symbol": "PosterStyle.emptyTitle"
-  },
-  {
-   "id": "settings.poster_style.no_account_no_analytics",
-   "english": "no account · no analytics",
-   "glossary": false,
-   "screen": "PosterStyle",
-   "sites": [
-    "Settings/PosterStyle.swift:121"
-   ],
-   "symbol": "PosterStyle"
-  },
-  {
-   "id": "settings.poster_style.there_no_teemoon_server",
-   "english": "there is no teemoon server",
-   "glossary": false,
-   "screen": "PosterStyle",
-   "sites": [
-    "Settings/PosterStyle.swift:118"
-   ],
-   "symbol": "PosterStyle"
-  },
-  {
    "id": "settings.provider_confirmations.delete_model",
    "english": "delete model?",
    "glossary": false,
@@ -9855,56 +9788,6 @@
    "symbol": "ThemeID.label"
   },
   {
-   "id": "settings.theme_id.blue",
-   "english": "blue",
-   "glossary": false,
-   "screen": "ThemeEngine",
-   "sites": [
-    "Settings/ThemeEngine.swift:28"
-   ],
-   "symbol": "ThemeID.label"
-  },
-  {
-   "id": "settings.theme_id.boba",
-   "english": "boba",
-   "glossary": false,
-   "screen": "ThemeEngine",
-   "sites": [
-    "Settings/ThemeEngine.swift:41"
-   ],
-   "symbol": "ThemeID.label"
-  },
-  {
-   "id": "settings.theme_id.cloud_sheep",
-   "english": "cloud sheep",
-   "glossary": false,
-   "screen": "ThemeEngine",
-   "sites": [
-    "Settings/ThemeEngine.swift:33"
-   ],
-   "symbol": "ThemeID.label"
-  },
-  {
-   "id": "settings.theme_id.coconut",
-   "english": "coconut can",
-   "glossary": false,
-   "screen": "ThemeEngine",
-   "sites": [
-    "Settings/ThemeEngine.swift:30"
-   ],
-   "symbol": "ThemeID.label"
-  },
-  {
-   "id": "settings.theme_id.little_bao",
-   "english": "little bao",
-   "glossary": false,
-   "screen": "ThemeEngine",
-   "sites": [
-    "Settings/ThemeEngine.swift:34"
-   ],
-   "symbol": "ThemeID.label"
-  },
-  {
    "id": "settings.theme_id.mochi",
    "english": "mochi",
    "glossary": false,
@@ -9915,42 +9798,12 @@
    "symbol": "ThemeID.label"
   },
   {
-   "id": "settings.theme_id.momo",
-   "english": "momo",
-   "glossary": false,
-   "screen": "ThemeEngine",
-   "sites": [
-    "Settings/ThemeEngine.swift:35"
-   ],
-   "symbol": "ThemeID.label"
-  },
-  {
-   "id": "settings.theme_id.mono",
-   "english": "mono",
-   "glossary": false,
-   "screen": "ThemeEngine",
-   "sites": [
-    "Settings/ThemeEngine.swift:29"
-   ],
-   "symbol": "ThemeID.label"
-  },
-  {
    "id": "settings.theme_id.nap_cat",
    "english": "nap cat",
    "glossary": false,
    "screen": "ThemeEngine",
    "sites": [
     "Settings/ThemeEngine.swift:32"
-   ],
-   "symbol": "ThemeID.label"
-  },
-  {
-   "id": "settings.theme_id.onigiri",
-   "english": "onigiri",
-   "glossary": false,
-   "screen": "ThemeEngine",
-   "sites": [
-    "Settings/ThemeEngine.swift:40"
    ],
    "symbol": "ThemeID.label"
   },

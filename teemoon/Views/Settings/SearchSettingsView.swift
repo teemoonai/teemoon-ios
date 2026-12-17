@@ -98,6 +98,8 @@ private struct BuiltInGroundingSection: View {
 
 private struct SearchSetupSections: View {
     @Environment(\.openURL) private var openURL
+    @Environment(ChatGeneration.self) private var llm: ChatGeneration?
+    @Environment(AppSettings.self) private var settings: AppSettings?
     @FocusState private var editingKey: Bool
     /// Which layout is on screen — a SNAPSHOT, not a live read of `key`.
     ///
@@ -288,17 +290,22 @@ private struct SearchSetupSections: View {
         } footer: {
             Text("stored in the keychain on this device — not synced, so a new phone means doing this again. brave sees the search terms, never your conversation.")
         }
-        .onAppear { showsGetKeyPath = key.isEmpty }
+        .onAppear {
+            showsGetKeyPath = key.isEmpty
+            keyCheck.fieldOpened(storedKey: settings?.braveSearchKey ?? key)
+        }
         .onChange(of: key) { keyCheck.keyEdited() }
         .onChange(of: editingKey) { _, focused in
             // CHECK ON RELEASE, never per keystroke — a check per character
             // would spend a real search on every letter of a 40-character key.
-            guard !focused, !key.isEmpty else { return }
+            guard !focused else { return }
             let key = key
+            // Through `llm`: the sheet may close mid-check, and the waiting question's retry awaits this request.
+            let checker = llm?.searchKeyChecker
             Task {
                 // Only a key brave ACCEPTED turns search on by itself; out of
                 // credit is kept but must not light the chip.
-                if await keyCheck.check(key) == .valid { enabled = true }
+                if await keyCheck.fieldReleased(key, using: checker) { enabled = true }
             }
         }
         .onChange(of: editingKey) { _, focused in

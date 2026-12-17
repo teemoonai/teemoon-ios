@@ -61,6 +61,8 @@ final class ChatViewModel {
     private var latestTurn = 0
     /// Chats a title was asked for since launch: one request each, never retried (docs/CHAT_TITLES.md).
     private static var titlesTried: Set<UUID> = []
+    /// Chats whose title fell due while the send was not clear: asked at the next clear complete reply, never before.
+    private static var titlesOwed: Set<UUID> = []
 
     /// Background time for the title request: it runs after the reply's lease ended, so in the background iOS
     /// suspended it mid-request (the maintainer 2026-12-08: -1005 after 284 s). Tests count the calls.
@@ -496,7 +498,7 @@ final class ChatViewModel {
             pendingAsk: hardwareConfirmRequested ? pendingAskKind : nil,
             softButSealed: session.softButSealed, cause: session.e2eeDegradedReason,
             deadlinePassed: session.deadlinePassed, enclaveListFailed: session.enclaveListFailedAsks,
-            keyRejected: session.keyRejectedAsks)
+            keyRejected: session.keyRejectedAsks, readNodeUnreached: session.readNodeUnreachedAsks)
     }
 
     /// "send anyway": the held-back turn first, then a pending retry, else the composer as it is now.
@@ -576,6 +578,58 @@ final class ChatViewModel {
         guard let i = sorted.lastIndex(where: { $0.role == .user }),
               sorted[(i + 1)...].allSatisfy({ $0.role == .assistant }) else { return nil }
         return sorted[i]
+    }
+
+    /// The offer's question to re-ask as the settings sheet closes, or nil. CONSUMES an answered offer.
+    /// Nil unless it is still `thread`'s latest question: retry(from:) deletes everything after it.
+    /// `currentPlace` is the provider retry(from:) would send to; a question asked elsewhere is dropped.
+    func searchRetryMessage(in thread: Thread?, llm: ChatGeneration, currentKey: String?,
+                            currentPlace: Provider?) -> Message? {
+        guard let due = llm.searchKeyRetry.takeDue(currentKey: currentKey, currentPlace: currentPlace),
+              !llm.running, let thread, thread.id == due.threadID,
+              let latest = thread.sortedMessages.last(where: { $0.role == .user }),
+              latest.id == due.userMessageID
+        else { return nil }
+        return latest
+    }
+
+    /// The settings sheet opened: the stored key now is what its close compares against.
+    func settingsOpened(llm: ChatGeneration, settings: AppSettings) {
+        llm.searchKeyVisit.opened(savedKey: settings.savedSearchKey)
+    }
+
+    /// The settings sheet closed. "Paste, done" closes it before Brave answers, so a key not yet
+    /// accepted is checked first (or its running check awaited) — only for the offer's own thread.
+    /// `savedKey` finds that check (default `currentKey`); `turnOn` runs when this close's check is `.valid`.
+    /// Does nothing unless the stored key changed during this visit: no check, no chip, no re-ask.
+    func searchRetryAfterSettings(thread: () -> Thread?, llm: ChatGeneration,
+                                  currentKey: () -> String?,
+                                  currentPlace: () -> Provider?,
+                                  savedKey: (() -> String?)? = nil,
+                                  turnOn: () -> Void = {}) async -> Message? {
+        func saved() -> String? {
+            if let savedKey { return savedKey() }
+            return currentKey()
+        }
+        guard llm.searchKeyVisit.closed(savedKey: saved()) else { return nil }
+        if let pending = llm.searchKeyRetry.pending, thread()?.id == pending.threadID,
+           let key = saved(), llm.searchKeyRetry.acceptedKey != key,
+           await llm.checkSearchKey(key) == .valid, saved() == key {
+            turnOn()
+        }
+        return searchRetryMessage(in: thread(), llm: llm, currentKey: currentKey(), currentPlace: currentPlace())
+    }
+
+    /// ChatView's close. Never find the check through `groundingAPIKey`: it is nil while the chip is off,
+    /// which is exactly when a pasted key is still being checked. The chip is turned on here too, because
+    /// the field's own `enabled = true` may resume after this does.
+    func searchRetryAfterSettings(thread: () -> Thread?, llm: ChatGeneration, settings: AppSettings,
+                                  providers: ProviderStore) async -> Message? {
+        await searchRetryAfterSettings(thread: thread, llm: llm,
+                                       currentKey: { settings.groundingAPIKey },
+                                       currentPlace: { providers.activeProvider },
+                                       savedKey: { settings.savedSearchKey },
+                                       turnOn: { settings.braveGroundingEnabled = true })
     }
 
     func retry(
@@ -771,6 +825,22 @@ final class ChatViewModel {
             llm.scrollToBottomToken += 1
             return
         }
+        // Keep ahead of the gate: a retry deletes the reply it replaces once the gate passes (RetryKeepsImagesTests).
+        let asked = turnQuestion ?? thread.sortedMessages.last { $0.role == .user }
+        if let refusal = ChatGeneration.imageRefusal(count: asked.map { ImageAttachment.images(of: $0).count } ?? 0,
+                                                     seesImages: provider.modelSeesImages, onDeviceMax: nil) {
+            llm.output = ""
+            llm.lastError = LLMError(
+                source: .provider(name: provider.name), userMessage: refusal,
+                httpStatus: nil, url: nil, requestHeaders: nil, requestBodyJSON: nil,
+                messageHistory: nil, responseBody: nil, underlyingError: nil
+            )
+            llm.lastErrorThreadID = thread.id
+            session.abandonTurn(for: place, reason: refusal)
+            refuseGate(g, in: thread, context: modelContext)
+            llm.scrollToBottomToken += 1
+            return
+        }
 
         let teeContext = await session.prepareTurn(for: place)
         llm.gateEndedAt = Date()
@@ -911,7 +981,13 @@ final class ChatViewModel {
                 let sources = GroundingSource.citedOrAll(in: reply.content, grounding: llm.groundingSources)
                 reply.sourcesJSON = GroundingSource.encodedJSON(sources)
                 // The first moment the turn's web-search request can be tied to the reply it produced.
-                llm.attachPendingOffer(to: reply.id)
+                llm.attachPendingOffer(
+                    to: reply.id,
+                    question: Self.question(answeredBy: reply, in: thread)
+                        .map {
+                            PendingSearchRetry(threadID: thread.id, userMessageID: $0.id, askedOf: provider)
+                        }
+                )
                 ChatSearchService.shared.didWrite(reply)
             }
             do { try modelContext.save() } catch { logger.error("Failed to save the reply: \(error)") }
@@ -939,12 +1015,12 @@ final class ChatViewModel {
         }
     }
 
-    /// Completed assistant replies with text; a row from before V3 (no status) is complete.
-    static func completedReplies(in thread: Thread) -> Int {
+    /// Completed assistant replies with text, oldest first; a row from before V3 (no status) is complete.
+    static func completedReplies(in thread: Thread) -> [Message] {
         thread.sortedMessages.filter {
             $0.role == .assistant && ($0.statusRaw == nil || $0.statusRaw == ReplyStatus.complete.rawValue)
                 && !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }.count
+        }
     }
 
     /// Failures are silent: no error card, no `lastError`, no retry. The chat keeps `ThreadListTitle`'s rule.
@@ -955,23 +1031,30 @@ final class ChatViewModel {
         // 1.2.0 (the maintainer 2026-12-10): no generated title on the device; the shared LiteRT engine paid for it in turns or
         // memory (ChatTitleRequestTests.anOnDeviceChatAsksNoTitle). The chat keeps its first-words title.
         guard !provider.isLocal else { return }
+        let completed = Self.completedReplies(in: thread)
         let state = ChatTitleTrigger.State(
-            turnEnd: Self.titleTurnEnd(ended), completedReplies: Self.completedReplies(in: thread),
+            turnEnd: Self.titleTurnEnd(ended), completedReplies: completed.count,
             storedTitle: thread.title, source: thread.titleSource, settingOn: settings.generatedTitlesEnabled,
-            sendClear: sendClear, triedThisLaunch: Self.titlesTried.contains(thread.id))
+            sendClear: sendClear, triedThisLaunch: Self.titlesTried.contains(thread.id),
+            owed: Self.titlesOwed.contains(thread.id))
+        if ChatTitleTrigger.shouldOwe(state) { Self.titlesOwed.insert(thread.id); return }
         guard ChatTitleTrigger.shouldRequest(state) else { return }
-        Self.titlesTried.insert(thread.id)
         // Re-read now: never weaker than the turn's path (an attested model goes sealed or not at all), never an ask.
-        guard session.ownsTurn(place), session.sendPolicy == .allow, !session.sendPending else { return }
+        // A failed check sends nothing and owes the title; it must never fall back to a weaker path.
+        guard session.ownsTurn(place), session.sendPolicy == .allow, !session.sendPending else {
+            Self.titlesOwed.insert(thread.id); return
+        }
         var tee: TEEContext?
         if provider.capabilities.contains(.attestation) {
-            guard let fresh = session.currentTEEContext(), fresh.e2eePeer != nil else { return }
+            guard let fresh = session.currentTEEContext(), fresh.e2eePeer != nil else { Self.titlesOwed.insert(thread.id); return }
             tee = fresh
         }
+        Self.titlesTried.insert(thread.id)
+        Self.titlesOwed.remove(thread.id)
         let make = makeTitleTransport ?? { ChatTitleRequest.liveTransport(provider: $0, apiKey: $1, teeContext: $2) }
         guard let transport = make(provider, apiKey, tee) else { return }
         let firstUserText = thread.sortedMessages.first { $0.role == .user }?.content ?? ""
-        let firstReply = reply.content
+        let firstReply = completed.first?.content ?? reply.content
         let threadID = thread.id
         let replyID = reply.id
         let sealed = tee?.e2eePeer != nil

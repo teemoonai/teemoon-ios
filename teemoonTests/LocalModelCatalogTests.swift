@@ -45,39 +45,12 @@ struct LocalModelCatalogTests {
     /// pre-download memory warning and the pre-load gate, so a wrong figure
     /// tells a user a model fits when it does not.
     ///
-    /// Hits the API, so it skips offline rather than failing — a missing network
-    /// is not a broken catalog.
-    @Test func everyModelNamesABundleThatExistsAtItsDeclaredSize() async throws {
+    /// Checked against Hugging Face's own answer for the pinned revision, committed as a fixture
+    /// (tools/refresh_hf_fixture.sh writes it). No fixture for a pinned revision is a failure, never a skip.
+    @Test func everyModelNamesABundleThatExistsAtItsDeclaredSize() {
         for model in LocalModelCatalog.all {
-            let url = URL(string:
-                "https://huggingface.co/api/models/\(model.id)/revision/\(model.revision)?blobs=true")!
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 20
-            let data: Data
-            do {
-                (data, _) = try await URLSession.shared.data(for: request)
-            } catch {
-                print("[catalog] skipping \(model.id) — network unavailable")
-                continue
-            }
-            guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let siblings = json["siblings"] as? [[String: Any]] else { continue }
-
-            guard let entry = siblings.first(where: { ($0["rfilename"] as? String) == model.fileName }) else {
-                let available = siblings.compactMap { $0["rfilename"] as? String }
-                    .filter { $0.hasSuffix(".litertlm") }
-                Issue.record("""
-                    \(model.id) names "\(model.fileName)", which is not in the repo at \
-                    revision \(model.revision). Bundles that ARE there: \
-                    \(available.isEmpty ? ["none"] : available)
-                    """)
-                continue
-            }
-
-            guard let bytes = entry["size"] as? Int, bytes > 0 else { continue }
-            let actualMB = bytes / (1024 * 1024)
-            #expect(abs(actualMB - model.sizeMB) < max(100, actualMB / 10),
-                    "\(model.id): catalog says \(model.sizeMB) MB, the bundle is \(actualMB) MB")
+            guard let files = Self.committedHubFiles(of: model) else { continue }
+            Self.checkBundleAndSize(of: model, in: files)
         }
     }
 
@@ -88,34 +61,112 @@ struct LocalModelCatalogTests {
     /// stale digest against a live revision rejects every download as
     /// corruption, which looks exactly like a network problem and would be
     /// debugged as one.
-    @Test func pinnedChecksumsMatchTheirPinnedRevision() async throws {
+    @Test func pinnedChecksumsMatchTheirPinnedRevision() {
         for model in LocalModelCatalog.all {
-            let url = URL(string:
-                "https://huggingface.co/api/models/\(model.id)/revision/\(model.revision)?blobs=true")!
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 20
-            let data: Data
-            do {
-                (data, _) = try await URLSession.shared.data(for: request)
-            } catch {
-                print("[catalog] skipping checksum check for \(model.id) — network unavailable")
-                continue
-            }
-            guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let siblings = json["siblings"] as? [[String: Any]],
-                  let entry = siblings.first(where: { ($0["rfilename"] as? String) == model.fileName }),
-                  let lfs = entry["lfs"] as? [String: Any],
-                  let upstream = lfs["sha256"] as? String else {
-                Issue.record("\(model.id): no LFS sha256 for \(model.fileName) at \(model.revision)")
-                continue
-            }
-            #expect(upstream.caseInsensitiveCompare(model.sha256) == .orderedSame,
-                    """
-                    \(model.id): pinned checksum does not match the revision it is pinned to. \
-                    Catalog says \(model.sha256), HuggingFace says \(upstream). Every download \
-                    will be rejected as corrupt until these agree.
-                    """)
+            guard let files = Self.committedHubFiles(of: model) else { continue }
+            Self.checkChecksum(of: model, in: files)
         }
+    }
+
+    /// The same two checks against what Hugging Face answers today: a pinned revision's files never change, so this
+    /// only fails if the repo was removed or the fixture was not what Hugging Face served.
+    @Test(.enabled(if: liveKeysAllowed, "asks huggingface.co: TEEMOON_LIVE=1 tools/live_smoke.sh runs it"))
+    func huggingFaceStillServesWhatTheCatalogPins() async {
+        for model in LocalModelCatalog.all {
+            guard let files = await Self.liveHubFiles(of: model) else { continue }
+            Self.checkBundleAndSize(of: model, in: files)
+            Self.checkChecksum(of: model, in: files)
+        }
+    }
+
+    /// Hugging Face's own list of a repo's files at one revision; `blobs=true` adds each file's size and LFS digest.
+    static func hubURL(for model: LocalModel) -> URL {
+        URL(string: "https://huggingface.co/api/models/\(model.id)/revision/\(model.revision)?blobs=true")!
+    }
+
+    /// Named by repo and revision, so a new pin has no fixture until tools/refresh_hf_fixture.sh fetches one.
+    static func fixtureName(for model: LocalModel) -> String {
+        "hf_model_\(model.id.replacingOccurrences(of: "/", with: "__"))_\(model.revision).json"
+    }
+
+    /// The `siblings` of Hugging Face's answer for this revision, or nil with a failure recorded when it is not that.
+    static func hubFiles(in answer: Data, of model: LocalModel) -> [[String: Any]]? {
+        guard let json = try? JSONSerialization.jsonObject(with: answer) as? [String: Any],
+              let siblings = json["siblings"] as? [[String: Any]] else {
+            Issue.record("\(model.id): no file list for revision \(model.revision), so its pins went unchecked")
+            return nil
+        }
+        guard (json["sha"] as? String) == model.revision else {
+            Issue.record("\(model.id): the answer is for revision \(json["sha"] as? String ?? "?"), not the pinned \(model.revision)")
+            return nil
+        }
+        return siblings
+    }
+
+    static func committedHubFiles(of model: LocalModel) -> [[String: Any]]? {
+        let name = fixtureName(for: model)
+        guard let answer = try? TestFixture.data(name) else {
+            Issue.record("""
+                fixture missing: run tools/refresh_hf_fixture.sh (\(model.id) is pinned to \(model.revision); \
+                no teemoonTests/Fixtures/\(name))
+                """)
+            return nil
+        }
+        return hubFiles(in: answer, of: model)
+    }
+
+    /// Asked now. Only a TEEMOON_LIVE=1 run may call this: anywhere else NoLiveNetGuard refuses it and fails the test.
+    static func liveHubFiles(of model: LocalModel) async -> [[String: Any]]? {
+        var request = URLRequest(url: hubURL(for: model))
+        request.timeoutInterval = 20
+        print("LIVE-REQUEST huggingface.co \(model.id)")  // counted by tools/live_smoke.sh
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            guard status == 200 else {
+                Issue.record("\(model.id): Hugging Face answered HTTP \(status), so its pins went unchecked")
+                return nil
+            }
+            return hubFiles(in: data, of: model)
+        } catch {
+            Issue.record("\(model.id): Hugging Face was not reached, so its pins went unchecked (\(error.localizedDescription))")
+            return nil
+        }
+    }
+
+    static func checkBundleAndSize(of model: LocalModel, in siblings: [[String: Any]]) {
+        guard let entry = siblings.first(where: { ($0["rfilename"] as? String) == model.fileName }) else {
+            let available = siblings.compactMap { $0["rfilename"] as? String }
+                .filter { $0.hasSuffix(".litertlm") }
+            Issue.record("""
+                \(model.id) names "\(model.fileName)", which is not in the repo at \
+                revision \(model.revision). Bundles that ARE there: \
+                \(available.isEmpty ? ["none"] : available)
+                """)
+            return
+        }
+        guard let bytes = entry["size"] as? Int, bytes > 0 else {
+            Issue.record("\(model.id): no size for \(model.fileName) at \(model.revision), so the declared size went unchecked")
+            return
+        }
+        let actualMB = bytes / (1024 * 1024)
+        #expect(abs(actualMB - model.sizeMB) < max(100, actualMB / 10),
+                "\(model.id): catalog says \(model.sizeMB) MB, the bundle is \(actualMB) MB")
+    }
+
+    static func checkChecksum(of model: LocalModel, in siblings: [[String: Any]]) {
+        guard let entry = siblings.first(where: { ($0["rfilename"] as? String) == model.fileName }),
+              let lfs = entry["lfs"] as? [String: Any],
+              let upstream = lfs["sha256"] as? String else {
+            Issue.record("\(model.id): no LFS sha256 for \(model.fileName) at \(model.revision)")
+            return
+        }
+        #expect(upstream.caseInsensitiveCompare(model.sha256) == .orderedSame,
+                """
+                \(model.id): pinned checksum does not match the revision it is pinned to. \
+                Catalog says \(model.sha256), HuggingFace says \(upstream). Every download \
+                will be rejected as corrupt until these agree.
+                """)
     }
 
     /// The hash itself must be right, and must not need the file in memory.

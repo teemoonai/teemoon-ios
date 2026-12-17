@@ -35,7 +35,7 @@ enum DesignTokensKit {
     static let fixtureClass = "designtokens"
     static var kitVersion: String { ConformanceVectors.kitVersion(for: fixtureClass) }
     /// The committed kit's sha256. A change to tokens.json moves this and `kitVersionByClass["designtokens"]` together.
-    static let sha256 = "8cb8eb0213ffb990e3bed556240dffd3ee741573de5ff167731de6f7c84a990b"
+    static let sha256 = "78724595c96c4d119a55e3cce2e21a7e69f58586fe13c15e8f060ec131534e03"
     static let path = "design/tokens.json"
 
     struct Role {
@@ -128,47 +128,9 @@ enum DesignTokensKit {
         return .object(["id": .string("\(f)"), "postScriptName": .string(f.rawValue)])
     }
 
-    /// The title axis: a poster's banner, else the sticker or plain lettering (a palette `titleCycle` is word-art on a
-    /// plain title).
-    static func titleStyle(_ t: ThemeTokens) -> String {
-        if t.poster != nil { return "banner" }
-        return t.title == .sticker ? "sticker" : "plain"
-    }
-
-    /// The reply axis iOS draws: a poster sets the lead line and the enlarged numbers.
-    static func replies(_ t: ThemeTokens) -> [String] { t.poster == nil ? [] : ["lead", "numbers"] }
-
-    static func ink(_ i: PosterInk) -> DesignJSON { .object(["fill": colour(i.fill), "ink": colour(i.ink)]) }
-
-    static func banner(_ b: BannerInk) -> DesignJSON {
-        .object(["fill": colour(b.fill), "ink": colour(b.ink), "frame": b.frame.map(colour) ?? .null])
-    }
-
-    /// A poster's own block inks (android BlockInks); a theme without a poster writes null and derives them
-    /// (rules.blocksDerived, `derivedBlocks`).
-    static func blocks(_ t: ThemeTokens, dark: Bool) -> DesignJSON {
-        guard let p = t.poster else { return .null }
-        let g = p.ground(dark: dark)
-        return .object([
-            "frame": colour(p.frame), "outline": colour(p.heroOutline),
-            "title": ink(p.title), "providerCell": ink(p.providerCell), "captionCell": ink(p.captionCell), "dateCell": ink(p.dateCell),
-            "stamp": ink(p.stamp),
-            "panels": .array(p.panels.map { panel in
-                .object(["fill": colour(panel.fill), "ink": colour(panel.ink), "ink2": colour(panel.ink2), "link": colour(panel.link),
-                         "lead": colour(panel.lead), "leadOutline": panel.leadOutline.map(colour) ?? .null,
-                         "number": colour(panel.number), "finePrint": ink(panel.finePrint)])
-            }),
-            "sticker": ink(PosterInk(fill: p.userSticker.fill, ink: p.userSticker.ink)), "stickerShadow": colour(p.userSticker.shadow),
-            "leftColumn": ink(p.leftColumn), "rightColumn": ink(p.rightColumn),
-            "hero": ink(p.hero), "heroShadow": colour(p.heroShadow),
-            "faceProvider": ink(p.faceProvider), "faceCaption": ink(p.faceCaption), "faceGround": .array(p.faceGround.map(colour)),
-            "faceClaims": .array(p.faceClaims.map { ink($0.ink) }),
-            "composer": colour(p.composerGround), "chip": colour(p.control.fill),
-            "headings": .array(p.headings.map(banner)), "sections": .array(p.sections.map(banner)),
-            "marker": colour(g.marker), "markerNumber": ink(p.markerNumber), "quoteBar": colour(p.quoteBar), "code": ink(p.code),
-            "lead": colour(g.lead),
-        ])
-    }
+    /// The title axis iOS draws: the sticker or plain lettering (a palette `titleCycle` is word-art on a plain title). iOS
+    /// draws no banner since the poster engine went (kit 0.3.0).
+    static func titleStyle(_ t: ThemeTokens) -> String { t.title == .sticker ? "sticker" : "plain" }
 
     /// The character's own size: a mascot's, or a character sized off the 40 pt object (the B3 moon's 76).
     static func slotted(_ t: ThemeTokens) -> ThemeMascot? {
@@ -201,29 +163,28 @@ enum DesignTokensKit {
                      "glow": c.glow.map { g in .object(["colour": colour(g.color), "blur": .number(Double(g.blur)), "opacity": .number(g.opacity)]) } ?? .null,
                      "mascotSlots": slotted(t).map { m in .object(["peek": .number(Double(m.peek)), "empty": .number(Double(m.peek))]) } ?? .null])
         } ?? .null
-        let block: DesignJSON = t.poster.map { p in
-            .object(["id": .string("\(p.font)"), "postScriptName": .string(p.font.rawValue), "weight": .number(Double(p.font.weight))])
-        } ?? .null
-        let wordArt = !t.light.titleCycle.isEmpty && t.poster == nil
+        // iOS has no poster layout (kit 0.3.0): every theme is plain, round and unflat, with no block font, blocks, lead
+        // or hero; the keys stay for the axes android reads.
+        let wordArt = !t.light.titleCycle.isEmpty
         var record: [String: DesignJSON] = [
             "name": .string(t.id.label),
             "order": .number(Double(order)),
             "identity": colour(t.identity),
-            "light": .object(["color": colours(t.light, dark: false), "blocks": blocks(t, dark: false)]),
-            "dark": .object(["color": colours(t.dark, dark: true), "blocks": blocks(t, dark: true)]),
-            "typography": .object(["display": font(t.type.display), "body": font(t.type.body), "block": block]),
+            "light": .object(["color": colours(t.light, dark: false), "blocks": .null]),
+            "dark": .object(["color": colours(t.dark, dark: true), "blocks": .null]),
+            "typography": .object(["display": font(t.type.display), "body": font(t.type.body), "block": .null]),
             "shape": .object([
                 "radius": .object(["bubble": .number(Double(t.shape.bubbleRadius)), "panel": .number(Double(t.shape.panelRadius))]),
                 "outlineWidth": .number(Double(t.shape.outlineWidth)),
                 "bubbleStyle": .string("\(t.shape.bubble)"),
                 "sendShape": .string("\(t.shape.send)"),
-                "corners": .string(t.poster == nil ? "round" : "square"),
-                "flat": .bool(t.poster != nil),
+                "corners": .string("round"),
+                "flat": .bool(false),
             ]),
-            "layout": .string(t.poster == nil ? "plain" : "poster"),
+            "layout": .string("plain"),
             "title": .object(["style": .string(titleStyle(t)), "wordArtPlace": wordArt ? .string("chat") : .null]),
-            "replies": .array(replies(t).map(DesignJSON.string)),
-            "hero": t.poster.map { .object(["full": .string($0.art), "peek": .string($0.artPeek)]) } ?? .null,
+            "replies": .array([]),
+            "hero": .null,
             "background": background,
             "character": character,
         ]
@@ -322,26 +283,6 @@ enum DesignTokensKit {
         "panels[*].ink/fill", "panels[*].ink2/fill", "panels[*].link/fill", "panels[*].lead/fill", "panels[*].number/fill",
         "panels[*].finePrint", "lead/ground", "marker/ground",
     ]
-
-    /// The poster's sizes and approved copy (PosterStyle, CanTitleLayout, CanTitleFit, CanHero).
-    static func poster(_ p: PosterStyle) -> DesignJSON {
-        func n(_ v: CGFloat) -> DesignJSON { .number(Double(v)) }
-        return .object([
-            "frame": n(p.frameWidth),
-            "title": .object(["maxSp": n(p.titleMax), "minSp": n(p.titleMin), "maxLines": .number(Double(CanTitleFit.maxLines))]),
-            "numberScale": n(p.numberScale), "leadScale": n(p.leadScale),
-            "sticker": .object(["tilt": .number(p.userSticker.tilt), "shadow": n(p.userSticker.shadowSize)]),
-            "column": n(p.columnWidth),
-            "stamp": .object(["size": n(CanTitleLayout.stamp), "min": n(CanTitleLayout.stampMin), "textSp": n(CanTitleLayout.stampText),
-                              "tilt": .number(p.stampTilt)]),
-            "captionSp": n(CanTitleLayout.captionText),
-            "face": .object(["heroMaxSp": n(CanHero.maxSize), "heroFloorSp": n(CanHero.minSize), "artMin": n(CanHero.artMinGround)]),
-            "peek": .object(["max": n(CanTitleLayout.peekMax), "besideStamp": n(CanTitleLayout.peekBesideStamp)]),
-            // the maintainer's final wording, pm 2026-11-30 (PosterStyle.can names what establishes each line).
-            "copy": .object(["sideLine": .string(p.sideLine), "faceClaims": .array(p.faceClaims.map { .string($0.text) }),
-                             "stampWord": .string(p.stampWord), "hero": .string(CanHero.word)]),
-        ])
-    }
 
     /// contrast.capsuleInk (kit 0.2.5; pm's 0.2.1 proposal, android CapsuleInk): the derived ink wherever it differs from
     /// the tone, with the tone's ratio before and the ink's after on each of the kit's cards.
@@ -451,7 +392,6 @@ enum DesignTokensKit {
                 "mascot": .object(["peekFraction": .number(Double(MascotPlacement.peek)), "minBand": .number(Double(MascotPlacement.minBand)), "minSize": .number(Double(MascotPlacement.minimum)), "end": .number(Double(MascotPlacement.end)),
                                    "bob": .number(Double(MascotMotion.bob)), "bobPeriod": .number(MascotMotion.period)]),
                 "migrationAchromaticChroma": .number(ThemeMigration.achromatic),
-                "poster": poster(PosterStyle.can),
             ]),
             "order": .array(Self.themes.map { .string($0.id.rawValue) }),
             "themes": .object(themes),
@@ -669,19 +609,13 @@ struct DesignTokensKitTests {
             #expect(shape["bubbleStyle"] as? String == (t.shape.bubble == .outline ? "outline" : "fill"))
             #expect(shape["sendShape"] as? String == (t.shape.send == .ringed ? "ringed" : "disc"))
             let title = try #require((j["title"] as? [String: Any])?["style"] as? String)
-            #expect(title == (t.poster != nil ? "banner" : t.title == .sticker ? "sticker" : "plain"), "\(id).title.style")
-            #expect(j["layout"] as? String == (t.poster != nil ? "poster" : "plain"), "\(id).layout")
-            #expect(j["replies"] as? [String] == (t.poster != nil ? ["lead", "numbers"] : []), "\(id).replies")
-            #expect(shape["corners"] as? String == (t.poster != nil ? "square" : "round"), "\(id).shape.corners")
-            #expect(shape["flat"] as? Bool == (t.poster != nil), "\(id).shape.flat")
-            let block = type["block"] as? [String: Any]
-            #expect(block?["postScriptName"] as? String == t.poster?.font.rawValue, "\(id).typography.block")
-            #expect(block?["weight"] as? Int == t.poster?.font.weight, "\(id).typography.block.weight")
-            // The hero is the poster's art: the coconut can's pin-up (pm 2026-12-01, option a; themes-1.1.md:455).
-            if let p = t.poster {
-                let hero = try #require(j["hero"] as? [String: Any])
-                #expect(hero["full"] as? String == p.art && hero["peek"] as? String == p.artPeek)
-            } else { #expect(j["hero"] is NSNull, "\(id).hero") }
+            #expect(title == (t.title == .sticker ? "sticker" : "plain"), "\(id).title.style")
+            #expect(j["layout"] as? String == "plain", "\(id).layout")
+            #expect(j["replies"] as? [String] == [], "\(id).replies")
+            #expect(shape["corners"] as? String == "round", "\(id).shape.corners")
+            #expect(shape["flat"] as? Bool == false, "\(id).shape.flat")
+            #expect(type["block"] is NSNull, "\(id).typography.block")
+            #expect(j["hero"] is NSNull, "\(id).hero")
             let bg = try #require(j["background"] as? [String: Any])
             let layer = (t.background?.kind == .art ? bg["art"] : bg["pattern"]) as? [String: Any]
             #expect((t.background?.kind == .art ? bg["pattern"] : bg["art"]) is NSNull, "\(id).background: one layer only")
@@ -713,38 +647,9 @@ struct DesignTokensKitTests {
                 #expect(slots["peek"] as? Double == Double(m.peek) && slots["empty"] as? Double == Double(m.peek), "\(id).character.mascotSlots")
             } else { #expect(ch["mascotSlots"] is NSNull, "\(id).character.mascotSlots") }
             for mode in ["light", "dark"] {
-                let blocks = (j[mode] as? [String: Any])?["blocks"]
-                if let p = t.poster {
-                    let jb = try #require(blocks as? [String: Any])
-                    let g = p.ground(dark: mode == "dark")
-                    check(jb["lead"], g.lead, "\(id).\(mode).blocks.lead")
-                    check(jb["marker"], g.marker, "\(id).\(mode).blocks.marker")
-                    check((jb["title"] as? [String: Any])?["fill"], p.title.fill, "\(id).\(mode).blocks.title.fill")
-                    check((jb["hero"] as? [String: Any])?["ink"], p.hero.ink, "\(id).\(mode).blocks.hero.ink")
-                    #expect((jb["panels"] as? [Any])?.count == p.panels.count && (jb["headings"] as? [Any])?.count == p.headings.count)
-                } else { #expect(blocks is NSNull, "\(id).\(mode).blocks: null derives them") }
+                #expect((j[mode] as? [String: Any])?["blocks"] is NSNull, "\(id).\(mode).blocks: null derives them")
             }
         }
-    }
-
-    /// engine.poster is PosterStyle.can's sizes, and its copy is the maintainer's approved wording (pm 2026-11-30), verbatim.
-    @Test(.enabled(if: TestFixture.sourceTreeAvailable()))
-    func thePosterEngineIsPosterStyles() throws {
-        let engine = try #require(try Self.kit()["engine"] as? [String: Any])
-        let p = try #require(engine["poster"] as? [String: Any])
-        let can = PosterStyle.can
-        #expect(p["frame"] as? Double == Double(can.frameWidth))
-        #expect(p["numberScale"] as? Double == Double(can.numberScale) && p["leadScale"] as? Double == Double(can.leadScale))
-        #expect(p["column"] as? Double == Double(can.columnWidth))
-        #expect((p["title"] as? [String: Any])?["maxSp"] as? Double == 30 && (p["title"] as? [String: Any])?["minSp"] as? Double == 20)
-        #expect((p["stamp"] as? [String: Any])?["size"] as? Double == 58 && (p["stamp"] as? [String: Any])?["tilt"] as? Double == -12)
-        #expect((p["face"] as? [String: Any])?["artMin"] as? Double == Double(CanHero.artMinGround))
-        let copy = try #require(p["copy"] as? [String: Any])
-        #expect(copy["sideLine"] as? String == "there is no teemoon server")
-        #expect(copy["faceClaims"] as? [String] == ["no account · no analytics", "chats are saved on this phone"])
-        #expect(copy["stampWord"] as? String == "sealed")
-        #expect(copy["hero"] as? String == "teemoon")
-        #expect(copy["sideLine"] as? String == can.sideLine && copy["faceClaims"] as? [String] == can.faceClaims.map(\.text))
     }
 
     /// 0.2.0's rules: the axis rules join, decor names every decor axis, and the hero's three conditions are written.
@@ -768,7 +673,7 @@ struct DesignTokensKitTests {
     @Test func everyThemeIsInTheKit() {
         #expect(DesignTokensKit.pendingThemes.isEmpty && DesignTokensKit.pendingKit.isEmpty)
         #expect(DesignTokensKit.themes.map(\.id) == Themes.all.map(\.id))
-        #expect(DesignTokensKit.themes.count == 15)
+        #expect(DesignTokensKit.themes.count == 7)
     }
 
     /// A ColorTokens property added without a kit role fails here (onAccentOverride is published resolved, as onAccent).
@@ -783,13 +688,13 @@ struct DesignTokensKitTests {
         #expect(DesignTokensKit.pendingKit.isSubset(of: stored), "a pending-kit role is not a ColorTokens property")
     }
 
-    /// The kit's own pairs, measured on the JSON alone: ThemeContrastTests' 1571 over the fifteen themes plus the block
+    /// The kit's own pairs, measured on the JSON alone: ThemeContrastTests' pairs over the seven themes plus the block
     /// pairs, every one at its floor but the listed gap.
     @Test(.enabled(if: TestFixture.sourceTreeAvailable()))
     func theKitsContrastPairsHoldOnTheJSON() throws {
         let kit = try Self.kit()
         let measured = try DesignTokensKit.measure(kit)
-        #expect(measured.count == 2620, "pairs over the fifteen themes, block and sheet-control pairs included")
+        #expect(measured.count == 1221, "pairs over the seven themes, block and sheet-control pairs included")
         #expect((kit["contrast"] as? [String: Any])?["pairCount"] as? Int == measured.count)
         let known = Set(DesignTokensKit.knownBelow.map { "\($0.theme) \($0.mode): \($0.fg) on \($0.bg)" })
         let under = measured.filter { $0.ratio < $0.floor && !known.contains($0.key) }
@@ -807,16 +712,17 @@ struct DesignTokensKitTests {
         #expect(Data(SHA256.hash(data: try Self.committed())).hexString == DesignTokensKit.sha256)
     }
 
-    /// kit 0.2.2 (0.2.3 hides cloud sheep): a hidden theme's record says `"hidden": true`; a shown one has no key (absent = shown).
+    /// kit 0.3.0: the hidden themes are deleted, so the kit holds exactly the shown ones, none marked `"hidden"` (absent =
+    /// shown, kit 0.2.2); a removed id lives only as a `themeMigration.hidden` row.
     @Test(.enabled(if: TestFixture.sourceTreeAvailable()))
-    func aHiddenThemeIsMarkedAndAShownOneHasNoKey() throws {
-        let themes = try #require(try Self.kit()["themes"] as? [String: [String: Any]])
-        let hidden = Set(["blue", "mono", "coconutCan", "cloudSheep", "littleBao", "momo", "onigiri", "boba"])
-        for (id, t) in themes {
-            if hidden.contains(id) { #expect(t["hidden"] as? Bool == true, "\(id) is hidden") }
-            else { #expect(t["hidden"] == nil, "\(id) is shown: no key") }
-        }
-        #expect(Set(themes.keys).subtracting(ThemeID.shown.map(\.rawValue)) == hidden)
+    func theKitHoldsOnlyTheShownThemes() throws {
+        let kit = try Self.kit()
+        let themes = try #require(kit["themes"] as? [String: [String: Any]])
+        for (id, t) in themes { #expect(t["hidden"] == nil, "\(id) is shown: no key") }
+        #expect(Set(themes.keys) == Set(ThemeID.shown.map(\.rawValue)))
+        #expect(kit["order"] as? [String] == ThemeID.shown.map(\.rawValue))
+        let removed = try #require((kit["themeMigration"] as? [String: Any])?["hidden"] as? [String: String])
+        #expect(Set(removed.keys).isDisjoint(with: themes.keys))
     }
 
     /// kit 0.2.2: `themeMigration` is ThemeMigration's tables, closed: every target is a theme in the kit and shown (no
@@ -836,7 +742,7 @@ struct DesignTokensKitTests {
             #expect(target["hidden"] == nil, "\(from) → \(to) is shown")
         }
         for (id, t) in themes where t["hidden"] as? Bool == true { #expect(hidden[id] != nil, "hidden \(id) has a row") }
-        #expect(kit["kitVersion"] as? String == "0.2.8")
+        #expect(kit["kitVersion"] as? String == "0.3.0")
     }
 
     /// kit 0.2.5: contrast.capsuleInk holds on the JSON alone: every theme × mode × tone, its ink (resolved, else the

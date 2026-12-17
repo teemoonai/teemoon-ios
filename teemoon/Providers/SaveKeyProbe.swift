@@ -9,8 +9,27 @@ import Foundation
 
 enum SaveKeyProbe {
 
-    /// What one save-time check of the key said. Only `.rejected` refuses the save.
-    enum Verdict: Equatable { case accepted, rejected, unchecked }
+    /// What one save-time check of the key said. Only `.rejected` refuses the save; `.noCredit` (402) saves.
+    enum Verdict: Equatable { case accepted, noCredit, rejected, unchecked }
+
+    /// Presets no free request can check (NVIDIA /models is 200 to any key; Brave Answers' only check is a paid
+    /// search): the save sends nothing and says the key was not checked.
+    static func hasNoFreeCheck(endpoint: String) -> Bool {
+        [Provider.nvidia, Provider.braveAnswers].contains {
+            Provider.presetMatchKey($0.endpoint) == Provider.presetMatchKey(endpoint)
+        }
+    }
+
+    /// A DEBUG `--uitesting` launch accepts the UI journeys' fake keys with no request. Shipping builds never do.
+    static func acceptsUITestKey(_ key: String,
+                                 arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        #if DEBUG
+        let key = key.trimmingCharacters(in: .whitespaces)
+        return arguments.contains("--uitesting") && (key.hasPrefix("uitest-") || key.hasPrefix("sk-uitest-"))
+        #else
+        return false
+        #endif
+    }
 
     /// The request for this setup, or nil when no check can say a key is wrong (save as before, no notice).
     /// Never point near.ai at /models or add an NVIDIA check: both answer 200 to any key (probed 2026-11-26).
@@ -48,10 +67,12 @@ enum SaveKeyProbe {
         return c.url!
     }
 
-    /// 401/403 and xAI's 400 "incorrect api key" reject; 2xx and 402 accept; anything else says nothing about the key.
+    /// 401/403 and xAI's 400 "incorrect api key" reject; 2xx accepts; 402 is a real key with no credit; anything
+    /// else says nothing about the key.
     static func verdict(status: Int, body: Data) -> Verdict {
         switch EndpointModelCatalog.failureKind(forStatus: status, body: body, sentKey: true) {
-        case nil, .paymentRequired?: .accepted
+        case nil: .accepted
+        case .paymentRequired?: .noCredit
         case .unauthorized?: .rejected
         default: .unchecked
         }

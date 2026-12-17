@@ -33,7 +33,7 @@ import Testing
         store.addProvider(provider)
         store.currentProviderID = provider.id.uuidString
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: Cached(), priorMessages: prior, events: events)
         }
         // A stale origin from an earlier retry must not survive into the next send.
@@ -74,7 +74,7 @@ import Testing
         store.addProvider(provider)
         store.currentProviderID = provider.id.uuidString
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: Uncached(), priorMessages: prior, events: events)
         }
         let vm = ChatViewModel()

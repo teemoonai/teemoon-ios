@@ -108,11 +108,23 @@ enum ChatTitleTrigger {
         /// The send policy would send without asking or blocking.
         var sendClear: Bool
         var triedThisLaunch: Bool
+        /// The thread's first reply completed this launch while the send was not clear: its title is still owed.
+        var owed: Bool = false
     }
 
     static func shouldRequest(_ s: State) -> Bool {
-        s.turnEnd == .complete && s.completedReplies == 1 && ChatTitleWrite.effectiveSource(title: s.storedTitle, source: s.source) == nil
-            && !hasText(s.storedTitle) && s.settingOn && s.sendClear && !s.triedThisLaunch
+        due(s) && s.sendClear
+    }
+
+    /// Due but the send is not clear: owe the title to the next complete reply that is. Never sends anything itself.
+    static func shouldOwe(_ s: State) -> Bool {
+        due(s) && !s.sendClear
+    }
+
+    private static func due(_ s: State) -> Bool {
+        s.turnEnd == .complete && (s.completedReplies == 1 || s.owed)
+            && ChatTitleWrite.effectiveSource(title: s.storedTitle, source: s.source) == nil
+            && !hasText(s.storedTitle) && s.settingOn && !s.triedThisLaunch
     }
 
     static func hasText(_ t: String?) -> Bool { !(t ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

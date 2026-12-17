@@ -4,7 +4,7 @@
 //
 //  The 1.2.0 theme engine, ported from android ThemeEngineTest at a72975c9 (the maintainer, pm 2026-11-29: "Lets include themes
 //  in 1.2"): the default theme IS today's look, value for value; a saved 1.1.x tint migrates to the nearest theme through
-//  a UserDefaults key only (no SwiftData); the coconut can's word-art; the mascot's place and motion.
+//  a UserDefaults key only (no SwiftData); word-art; the mascot's place and motion.
 //
 
 import Foundation
@@ -67,17 +67,13 @@ struct ThemeEngineTests {
         #expect(Themes.mochi.shape.outlineWidth == 2 && Themes.mochi.shape.bubble == .outline && Themes.mochi.shape.send == .ringed)
     }
 
-    /// Card order: pm's set as listed (themes-1.1.md, 2026-11-29), less butter tin (the maintainer, pm themes-1.1.md:492,
-    /// 2026-12-01: "Get rid of cookie theme"), then the eight cute themes of round 2 in the kit 0.2.0 proposal's order
-    /// (the maintainer 2026-12-01, "Add to 1.2.0", themes-1.1.md:475). The store build compiles only the shown ones (:504), so the
-    /// order is checked over whichever this build defines.
+    /// Card order: pm's set as listed (themes-1.1.md, 2026-11-29), then the round-2 cute themes in the kit 0.2.0
+    /// proposal's order (the maintainer 2026-12-01, "Add to 1.2.0", themes-1.1.md:475), less every removed theme (:492, :504;
+    /// backlog #1 item 11, 2026-12-09). Every build compiles exactly these.
     @Test func theCardsAreInPmsOrder() {
-        let order = ["teemoon", "blue", "mono", "coconutCan", "mochi", "napCat", "cloudSheep",
-                     "littleBao", "momo", "pond", "slowSloth", "axolotl", "shiba", "onigiri", "boba"]
-        let here = Set(ThemeID.allCases.map(\.rawValue))
-        #expect(Themes.all.map(\.id.rawValue) == order.filter(here.contains))
-        #expect(Themes.all.count == ThemeID.allCases.count)
-        #expect(here.isSubset(of: Set(order)))
+        let order = ["teemoon", "mochi", "napCat", "pond", "slowSloth", "axolotl", "shiba"]
+        #expect(Themes.all.map(\.id.rawValue) == order)
+        #expect(ThemeID.allCases.map(\.rawValue) == order)
     }
 
     // MARK: - the tint → theme migration (red-first: a 1.1.x tint must not reset to the default; the tables themselves
@@ -125,7 +121,8 @@ struct ThemeEngineTests {
 
     // MARK: - word-art
 
-    /// The coconut can's word-art: one colour per character in order, spaces skipped, so the cycle runs on across words.
+    /// Word-art: one colour per character in order, spaces skipped, so the cycle runs on across words. No shipping theme
+    /// sets a cycle.
     @Test func wordArtCyclesPerCharacterAndSkipsSpaces() {
         let (r, y, b, w) = (LiftRGB(hex: 0xFF0000), LiftRGB(hex: 0xFFFF00), LiftRGB(hex: 0x0000FF), LiftRGB(hex: 0xFFFFFF))
         let runs = WordArt.colours("glm 5.1", cycle: [r, y, b, w])
@@ -133,16 +130,16 @@ struct ThemeEngineTests {
         #expect(runs[0...2].map(\.colour) == [r, y, b])
         #expect(runs[3].colour == nil)   // the space
         #expect(runs[4...6].map(\.colour) == [w, r, y])
-        #expect(Themes.coconutCan.dark.titleCycle.count == 4)
-        #expect(Themes.all.filter { $0.id != .coconutCan }.allSatisfy { $0.light.titleCycle.isEmpty && $0.dark.titleCycle.isEmpty })
+        #expect(Themes.all.allSatisfy { $0.light.titleCycle.isEmpty && $0.dark.titleCycle.isEmpty })
     }
 
     /// Only the chat's own title takes word-art (the maintainer, pm 2026-11-29: "Add word-art title"); never on a trust surface.
     @Test func onlyTheChatTitleTakesWordArt() {
-        let c = Themes.coconutCan
-        // the poster's title is one colour, so the can draws no word-art anywhere
-        #expect(WordArt.cycle(c, dark: false, place: .chat).isEmpty)
-        #expect(WordArt.cycle(c, dark: true, place: .chat).isEmpty)
+        var c = Themes.mochi
+        c.light.titleCycle = [LiftRGB(hex: 0xB00010), LiftRGB(hex: 0x1D4ED8)]
+        c.dark.titleCycle = [LiftRGB(hex: 0xFFE100), LiftRGB(hex: 0x5B8CFF)]
+        #expect(WordArt.cycle(c, dark: false, place: .chat) == c.light.titleCycle)
+        #expect(WordArt.cycle(c, dark: true, place: .chat) == c.dark.titleCycle)
         for place in [TitlePlace.settings, .appearance, .chatsList, .trust] {
             #expect(WordArt.cycle(c, dark: false, place: place).isEmpty, "\(place)")
             #expect(WordArt.cycle(c, dark: true, place: place).isEmpty, "\(place)")
@@ -157,7 +154,7 @@ struct ThemeEngineTests {
     @Test func theMascotHasOneSizeAndReservesWhatShows() {
         let m = Themes.mochi.mascot!
         #expect(MascotPlacement.size(m) == 62)
-        #expect(MascotPlacement.reserve(62, .object("JumpMoon", .tipAndDrop)) == 62)
+        #expect(MascotPlacement.reserve(62, ThemeMascot(asset: "JumpMoon", reaction: .tipAndDrop, seat: .stand)) == 62)
         #expect(abs(MascotPlacement.reserve(62, m) - (m.ink.lowerBound + 0.78 * (m.ink.upperBound - m.ink.lowerBound)) * 62) < 1e-9)
     }
 

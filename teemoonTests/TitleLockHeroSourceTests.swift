@@ -19,6 +19,9 @@ struct TitleLockHeroSourceTests {
         let args = try #require(call.components(separatedBy: "\n        )").first)
         #expect(args.contains("heroSeverity: TrustHero.severity(confidentialSession"),
                 "the title lock reads TrustHero.severity, the trust page hero's severity")
+        // the maintainer 2026-12-12 (backlog #8): the near.ai incident is informational; it reaches neither the lock nor the hero
+        // (this replaced audit 1.2.0 mutant 11's pin, `incidentEveryday: incidentOrange`).
+        #expect(!args.lowercased().contains("incident"), "the title block takes no incident input")
         #expect(source.components(separatedBy: "E2EETitleBlock(").count == 2, "one title block call site in ChatView")
     }
 }

@@ -49,6 +49,7 @@ final class ThemesPostClipUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        try CaptureRig.skipUnlessAsked()
         try XCTSkipUnless(ProcessInfo.processInfo.environment["SIMULATOR_UDID"] != nil, "simulator only")
         server = try EmbeddedFakeSSEServer(lines: 1, delay: 0.006)
         server.replies = [Self.openerReply, Self.reply]

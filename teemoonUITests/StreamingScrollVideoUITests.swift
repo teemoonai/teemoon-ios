@@ -38,7 +38,7 @@ final class StreamingScrollVideoUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.transcript.waitForExistence(timeout: 20))
 
-        let composer = app.textViews["chat.composer"]
+        let composer = app.composer
         XCTAssertTrue(composer.waitForExistence(timeout: 20))
         composer.tap()
         composer.typeText("go")

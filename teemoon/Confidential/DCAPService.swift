@@ -111,7 +111,7 @@ struct DCAPService {
     // IntelPCSCollateralProvider caches the shareable per-FMSPC collateral
     // itself, so a record's gateway/model/GPU quotes cost one PCS round trip
     // while each still verifies against its own PCK chain.
-    init(collateral: CollateralProvider = IntelPCSCollateralProvider()) {
+    init(collateral: CollateralProvider = IntelPCSCollateralProvider(disk: .app)) {
         self.verifier = DCAPVerifier(collateral: collateral)
     }
 

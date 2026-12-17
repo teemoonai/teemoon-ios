@@ -138,8 +138,6 @@ struct TranscriptRowChrome: ViewModifier {
             .environment(providerStore)
             // A hosted row reads Reduce Motion from its own context; without this its \.themeMotion is never reduced.
             .modifier(ThemeMotionScope())
-            // a hosted row is its own world, so the poster is handed in here
-            .environment(\.posterStyle, Themes.of(settings.appTheme).poster)
             .chatTextualStyles()
             .blockingRemoteTranscriptAttachments()
     }
@@ -176,8 +174,6 @@ struct ConversationView: View {
     /// See `ChatFadeBand` — this edge has been got wrong three ways and the
     /// reasoning lives there, with tests.
     var fadeBand = ChatFadeBand(chipTop: 16, chipBottom: 60, insetHeight: 132)
-    /// A poster's title block bottom in the window (ChatChrome.topInset); 0: the transcript measures the bar's.
-    var posterTitleBottom: CGFloat = 0
     @Environment(ExposureWatch.self) private var exposureWatch: ExposureWatch?
     /// D1: where the exposure rule sits; re-read when the messages or the incidents change.
     @State private var exposureDivider: ExposureFilter.Divider?
@@ -294,7 +290,7 @@ struct ConversationView: View {
         Haptics.play()
         settings.braveSearchKey = key
         settings.braveGroundingEnabled = true
-        llm.offerByMessageID.removeValue(forKey: message.id)
+        llm.offerAnsweredInCard(messageID: message.id, inThread: threadID)
         guard let idx = messages.firstIndex(where: { $0.id == message.id }),
               let userMessage = messages[..<idx].last(where: { $0.role == .user })
         else { return }
@@ -510,7 +506,7 @@ struct ConversationView: View {
                         // term to catch up on, and no animation to restart — so
                         // the text rises at exactly the rate the model produces
                         // it, which is what was asked for.
-                        StreamingMessageView(replyIndex: CanPanelIndex.streaming(messages, superseded: llm.superseding.replyIDs))
+                        StreamingMessageView()
                         .padding()
                         // LAYOUT BALLAST at the hand-off. Unmounting the
                         // instant generation ends collapses contentH by the
@@ -873,7 +869,7 @@ struct ConversationView: View {
             isGenerating: isGenerating,
             interrupted: llm.scrollInterrupted,
             volatileItems: volatileItems(shape),
-            chrome: ChatChrome(topInset: posterTitleBottom, bottom: fadeBand),
+            chrome: ChatChrome(bottom: fadeBand),
             streamingContent: isGenerating ? AnyView(streamingRow) : nil,
             tailCard: tailCard?.view,
             tailCardKey: tailCard?.key,
@@ -1082,7 +1078,7 @@ struct ConversationView: View {
     /// subview of the scroll view rather than as a cell — see
     /// `TranscriptSection` for why that distinction is the whole ball game.
     private var streamingRow: some View {
-        StreamingMessageView(replyIndex: CanPanelIndex.streaming(messages, superseded: llm.superseding.replyIDs))
+        StreamingMessageView()
             .transcriptRowPadding()
             .modifier(rowChrome)
     }
@@ -1111,8 +1107,7 @@ struct ConversationView: View {
                             && !llm.superseding.replyIDs.contains(message.id),
                         onRetry: showRetry ? { onRetry?(message) } : retryQuestion.map { question in { onRetry?(question) } },
                         onThinkHarder: thinkHarderAction(for: message),
-                        thinkHarderAvailable: thinkHarderAvailable,
-                        replyIndex: messages.prefix(while: { $0.id != message.id }).filter { $0.role == .assistant }.count)
+                        thinkHarderAvailable: thinkHarderAvailable)
                 .transcriptRowPadding()
                 .modifier(SupersededReplyDimming(messageID: message.id))
         }

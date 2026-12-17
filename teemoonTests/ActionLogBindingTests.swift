@@ -593,7 +593,8 @@ struct RunningManagerUnreviewedTests {
         let group = EnclaveGroup(id: "model", role: "model enclave", primary: true, binding: "", mrConfig: nil,
                                  quoteVerified: true, images: [row])
         func state(_ seat: ActionLogReading.ComposeManagerSeat?) -> EverydayAuditState? {
-            ModelNodeAudit.state(groups: [group], hasAttestation: true, composeManager: seat, audit: audit).state
+            ModelNodeAudit.state(groups: [group], hasAttestation: true, trace: .pending, composeManager: seat, host: nil,
+                                 audit: audit).state
         }
         #expect(state(nil) == .reviewed, "precondition")
         #expect(state(.init(declared: d, running: d)) == .reviewed, "the running build has its own review")

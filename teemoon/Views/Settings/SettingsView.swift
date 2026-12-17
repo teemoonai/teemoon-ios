@@ -107,6 +107,8 @@ struct SettingsView: View {
                 } header: {
                     Text("app")
                         .listSectionHeader()
+                } footer: {
+                    SettingsVersionLine()
                 }
 
             }
@@ -160,6 +162,48 @@ struct SettingsView: View {
         .environment(\.theme, Themes.of(settings.appTheme))
         #endif
         .appTextSize(settings.appFontSize)
+    }
+}
+
+/// The last line of Settings: `AppVersionLine.current`, long-press to copy. Format and dev detection stay in AppVersionLine.
+private struct SettingsVersionLine: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.themeMotion) private var motion
+    @State private var copied = false
+    private let line = AppVersionLine.current
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(line)
+            if copied {
+                Image(systemName: "checkmark")
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(theme.color(\.ink2))
+        .frame(maxWidth: .infinity, alignment: .center)
+        .multilineTextAlignment(.center)
+        .padding(.top, 24)
+        .contentShape(Rectangle())
+        .onLongPressGesture {
+            #if os(iOS) || os(visionOS)
+            UIPasteboard.general.string = line
+            #elseif os(macOS)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(line, forType: .string)
+            #endif
+            Haptics.play()
+            withAnimation(motion.swap.animation) { copied = true }
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                await MainActor.run { withAnimation(motion.swap.animation) { copied = false } }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(line)
+        .accessibilityHint("long-press to copy")
+        .accessibilityIdentifier("settings.versionLine")
     }
 }
 

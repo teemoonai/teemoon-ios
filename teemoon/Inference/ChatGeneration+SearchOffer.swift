@@ -15,17 +15,40 @@ extension ChatGeneration {
     /// Hands the turn's pending query to the assistant message that resulted
     /// from it. Called once the message exists, which is the first moment the
     /// two can be connected.
-    func attachPendingOffer(to messageID: UUID) {
+    /// `question` is the user message the reply answers; it becomes the one Settings may re-ask.
+    func attachPendingOffer(to messageID: UUID, question: PendingSearchRetry? = nil) {
         guard let query = unconfiguredSearchQuery else { return }
         offerByMessageID[messageID] = query
         unconfiguredSearchQuery = nil
         unconfiguredSearchThreadID = nil
+        if let question {
+            searchKeyRetry.offerRaised(question)
+        }
+    }
+
+    /// Every Settings key check goes through here, so a `.valid` answer is recorded whoever awaits it.
+    func checkSearchKey(_ key: String) async -> BraveWebSearchTool.KeyCheck {
+        let result = await searchKeyCheck.check(key)
+        if result == .valid { searchKeyRetry.keyAccepted(key) }
+        return result
+    }
+
+    /// `checkSearchKey` as the settings field's `BraveKeyCheckRun` takes it.
+    var searchKeyChecker: BraveKeyCheckRun.Checker {
+        { [self] key in await self.checkSearchKey(key) }
+    }
+
+    /// The card's own key field took over: it re-asks itself, so Settings must not.
+    func offerAnsweredInCard(messageID: UUID, inThread threadID: UUID) {
+        offerByMessageID.removeValue(forKey: messageID)
+        searchKeyRetry.offerSettled(inThread: threadID)
     }
 
     /// Declines for the whole thread: clears any cards already showing in it
     /// and marks it so later turns neither offer again nor pay for the schema.
     func declineOffer(inThread threadID: UUID, messageIDs: [UUID]) {
         declinedOfferThreadIDs.insert(threadID)
+        searchKeyRetry.offerSettled(inThread: threadID)
         for id in messageIDs { offerByMessageID.removeValue(forKey: id) }
         unconfiguredSearchQuery = nil
         unconfiguredSearchThreadID = nil
@@ -56,6 +79,8 @@ extension ChatGeneration {
     ///
     /// ON DEVICE the model pays for the schema in prefill, so (the maintainer, 2026-10-28): a key with the web chip off
     /// sends nothing, and keyless sends `WebSearchOfferTool`, the offer trigger with `query` only.
+    ///
+    /// Offline + keyless sends nothing and raises no card: never pitch a paid setup to a turn with no network.
     func makeGroundingTools(
         provider: Provider,
         groundingAPIKey: String?,
@@ -67,7 +92,7 @@ extension ChatGeneration {
         let keyless = (groundingAPIKey ?? "").isEmpty
         guard !provider.capabilities.contains(.builtInGrounding),
               provider.modelSupportsTools,
-              !(keyless && offerDeclined),
+              !(keyless && (offerDeclined || !isNetworkSatisfied())),
               !(provider.isLocal && searchTurnedOff)
         else { return [] }
         let token = turnToken
@@ -76,7 +101,7 @@ extension ChatGeneration {
                 guard self?.turnToken == token else { return }   // a stopped turn's search offer
                 // FIRST query only. A model that asks twice wanted the web
                 // once; two cards for one turn reads as a malfunction.
-                guard let self, self.unconfiguredSearchQuery == nil else { return }
+                guard let self, self.unconfiguredSearchQuery == nil, self.isNetworkSatisfied() else { return }
                 self.unconfiguredSearchQuery = query
                 self.unconfiguredSearchThreadID = threadID
             }

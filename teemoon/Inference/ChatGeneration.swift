@@ -116,31 +116,21 @@ final class ChatGeneration {
     /// is what runs, not a second copy of the loop.
     @ObservationIgnored
     var makeLanguageModel: ((
-        Provider, String, [WireMessage], TEEContext?, StreamCallbacks
+        Provider, String, [WireMessage], TEEContext?, StreamCallbacks, [WireImage]
     ) -> any LanguageModel)?
 
-    /// The question that was waiting on web search when the user tapped
-    /// "set it up" — chosen-path frame 6, "re-run the pending question on
-    /// success".
-    ///
-    /// Not polish. Without it, finishing setup strands the user in the ONE
-    /// thread that cannot use what they just configured: the refusal from
-    /// before the key existed is still in the history, and the model copies it
-    /// instead of calling the tool. Measured on device — a fresh thread with
-    /// the same key searches fine, the poisoned one never does.
-    ///
-    /// `ChatViewModel.retry(from:)` is the right instrument because it DELETES
-    /// everything after the user's message, so the refusal goes with it. Re-
-    /// asking without deleting would just poison the new turn too.
-    struct PendingSearchRetry: Equatable {
-        let threadID: UUID
-        let userMessageID: UUID
-    }
-    var pendingSearchRetry: PendingSearchRetry?
+    /// The offer's question, re-asked once a key added in Settings is still in effect on return.
+    var searchKeyRetry = SearchKeyRetry()
+    @ObservationIgnored
+    var searchKeyVisit = SearchKeyVisit()
+    @ObservationIgnored
+    var searchKeyCheck = SearchKeyCheck()
 
     /// Threads where the offer was declined. Suppresses the card AND stops
     /// attaching the keyless tool at all — see `makeGroundingTools`.
     var declinedOfferThreadIDs: Set<UUID> = []
+    /// Whether the device has a network path. Tests replace it; never read `NetworkPathObserver` directly here.
+    @ObservationIgnored var isNetworkSatisfied: @MainActor () -> Bool = { NetworkPathObserver.shared.isSatisfied }
 
     var scrollInterrupted: Bool = false
     var scrollToBottomToken: Int = 0

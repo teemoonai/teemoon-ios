@@ -43,7 +43,7 @@ final class ModelSwitchAttestationUITests: XCTestCase {
         //    to edit since places & keys; the where sheet is the door a user takes)
         ProductE2E.whereChip(app).tap()
         app.buttons["cloud"].firstMatch.tap()
-        let browse = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "open models in enclaves")).firstMatch
+        let browse = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ AND identifier != %@", "near.ai,", "chat.whereChip")).firstMatch
         for _ in 0..<3 where !browse.waitForExistence(timeout: 3) { app.swipeUp() }
         XCTAssertTrue(browse.exists, "no near.ai row to browse from")
         browse.tap()
@@ -212,14 +212,12 @@ final class ModelSwitchAttestationUITests: XCTestCase {
 
         // Haystack = every rendered label (image rows can be buttons/other, so
         // scan the whole accessibility tree, not just staticTexts).
-        func haystack() -> String {
-            let texts = app.staticTexts.allElementsBoundByIndex.map { $0.label }
-            return (texts.joined(separator: "\n") + "\n" + app.debugDescription).lowercased()
-        }
+        func haystack() -> String { Self.haystack(app) }
         // Scroll the sheet so every image row is realized into the tree.
         var seen = haystack()
         takeShot(app, name: "qwen38-0-top")
-        for i in 1...8 {
+        let scrollEnds = Date().addingTimeInterval(Self.scrollBudget)
+        for i in 1...8 where Date() < scrollEnds {
             app.swipeUp(velocity: .slow); sleep(1)
             seen += "\n" + haystack()
             takeShot(app, name: "qwen38-\(i)")
@@ -244,6 +242,13 @@ final class ModelSwitchAttestationUITests: XCTestCase {
         XCTAssertNil(other, "the Qwen3.8 sheet names another model of the fleet — \(other ?? ""): …\(context)…")
     }
 
+    /// One tree read: `debugDescription` carries every label. Never read `allElementsBoundByIndex` labels one by one
+    /// here (about 1.2 s each on the expert sheet; the Qwen3.6 run stalled past 65 min).
+    static func haystack(_ app: XCUIApplication) -> String { app.debugDescription.lowercased() }
+
+    /// The scroll-and-harvest loop stops here, whatever row it reached; the asserts then judge what was seen.
+    static let scrollBudget: TimeInterval = 120
+
     /// Counterpart to the Qwen3.8 test: Qwen 3.6 is SGLang-served on the SAME
     /// combined node as Gemma (vLLM) and DeepSeek. The sheet must still show the
     /// sglang engine and must NOT surface the co-located Gemma vLLM image.
@@ -266,30 +271,29 @@ final class ModelSwitchAttestationUITests: XCTestCase {
         if expert.waitForExistence(timeout: 5) { expert.tap() }
         sleep(3)
 
-        func haystack() -> String {
-            let texts = app.staticTexts.allElementsBoundByIndex.map { $0.label }
-            return (texts.joined(separator: "\n") + "\n" + app.debugDescription).lowercased()
-        }
-        var seen = haystack()
+        // The engine row only: an image name (no spaces) naming vllm or sglang. The sheet's prose — a fable miniaudit
+        // link's summary names other fleet models legitimately — is not the engine row.
+        let engineRow = app.staticTexts.matching(NSPredicate(
+            format: "(label CONTAINS[c] 'vllm' OR label CONTAINS[c] 'sglang') AND NOT (label CONTAINS ' ')"))
+        func engines() -> [String] { engineRow.allElementsBoundByIndex.map { $0.label.lowercased() } }
+        var seen = Set(engines())
         takeShot(app, name: "qwen-0-top")
-        for i in 1...8 {
+        let scrollEnds = Date().addingTimeInterval(Self.scrollBudget)
+        for i in 1...8 where Date() < scrollEnds {
             app.swipeUp(velocity: .slow); sleep(1)
-            seen += "\n" + haystack()
+            seen.formUnion(engines())
             takeShot(app, name: "qwen-\(i)")
         }
         let tree = XCTAttachment(string: app.debugDescription)
         tree.name = "ACCESSIBILITY-TREE"; tree.lifetime = .keepAlways; add(tree)
 
-        // The name is history: the 27B this was written for ran sglang beside a co-located Gemma vLLM, and the bug was
-        // the sheet showing Gemma's engine. Both left near.ai (2026-10); the 35B-A3B that replaced them is served by
-        // vLLM itself — the signed recipe's "handles your message" names vllm/vllm-openai as what runs the model — so
-        // "vllm" is now the truthful answer, and the check is the one the 3.8 case makes: an engine is named, and
-        // nothing above the fleet-wide recipe names another model.
-        XCTAssertTrue(seen.contains("vllm") || seen.contains("sglang"),
-                      "the Qwen3.6 sheet shows no serving engine (tree:\n\(seen))")
-        let scoped = seen.components(separatedBy: "the running recipe").first ?? seen
-        let other = ["glm", "qwen3.8", "27b"].first { scoped.contains($0) }
-        XCTAssertNil(other, "the Qwen3.6 sheet names another fleet model (\(other ?? "")) above the recipe (tree:\n\(scoped))")
+        // The name is history: the 27B ran sglang beside a co-located Gemma vLLM, and the bug was the sheet showing
+        // Gemma's engine. The 35B-A3B that replaced them is served by vLLM itself, so either engine is truthful; the
+        // engine row must not name another fleet model.
+        XCTAssertFalse(seen.isEmpty, "the Qwen3.6 sheet shows no serving engine row (see ACCESSIBILITY-TREE)")
+        // Not "27b": an image row's digest is hex and can contain it.
+        let other = seen.first { row in ["glm", "qwen3.8", "gemma"].contains { row.contains($0) } }
+        XCTAssertNil(other, "the Qwen3.6 engine row names another fleet model: \(other ?? "") (rows: \(seen.sorted()))")
     }
 
     /// Capture-only: GLM-5.1 runs a `:local` in-enclave build patched from a

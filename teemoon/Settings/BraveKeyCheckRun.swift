@@ -34,14 +34,33 @@ final class BraveKeyCheckRun {
     }
 
     /// Brave's answer for `key`, or nil when an edit or a later check overtook it.
-    func check(_ key: String) async -> BraveWebSearchTool.KeyCheck? {
+    /// `checker` replaces the init's for this call (Settings passes `ChatGeneration.searchKeyChecker`).
+    func check(_ key: String, using checker: Checker? = nil) async -> BraveWebSearchTool.KeyCheck? {
         run += 1
         let mine = run
         checking = true
-        let verdict = await checker(key)
+        let verdict = await (checker ?? self.checker)(key)
         guard mine == run else { return nil }
         checking = false
         result = verdict
         return verdict
+    }
+
+    /// The key the field's visit already holds. Only the visit's first call counts: rows re-appear on scroll.
+    @ObservationIgnored private var heldKey: String?
+
+    func fieldOpened(storedKey: String) {
+        guard heldKey == nil else { return }
+        heldKey = storedKey.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The field gave up focus. True only when Brave accepted a key this release changed; the caller turns
+    /// search on for nothing else. Never check a key equal to the held one: search switched off stays off.
+    func fieldReleased(_ text: String, using checker: Checker? = nil) async -> Bool {
+        let key = text.trimmingCharacters(in: .whitespaces)
+        guard key != heldKey else { return false }
+        heldKey = key
+        guard !text.isEmpty else { return false }
+        return await check(text, using: checker) == .valid
     }
 }

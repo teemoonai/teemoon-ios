@@ -1,6 +1,6 @@
 {
   "fixtureClass" : "chattitles",
-  "kitVersion" : "0.1.0",
+  "kitVersion" : "0.2.0",
   "sourceOfTruth" : "teemoon-ios",
   "vectors" : {
     "prompt" : {
@@ -39,7 +39,7 @@
     "rules" : {
       "prompt" : "messages: [{system: prompt.system}, {user: firstUserText trimmed (\"[image]\" when empty), cut to prompt.cut characters, + prompt.separator + the first reply's answer with <think> removed, cut to prompt.cut characters}]. max_tokens prompt.maxTokens. No tools, no images, no user system prompt.",
       "sanitise" : "1) Drop <think>…</think>; a reply with no answer after it is no title (reasoning never becomes the title). 2) The first non-empty line, trimmed. 3) Drop a leading \"chat title:\", \"title:\" or \"subject:\" (any case), then leading #, -, *, > and spaces. 4) Trim surrounding \" ' “ ” ‘ ’ 「 」 « » ` * _ and whitespace. 5) Remove every scalar with the Unicode Emoji property above U+00FF, emoji modifiers, U+FE00–FE0F, U+200D and U+20E3. 6) Collapse whitespace to one space; drop trailing . ! ? : ; , … and spaces; trim step 4's set again. 7) Lowercase. 8) If it has no space and is longer than 60 characters: no title. 9) With spaces: the first 6 words; without: the first 20 characters. Then at most 60 characters: words up to the first that would pass 60. 10) No letter or digit, or exactly title / untitled / new chat / chat / image: no title.",
-      "trigger" : "Request a title only when the turn ended complete, it is the thread's first completed reply, the thread has no stored title text and no source (a title with no source reads as imported), the setting is on, the send policy would send without asking or blocking, and no title was tried for this thread since launch.",
+      "trigger" : "Request a title only when the turn ended complete, it is the thread's first completed reply or its title is owed, the thread has no stored title text and no source (a title with no source reads as imported), the setting is on, the send policy would send without asking or blocking, and no title was tried for this thread since launch. When all of that holds but the send policy would ask or block, send nothing and owe the title (in memory, until relaunch): it is requested at the next complete reply whose send policy is clear, made from the first user text and the first reply.",
       "write" : "A generated title is stored, with source generated, only when at write time the thread has no title text and no effective source. Otherwise nothing changes (manual and imported win, and so does an earlier generated title)."
     },
     "sanitise" : [
@@ -180,6 +180,8 @@
       {
         "completedReplies" : 1,
         "name" : "first-reply",
+        "owe" : false,
+        "owed" : false,
         "request" : true,
         "sendClear" : true,
         "settingOn" : true,
@@ -189,6 +191,8 @@
       {
         "completedReplies" : 2,
         "name" : "second-reply",
+        "owe" : false,
+        "owed" : false,
         "request" : false,
         "sendClear" : true,
         "settingOn" : true,
@@ -198,6 +202,8 @@
       {
         "completedReplies" : 1,
         "name" : "failed",
+        "owe" : false,
+        "owed" : false,
         "request" : false,
         "sendClear" : true,
         "settingOn" : true,
@@ -207,6 +213,8 @@
       {
         "completedReplies" : 1,
         "name" : "cancelled",
+        "owe" : false,
+        "owed" : false,
         "request" : false,
         "sendClear" : true,
         "settingOn" : true,
@@ -216,6 +224,8 @@
       {
         "completedReplies" : 1,
         "name" : "imported-title-no-source",
+        "owe" : false,
+        "owed" : false,
         "request" : false,
         "sendClear" : true,
         "settingOn" : true,
@@ -226,6 +236,8 @@
       {
         "completedReplies" : 1,
         "name" : "manual",
+        "owe" : false,
+        "owed" : false,
         "request" : false,
         "sendClear" : true,
         "settingOn" : true,
@@ -237,6 +249,8 @@
       {
         "completedReplies" : 1,
         "name" : "manual-cleared",
+        "owe" : false,
+        "owed" : false,
         "request" : false,
         "sendClear" : true,
         "settingOn" : true,
@@ -247,6 +261,8 @@
       {
         "completedReplies" : 1,
         "name" : "already-generated",
+        "owe" : false,
+        "owed" : false,
         "request" : false,
         "sendClear" : true,
         "settingOn" : true,
@@ -258,6 +274,8 @@
       {
         "completedReplies" : 1,
         "name" : "whitespace-title-no-source",
+        "owe" : false,
+        "owed" : false,
         "request" : true,
         "sendClear" : true,
         "settingOn" : true,
@@ -268,6 +286,8 @@
       {
         "completedReplies" : 1,
         "name" : "setting-off",
+        "owe" : false,
+        "owed" : false,
         "request" : false,
         "sendClear" : true,
         "settingOn" : false,
@@ -277,6 +297,8 @@
       {
         "completedReplies" : 1,
         "name" : "send-would-ask",
+        "owe" : true,
+        "owed" : false,
         "request" : false,
         "sendClear" : false,
         "settingOn" : true,
@@ -286,10 +308,113 @@
       {
         "completedReplies" : 1,
         "name" : "tried-this-launch",
+        "owe" : false,
+        "owed" : false,
         "request" : false,
         "sendClear" : true,
         "settingOn" : true,
         "triedThisLaunch" : true,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 2,
+        "name" : "owed-next-clear-reply",
+        "owe" : false,
+        "owed" : true,
+        "request" : true,
+        "sendClear" : true,
+        "settingOn" : true,
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 2,
+        "name" : "owed-still-not-clear",
+        "owe" : true,
+        "owed" : true,
+        "request" : false,
+        "sendClear" : false,
+        "settingOn" : true,
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 2,
+        "name" : "owed-failed",
+        "owe" : false,
+        "owed" : true,
+        "request" : false,
+        "sendClear" : true,
+        "settingOn" : true,
+        "triedThisLaunch" : false,
+        "turnEnd" : "failed"
+      },
+      {
+        "completedReplies" : 2,
+        "name" : "owed-cancelled",
+        "owe" : false,
+        "owed" : true,
+        "request" : false,
+        "sendClear" : true,
+        "settingOn" : true,
+        "triedThisLaunch" : false,
+        "turnEnd" : "cancelled"
+      },
+      {
+        "completedReplies" : 2,
+        "name" : "owed-then-renamed",
+        "owe" : false,
+        "owed" : true,
+        "request" : false,
+        "sendClear" : true,
+        "settingOn" : true,
+        "source" : "manual",
+        "storedTitle" : "my trip",
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 2,
+        "name" : "owed-setting-off",
+        "owe" : false,
+        "owed" : true,
+        "request" : false,
+        "sendClear" : true,
+        "settingOn" : false,
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 1,
+        "name" : "not-clear-setting-off",
+        "owe" : false,
+        "owed" : false,
+        "request" : false,
+        "sendClear" : false,
+        "settingOn" : false,
+        "triedThisLaunch" : false,
+        "turnEnd" : "complete"
+      },
+      {
+        "completedReplies" : 1,
+        "name" : "not-clear-failed",
+        "owe" : false,
+        "owed" : false,
+        "request" : false,
+        "sendClear" : false,
+        "settingOn" : true,
+        "triedThisLaunch" : false,
+        "turnEnd" : "failed"
+      },
+      {
+        "completedReplies" : 2,
+        "name" : "second-reply-not-clear",
+        "owe" : false,
+        "owed" : false,
+        "request" : false,
+        "sendClear" : false,
+        "settingOn" : true,
+        "triedThisLaunch" : false,
         "turnEnd" : "complete"
       }
     ],

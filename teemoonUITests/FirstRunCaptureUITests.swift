@@ -178,9 +178,7 @@ final class FirstRunCaptureUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        let field = app.textViews.firstMatch.exists
-            ? app.textViews.firstMatch
-            : app.textFields.firstMatch
+        let field = app.composer
         XCTAssertTrue(field.waitForExistence(timeout: 10), "no composer to type into")
 
         field.tap()

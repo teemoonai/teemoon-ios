@@ -178,7 +178,7 @@ extension TrustLadderView {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             // 3A on a plain near.ai chat: the incident's card under the hero, at both rungs (android NoneView).
-            if let notice = session.everydayIncident(audit: audit) { IncidentCard(notice: notice) }
+            if let notice = IncidentCardDismissal.shared.card(session.incidentNotices(audit: audit)) { IncidentCard(notice: notice) }
 
             if showsRungPicker { RungPicker(rung: $rung) }
 

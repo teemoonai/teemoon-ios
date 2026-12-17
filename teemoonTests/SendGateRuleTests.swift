@@ -66,6 +66,26 @@ struct SendGateRuleTests {
             let requests: Int; let versionsOnWire: [String]; let turn: String
         }
         let encryptionVersion: [EncryptionVersion]
+        /// 0.9.6 lockScopeRule: the node the audit vectors' chat runs on.
+        struct LockNode: Decodable {
+            let host: String; let commit: String; let file: String; let fileSHA256: String
+            let running: [String]; let path: [String]; let compose: String
+        }
+        /// 0.9.6 lockScopeRule: one condition, scoped to this chat's route (own) or not (other, none).
+        struct LockVector: Decodable {
+            struct Page: Decodable {
+                let kind: String; let verdictClass: String
+                var services: [String]? = nil; var image: String? = nil; var digest: String? = nil
+                var scoped_by: String? = nil; var onNode: Bool? = nil
+            }
+            struct Incident: Decodable { let kind: String; let id: String }
+            let pair: String; let name: String; let scope: String; let kind: String
+            var change: [String: String]? = nil; var mismatches: Int? = nil; var switched: Bool? = nil
+            var page: Page? = nil; var chatPath: String? = nil; var incident: Incident? = nil
+            var hero: String? = nil; var lock: String? = nil; var historical: String? = nil
+        }
+        let lockNode: LockNode
+        let lockScope: [LockVector]
     }
 
     static func vectors(file: String = #filePath) throws -> Vectors? {
@@ -242,6 +262,14 @@ struct SendGateRuleTests {
                 record.modelCandidates = listed
                 record.gpuNodeReportJSON = Self.readReport(kind == "entryClaimsTheReadID" ? elsewhere : listed?.enclaves.first?.instanceID)
                 session.attestation = record
+            // The direct GPU-node leg gave no report (fetchGPUData nil) beside a loaded list: no read trust scope either.
+            case ("readInstance", "unreached"):
+                var record = AttestationRecord.preview
+                record.modelCandidates = ModelCandidatesGateTests.listed([.clean, .clean, .clean])
+                record.gpuNodeReportJSON = nil
+                record.gpuIntelQuote = nil
+                session.attestation = record
+                noReadScope = true
             case ("readInstance", let kind) where kind.hasSuffix("BesideEmptyListed") || kind.hasSuffix("BesideBlankListed"):
                 let id = kind.hasPrefix("empty") ? "" : " "
                 var record = AttestationRecord.preview
@@ -414,7 +442,8 @@ struct SendGateRuleTests {
     private func alert(_ s: ConfidentialSession) -> String {
         switch s.sendPolicy {
         case .allow: "none"
-        case .block: !s.keyRejectedAsks && s.enclaveListFailedAsks ? "listFailed" : "blocked"
+        // A soft block that is neither the key nor the list (the read node unreached) is the unavailable ask.
+        case .block: s.keyRejectedAsks || s.degradeIsHardFailure ? "blocked" : s.enclaveListFailedAsks ? "listFailed" : "unavailable"
         case .confirm: s.softButSealed ? "stillChecking" : "unavailable"
         }
     }
@@ -463,156 +492,344 @@ struct SendGateRuleTests {
 
     /// Audit v1.1.0-6c5f7a2 LOW: a key no quote proves blocks, and is never the "still checking" ask with send anyway.
     @Test func aModelKeyWithNoQuoteBlocks() {
-        let s = session(["modelQuote": "absent"])
-        #expect(s.attestation?.modelEd25519PubKey?.count == 32)
-        #expect(s.degradeIsHardFailure)
-        #expect(s.sendPolicy == .block)
-        #expect(s.e2eeDegradedReason == "the encryption key isn't bound to verified hardware.")
+        NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            let s = session(["modelQuote": "absent"])
+            #expect(s.attestation?.modelEd25519PubKey?.count == 32)
+            #expect(s.degradeIsHardFailure)
+            #expect(s.sendPolicy == .block)
+            #expect(s.e2eeDegradedReason == "the encryption key isn't bound to verified hardware.")
+        }
     }
 
     /// Audit 1.1.1: a listed enclave whose quote is signed by a key it carries itself blocks the send, through the gate.
-    @Test func aForgedListedEnclaveBlocks() throws {
-        let f = try ForgedSibling.load()
-        let s = session([:])
-        #expect(s.sendPolicy == .allow)
-        var record = s.attestation!
-        record.modelCandidates = ModelCandidates.enclaves(body: f.listBody, nonce: f.nonce, sealedKey: f.sealedKey)
-        s.attestation = record
-        #expect(s.sendPolicy == .block)
-        #expect(s.degradeIsHardFailure)
+    @Test func aForgedListedEnclaveBlocks() async throws {
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let f = try ForgedSibling.load()
+            let s = session([:])
+            #expect(s.sendPolicy == .allow)
+            var record = s.attestation!
+            record.modelCandidates = ModelCandidates.enclaves(body: f.listBody, nonce: f.nonce, sealedKey: f.sealedKey)
+            s.attestation = record
+            #expect(s.sendPolicy == .block)
+            #expect(s.degradeIsHardFailure)
+        }
     }
 
     /// Audit 1.1.1: a listed enclave's DCAP verdict gates like the model leg's: failure blocks, couldn't-check asks.
     @Test func aListedEnclavesDCAPGatesLikeTheModelLegs() {
-        let failed = session(["listedDcap": "failed"])
-        #expect(failed.sendPolicy == .block)
-        #expect(failed.degradeIsHardFailure)
-        let unchecked = session(["listedDcap": "unchecked"])
-        #expect(unchecked.sendPolicy == session(["dcap": "unchecked"]).sendPolicy)
-        #expect(!unchecked.degradeIsHardFailure)
+        NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            let failed = session(["listedDcap": "failed"])
+            #expect(failed.sendPolicy == .block)
+            #expect(failed.degradeIsHardFailure)
+            let unchecked = session(["listedDcap": "unchecked"])
+            #expect(unchecked.sendPolicy == session(["dcap": "unchecked"]).sendPolicy)
+            #expect(!unchecked.degradeIsHardFailure)
+        }
     }
 
     /// Audit 1.1.1 / release handoff (b): the forged quote as the read enclave's own, Intel unreachable. The local
     /// parse must refuse it, so the send blocks instead of asking "still checking" with send anyway.
-    @Test func aForgedFirstEnclaveBlocksWhileIntelCannotBeReached() throws {
-        let f = try ForgedSibling.load()
-        let s = session(["dcap": "unchecked"])
-        #expect(s.sendPolicy != .block)   // Intel unreachable alone asks
-        let p = AttestationRecord.preview
-        var record = AttestationRecord(
-            composeHash: p.composeHash, mrtd: p.mrtd, osImageHash: p.osImageHash, modelOSImageHash: p.modelOSImageHash,
-            intelQuote: p.intelQuote, composeManifest: p.composeManifest, gpuArch: p.gpuArch,
-            gpuNodeComposeHash: p.gpuNodeComposeHash, gpuNodeComposeManifest: p.gpuNodeComposeManifest,
-            modelFileHash: p.modelFileHash, modelComposePath: p.modelComposePath, modelComposeCommit: p.modelComposeCommit,
-            modelComposeTag: p.modelComposeTag, modelDeployedAt: p.modelDeployedAt,
-            modelPreviouslyDeployedAt: p.modelPreviouslyDeployedAt, signingAddress: p.signingAddress,
-            gpuSigningAddress: p.gpuSigningAddress, modelEd25519PubKey: f.sealedKey,
-            quoteVerification: p.quoteVerification, gpuQuoteVerification: p.gpuQuoteVerification,
-            modelQuoteVerification: try TDXQuoteVerifier.verify(quoteHex: f.quoteHex),
-            fetchedAt: p.fetchedAt, providerID: p.providerID, model: p.model)
-        record.modelIntelQuote = f.quoteHex
-        // The forged quote carries the record's own key and our nonce: only the QE binding can refuse it.
-        #expect(record.e2eeKeyInModelReportData == true)
-        s.attestation = record
-        #expect(record.e2eeKeyBoundToModelTEE == false)
-        #expect(s.sendPolicy == .block)
-        #expect(s.degradeIsHardFailure)
+    @Test func aForgedFirstEnclaveBlocksWhileIntelCannotBeReached() async throws {
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            let f = try ForgedSibling.load()
+            let s = session(["dcap": "unchecked"])
+            #expect(s.sendPolicy != .block)   // Intel unreachable alone asks
+            let p = AttestationRecord.preview
+            var record = AttestationRecord(
+                composeHash: p.composeHash, mrtd: p.mrtd, osImageHash: p.osImageHash, modelOSImageHash: p.modelOSImageHash,
+                intelQuote: p.intelQuote, composeManifest: p.composeManifest, gpuArch: p.gpuArch,
+                gpuNodeComposeHash: p.gpuNodeComposeHash, gpuNodeComposeManifest: p.gpuNodeComposeManifest,
+                modelFileHash: p.modelFileHash, modelComposePath: p.modelComposePath, modelComposeCommit: p.modelComposeCommit,
+                modelComposeTag: p.modelComposeTag, modelDeployedAt: p.modelDeployedAt,
+                modelPreviouslyDeployedAt: p.modelPreviouslyDeployedAt, signingAddress: p.signingAddress,
+                gpuSigningAddress: p.gpuSigningAddress, modelEd25519PubKey: f.sealedKey,
+                quoteVerification: p.quoteVerification, gpuQuoteVerification: p.gpuQuoteVerification,
+                modelQuoteVerification: try TDXQuoteVerifier.verify(quoteHex: f.quoteHex),
+                fetchedAt: p.fetchedAt, providerID: p.providerID, model: p.model)
+            record.modelIntelQuote = f.quoteHex
+            // The forged quote carries the record's own key and our nonce: only the QE binding can refuse it.
+            #expect(record.e2eeKeyInModelReportData == true)
+            s.attestation = record
+            #expect(record.e2eeKeyBoundToModelTEE == false)
+            #expect(s.sendPolicy == .block)
+            #expect(s.degradeIsHardFailure)
+        }
     }
 
     /// C1: a gateway whose quote doesn't cover its TLS key, or that left the key out when asked, blocks.
     @Test func aGatewayCertificateItsQuoteDoesNotCoverBlocks() {
-        for change in [["gwTls": "mismatch"], ["gwTls": "absent"]] {
-            let s = session(change)
-            #expect(s.attestationState == .degraded, "\(change)")
-            #expect(s.degradeIsHardFailure, "\(change)")
-            #expect(s.sendPolicy == .block, "\(change)")
-            #expect(s.e2eeDegradedReason == GatewayTLSBinding.reasonLine, "\(change)")
+        NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            for change in [["gwTls": "mismatch"], ["gwTls": "absent"]] {
+                let s = session(change)
+                #expect(s.attestationState == .degraded, "\(change)")
+                #expect(s.degradeIsHardFailure, "\(change)")
+                #expect(s.sendPolicy == .block, "\(change)")
+                #expect(s.e2eeDegradedReason == GatewayTLSBinding.reasonLine, "\(change)")
+            }
         }
     }
 
     /// Rule 7: no gateway evidence asks once per record, softly, with its own sheet; never a silent unpinned send.
     @Test func noGatewayEvidenceAsksBeforeASealedSend() {
-        let s = session(["gwTls": "none"])
-        #expect(s.attestationState == .degraded)
-        #expect(!s.degradeIsHardFailure)
-        #expect(s.sendPolicy == .confirm)
-        #expect(s.e2eeDegradedReason == GatewayNoEvidence.reasonLine)
-        let ask = s.e2eeAskGatewayUnchecked
-        #expect(ask?.title == GatewayNoEvidence.title)
-        #expect(ask?.choices == [.sendSealedUnconfirmed, .dontSend])
-        s.rememberConfirmation(pending: false, answering: ask?.kind ?? .verification)
-        #expect(s.sendPolicyAfterConfirmations == .allow)
+        NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            let s = session(["gwTls": "none"])
+            #expect(s.attestationState == .degraded)
+            #expect(!s.degradeIsHardFailure)
+            #expect(s.sendPolicy == .confirm)
+            #expect(s.e2eeDegradedReason == GatewayNoEvidence.reasonLine)
+            let ask = s.e2eeAskGatewayUnchecked
+            #expect(ask?.title == GatewayNoEvidence.title)
+            #expect(ask?.choices == [.sendSealedUnconfirmed, .dontSend])
+            s.rememberConfirmation(pending: false, answering: ask?.kind ?? .verification)
+            #expect(s.sendPolicyAfterConfirmations == .allow)
+        }
     }
 
     /// The baseline record's gateway is bound: no ask, and the chat is pinned.
     @Test func theBaselineGatewayIsBound() {
-        let s = session([:])
-        #expect(s.attestation?.gatewayTLSBinding == .bound)
-        #expect(s.e2eeAskGatewayUnchecked == nil)
-        #expect(s.sendPolicy == .allow)
+        NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            let s = session([:])
+            #expect(s.attestation?.gatewayTLSBinding == .bound)
+            #expect(s.e2eeAskGatewayUnchecked == nil)
+            #expect(s.sendPolicy == .allow)
+        }
     }
 
     /// C2: the gateway's boot log against its own quote, as the model node's.
     @Test func aGatewayBootLogMismatchBlocks() {
-        let s = session(["gwBoot": "mismatch"])
-        #expect(s.degradeIsHardFailure)
-        #expect(s.sendPolicy == .block)
-        #expect(s.e2eeDegradedReason == GatewayBootLog.reasonLine)
+        NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            let s = session(["gwBoot": "mismatch"])
+            #expect(s.degradeIsHardFailure)
+            #expect(s.sendPolicy == .block)
+            #expect(s.e2eeDegradedReason == GatewayBootLog.reasonLine)
+        }
     }
 
-    @Test func everyVectorGivesItsPolicyAndAlert() throws {
-        guard let v = try Self.vectors() else { return }
-        #expect(v.vectors.count >= 16)
-        for vector in v.vectors {
-            let s = session(vector.change)
-            let policy: String = switch s.sendPolicy { case .allow: "allow"; case .confirm: "confirm"; case .block: "block" }
-            #expect(policy == vector.policy, "\(vector.name): \(policy)")
-            #expect(alert(s) == vector.alert, "\(vector.name): \(alert(s))")
-            if let line = vector.reasonLine { #expect(s.e2eeDegradedReason == line, "\(vector.name): \(s.e2eeDegradedReason ?? "nil")") }
-            // The ask ChatView shows: fix key or don't send, never retry, exactly when the kit says so.
-            let choices = ChatViewModel().e2eeAsk(session: s).choices
-            if vector.ask == "fixKey" {
-                #expect(choices == [.fixKey, .dontSend], "\(vector.name): \(choices.map(\.label))")
-            } else {
-                #expect(!choices.contains(.fixKey), "\(vector.name) offered fix key")
-            }
-            if let want = vector.choices {
-                #expect(choices.map(Self.id) == want, "\(vector.name): \(choices.map(Self.id))")
+    @Test func everyVectorGivesItsPolicyAndAlert() async throws {
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            guard let v = try Self.vectors() else { return }
+            #expect(v.vectors.count >= 16)
+            for vector in v.vectors {
+                let s = session(vector.change)
+                let policy: String = switch s.sendPolicy { case .allow: "allow"; case .confirm: "confirm"; case .block: "block" }
+                #expect(policy == vector.policy, "\(vector.name): \(policy)")
+                #expect(alert(s) == vector.alert, "\(vector.name): \(alert(s))")
+                if let line = vector.reasonLine { #expect(s.e2eeDegradedReason == line, "\(vector.name): \(s.e2eeDegradedReason ?? "nil")") }
+                // The ask ChatView shows: fix key or don't send, never retry, exactly when the kit says so.
+                let choices = ChatViewModel().e2eeAsk(session: s).choices
+                if vector.ask == "fixKey" {
+                    #expect(choices == [.fixKey, .dontSend], "\(vector.name): \(choices.map(\.label))")
+                } else {
+                    #expect(!choices.contains(.fixKey), "\(vector.name) offered fix key")
+                }
+                if let want = vector.choices {
+                    #expect(choices.map(Self.id) == want, "\(vector.name): \(choices.map(Self.id))")
+                }
             }
         }
     }
 
+    // MARK: 0.9.6 lockScope: the locks take a warning colour only from this chat's model or route
+
+    /// 1.2.0 retro (the maintainer 2026-12-13), after #8 (an incident), #7 (a FLUX finding on a shared node) and #44 (a caveat
+    /// naming other models) each turned a lock orange. Every lockScope vector, by the loop: own gives its lock and hero,
+    /// other and none read as their kind's baseline. formal/TeemoonTrust.tla LockOnlyForOwnRoute.
+    @Test func everyLockVectorTakesItsColourOnlyFromItsOwnRoute() throws {
+        try NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () throws in
+            guard let v = try Self.vectors() else { return }
+            #expect(v.lockScope.count >= 20)
+            let sessionBaseline = lockAndHero(session([:]), audit: Self.emptyAudit())
+            #expect(sessionBaseline.lock == "green" && sessionBaseline.hero == "ok", "the sendgate baseline reads green: \(sessionBaseline)")
+            let auditBaseline = try Self.auditLock(nil, chatPath: "path", node: v.lockNode)
+            #expect(auditBaseline.lock == "green" && auditBaseline.hero == "ok", "a verified node with no page reads green: \(auditBaseline)")
+            for vector in v.lockScope {
+                let got: (lock: String, hero: String)
+                let baseline: (lock: String, hero: String)
+                switch vector.kind {
+                case "session":
+                    let s = session(vector.change ?? [:])
+                    if let n = vector.mismatches { s.mismatchedResponseCount = n }
+                    if vector.switched == true {
+                        s.clearDerivedState(resetCounts: true)
+                        Self.adoptBaseline(s)
+                    }
+                    got = lockAndHero(s, audit: Self.emptyAudit()); baseline = sessionBaseline
+                case "audit":
+                    got = try Self.auditLock(vector.page, chatPath: vector.chatPath ?? "path", node: v.lockNode); baseline = auditBaseline
+                case "incident":
+                    let inc = try #require(vector.incident, "\(vector.name)")
+                    got = lockAndHero(session([:]), audit: Self.incidentAudit(kind: inc.kind, id: inc.id)); baseline = sessionBaseline
+                default:
+                    Issue.record("unknown lockScope kind \(vector.kind)"); continue
+                }
+                switch vector.scope {
+                case "own":
+                    if let lock = vector.lock { #expect(got.lock == lock, "\(vector.name): lock \(got.lock)") }
+                    if let hero = vector.hero { #expect(got.hero == hero, "\(vector.name): hero \(got.hero)") }
+                case "other", "none":
+                    #expect(got.lock == baseline.lock, "\(vector.name): another route's condition coloured the lock \(got.lock)")
+                    #expect(got.hero == baseline.hero, "\(vector.name): another route's condition coloured the hero \(got.hero)")
+                default:
+                    Issue.record("unknown lockScope scope \(vector.scope)")
+                }
+            }
+            for pair in Set(v.lockScope.map(\.pair)) {
+                let scopes = Set(v.lockScope.filter { $0.pair == pair }.map(\.scope))
+                #expect(scopes.contains("own") && (scopes.contains("other") || scopes.contains("none")), "\(pair): \(scopes)")
+            }
+            #expect(Set(v.lockScope.compactMap(\.historical)) == ["#7", "#8", "#44"])
+            #expect(Set(v.lockScope.compactMap(\.chatPath)) == ["path", "ambiguous", "untraceable"], "pending is no lockScope value")
+        }
+    }
+
+    /// The fix must not reach past a resolved path: the pages of the off-path audit vectors still colour the lock when
+    /// the path can't be traced (exposurescope decision 3: every service on the node is on it).
+    @Test func offPathPagesStillCountOnAnUntracedPath() throws {
+        guard let v = try Self.vectors() else { return }
+        let names = ["review-leaks": "other/leaks-recipe-page-names-flux-beside-it",
+                     "review-caveat": "other/compromisable-recipe-page-names-flux-beside-it",
+                     "image-page": "other/leaks-image-page-for-flux-engine-beside-it"]
+        for (pair, name) in names {
+            let vector = try #require(v.lockScope.first { $0.name == name }, "\(pair)")
+            let own = try #require(v.lockScope.first { $0.pair == pair && $0.scope == "own" })
+            let got = try Self.auditLock(vector.page, chatPath: "ambiguous", node: v.lockNode)
+            #expect(got.lock == own.lock && got.hero == own.hero, "\(name) on an ambiguous path: \(got)")
+        }
+    }
+
+    /// The audit vectors' chat path is ChatPath's walk of the kit's node, through the nginx block that names its host.
+    @Test func theLockNodeWalksToThisChatsEngine() throws {
+        guard let v = try Self.vectors() else { return }
+        let n = v.lockNode
+        let walked = ConformanceExposureScopeVectors.walk(
+            host: n.host, running: n.running, compose: n.compose,
+            source: ActionLogReading.Source(commit: n.commit, file: n.file, fileSHA256: n.fileSHA256))
+        guard case .path(let hops) = walked else { Issue.record("lockNode: \(walked)"); return }
+        #expect(hops.map(\.service) == n.path)
+    }
+
+    /// The title lock and the trust hero as ChatView and TrustLadderView draw them.
+    func lockAndHero(_ s: ConfidentialSession, audit: AuditIndex) -> (lock: String, hero: String) {
+        let hero = TrustHero.severity(s, provider: s.activeProvider, audit: audit, timedOut: false)
+        let chip = TitleTrust.chipMode(state: s.chipState, provider: s.activeProvider, isHardFailure: s.degradeIsHardFailure,
+                                       hardwareUnconfirmedButSealed: s.sealedButHardwareUnconfirmed,
+                                       mismatchCount: s.effectiveMismatchCount)
+        return (Self.tint(TitleLockTint.of(chip: chip, state: s.chipState, hero: hero)), Self.severity(hero))
+    }
+
+    /// The next model's clean record after a switch, filled in only where the switch left nothing: a verdict the switch
+    /// kept would still show.
+    static func adoptBaseline(_ s: ConfidentialSession) {
+        if s.attestation == nil { s.attestation = .preview }
+        if s.imageProvenance == nil { s.imageProvenance = .allVerified(verified: [], thirdParty: []) }
+        if s.dcapVerification == nil {
+            var dcap = RecordDCAPVerification()
+            dcap.gateway = upToDate; dcap.model = upToDate
+            s.dcapVerification = dcap
+        }
+        if s.gpuAttestation == nil { s.gpuAttestation = .verified }
+        if s.tlsAttestation == nil { s.tlsAttestation = .verified }
+        if s.trustScope == nil { s.trustScope = TrustScope(binding: .bound, boot: .matches) }
+        if s.lastRequestUsedE2EE == nil { s.lastRequestUsedE2EE = true }
+    }
+
+    static func emptyIndex() -> AuditIndex.Index {
+        AuditIndex.Index(schema: 1, images: [:], sources: nil, projects: nil, tagAudits: nil, manifests: [:], measured: [],
+                         os: nil, verdicts: nil)
+    }
+
+    static func emptyAudit() -> AuditIndex { AuditIndex(fixedIndex: emptyIndex(), loadedAt: Date()) }
+
+    static func incidentAudit(kind: String, id: String) -> AuditIndex {
+        var index = emptyIndex()
+        index.incidents = .init(records: ["incidents/kit-lock-scope.md": AuditIndex.Incident(
+            status: "open", summary: "kit", scope: [.init(kind: kind, id: id)],
+            window: .init(from: "2026-11-06", to: nil), sources: nil)])
+        return AuditIndex(fixedIndex: index, loadedAt: Date())
+    }
+
+    /// A verified session's lock and hero under the node's audit rollup, the index holding only `page`.
+    static func auditLock(_ page: Vectors.LockVector.Page?, chatPath: String,
+                          node: Vectors.LockNode) throws -> (lock: String, hero: String) {
+        let source = ActionLogReading.Source(commit: node.commit, file: node.file, fileSHA256: node.fileSHA256)
+        // 0.9.7: untraceable is a record the walk never runs on (PathTrace.untraceable), never pending.
+        let trace: PathTrace = switch chatPath {
+        case "ambiguous": .traced(.ambiguous("kit"))
+        case "untraceable": .untraceable
+        default: .traced(ConformanceExposureScopeVectors.walk(host: node.host, running: node.running,
+                                                               compose: node.compose, source: source))
+        }
+        var enclavePages: [URL] = []
+        var audit = emptyAudit()
+        if let page {
+            let recipe = page.kind == "recipe"
+            let image = page.image ?? "", digest = page.digest ?? ""
+            let images: [String: [String]] = recipe ? [:] : [image: [digest]]
+            let manifests: [String: [String]] = recipe ? ["\(ProvenanceService.modelComposeRepo)/\(node.file)": [node.fileSHA256]] : [:]
+            var index = AuditIndex.Index(schema: 1, images: images, sources: nil, projects: nil, tagAudits: nil,
+                                         manifests: manifests, measured: [], os: nil, verdicts: nil)
+            let bare = AuditIndex(fixedIndex: index)
+            let found: URL? = recipe ? bare.manifestAuditURL(path: node.file, fileSHA256: node.fileSHA256)
+                                     : bare.imageAuditURL(image: image, digest: digest)
+            let url = try #require(found, "\(page)")
+            let key = ConformanceExposureScopeVectors.page(url)
+            let exposure: AuditIndex.Exposure = recipe
+                ? AuditIndex.Exposure(summary: "r", scope_kind: "recipe", services: page.services)
+                : AuditIndex.Exposure(summary: "i", scope_kind: "image", scoped_by: page.scoped_by)
+            index.verdictClass = [key: page.verdictClass]
+            index.exposure = [key: exposure]
+            if page.onNode == true { enclavePages = [url] }
+            audit = AuditIndex(fixedIndex: index, loadedAt: Date())
+        }
+        let rollup = ModelNodeAudit.rollup(enclavePages, covered: true, trace: trace, runningSources: [source],
+                                           wholeHost: false, composeManager: nil, audit: audit)
+        let hero = TrustVerdict.heroSeverity(.ok, auditState: rollup.state)
+        return (tint(TitleLockTint.of(chip: .verified, state: .ok, hero: hero)), severity(hero))
+    }
+
+    static func tint(_ t: TitleLockTint) -> String {
+        switch t { case .red: "red"; case .warningMark: "warningMark"; case .label: "label"; case .grey: "grey"; case .green: "green" }
+    }
+
+    static func severity(_ h: AttestationSummary.HeaderSeverity) -> String {
+        switch h { case .ok: "ok"; case .advisory: "advisory"; case .failed: "failed"; case .neutral: "neutral" }
+    }
+
     /// 0.9.3 modelNameRule: a model report gives a key only when it names the requested model.
     @Test func everyModelNameRowGivesItsKey() async throws {
-        guard let v = try Self.vectors() else { return }
-        #expect(v.modelName.count >= 5)
-        for row in v.modelName {
-            var report: [String: Any] = ["signing_public_key": String(repeating: "ab", count: 32)]
-            if let name = row.reportModelName { report["model_name"] = name }
-            let http = OneReportHTTP(body: try JSONSerialization.data(withJSONObject: report))
-            let got = await AttestationService.fetchModelAttestation(
-                from: URL(string: "https://cloud-api.near.ai/v1")!, includeModelParam: true, expectedModel: row.requestedModel,
-                apiKey: "sk", maxAttempts: 1, label: "gateway", http: http)
-            #expect((got?.ed25519PubKey == nil ? "absent" : "present") == row.key, "\(row.name)")
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            guard let v = try Self.vectors() else { return }
+            #expect(v.modelName.count >= 5)
+            for row in v.modelName {
+                var report: [String: Any] = ["signing_public_key": String(repeating: "ab", count: 32)]
+                if let name = row.reportModelName { report["model_name"] = name }
+                let http = OneReportHTTP(body: try JSONSerialization.data(withJSONObject: report))
+                let got = await AttestationService.fetchModelAttestation(
+                    from: URL(string: "https://cloud-api.near.ai/v1")!, includeModelParam: true, expectedModel: row.requestedModel,
+                    apiKey: "sk", maxAttempts: 1, label: "gateway", http: http)
+                #expect((got?.ed25519PubKey == nil ? "absent" : "present") == row.key, "\(row.name)")
+            }
         }
     }
 
     /// 1.1.2 audit amendment: the running comparison never holds a send, but a mismatch it finds after one degrades the
     /// session, so the next send blocks like any late evidence.
-    @Test func evidenceThatLandsAfterASendBlocksTheNextOne() throws {
-        guard let v = try Self.vectors() else { return }
-        let late = v.vectors.filter { $0.landsAfterSend == true }
-        #expect(!late.isEmpty)
-        for vector in late {
-            let s = session([:])
-            #expect(s.sendPolicy == .allow && !s.sendPending, "\(vector.name): the first send went out")
-            s.lastRequestUsedE2EE = true
-            let landed = session(vector.change)
-            s.trustScope = landed.trustScope
-            s.listedTrustScopes = landed.listedTrustScopes
-            s.modelLayerVerification = landed.modelLayerVerification
-            let policy: String = switch s.sendPolicy { case .allow: "allow"; case .confirm: "confirm"; case .block: "block" }
-            #expect(policy == vector.policy, "\(vector.name): the next send \(policy)")
+    @Test func evidenceThatLandsAfterASendBlocksTheNextOne() async throws {
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            guard let v = try Self.vectors() else { return }
+            let late = v.vectors.filter { $0.landsAfterSend == true }
+            #expect(!late.isEmpty)
+            for vector in late {
+                let s = session([:])
+                #expect(s.sendPolicy == .allow && !s.sendPending, "\(vector.name): the first send went out")
+                s.lastRequestUsedE2EE = true
+                let landed = session(vector.change)
+                s.trustScope = landed.trustScope
+                s.listedTrustScopes = landed.listedTrustScopes
+                s.modelLayerVerification = landed.modelLayerVerification
+                let policy: String = switch s.sendPolicy { case .allow: "allow"; case .confirm: "confirm"; case .block: "block" }
+                #expect(policy == vector.policy, "\(vector.name): the next send \(policy)")
+            }
         }
     }
 
@@ -631,7 +848,8 @@ struct SendGateRuleTests {
                 ModelCandidates.Enclave(instanceID: $0.0, composeHash: "c", appID: "a", keyProviderID: nil, mrKMS: nil, result: $0.1)
             })
             record.modelCandidatesListFailed = i.listFailed ?? false
-            record.gpuNodeReportJSON = Self.readReport(i.readInstance == "unnamed" ? nil : i.readInstance == "unlisted" ? Self.iid("i9") : ids.first)
+            record.gpuNodeReportJSON = i.readInstance == "unreached" ? nil
+                : Self.readReport(i.readInstance == "unnamed" ? nil : i.readInstance == "unlisted" ? Self.iid("i9") : ids.first)
             var dcap = RecordDCAPVerification()
             dcap.listed = (i.dcap ?? ["ok", "ok", "ok"]).map {
                 switch $0 { case "failed": .failed("signature invalid"); case "unchecked": .unchecked("collateral: pcs unreachable"); default: Self.upToDate }
@@ -666,117 +884,125 @@ struct SendGateRuleTests {
         }
     }
 
-    @Test func aSealHoldingSoftStateNeverOffersSendUnencrypted() throws {
-        guard let v = try Self.vectors() else { return }
-        for vector in v.vectors where vector.policy == "confirm" {
-            let s = session(vector.change)
-            if s.currentTEEContext()?.e2eePeer != nil {
-                #expect(alert(s) != "unavailable", "\(vector.name) reached 'end-to-end encryption unavailable'")
-            } else {
-                // No key: nothing can be sent, so the ask never offers to send without encryption (0.9.3).
-                #expect(vector.alert == "unavailable", "\(vector.name): an unsealed confirm is the unavailable ask")
-                #expect(!ChatViewModel().e2eeAsk(session: s).choices.contains(.sendAnyway), "\(vector.name) offered send without encryption")
+    @Test func aSealHoldingSoftStateNeverOffersSendUnencrypted() async throws {
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            guard let v = try Self.vectors() else { return }
+            for vector in v.vectors where vector.policy == "confirm" {
+                let s = session(vector.change)
+                if s.currentTEEContext()?.e2eePeer != nil {
+                    #expect(alert(s) != "unavailable", "\(vector.name) reached 'end-to-end encryption unavailable'")
+                } else {
+                    // No key: nothing can be sent, so the ask never offers to send without encryption (0.9.3).
+                    #expect(vector.alert == "unavailable", "\(vector.name): an unsealed confirm is the unavailable ask")
+                    #expect(!ChatViewModel().e2eeAsk(session: s).choices.contains(.sendAnyway), "\(vector.name) offered send without encryption")
+                }
             }
         }
     }
 
     /// F4: a confirmation counts only for the (record, reason) the gate reads after prepareTurn.
-    @Test func aConfirmationIsScopedToItsRecordAndReason() throws {
-        guard let v = try Self.vectors() else { return }
-        #expect(v.confirmScope.count >= 6)
-        for row in v.confirmScope {
-            let accepted = row.confirmed == .init(record: row.gate.record, reason: row.gate.reason)
-            let policy: TrustSendPolicy = switch row.gate.policy { case "block": .block; case "confirm": .confirm; default: .allow }
-            let got = ChatViewModel.postPrepare(policy: policy, acceptedDegrade: accepted,
-                                                verdictsPending: row.gate.pending, sealed: row.gate.sealed)
-            let name: String = switch got { case .proceed: "proceed"; case .confirmPending: "confirmPending"; case .refuse: "refuse" }
-            #expect(name == row.outcome, "\(row.name): \(name)")
+    @Test func aConfirmationIsScopedToItsRecordAndReason() async throws {
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            guard let v = try Self.vectors() else { return }
+            #expect(v.confirmScope.count >= 6)
+            for row in v.confirmScope {
+                let accepted = row.confirmed == .init(record: row.gate.record, reason: row.gate.reason)
+                let policy: TrustSendPolicy = switch row.gate.policy { case "block": .block; case "confirm": .confirm; default: .allow }
+                let got = ChatViewModel.postPrepare(policy: policy, acceptedDegrade: accepted,
+                                                    verdictsPending: row.gate.pending, sealed: row.gate.sealed)
+                let name: String = switch got { case .proceed: "proceed"; case .confirmPending: "confirmPending"; case .refuse: "refuse" }
+                #expect(name == row.outcome, "\(row.name): \(name)")
+            }
         }
     }
 
     /// S30 (sendgate.json 0.7.0 pendingSources): each hardware kind holds the send and is confirmed as "pending";
     /// image provenance and the running comparison never hold (holds: false).
     @Test func everyPendingSourceHoldsTheSendAndAsksItsQuestion() async throws {
-        guard let v = try Self.vectors() else { return }
-        #expect(v.pendingSources.count >= 4)
-        for source in v.pendingSources {
-            let model = "zai-org/S30-PENDING-\(source.name)"
-            var provider = Provider.nearAI
-            provider.model = model
-            let store = ProviderStore(inMemory: true)
-            store.addProvider(provider)
-            store.currentProviderID = provider.id.uuidString
-            let tierKnown = !source.pending.contains("tier")
-            if tierKnown { NearAIModelCatalog.recordTiers([model: .teeOwn]) }
-            let live = ConfidentialSession(providers: store)
-            live.attestationTask?.cancel()
-            var record = AttestationRecord.preview
-            record.model = model
-            live.attestation = record
-            live.lastRequestUsedE2EE = true
-            live.imageProvenance = .allVerified(verified: [], thirdParty: [])
-            live.provenanceSettled = true
-            var dcap = RecordDCAPVerification()
-            dcap.gateway = Self.upToDate; dcap.model = Self.upToDate
-            live.dcapVerification = dcap
-            live.gpuAttestation = .verified
-            live.tlsAttestation = .verified
-            live.trustScope = TrustScope(binding: .bound, boot: .matches)
-            var held: [Task<Void, Never>] = []
-            defer { held.forEach { $0.cancel() } }
-            for kind in source.pending {
-                switch kind {
-                case "running":
-                    // (a)(b) answered; the running comparison still fetching.
-                    let t = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
-                    held.append(t); live.runningComparisonTask = t
-                case "hardware":
-                    live.tlsAttestation = nil
-                    let t = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
-                    held.append(t); live.tlsTask = t
-                case "staleRefetch":
-                    let fetched = record.fetchedAt
-                    live.now = { fetched.addingTimeInterval(ConfidentialSession.attestationMaxAge + 1) }
-                    let t = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
-                    held.append(t); live.attestationTask = t
-                    live.attestationFetchInFlight = true
-                case "provenance":
-                    live.imageProvenance = nil
-                    live.provenanceSettled = false
-                    let t = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
-                    held.append(t); live.provenanceTask = t
-                case "tier": break
-                default: Issue.record("unknown pending kind \(kind)")
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            guard let v = try Self.vectors() else { return }
+            #expect(v.pendingSources.count >= 4)
+            for source in v.pendingSources {
+                let model = "zai-org/S30-PENDING-\(source.name)"
+                var provider = Provider.nearAI
+                provider.model = model
+                let store = ProviderStore(inMemory: true)
+                store.addProvider(provider)
+                store.currentProviderID = provider.id.uuidString
+                let tierKnown = !source.pending.contains("tier")
+                if tierKnown { NearAIModelCatalog.recordTiers([model: .teeOwn]) }
+                let live = ConfidentialSession(providers: store)
+                live.attestationTask?.cancel()
+                var record = AttestationRecord.preview
+                record.model = model
+                live.attestation = record
+                live.lastRequestUsedE2EE = true
+                live.imageProvenance = .allVerified(verified: [], thirdParty: [])
+                live.provenanceSettled = true
+                var dcap = RecordDCAPVerification()
+                dcap.gateway = Self.upToDate; dcap.model = Self.upToDate
+                live.dcapVerification = dcap
+                live.gpuAttestation = .verified
+                live.tlsAttestation = .verified
+                live.trustScope = TrustScope(binding: .bound, boot: .matches)
+                var held: [Task<Void, Never>] = []
+                defer { held.forEach { $0.cancel() } }
+                for kind in source.pending {
+                    switch kind {
+                    case "running":
+                        // (a)(b) answered; the running comparison still fetching.
+                        let t = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+                        held.append(t); live.runningComparisonTask = t
+                    case "hardware":
+                        live.tlsAttestation = nil
+                        let t = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+                        held.append(t); live.tlsTask = t
+                    case "staleRefetch":
+                        let fetched = record.fetchedAt
+                        live.now = { fetched.addingTimeInterval(ConfidentialSession.attestationMaxAge + 1) }
+                        let t = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+                        held.append(t); live.attestationTask = t
+                        live.attestationFetchInFlight = true
+                    case "provenance":
+                        live.imageProvenance = nil
+                        live.provenanceSettled = false
+                        let t = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+                        held.append(t); live.provenanceTask = t
+                    case "tier": break
+                    default: Issue.record("unknown pending kind \(kind)")
+                    }
                 }
-            }
-            NearAIModelCatalog.$tierListSeenOverride.withValue(tierKnown ? nil : false) {
-                guard source.holds ?? true else {
-                    #expect(!live.sendPending && !live.verdictsPending, "\(source.name) held the send")
-                    #expect(live.sendPolicy == .allow && live.attestationState == .ok, "\(source.name): \(live.attestationState)")
-                    return
+                NearAIModelCatalog.$tierListSeenOverride.withValue(tierKnown ? nil : false) {
+                    guard source.holds ?? true else {
+                        #expect(!live.sendPending && !live.verdictsPending, "\(source.name) held the send")
+                        #expect(live.sendPolicy == .allow && live.attestationState == .ok, "\(source.name): \(live.attestationState)")
+                        return
+                    }
+                    #expect(live.sendPending, "\(source.name): nothing reads pending")
+                    let ask = E2EEAsk.make(hardFailure: false, pendingAsk: live.pendingKind, softButSealed: live.softButSealed, cause: nil)
+                    let askName = ask.title == E2EESendChoice.stillCheckingTitle ? "stillChecking" : ask.title
+                    #expect(askName == source.ask, "\(source.name): asked \(askName)")
+                    #expect(ask.choices.map(\.label) == ["send anyway", "wait"], "\(source.name)")
+                    live.rememberConfirmation(pending: true, answering: .verification)
+                    let key = live.confirmationKey(pending: true) ?? ""
+                    #expect(key.hasSuffix("|\(source.confirmReason)"), "\(source.name): confirmed as \(key)")
+                    #expect(live.hasConfirmed(pending: true))
                 }
-                #expect(live.sendPending, "\(source.name): nothing reads pending")
-                let ask = E2EEAsk.make(hardFailure: false, pendingAsk: live.pendingKind, softButSealed: live.softButSealed, cause: nil)
-                let askName = ask.title == E2EESendChoice.stillCheckingTitle ? "stillChecking" : ask.title
-                #expect(askName == source.ask, "\(source.name): asked \(askName)")
-                #expect(ask.choices.map(\.label) == ["send anyway", "wait"], "\(source.name)")
-                live.rememberConfirmation(pending: true, answering: .verification)
-                let key = live.confirmationKey(pending: true) ?? ""
-                #expect(key.hasSuffix("|\(source.confirmReason)"), "\(source.name): confirmed as \(key)")
-                #expect(live.hasConfirmed(pending: true))
             }
         }
     }
 
-    @Test func theSettleTimeoutAsksOnlyWhenTheSendWouldBeSealed() throws {
-        guard let v = try Self.vectors() else { return }
-        for t in v.settleTimeout {
-            let got = ChatViewModel.postPrepare(policy: .allow, acceptedDegrade: t.accepted, verdictsPending: true, sealed: t.sealed)
-            let name: String = switch got { case .proceed: "proceed"; case .confirmPending: "confirmPending"; case .refuse: "refuse" }
-            #expect(name == t.outcome, "\(t.name): \(name)")
+    @Test func theSettleTimeoutAsksOnlyWhenTheSendWouldBeSealed() async throws {
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            guard let v = try Self.vectors() else { return }
+            for t in v.settleTimeout {
+                let got = ChatViewModel.postPrepare(policy: .allow, acceptedDegrade: t.accepted, verdictsPending: true, sealed: t.sealed)
+                let name: String = switch got { case .proceed: "proceed"; case .confirmPending: "confirmPending"; case .refuse: "refuse" }
+                #expect(name == t.outcome, "\(t.name): \(name)")
+            }
+            #expect(ChatViewModel.postPrepare(policy: .block, acceptedDegrade: true, verdictsPending: true, sealed: true) != .proceed,
+                    "evidence still blocks at the timeout")
         }
-        #expect(ChatViewModel.postPrepare(policy: .block, acceptedDegrade: true, verdictsPending: true, sealed: true) != .proceed,
-                "evidence still blocks at the timeout")
     }
 
     /// The maintainer 2026-11-06 "yes block": Intel's 404 for a platform it doesn't know is evidence, so a forged quote
@@ -895,42 +1121,48 @@ struct SendGateRuleTests {
 
     /// trust-caption-sealed (the maintainer 2026-11-06): a seal-holding soft state titles "encrypted · hardware not
     /// confirmed" with the closed lock; a hard break and a missing key keep their own words.
-    @Test func aSealHoldingSoftStateTitlesEncryptedHardwareNotConfirmed() throws {
-        guard let v = try Self.vectors() else { return }
-        for vector in v.vectors {
-            let s = session(vector.change)
-            #expect(s.sealedButHardwareUnconfirmed == (vector.alert == "stillChecking"), "\(vector.name)")
+    @Test func aSealHoldingSoftStateTitlesEncryptedHardwareNotConfirmed() async throws {
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            guard let v = try Self.vectors() else { return }
+            for vector in v.vectors {
+                let s = session(vector.change)
+                #expect(s.sealedButHardwareUnconfirmed == (vector.alert == "stillChecking"), "\(vector.name)")
+            }
+            #expect(TrustVerdict.chipCaption(mode: .softDegrade, state: .degraded, hardwareUnconfirmedButSealed: true)
+                    == "encrypted · hardware not confirmed")
+            #expect(TrustVerdict.chipCaption(mode: .softDegrade, state: .degraded) == "not end-to-end encrypted")
+            #expect(TrustVerdict.chipCaption(mode: .hardBlock, state: .degraded, hardwareUnconfirmedButSealed: true)
+                    == "verification failed — sending blocked")
+            let unsent = session(["dcap": "unchecked"])
+            unsent.lastRequestUsedE2EE = false
+            #expect(!unsent.sealedButHardwareUnconfirmed, "a request that went out plain is never titled encrypted")
         }
-        #expect(TrustVerdict.chipCaption(mode: .softDegrade, state: .degraded, hardwareUnconfirmedButSealed: true)
-                == "encrypted · hardware not confirmed")
-        #expect(TrustVerdict.chipCaption(mode: .softDegrade, state: .degraded) == "not end-to-end encrypted")
-        #expect(TrustVerdict.chipCaption(mode: .hardBlock, state: .degraded, hardwareUnconfirmedButSealed: true)
-                == "verification failed — sending blocked")
-        let unsent = session(["dcap": "unchecked"])
-        unsent.lastRequestUsedE2EE = false
-        #expect(!unsent.sealedButHardwareUnconfirmed, "a request that went out plain is never titled encrypted")
     }
 
     @Test func aConfirmIsAskedOncePerRecordAndReason() {
-        let s = session(["dcap": "unchecked"])
-        #expect(s.sendPolicyAfterConfirmations == .confirm)
-        s.rememberConfirmation(pending: false, answering: .verification)
-        #expect(s.sendPolicyAfterConfirmations == .allow, "the same record and reason don't ask again")
-        s.gpuAttestation = .inconclusive("NRAS unreachable")
-        s.dcapVerification = { var d = RecordDCAPVerification(); d.model = Self.upToDate; return d }()
-        #expect(s.sendPolicyAfterConfirmations == .confirm, "a different reason asks again")
+        NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            let s = session(["dcap": "unchecked"])
+            #expect(s.sendPolicyAfterConfirmations == .confirm)
+            s.rememberConfirmation(pending: false, answering: .verification)
+            #expect(s.sendPolicyAfterConfirmations == .allow, "the same record and reason don't ask again")
+            s.gpuAttestation = .inconclusive("NRAS unreachable")
+            s.dcapVerification = { var d = RecordDCAPVerification(); d.model = Self.upToDate; return d }()
+            #expect(s.sendPolicyAfterConfirmations == .confirm, "a different reason asks again")
+        }
     }
 
     /// The maintainer asked whether the audits could block sends: they can't, and this keeps it so. The gate's code
     /// never names the audits index; a tripwire on the source, like the one that keeps ImageIO out.
-    @Test func theGateNeverReadsTheAuditsIndex() throws {
-        guard TestFixture.sourceTreeAvailable() else { return }
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        for path in ["teemoon/Confidential/ConfidentialSession+Verdict.swift", "teemoon/Chat/ChatViewModel.swift",
-                     "teemoon/Presentation/SendChoices.swift"] {
-            let source = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-            #expect(!source.contains("AuditIndex") && !source.contains("auditState") && !source.contains("verdictClass"),
-                    "\(path) reads the audits index")
+    @Test func theGateNeverReadsTheAuditsIndex() async throws {
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(true) { () async throws in
+            guard TestFixture.sourceTreeAvailable() else { return }
+            let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            for path in ["teemoon/Confidential/ConfidentialSession+Verdict.swift", "teemoon/Chat/ChatViewModel.swift",
+                         "teemoon/Presentation/SendChoices.swift"] {
+                let source = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+                #expect(!source.contains("AuditIndex") && !source.contains("auditState") && !source.contains("verdictClass"),
+                        "\(path) reads the audits index")
+            }
         }
     }
 }

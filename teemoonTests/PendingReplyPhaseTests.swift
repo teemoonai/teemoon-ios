@@ -74,10 +74,11 @@ import Testing
             self.session = session
             let transport = transport
             let llm = llm
-            llm.makeLanguageModel = { [weak self] _, _, prior, _, events in
+            llm.makeLanguageModel = { [weak self] _, _, prior, _, events, _ in
                 MainActor.assumeIsolated { self?.atSend.append(llm.pendingReplyPhase(at: Date())) }
                 return TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
             }
+            vm.makeTitleTransport = { _, _, _ in nil }   // the title after a first reply has its own transport: nil sends nothing
         }
 
         var phase: PendingReplyPhase { llm.pendingReplyPhase(at: Date()) }

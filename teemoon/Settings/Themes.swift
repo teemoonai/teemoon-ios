@@ -90,16 +90,8 @@ enum Themes {
         mascot: ThemeMascot(asset: "JumpShiba", reaction: .earFlickHop, part: "JumpShibaEars", seat: .peek, ink: 0.16...0.95)
     )
 
-    /// Card order on the appearance page: pm's set, as listed (themes-1.1.md, 2026-11-29); butter tin removed (:492); then
-    /// the round-2 cute themes in the order the maintainer approved (:475-476).
-    #if TEEMOON_HIDDEN_THEMES
-    static let all: [ThemeTokens] = [teemoon, blue, mono, coconutCan, mochi, napCat, cloudSheep,
-                                     littleBao, momo, pond, slowSloth, axolotl, shiba, onigiri, boba]
-    #else
-    /// The store build compiles only what 1.2.0 shows (pm themes-1.1.md:504; cloud sheep hidden pm 2026-12-03); the rest
-    /// are teemoon/HiddenThemes.
+    /// Card order on the appearance page. A removed theme's saved id reads through ThemeMigration.hidden; never drop its row.
     static let all: [ThemeTokens] = [teemoon, mochi, napCat, pond, slowSloth, axolotl, shiba]
-    #endif
 
     static var shown: [ThemeTokens] { all.filter { ThemeID.shown.contains($0.id) } }
 

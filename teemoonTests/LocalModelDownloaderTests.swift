@@ -564,6 +564,61 @@ struct LocalModelDownloaderTests {
         #expect(downloader.network(e2b.id) == .wifiOnly)
         #expect(downloader.progress(e2b.id) == 0.5)
     }
+
+    // MARK: Free space (#68)
+
+    /// One byte short of the bytes still to come plus 500 MB: the download is
+    /// not started, nothing is requested, and the row carries the reason.
+    @Test func notEnoughFreeSpaceBlocksTheStart() async throws {
+        let rig = Rig()
+        defer { rig.cleanUp() }
+        DownloadStub.reset(.init(body: rig.payload))
+        let total = Int64(rig.model.sizeMB) * 1024 * 1024
+        rig.downloader.availableDiskBytes = { total + DownloadSpaceCheck.headroomBytes - 1 }
+
+        let started = rig.downloader.start(rig.model)
+
+        #expect(started == false)
+        #expect(!rig.downloader.isDownloading(rig.model.id))
+        #expect(rig.downloader.failure(rig.model.id)?.hasPrefix("not enough free space.") == true)
+        #expect(DownloadStub.recordedRequests().isEmpty, "a blocked download must not touch the network")
+    }
+
+    @Test func exactlyEnoughFreeSpaceStarts() async throws {
+        let rig = Rig()
+        defer { rig.cleanUp() }
+        DownloadStub.reset(.init(body: rig.payload))
+        let total = Int64(rig.model.sizeMB) * 1024 * 1024
+        rig.downloader.availableDiskBytes = { total + DownloadSpaceCheck.headroomBytes }
+
+        #expect(rig.downloader.start(rig.model))
+        #expect(rig.downloader.isDownloading(rig.model.id))
+        #expect(rig.downloader.failure(rig.model.id) == nil)
+        try await rig.waitUntilIdle()
+    }
+
+    /// Resume data says most of the file is already on disk, so the space
+    /// asked for is the rest plus 500 MB — not the whole file again.
+    @Test func aResumedDownloadNeedsSpaceOnlyForTheRemainingBytes() async throws {
+        let rig = Rig()
+        defer { rig.cleanUp() }
+        DownloadStub.reset(.init(body: rig.payload))
+        let total = Int64(rig.model.sizeMB) * 1024 * 1024
+        rig.downloader.availableDiskBytes = { 1024 + DownloadSpaceCheck.headroomBytes }
+
+        // With nothing on disk, this much free space is not enough for the file.
+        #expect(rig.downloader.start(rig.model) == false)
+        rig.downloader.clearFailure(rig.model.id)
+
+        let resume = try PropertyListSerialization.data(
+            fromPropertyList: ["NSURLSessionResumeBytesReceived": total - 1024],
+            format: .binary, options: 0)
+        LocalModelStorage.saveResumeData(resume, for: rig.model.id)
+
+        #expect(rig.downloader.start(rig.model), "only 1 KB is left to fetch")
+        #expect(rig.downloader.failure(rig.model.id) == nil)
+        rig.downloader.cancel(rig.model.id)
+    }
 }
 
 private struct WaitTimeout: Error {}

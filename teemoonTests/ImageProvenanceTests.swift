@@ -742,26 +742,30 @@ struct ProvenanceCarryOverTests {
     }
 
     @Test func anInconclusiveRecheckOfAnotherNodeLeavesProvenancePending() async {
-        let s = session()
-        let old = AttestationRecord.preview
-        s.provenanceKey = ConfidentialSession.provenanceKey(for: old)
-        s.imageProvenance = .allVerified(verified: [], thirdParty: [])
-        var other = AttestationRecord.preview
-        other.gpuNodeComposeManifest = "services:\n  vllm:\n    image: nearaidev/other@sha256:" + String(repeating: "c", count: 64) + "\n"
-        s.verifyImageProvenance(for: other)
-        await settle(s)
-        #expect(RateLimitedGitHub.requests > 0, "precondition: the re-check reached the (rate-limited) source")
-        #expect(s.imageProvenance == nil, "another node's verdict must not stand in for this one")
+        await NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            let s = session()
+            let old = AttestationRecord.preview
+            s.provenanceKey = ConfidentialSession.provenanceKey(for: old)
+            s.imageProvenance = .allVerified(verified: [], thirdParty: [])
+            var other = AttestationRecord.preview
+            other.gpuNodeComposeManifest = "services:\n  vllm:\n    image: nearaidev/other@sha256:" + String(repeating: "c", count: 64) + "\n"
+            s.verifyImageProvenance(for: other)
+            await settle(s)
+            #expect(RateLimitedGitHub.requests > 0, "precondition: the re-check reached the (rate-limited) source")
+            #expect(s.imageProvenance == nil, "another node's verdict must not stand in for this one")
+        }
     }
 
     @Test func anInconclusiveRecheckOfTheSameNodeKeepsItsVerdict() async {
-        let s = session()
-        let record = AttestationRecord.preview
-        s.provenanceKey = ConfidentialSession.provenanceKey(for: record)
-        s.imageProvenance = .allVerified(verified: [], thirdParty: [])
-        s.verifyImageProvenance(for: record)
-        await settle(s)
-        #expect(s.imageProvenance == .allVerified(verified: [], thirdParty: []))
+        await NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            let s = session()
+            let record = AttestationRecord.preview
+            s.provenanceKey = ConfidentialSession.provenanceKey(for: record)
+            s.imageProvenance = .allVerified(verified: [], thirdParty: [])
+            s.verifyImageProvenance(for: record)
+            await settle(s)
+            #expect(s.imageProvenance == .allVerified(verified: [], thirdParty: []))
+        }
     }
 
     /// T2b, trust-provenance-unchecked (the maintainer 2026-11-06): a rate-limited first pass settles with nothing to
@@ -769,27 +773,29 @@ struct ProvenanceCarryOverTests {
     /// encrypted" (the seal holds) and sending is untouched.
     @MainActor
     @Test func aRateLimitedFirstPassDoesNotReadVerified() async {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [RateLimitedGitHub.self]
-        let defaults = UserDefaults(suiteName: "t2b-\(UUID().uuidString)")!
-        let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
-                                    provenanceService: ProvenanceService(session: URLSession(configuration: config),
-                                                                         defaults: defaults))
-        s.attestationTask?.cancel()
-        s.attestation = .preview
-        s.lastRequestUsedE2EE = true
-        s.imageProvenance = .allVerified(verified: [], thirdParty: [])
-        #expect(s.attestationState == .ok, "precondition: the baseline record reads verified")
+        await NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            let config = URLSessionConfiguration.ephemeral
+            config.protocolClasses = [RateLimitedGitHub.self]
+            let defaults = UserDefaults(suiteName: "t2b-\(UUID().uuidString)")!
+            let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
+                                        provenanceService: ProvenanceService(session: URLSession(configuration: config),
+                                                                             defaults: defaults))
+            s.attestationTask?.cancel()
+            s.attestation = .preview
+            s.lastRequestUsedE2EE = true
+            s.imageProvenance = .allVerified(verified: [], thirdParty: [])
+            #expect(s.attestationState == .ok, "precondition: the baseline record reads verified")
 
-        s.verifyImageProvenance(for: .preview)
-        #expect(s.attestationState == .ok, "in flight: provenance is information only and never holds (1.1.2)")
-        await settle(s)
-        #expect(RateLimitedGitHub.requests > 0, "precondition: the pass reached the (rate-limited) source")
-        #expect(s.imageProvenance == nil && s.provenanceSettled, "settled inconclusive, nothing to keep")
-        #expect(s.provenanceInconclusive, "the code wasn't checked, and the session knows it")
-        #expect(s.attestationState == .ok, "the chip keeps its words")
-        s.verifyImageProvenance(for: .preview)
-        #expect(!s.provenanceInconclusive, "a new pass starts unanswered, not inconclusive")
+            s.verifyImageProvenance(for: .preview)
+            #expect(s.attestationState == .ok, "in flight: provenance is information only and never holds (1.1.2)")
+            await settle(s)
+            #expect(RateLimitedGitHub.requests > 0, "precondition: the pass reached the (rate-limited) source")
+            #expect(s.imageProvenance == nil && s.provenanceSettled, "settled inconclusive, nothing to keep")
+            #expect(s.provenanceInconclusive, "the code wasn't checked, and the session knows it")
+            #expect(s.attestationState == .ok, "the chip keeps its words")
+            s.verifyImageProvenance(for: .preview)
+            #expect(!s.provenanceInconclusive, "a new pass starts unanswered, not inconclusive")
+        }
     }
 }
 

@@ -48,7 +48,7 @@ struct ProvenanceService {
     let defaults: UserDefaults
     let launcherIndex: LauncherIndex
 
-    init(verifier: ProvenanceVerifier = ProvenanceVerifier(), session: URLSession = .shared,
+    init(verifier: ProvenanceVerifier = ProvenanceVerifier(), session: URLSession = SessionNetwork.publicHostSession,
          defaults: UserDefaults = .standard, launcherIndex: LauncherIndex? = nil) {
         self.verifier = verifier
         self.session = session

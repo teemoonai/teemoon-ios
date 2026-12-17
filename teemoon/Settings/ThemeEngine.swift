@@ -19,43 +19,24 @@ import UIKit
 /// features/themes-1.1.md, 2026-11-29, "Yes, as written"), and the round-2 cute themes' (WORDING GO 2026-12-01,
 /// themes-1.1.md:476); ApprovedThemeWording120Tests pins them. Case order is the cards'.
 enum ThemeID: String, CaseIterable, Sendable {
-    #if TEEMOON_HIDDEN_THEMES
-    case teemoon, blue, mono, coconutCan, mochi, napCat, cloudSheep
-    case littleBao, momo, pond, slowSloth, axolotl, shiba, onigiri, boba
-    #else
     case teemoon, mochi, napCat, pond, slowSloth, axolotl, shiba
-    #endif
 
     var label: String {
         switch self {
         case .teemoon: "teemoon"
-        #if TEEMOON_HIDDEN_THEMES
-        case .blue: "blue"
-        case .mono: "mono"
-        case .coconutCan: "coconut can"
-        #endif
         case .mochi: "mochi"
         case .napCat: "nap cat"
-        #if TEEMOON_HIDDEN_THEMES
-        case .cloudSheep: "cloud sheep"
-        case .littleBao: "little bao"
-        case .momo: "momo"
-        #endif
         case .pond: "pond"
         case .slowSloth: "slow sloth"
         case .axolotl: "axolotl"
         case .shiba: "shiba"
-        #if TEEMOON_HIDDEN_THEMES
-        case .onigiri: "onigiri"
-        case .boba: "boba"
-        #endif
         }
     }
 
-    /// What the store build shows (the maintainer, pm themes-1.1.md:504). The rest compile only with TEEMOON_HIDDEN_THEMES.
+    /// What the app shows (the maintainer, pm themes-1.1.md:504). Removed ids read through ThemeMigration.hidden.
     static let shown: [ThemeID] = [.teemoon, .mochi, .napCat, .pond, .slowSloth, .axolotl, .shiba]
 
-    /// A theme this build defines, else a hidden or removed id's shown theme (ThemeMigration.hidden), case-insensitive.
+    /// A theme this build defines, else a removed id's shown theme (ThemeMigration.hidden), case-insensitive.
     static func from(_ stored: String?, defined: [ThemeID] = allCases) -> ThemeID? {
         guard let stored else { return nil }
         if let id = defined.first(where: { $0.rawValue.caseInsensitiveCompare(stored) == .orderedSame }) { return id }
@@ -95,23 +76,9 @@ struct ThemeShape: Equatable, Sendable {
 enum ThemeFont: String, Sendable {
     case mochiyPopOne = "MochiyPopOne-Regular"
     case mPlusRounded1c = "RoundedMplus1c-Regular"
-    #if TEEMOON_HIDDEN_THEMES
-    /// The coconut can's (teemoon/HiddenThemes: not in the store build).
-    case archivoBlack = "ArchivoBlack-Regular"
-    /// The coconut can's poster face (Latin subset).
-    case notoSansSCBlack = "NotoSansSC-Black"
-    #endif
 
-    /// The file's weight class (OS/2 usWeightClass): what the kit's `typography.block.weight` says.
-    var weight: Int {
-        #if TEEMOON_HIDDEN_THEMES
-        if self == .notoSansSCBlack { return 900 }
-        #endif
-        return 400
-    }
-
-    /// Scales with Dynamic Type through UIFontMetrics. A script the file lacks (the Latin subsets name only Latin; the
-    /// coconut can's Han word-art) falls back to the system font through CoreText's cascade.
+    /// Scales with Dynamic Type through UIFontMetrics. A script the file lacks (the Latin subsets name only Latin) falls
+    /// back to the system font through CoreText's cascade.
     func font(size: CGFloat, relativeTo style: Font.TextStyle) -> Font { .custom(rawValue, size: size, relativeTo: style) }
 
     /// Registers every bundled .ttf for this process; call once, first thing at launch. Returns the files that failed.
@@ -145,8 +112,8 @@ struct ThemeType: Equatable, Sendable {
     }
 }
 
-/// The backgrounds: procedural patterns drawn from these params, never an image file; or `art`, one vector element (the
-/// coconut can's palm) at the chat's bottom right, tinted with the pattern colour.
+/// The backgrounds: procedural patterns drawn from these params, never an image file; or `art`, one vector element at the
+/// chat's bottom right, tinted with the pattern colour.
 enum PatternKind: Sendable { case dots, stripes, tiles, glow, scanlines, art }
 
 /// A background pattern: `light` / `dark` carry the colour and its opacity; `size` is a dot's radius or a line's width,
@@ -195,7 +162,7 @@ struct ThemeMascot: Equatable, Sendable {
     let reaction: JumpReaction
     /// The size on every chat, empty or not; never a second, larger size (pm 2026-12-05).
     var peek: CGFloat = 62
-    /// Drawn over it in the same frame, posed by the reaction's part values (the coconut's splash).
+    /// Drawn over it in the same frame, posed by the reaction's part values.
     var part: String? = nil
     /// Peek (a creature) or stand (an object): every character names its own.
     let seat: CharacterSeat
@@ -207,14 +174,7 @@ struct ThemeMascot: Equatable, Sendable {
     /// A soft copy of the ink's disc behind it, in dark only (the moon's). Never a ring halo, never in light.
     var glow: MascotGlow? = nil
 
-    /// A character that is no mascot (android ThemeCharacter without MascotSlots): an object at its own 40 pt, never on
-    /// the theme's card.
-    static func object(_ asset: String, _ reaction: JumpReaction, part: String? = nil,
-                       ink: ClosedRange<CGFloat> = 0...1) -> ThemeMascot {
-        ThemeMascot(asset: asset, reaction: reaction, peek: objectSize, part: part, seat: .stand, ink: ink)
-    }
-
-    /// A character's size when it is no mascot; a mascot's `peek` stands in for it.
+    /// A character's size when it is no mascot (the kit's `character.size`); a mascot's `peek` stands in for it.
     static let objectSize: CGFloat = 40
 }
 
@@ -237,7 +197,7 @@ enum ThemeMigration {
     /// The kit's `migrationAchromaticChroma` (DesignTokensKitTests emits it).
     static let achromatic = 0.04
 
-    /// Hidden and removed theme ids (plain strings: they are not cases in the store build) → the theme they read as.
+    /// Removed theme ids (plain strings: they are no longer cases) → the shown theme they read as. Never drop a row.
     static let hidden: [String: ThemeID] = [
         "blue": .teemoon, "mono": .teemoon, "coconutCan": .teemoon, "littleBao": .teemoon,
         "onigiri": .teemoon, "boba": .teemoon, "momo": .mochi,
@@ -305,14 +265,12 @@ enum Oklch {
 /// Where a title stands. Only the chat's own title takes word-art (the maintainer, pm 2026-11-29: "Add word-art title").
 enum TitlePlace: Sendable { case chat, settings, appearance, chatsList, trust, page }
 
-/// Word-art (the coconut can's chat title): each character takes the next colour of the cycle — red, yellow, blue, white
-/// — and a space takes none, so the cycle runs on through the words.
+/// Word-art (the chat title): each character takes the next colour of the cycle, and a space takes none, so the cycle runs on through the words.
 enum WordArt {
     struct Run: Equatable { let character: Character; let colour: LiftRGB? }
 
     static func cycle(_ theme: ThemeTokens, dark: Bool, place: TitlePlace) -> [LiftRGB] {
-        // a poster's title is one colour, black on its banner (the maintainer: "Its not a rainbow effect")
-        place == .chat && theme.poster == nil ? theme.tokens(dark: dark).titleCycle : []
+        place == .chat ? theme.tokens(dark: dark).titleCycle : []
     }
 
     static func colours(_ text: String, cycle: [LiftRGB]) -> [Run] {
@@ -355,7 +313,7 @@ enum StickerTitle {
 /// NEVER its mascot or its pattern (themes-1.1.md guardrail 8): nothing decorative on one, or while one is up over the chat.
 enum ThemeDecor {
     static func allowed(onTrustSurface: Bool, trustPresented: Bool) -> Bool { !onTrustSurface && !trustPresented }
-    /// The coconut can's rim round an accent fill.
+    /// The rim round an accent fill (ColorTokens.rim).
     static let rimWidth: CGFloat = 2
 }
 
@@ -426,7 +384,40 @@ enum MascotMotion {
 
 /// How many trust screens are up (android TrustPresence): while one is, the chat behind it draws no mascot or pattern.
 @Observable final class TrustPresence: @unchecked Sendable {
-    var count = 0
+    struct Token: Hashable { fileprivate let serial: Int }
+    /// Never a bare counter: onAppear/onDisappear don't pair one to one, so only a held token may release (TrustPresenceTests).
+    private var held: Set<Token> = []
+    private var serial = 0
+    var count: Int { held.count }
+
+    func present() -> Token {
+        serial += 1
+        let token = Token(serial: serial)
+        held.insert(token)
+        return token
+    }
+
+    /// A token already dismissed, or nil, releases nothing.
+    func dismiss(_ token: Token?) {
+        if let token { held.remove(token) }
+    }
+
+    /// Tests only: no trust screen up.
+    func reset() { held = [] }
+}
+
+/// One trust screen's hold on `TrustPresence`, driven by its onAppear/onDisappear: at most one token at a time.
+struct TrustSurfaceSlot {
+    private(set) var token: TrustPresence.Token?
+
+    mutating func appeared(in presence: TrustPresence) {
+        if token == nil { token = presence.present() }
+    }
+
+    mutating func disappeared(in presence: TrustPresence) {
+        presence.dismiss(token)
+        token = nil
+    }
 }
 
 extension EnvironmentValues {
@@ -435,8 +426,7 @@ extension EnvironmentValues {
     @Entry var trustPresence = TrustPresence.shared
     /// The theme's body font where it applies (ThemeType.body(design:width:)), for the UIKit composer; nil: the system's.
     @Entry var themeBodyFont: ThemeFont? = nil
-    /// The chat's own copy of "a trust screen is up over it" (ChatView.trustPresented): its UIKit transcript, the poster
-    /// face's figure and the banner's peek read it.
+    /// The chat's own copy of "a trust screen is up over it" (ChatView.trustPresented): its UIKit transcript reads it.
     @Entry var chatDecorHidden = false
 }
 
@@ -448,13 +438,14 @@ extension TrustPresence {
 /// Marks a trust screen while it is shown: nothing decorative inside it, and none round it; teemoon's motion inside it.
 struct TrustSurfaceMark: ViewModifier {
     @Environment(\.trustPresence) private var presence
+    @State private var slot = TrustSurfaceSlot()
 
     func body(content: Content) -> some View {
         content
             .modifier(ThemeMotionScope())
             .environment(\.onTrustSurface, true)
-            .onAppear { presence.count += 1 }
-            .onDisappear { presence.count = max(0, presence.count - 1) }
+            .onAppear { slot.appeared(in: presence) }
+            .onDisappear { slot.disappeared(in: presence) }
     }
 }
 

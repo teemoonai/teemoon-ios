@@ -11,18 +11,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// THE VERB FOR "ACTIVATE THIS CONTROL", WHICH IS NOT "TAP" ON A MAC.
-///
-/// Instruction copy was written for the phone and shipped verbatim to macOS:
-/// "tap the model chip in the message box", "tap a provider to fill the
-/// fields", "download failed — tap to retry". Nobody taps a Mac. It is a small
-/// wrong word in a visible place, and telling a user to perform a gesture their
-/// device does not have is the same class of tell as an empty File menu.
-///
-/// Deliberately not localized-by-platform-idiom beyond this: the point is one
-/// verb, resolved once, so new copy cannot reintroduce the phone's word.
-enum PointerVerbDoc {}
-
 /// THE DEVICE, WHICH THE SHIPPED COPY CALLS "your phone" ON A MAC.
 ///
 /// The trust ladder is the product's central claim, and six of its strings named
@@ -174,6 +162,7 @@ enum ModelChipCopy {
     static var placesKeysFooter: String { "\(switchMidChat) — not here." }
 }
 
+/// Instruction copy names the gesture through this, never a literal "tap": nobody taps a Mac.
 enum PointerVerb {
     /// "tap" / "click"
     static var act: String {

@@ -173,7 +173,16 @@ final class ChatAttachSheetUITests: XCTestCase {
         let card = app.descendants(matching: .any)["chat.composerCard"].firstMatch
         let attach = app.buttons["chat.attach"].firstMatch
         XCTAssertTrue(thumb.waitForExistence(timeout: 8) && card.exists && attach.exists)
-        let above = thumb.frame.minY - card.frame.minY
+        // The strip's arrival springs the panel taller: measure the settled layout, not a frame mid-spring.
+        var gap = thumb.frame.minY - card.frame.minY
+        let settleEnds = Date().addingTimeInterval(5)
+        while Date() < settleEnds {
+            Thread.sleep(forTimeInterval: 0.3)
+            let next = thumb.frame.minY - card.frame.minY
+            if abs(next - gap) < 0.5 { break }
+            gap = next
+        }
+        let above = gap
         // Down to the text, which sits above the bottom row.
         let field = ProductE2E.composer(app)
         let below = field.frame.minY - thumb.frame.maxY

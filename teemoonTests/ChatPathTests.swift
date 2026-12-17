@@ -94,12 +94,12 @@ struct ChatPathTests {
         let audit = AuditIndex(fixedIndex: index)
         let newest = try #require(audit.manifestAuditURL(path: file, fileSHA256: pages[0]))
         let classesFor = { (path: ChatPath.Result) in
-            ModelNodeAudit.onPath([newest], chatPath: path, runningSources: [], audit: audit).map { audit.verdictClass(for: $0) }
+            ModelNodeAudit.onPath([newest], trace: .traced(path), runningSources: [], audit: audit).map { audit.verdictClass(for: $0) }
         }
         #expect(!classesFor(qwen).contains(.leaks), "a Qwen3.8 chat isn't judged by FLUX's leak")
         #expect(classesFor(qwen).contains(.privateReview), "its own engine's revision still judges it")
         #expect(classesFor(flux).filter { $0 == .leaks }.count == 2, "320afade and dfac2898 both count for FLUX")
-        let unsure = ModelNodeAudit.onPath([], chatPath: .ambiguous("no server_name"),
+        let unsure = ModelNodeAudit.onPath([], trace: .traced(.ambiguous("no server_name")),
                                            runningSources: running.map(\.source), audit: audit)
         #expect(unsure.filter { audit.verdictClass(for: $0) == .leaks }.count == 2, "ambiguous: every LEAKS page counts")
     }
@@ -146,6 +146,77 @@ struct ChatPathTests {
         #expect(ChatPath.Nginx.proxyTarget(in: conf, host: "b.completions.near.ai") == nil)
     }
 
+    /// nginx's server_name forms (pm 2026-12-12, backlog #7): exact (case-insensitive), `*.suffix`, `.suffix`, `prefix.*`,
+    /// and `~regex`, caseless; `_` is no name at all.
+    @Test func serverNamesFollowNginxRules() {
+        #expect(ChatPath.Nginx.matches("*.example.org", "www.example.org"))
+        #expect(ChatPath.Nginx.matches("*.example.org", "a.b.example.org"))
+        #expect(!ChatPath.Nginx.matches("*.example.org", "example.org"))
+        #expect(ChatPath.Nginx.matches(".example.org", "example.org"))
+        #expect(ChatPath.Nginx.matches(".example.org", "www.example.org"))
+        #expect(!ChatPath.Nginx.matches(".example.org", "badexample.org"))
+        #expect(ChatPath.Nginx.matches("mail.*", "mail.example.com"))
+        #expect(!ChatPath.Nginx.matches("mail.*", "webmail.example.com"))
+        #expect(ChatPath.Nginx.matches("GLM.Example.org", "glm.example.org"))
+        #expect(!ChatPath.Nginx.matches("_", "glm.example.org"))
+        #expect(ChatPath.Nginx.matches("~^GLM-\\d+\\.example\\.org$", "glm-5.example.org"))
+    }
+
+    /// pack-small-models on main (2026-12-12) names its per-backend hosts with a quoted regex whose `{12}` is part of it.
+    @Test func aQuotedRegexNameKeepsItsBraces() {
+        let conf = #"""
+        server {
+            listen 443 ssl http2;
+            server_name glm-5-3-flash.completions.near.ai
+                        "~^glm-5-3-flash-b[0-9a-f]{12}\.completions(-stg)?\.near\.ai$";
+            location / { proxy_pass http://proxy-glm53:8000; }
+        }
+        """#
+        let server = ChatPath.Nginx.blocks(named: "server", in: conf).first ?? ""
+        #expect(ChatPath.Nginx.serverNames(server).last == #"~^glm-5-3-flash-b[0-9a-f]{12}\.completions(-stg)?\.near\.ai$"#)
+        #expect(ChatPath.Nginx.proxyTarget(in: conf, host: "glm-5-3-flash-b0123456789ab.completions.near.ai") == "http://proxy-glm53:8000")
+        #expect(ChatPath.Nginx.proxyTarget(in: conf, host: "glm-5-3-flash-b0.completions.near.ai") == nil, "{12} is twelve")
+    }
+
+    /// nginx picks exact, then the longest leading wildcard, then the longest trailing one, then the first regex.
+    @Test func theServerBlockIsChosenAsNginxDoes() {
+        func block(_ name: String, _ up: String) -> String { "server { server_name \(name); location / { proxy_pass http://\(up):8000; } }\n" }
+        let host = "glm.completions.near.ai"
+        let regex = block("~^glm", "by-regex"), trailing = block("glm.completions.*", "by-trailing")
+        let shortLead = block("*.near.ai", "by-short-lead"), longLead = block("*.completions.near.ai", "by-long-lead")
+        let exact = block(host, "by-exact")
+        let target = { (conf: String) in ChatPath.Nginx.proxyTarget(in: conf, host: host) }
+        #expect(target(regex + trailing + shortLead + longLead + exact) == "http://by-exact:8000")
+        #expect(target(regex + trailing + shortLead + longLead) == "http://by-long-lead:8000")
+        #expect(target(regex + trailing) == "http://by-trailing:8000")
+        #expect(target(regex + block("~glm", "second-regex")) == "http://by-regex:8000", "the first regex in file order")
+    }
+
+    /// A comment or a quoted string is not nginx syntax: its braces open nothing, its `#` ends nothing.
+    @Test func aCommentOrAQuotedBraceOpensNoBlock() {
+        let conf = """
+        server {
+            # don't route a '{' from here
+            server_name a.completions.near.ai;
+            location = /v1/models { return 200 '{"object":"list"'; }
+            location / { proxy_pass http://proxy-a:8000; }
+        }
+        """
+        #expect(ChatPath.Nginx.proxyTarget(in: conf, host: "a.completions.near.ai") == "http://proxy-a:8000")
+    }
+
+    /// The Mac on 2026-12-12 read "no server_name matches" for glm-5-3-flash; that is also what an ingress the log never
+    /// attributes looked like. Now the two say different things.
+    @Test func anUnattributedIngressThatServesTheHostSaysSo() {
+        typealias V = ConformanceExposureScopeVectors
+        let w = V.walks[4]
+        let result = V.walk(host: w.host, running: w.running, compose: w.compose, source: V.source(V.pack))
+        guard case .ambiguous(let why) = result else { Issue.record("resolved"); return }
+        #expect(why == "nginx serves \(V.glmHost) but the log attributes no revision to it")
+        let nobody = V.walk(host: "nobody.completions.near.ai", running: w.running, compose: w.compose, source: V.source(V.pack))
+        #expect(nobody == .ambiguous("no server_name matches nobody.completions.near.ai"))
+    }
+
     /// Audit 1.2.0 (2026-12-09): chat may hit a more specific location than `/`. One that passes requests on makes the
     /// `/` route unproven, so the path is ambiguous; a `return` or a static answer (all the live recipes have) doesn't.
     @Test func anotherLocationThatProxiesMakesThePathUnproven() {
@@ -170,7 +241,37 @@ struct ChatPathTests {
         #expect(!ChatPath.Nginx.otherLocationProxies(in: proxied, host: "b.completions.near.ai"), "another host's block")
     }
 
-    /// A router names its engines on its command line; the walk doesn't follow them, so the hop records them.
+    /// 1.2.1 (decided 2026-12-09): the walk follows a pd router to the engines its command line names, and each
+    /// engine hop wears its OWN attributing revision, not the router's.
+    @Test func aRoutersEngineIsAHopOnItsOwnRevision() {
+        typealias V = ConformanceExposureScopeVectors
+        let compose = V.pdRecipe(command: #"["--pd-disaggregation", "--prefill", "http://\#(V.prefill):9100"]"#,
+                                 engines: [(V.prefill, V.vllm)])
+        let routerRev = ActionLogReading.Source(commit: "r", file: "prod/pd.yaml", fileSHA256: String(repeating: "01", count: 32))
+        let engineRev = ActionLogReading.Source(commit: "e", file: "prod/pd.yaml", fileSHA256: String(repeating: "02", count: 32))
+        let running = ["nginx", "proxy-glm53", V.router].map {
+            ActionLogReading.RunningService(service: $0, source: routerRev, tag: nil, since: nil)
+        } + [ActionLogReading.RunningService(service: V.prefill, source: engineRev, tag: nil, since: nil)]
+        guard case .path(let hops) = ChatPath.resolve(host: V.glmHost, running: running, body: { _ in compose }) else {
+            Issue.record("didn't resolve"); return
+        }
+        #expect(hops.map(\.service) == ["nginx", "proxy-glm53", V.router, V.prefill])
+        #expect(hops.last?.source == engineRev)
+        #expect(hops.last?.image?.image == "docker.io/vllm/vllm-openai")
+        #expect(hops.allSatisfy { $0.named.isEmpty }, "nothing named is left off the path")
+    }
+
+    /// `entrypoint:` is the command line too.
+    @Test func anEntrypointNamesEnginesLikeACommand() {
+        typealias V = ConformanceExposureScopeVectors
+        let compose = V.pdRecipe(command: #"["--prefill", "http://\#(V.prefill):9100"]"#, engines: [(V.prefill, V.vllm)])
+            .replacingOccurrences(of: "    command: ", with: "    entrypoint: ")
+        let source = ActionLogReading.Source(commit: "c", file: "prod/pd.yaml", fileSHA256: "f")
+        let result = V.walk(host: V.glmHost, running: ["nginx", "proxy-glm53", V.router, V.prefill], compose: compose, source: source)
+        #expect(result.services == ["nginx", "proxy-glm53", V.router, V.prefill])
+    }
+
+    /// A name, on a command line or off it, is matched as a whole token.
     @Test func aServiceNameIsMatchedAsAWholeToken() {
         let router = #"command: ["--prefill", "model-vllm-glm53-a-prefill0:9100", "--decode", "model-vllm-glm53-a-decode0:9110"]"#
         #expect(ChatPath.names("model-vllm-glm53-a-prefill0", in: router))

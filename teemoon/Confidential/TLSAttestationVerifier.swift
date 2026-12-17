@@ -62,7 +62,7 @@ struct TLSAttestationVerifier {
     /// The probe quote goes through DCAP like the record's quotes: a quote that
     /// is only parsed binds a fingerprint anyone could have written.
     var quoteCheck: @Sendable (String) async -> DCAPVerification = { hex in
-        await DCAPVerifier(collateral: IntelPCSCollateralProvider())
+        await DCAPVerifier(collateral: IntelPCSCollateralProvider(disk: .app))
             .verify(quoteHex: hex, nowSecs: UInt64(Date().timeIntervalSince1970))
     }
 

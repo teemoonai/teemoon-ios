@@ -57,7 +57,6 @@ teemoon/App/teemoonApp.swift: if ProcessInfo.processInfo.arguments.contains("--u
 teemoon/App/teemoonApp.swift: let repoID = ProcessInfo.processInfo.environment["UITEST_SEED_STANDIN_WEIGHTS"],
 teemoon/App/teemoonApp.swift: #if DEBUG
 teemoon/App/teemoonApp.swift: if ProcessInfo.processInfo.arguments.contains("--uitesting") {
-teemoon/App/teemoonApp.swift: if ProcessInfo.processInfo.environment["UITEST_COPY_REAL_STORE"] == "1" {
 teemoon/App/teemoonApp.swift: #if DEBUG
 teemoon/App/teemoonApp.swift: guard arguments.contains("--uitesting"), let kind = environment["UITEST_SEED_CONFIG"] else { return nil }
 teemoon/App/teemoonApp.swift: #if DEBUG
@@ -191,3 +190,17 @@ teemoon/Views/Chat/DebugHeaderRedaction.swift: #if DEBUG
 teemoon/Views/Chat/ScrollTrace.swift: || ProcessInfo.processInfo.environment["TEEMOON_SCROLL_TRACE"] == "1"
 # Compiled out: inside #if DEBUG (UITestStoreSeeding.swift); the smoke tour's real-shaped store for the chats search (the maintainer yes 2026-12-08).
 teemoon/App/UITestStoreSeeding.swift: guard ProcessInfo.processInfo.environment["UITEST_ORPHANED_STORE"] == "1" else { return nil }
+# Compiled out: inside #if DEBUG (1.2.1 public-tree audit, #74 7792664709; pm approved 2026-12-17).
+teemoon/Confidential/SessionNetwork.swift: #if DEBUG
+# Compiled out: inside #if DEBUG (1.2.1 public-tree audit, #74 7792664709; pm approved 2026-12-17).
+teemoon/Confidential/SessionNetwork.swift: #if DEBUG
+# Compiled out: inside #if DEBUG (1.2.1 public-tree audit, #74 7792664709; pm approved 2026-12-17).
+teemoon/Providers/SaveKeyProbe.swift: #if DEBUG
+# Inside the #if DEBUG above (SaveKeyProbe.swift:26): absent from a store build (pm approved 2026-12-17).
+teemoon/Providers/SaveKeyProbe.swift: return arguments.contains("--uitesting") && (key.hasPrefix("uitest-") || key.hasPrefix("sk-uitest-"))
+# Compiled out: inside #if DEBUG (1.2.1 public-tree audit, #74 7792664709; pm approved 2026-12-17).
+teemoon/Settings/AppVersionLine.swift: #if DEBUG
+# Compiled out: inside #if DEBUG (1.2.1 public-tree audit, #74 7792664709; pm approved 2026-12-17).
+teemoon/Support/HostedTestRun.swift: #if DEBUG
+# Inside the #if DEBUG above (HostedTestRun.swift:18): absent from a store build (pm approved 2026-12-17).
+teemoon/Support/HostedTestRun.swift: if arguments.contains("--uitesting") || environment["TEEMOON_LIVE"] == "1" { return false }

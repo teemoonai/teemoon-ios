@@ -10,7 +10,7 @@
 import SwiftUI
 
 /// The chat's title in the theme's display font and title colour; a sticker theme draws it as outlined lettering (a
-/// white stroke under the fill and a soft shadow); the coconut can's chat title cycles its word-art colours. The default
+/// white stroke under the fill and a soft shadow); a palette with a `titleCycle` draws the chat title as word-art. The default
 /// theme draws exactly the headline the title block always drew.
 struct ThemeTitle: View {
     let text: String
@@ -253,7 +253,7 @@ extension View {
                                    lineWidth: applies ? theme.shape.outlineWidth : 0))
     }
 
-    /// The theme's rim round an accent fill (the coconut can's red ring, 2 pt); nothing for a theme without one.
+    /// The theme's rim round an accent fill (2 pt); nothing for a theme without one.
     func themeRim(_ theme: ThemeTokens, dark: Bool, shape: some InsettableShape, applies: Bool = true) -> some View {
         let rim = theme.tokens(dark: dark).rim
         return overlay(shape.strokeBorder(rim?.color ?? .clear, lineWidth: applies && rim != nil ? ThemeDecor.rimWidth : 0))

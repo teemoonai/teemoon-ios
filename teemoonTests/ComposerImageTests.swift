@@ -85,7 +85,7 @@ struct ComposerImageTests {
         store.addProvider(provider)
         store.currentProviderID = provider.id.uuidString
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: Echo(), priorMessages: prior, events: events)
         }
         let vm = ChatViewModel()
@@ -112,7 +112,7 @@ struct ComposerImageTests {
         store.addProvider(provider)
         store.currentProviderID = provider.id.uuidString
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: Echo(), priorMessages: prior, events: events)
         }
         let vm = ChatViewModel()
@@ -184,7 +184,7 @@ struct ComposerImageTests {
         store.addProvider(provider)
         store.currentProviderID = provider.id.uuidString
         let llm = ChatGeneration()
-        llm.makeLanguageModel = { _, _, prior, _, events in
+        llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: Echo(), priorMessages: prior, events: events)
         }
         let png = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 30)).pngData { ctx in

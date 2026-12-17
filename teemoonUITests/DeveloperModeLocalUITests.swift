@@ -99,7 +99,7 @@ final class DeveloperModeLocalUITests: XCTestCase {
                       "settings never dismissed — the chat is not on screen")
 
         // 2 — send something short. The point is the debug card, not the answer.
-        let composer = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        let composer = app.composer
         XCTAssertTrue(composer.waitForExistence(timeout: 10), "composer not found")
         composer.tap()
         composer.typeText("say hi")

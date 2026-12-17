@@ -27,7 +27,7 @@ struct AppTintWindowTests {
         let before = window.tintColor
         defer { window.tintColor = before }
 
-        for theme in [Themes.napCat, Themes.mono] {
+        for theme in [Themes.napCat, Themes.shiba] {
             theme.applyToWindows()
             for style in [UIUserInterfaceStyle.light, .dark] {
                 let t = UITraitCollection(userInterfaceStyle: style)

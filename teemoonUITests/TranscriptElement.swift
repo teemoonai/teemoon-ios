@@ -31,4 +31,10 @@ extension XCUIApplication {
     var transcript: XCUIElement {
         descendants(matching: .any).matching(identifier: "chat.transcript").firstMatch
     }
+
+    /// The chat composer. Address it by `chat.composer`, never by element type: it was a TextField, is a UITextView on
+    /// iOS and a TextField on macOS.
+    var composer: XCUIElement {
+        descendants(matching: .any).matching(identifier: "chat.composer").firstMatch
+    }
 }

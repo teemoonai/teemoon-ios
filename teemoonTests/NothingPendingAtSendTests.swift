@@ -86,7 +86,7 @@ import Testing
             self.store = store
             self.session = session
             let transport = transport
-            llm.makeLanguageModel = { [weak self] _, _, prior, tee, events in
+            llm.makeLanguageModel = { [weak self] _, _, prior, tee, events, _ in
                 MainActor.assumeIsolated {
                     self?.sent.append(Sent(nonce: tee?.attestation.gpuNonce, sealed: tee?.e2eePeer != nil,
                                            chip: session.chipState))

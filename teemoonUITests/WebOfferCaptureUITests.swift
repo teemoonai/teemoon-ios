@@ -66,7 +66,7 @@ final class WebOfferCaptureUITests: XCTestCase {
     @discardableResult
     private func send(_ prompt: String, in app: XCUIApplication) -> Bool {
         // The real identifiers, read off ChatView — not guessed by element type.
-        let field = app.descendants(matching: .any)["chat.composer"]
+        let field = app.composer
         guard field.waitForExistence(timeout: 15) else { return false }
         field.tap()
         field.typeText(prompt)
