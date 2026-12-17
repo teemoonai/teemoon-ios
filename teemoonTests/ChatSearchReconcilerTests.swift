@@ -11,8 +11,7 @@ struct ChatSearchReconcilerTests {
 
     @MainActor
     private func makeContainer() throws -> ModelContainer {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true)
-        return try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self, configurations: config)
+        return try TestStore.inMemory()
     }
 
     private func makeIndex() -> (ChatSearchIndex, URL) {

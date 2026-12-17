@@ -297,8 +297,7 @@ struct DowngradeConsentIsTheShownAskTests {
         s.tlsAttestation = .verified
         s.trustScope = TrustScope(binding: .bound, boot: .matches)
         tweak(s)
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let c = Chat(store: store, session: s, sealed: sealed, container: container)
         c.vm.makeTitleTransport = { _, _, _ in nil }   // the title after a first reply has its own transport: nil sends nothing
         let transport = c.transport, sealedAtSend = c.sealedAtSend

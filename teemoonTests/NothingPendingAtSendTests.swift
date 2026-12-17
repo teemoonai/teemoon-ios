@@ -81,8 +81,7 @@ import Testing
         var sent: [Sent] = []
 
         init(_ store: ProviderStore, _ session: ConfidentialSession) throws {
-            container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            container = try TestStore.inMemory()
             self.store = store
             self.session = session
             let transport = transport

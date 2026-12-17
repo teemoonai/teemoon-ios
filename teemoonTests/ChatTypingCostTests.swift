@@ -32,8 +32,7 @@ final class ChatTypingCostTests: XCTestCase {
     }
 
     func testAKeystrokeInANearAIChatNeverReEvaluatesTheSession() throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let thread = ChatThread(); thread.title = "typing"; container.mainContext.insert(thread)
         for (i, (role, text)) in [(Role.user, "two days in lisbon?"), (.assistant, "start in alfama.")].enumerated() {
             let m = Message(role: role, content: text, thread: thread, isE2EE: true)

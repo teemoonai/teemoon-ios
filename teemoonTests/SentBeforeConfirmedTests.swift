@@ -60,8 +60,7 @@ import Testing
 
     /// The store pass: every row of the settled record, and only those, is rewritten.
     @Test func settlingRewritesEveryRowOfThatRecordInTheStore() throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let context = container.mainContext
         let thread = ChatThread()
         context.insert(thread)

@@ -132,6 +132,39 @@ enum ProductE2E {
     /// until it is dismissed. Pinned off (argument domain) for every launch; do not tap it away instead.
     static let noReviewAsk = ["-numberOfVisits", "0", "-numberOfVisitsOfLastRequest", "0"]
 
+    /// A near.ai launch loads the LIVE audits index, and a record in its everyday period brings up the chat's one-time
+    /// incident sheet over the chat, on a fresh simulator only. Every record in the committed copy is marked seen
+    /// (argument domain, IncidentSheetSeen's key) on every launch; a new upstream record shows `incidentSheetNote`.
+    static func incidentSheetsSeen(file: String = #filePath) throws -> [String] {
+        let url = URL(fileURLWithPath: file).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("teemoonTests/Fixtures/audits_index_incidents_39eed56.json")
+        let index = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        let records = index?["incidents"] as? [String: [String: Any]] ?? [:]
+        return records.keys.sorted().flatMap { page -> [String] in
+            let record = records[page] ?? [:]
+            let window = record["window"] as? [String: Any] ?? [:]
+            let parts = [page, record["status"] as? String ?? "",
+                         window["from"] as? String ?? "", window["to"] as? String ?? ""]
+            return ["-incidentSheetSeen." + parts.joined(separator: "|"), "YES"]
+        }
+    }
+
+    /// Empty unless the incident sheet is up; then names it. Append to any "covered" / "did not open" message.
+    static func incidentSheetNote(_ app: XCUIApplication) -> String {
+        guard app.state == .runningForeground else { return "" }
+        guard app.descendants(matching: .any)["incidentSheet"].firstMatch.exists else { return "" }
+        let title = app.descendants(matching: .any)["incidentSheet.title"].firstMatch
+        return " — the near.ai INCIDENT SHEET is up (\(title.exists ? title.label : "no title")): the live audits index"
+            + " has a record teemoonTests/Fixtures/audits_index_incidents_39eed56.json does not carry; refresh that fixture"
+    }
+
+    /// Run after every test of a suite that launches through `launch`: the sheet must never be what a test met.
+    static func assertNoIncidentSheet(_ app: XCUIApplication = XCUIApplication(),
+                                      file: StaticString = #filePath, line: UInt = #line) {
+        let note = incidentSheetNote(app)
+        XCTAssertTrue(note.isEmpty, "incident sheet over the test\(note)", file: file, line: line)
+    }
+
     static func launch(
         arguments: [String] = ["--uitesting"],
         environment: [String: String] = [:]
@@ -155,8 +188,14 @@ enum ProductE2E {
         if !noHostKeys, let staged = stageHostKeys() {
             env["TEEMOON_STAGED_KEYS"] = staged.path
         }
+        let seen: [String]
+        do { seen = try incidentSheetsSeen() } catch {
+            XCTFail("the committed audits fixture did not read, so the incident sheet is not marked seen: \(error)")
+            seen = []
+        }
+        XCTAssertFalse(seen.isEmpty, "the committed audits fixture has no incident record to mark seen")
         let app = XCUIApplication()
-        app.launchArguments = arguments + noReviewAsk
+        app.launchArguments = arguments + noReviewAsk + seen
         app.launchEnvironment = env
         app.launch()
         return app
@@ -304,6 +343,16 @@ enum ProductE2E {
         return block.label
     }
 
+    /// Waits on the title block's own label, never a fixed sleep: the label changes when the launch seed lands and
+    /// when a generated title arrives.
+    @discardableResult
+    static func waitForTitle(_ app: XCUIApplication, containing fragment: String, timeout: TimeInterval = 20) -> Bool {
+        let block = titleBlock(app)
+        guard block.waitForExistence(timeout: timeout) else { return false }
+        let has = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS[c] %@", fragment), object: block)
+        return XCTWaiter().wait(for: [has], timeout: timeout) == .completed
+    }
+
     /// Type into the composer and confirm the characters landed (focus flake).
     static func typeIntoComposer(_ app: XCUIApplication, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let field = composer(app)
@@ -323,7 +372,8 @@ enum ProductE2E {
         var typed = false
         for _ in 0..<3 where !typed {
             guard takeFocus() else {
-                XCTFail("the composer never took the keyboard after four taps (hittable=\(field.isHittable))", file: file, line: line)
+                XCTFail("the composer never took the keyboard after four taps (hittable=\(field.isHittable))"
+                        + incidentSheetNote(app), file: file, line: line)
                 return
             }
             field.typeText(text)
@@ -435,7 +485,7 @@ enum ProductE2E {
         // A tap on a covered button lands nowhere and reads as "did not open"; name the cover instead.
         let uncovered = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: chats)
         XCTAssertEqual(XCTWaiter().wait(for: [uncovered], timeout: 5), .completed,
-                       "chats button is covered: \(app.debugDescription)", file: file, line: line)
+                       "chats button is covered\(incidentSheetNote(app)): \(app.debugDescription)", file: file, line: line)
         chats.tap()
         XCTAssertTrue(app.navigationBars["chats"].waitForExistence(timeout: 5),
                       "chats list did not open", file: file, line: line)
@@ -483,12 +533,23 @@ enum ProductE2E {
         let chip = activityChip(app)
         XCTAssertTrue(chip.waitForExistence(timeout: 8),
                       "thinking chip never appeared", file: file, line: line)
-        let window = app.windows.firstMatch
-        XCTAssertLessThan(chip.frame.midX, window.frame.midX * 0.55,
-                          "thinking chip should sit on the leading edge, frame=\(chip.frame)",
+        // The chip changes host (pending row, then the streaming view) as the request starts and leaves when text
+        // lands; a bare `.frame` between those re-resolves to nothing and fails the test. Read one snapshot.
+        var frame: CGRect?
+        let deadline = Date().addingTimeInterval(3)
+        while frame == nil, Date() < deadline {
+            if let f = try? chip.snapshot().frame, !f.isEmpty { frame = f } else { Thread.sleep(forTimeInterval: 0.1) }
+        }
+        guard let frame else {
+            XCTFail("thinking chip left before its frame could be read", file: file, line: line)
+            return
+        }
+        let window = app.windows.firstMatch.frame
+        XCTAssertLessThan(frame.midX, window.midX * 0.55,
+                          "thinking chip should sit on the leading edge, frame=\(frame)",
                           file: file, line: line)
-        XCTAssertLessThan(chip.frame.minX, 48,
-                          "thinking chip leading edge should be near the left, minX=\(chip.frame.minX)",
+        XCTAssertLessThan(frame.minX, 48,
+                          "thinking chip leading edge should be near the left, minX=\(frame.minX)",
                           file: file, line: line)
     }
 

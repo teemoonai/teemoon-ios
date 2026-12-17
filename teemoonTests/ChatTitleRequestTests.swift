@@ -45,8 +45,7 @@ import Testing
 
     private func start(turn: Scripted, title: Scripted, titlesOn: Bool = true,
                        prompt: String = "what should i see in paris?", local: Bool = false) throws -> Run {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let store = ProviderStore(inMemory: true)
         let provider = Provider(name: "p", endpoint: "http://127.0.0.1:9/v1", model: "m", requiresAPIKey: false,
                                 localModelID: local ? "gemma-4-e2b" : nil)
@@ -350,8 +349,7 @@ import Testing
         session.tlsAttestation = .verified
         try #require(session.sendPolicy == .allow && !session.sendPending, "precondition: the gate allows")
 
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let turn = Scripted { partial in
             await MainActor.run { midTurn(session, store) }
             partial("The Louvre.")
@@ -477,8 +475,7 @@ import Testing
         ConfidentialSession.verifierSettleTimeout = .milliseconds(200)
         defer { ConfidentialSession.verifierSettleTimeout = previous }
 
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let answers = ["The Louvre.", "Then the Seine.", "Then Montmartre."]
         let turns = LockedBox(0)
         let turn = Scripted { partial in

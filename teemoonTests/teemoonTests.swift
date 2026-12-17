@@ -57,8 +57,7 @@ struct ChatGenerationTests {
 
     @MainActor
     func makeThread(userMessage: String) throws -> (thread: ChatThread, container: ModelContainer) {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true)
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self, configurations: config)
+        let container = try TestStore.inMemory()
         let context = container.mainContext
         let thread = ChatThread()
         context.insert(thread)

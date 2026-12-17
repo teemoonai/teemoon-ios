@@ -40,6 +40,29 @@ import Testing
         return session
     }
 
+    /// A verifier's answer that lands when the test says so. A clock-timed answer (700 ms against a 450 ms read)
+    /// races the read on a loaded main actor; held, it cannot land before the read whatever the runner's speed.
+    @MainActor final class HeldAnswer {
+        private let released: AsyncStream<Void>
+        private let release: AsyncStream<Void>.Continuation
+
+        init() {
+            let pair = AsyncStream.makeStream(of: Void.self)
+            released = pair.stream
+            release = pair.continuation
+        }
+
+        func task(_ settle: @escaping @MainActor () -> Void) -> Task<Void, Never> {
+            let released = released
+            return Task { @MainActor in
+                for await _ in released { break }
+                settle()
+            }
+        }
+
+        func answer() { release.yield(); release.finish() }
+    }
+
     /// Polls until `done` or `bound` passes; true when `done` held.
     private func settles(within bound: Duration, _ done: () -> Bool) async -> Bool {
         let end = ContinuousClock.now + bound
@@ -142,7 +165,7 @@ import Testing
     /// the maintainer 2026-11-14, option (i): the 20 s deadline is the near.ai tier's alone. DCAP, NVIDIA (60 s), TLS (20 s),
     /// trust scope and provenance end at their OWN network bound (`eachLegHasItsOwnFiniteBound`), with what that
     /// timeout settles to; past the tier deadline they are still pending, never "couldn't check".
-    /// Scaled: tier deadline 200 ms, the leg's own bound 700 ms.
+    /// Scaled: tier deadline 200 ms; the leg's own bound is when the test releases it (`HeldAnswer`), never a clock.
     @Test(arguments: Input.allCases)
     func eachLegEndsAtItsOwnBoundNotTheTierDeadline(_ input: Input) async {
         let model = "zai-org/VD-LEG-\(input.rawValue)"
@@ -150,12 +173,8 @@ import Testing
         let deadline = VerdictDeadline(after: .milliseconds(200), tierRetryDelays: [], loadTierList: { _ in false })
         let session = verifiedSession(model: model, deadline: deadline)
         adoptSettled(session)
-        let ownBound = { (settle: @escaping @MainActor () -> Void) in
-            Task<Void, Never> { @MainActor in
-                try? await Task.sleep(for: .milliseconds(700))
-                settle()
-            }
-        }
+        let leg = HeldAnswer()
+        let ownBound = { (settle: @escaping @MainActor () -> Void) in leg.task(settle) }
         switch input {
         case .dcap:
             session.dcapVerification = nil
@@ -176,10 +195,11 @@ import Testing
             session.trustScopeTask = ownBound { session.trustScope = TrustScope(binding: .unchecked, boot: .matches) }
         }
         #expect(session.sendPending, "precondition: \(input) pending")
-        try? await Task.sleep(for: .milliseconds(450))
+        try? await Task.sleep(for: deadline.after * 2)
         #expect(session.sendPending, "\(input) settled at the tier deadline, before its own bound")
         #expect(session.attestationState == .verifying, "\(input): read \(session.attestationState) past the tier deadline")
-        let ended = await settles(within: .seconds(3)) { !session.sendPending }
+        leg.answer()
+        let ended = await settles(within: .seconds(10)) { !session.sendPending }
         #expect(ended, "\(input) still pending past its own bound")
         #expect(session.attestationState != .verifying, "\(input): read \(session.attestationState)")
         #expect(!session.degradeIsHardFailure, "\(input): a timed-out check is can't-check, never a hard failure")
@@ -195,14 +215,13 @@ import Testing
         let session = verifiedSession(model: model, deadline: deadline)
         adoptSettled(session)
         session.gpuAttestation = nil
-        session.nrasTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(700))
-            session.gpuAttestation = .verified
-        }
-        try? await Task.sleep(for: .milliseconds(450))
+        let nvidia = HeldAnswer()
+        session.nrasTask = nvidia.task { session.gpuAttestation = .verified }
+        try? await Task.sleep(for: deadline.after * 2)
         #expect(session.gpuAttestation == nil, "NVIDIA was settled at the tier deadline: \(String(describing: session.gpuAttestation))")
         #expect(session.attestationState == .verifying)
-        let ok = await settles(within: .seconds(3)) { session.attestationState == .ok }
+        nvidia.answer()
+        let ok = await settles(within: .seconds(10)) { session.attestationState == .ok }
         #expect(ok, "the late NVIDIA answer didn't land: \(session.attestationState)")
     }
 

@@ -70,10 +70,10 @@ struct SearchKeyRetryFromSettingsTests {
     }
 
     private func rigWithOffer() throws -> Rig {
-        let container = try ModelContainer(
+        let container = try TestStore.keep(ModelContainer(
             for: teemoon.Thread.self, Message.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
-        )
+        ))
         let context = container.mainContext
         let thread = teemoon.Thread()
         context.insert(thread)

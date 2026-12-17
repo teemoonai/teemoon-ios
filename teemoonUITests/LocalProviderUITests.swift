@@ -20,17 +20,15 @@ import XCTest
 final class LocalProviderUITests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
+    override func tearDown() { ProductE2E.assertNoIncidentSheet() }
 
     /// A tailnet-shaped host, so `isSelfHosted` classifies it the way a real
     /// local endpoint would (CGNAT / `.ts.net` / loopback all qualify).
     private func launchSeeded(model: String = "gemma4:e2b-it-qat",
                               endpoint: String = "http://127.0.0.1:11434/v1") -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitesting"]
-        app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = endpoint
-        app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = model
-        app.launch()
-        return app
+        // ProductE2E's launch, so both suites in the job start the app the same way (review ask off, no host keys,
+        // incident records seen).
+        ProductE2E.launch(environment: ["UITEST_SEED_LOCAL_ENDPOINT": endpoint, "UITEST_SEED_LOCAL_MODEL": model])
     }
 
     private func titleBlock(_ app: XCUIApplication) -> XCUIElement {

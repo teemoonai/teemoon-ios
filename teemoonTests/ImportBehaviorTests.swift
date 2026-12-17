@@ -129,8 +129,7 @@ struct ImportBehaviorTests {
 
     @Test func searchIndexesTheImportedMessages() async throws {
         guard TestFixture.sourceTreeAvailable() else { return }
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         _ = try ChatImporter.run(Data(contentsOf: Self.full), into: container.mainContext)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("import-\(UUID().uuidString).sqlite")
         defer { for s in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + s) } }
