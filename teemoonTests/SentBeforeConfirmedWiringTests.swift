@@ -68,8 +68,7 @@ import Testing
         ConfidentialSession.verifierSettleTimeout = .milliseconds(200)
         defer { ConfidentialSession.verifierSettleTimeout = previous }
 
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let llm = ChatGeneration()
         llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: SealedAnswer(), priorMessages: prior, events: events)
@@ -117,8 +116,7 @@ import Testing
         session.attestationTask?.cancel()
         session.attestation = nil
         try #require(!session.canSeal, "precondition: no record at the tap")
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let llm = ChatGeneration()
         llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: SealedAnswer(), priorMessages: prior, events: events)

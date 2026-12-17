@@ -79,8 +79,7 @@ import Testing
     private func gatedThenSendAnyway(prompt: String, images: [ImageIntake.Image] = [],
                                      between: (ChatViewModel) -> Void = { _ in },
                                      answer: Answer = .sendAnyway) async throws -> Run {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let (store, session, never) = sessionWithTLSPending()
         defer { never.cancel() }
         let previous = ConfidentialSession.verifierSettleTimeout
@@ -198,8 +197,7 @@ import Testing
     /// Think harder whose gate asks: "send anyway" confirms that think harder, and its answer replaces the old one.
     /// It used to send nothing, because the gated question is followed by the reply it supersedes.
     @Test func sendAnywayAfterAThinkHarderAskConfirmsIt() async throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let context = container.mainContext
         let (store, session, never) = sessionWithTLSPending()
         defer { never.cancel() }
@@ -255,8 +253,7 @@ import Testing
     /// the turn ran, TLS came back inconclusive, a different reason with its own question. The earlier answer must not
     /// carry the send past it.
     @Test func aConfirmationDoesNotCarryOverToADifferentReason() async throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let (store, session, never) = sessionWithTLSPending()
         defer { never.cancel() }
         let previous = ConfidentialSession.verifierSettleTimeout
@@ -292,8 +289,7 @@ import Testing
     /// re-reads the gate: .block sends nothing, and the held-back turn ends like a decline (the question comes back),
     /// with the existing hard refusal shown. It must not stay live.
     @Test func aHardVerdictWhileAwaitingConfirmSendsNothingAndReturnsTheQuestion() async throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let (store, session, never) = sessionWithTLSPending()
         defer { never.cancel() }
         let previous = ConfidentialSession.verifierSettleTimeout
@@ -334,8 +330,7 @@ import Testing
     /// switch) found no held turn, no pending retry and an empty composer, and sent nothing. Re-verify now keeps the
     /// retry pending and leaves the reply the user had untouched until the resent retry's request goes out.
     @Test func reverifyOnAHeldRetryKeepsItPending() async throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let context = container.mainContext
         let (store, session, never) = sessionWithTLSPending()
         defer { never.cancel() }
@@ -409,8 +404,7 @@ import Testing
     /// still run. The ask is the couldn't-check one, so the answer is recorded for that record's reason — one answer
     /// covers the record — and the send goes out.
     @Test func aKnownCouldntCheckWhileChecksRunAsksItsOwnQuestion() async throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let (store, session, never) = sessionWithTLSPending()
         defer { never.cancel() }
         var dcap = session.dcapVerification ?? RecordDCAPVerification()
@@ -448,8 +442,7 @@ import Testing
     /// decline and the question comes back; the next send meets the normal composer flow.
     @Test func aConfirmForASealedSendNeverGoesPlain() async throws {
         let model = "zai-org/S1-SEALED-CONFIRM-PROBE"
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let (store, session, never) = sessionWithTLSPending(model: model)
         defer { never.cancel() }
         let previous = ConfidentialSession.verifierSettleTimeout
@@ -489,8 +482,7 @@ import Testing
     /// comes back.
     @Test func aTurnStartedAttestableNeverGoesPlain() async throws {
         let model = "zai-org/S1-WINDOW-A-PROBE"
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let (store, session, never) = sessionWithTLSPending(model: model)
         defer { never.cancel() }
         let previous = ConfidentialSession.verifierSettleTimeout
@@ -532,8 +524,7 @@ import Testing
     /// A fresh "hello" held by the still-checking ask; `before` runs first (e.g. a stale pending retry).
     private func heldFreshSend(_ before: (ChatViewModel, ModelContext, inout ChatThread?) throws -> Void = { _, _, _ in })
         async throws -> Composer {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let (store, session, never) = sessionWithTLSPending()
         ConfidentialSession.verifierSettleTimeout = .milliseconds(200)
         let transport = Counting()

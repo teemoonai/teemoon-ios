@@ -16,8 +16,7 @@ import Testing
 struct ThinkHarderTests {
 
     @Test @MainActor func itReasksTheQuestionTheReplyAnswered() throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let context = container.mainContext
         let thread = ChatThread()
         context.insert(thread)

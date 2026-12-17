@@ -132,6 +132,24 @@ enum ProductE2E {
     /// until it is dismissed. Pinned off (argument domain) for every launch; do not tap it away instead.
     static let noReviewAsk = ["-numberOfVisits", "0", "-numberOfVisitsOfLastRequest", "0"]
 
+    /// A near.ai launch loads the live audits index once the seed lands, and a record in its everyday period brings up
+    /// the chat's one-time incident sheet over the title. A simulator that has closed it never sees it again, a fresh
+    /// runner's does, at a moment no test can wait for. Marked seen (argument domain, IncidentSheetSeen's key) from the
+    /// committed copy of the published record; a new record needs that fixture refreshed.
+    static func incidentSheetsSeen(file: String = #filePath) throws -> [String] {
+        let url = URL(fileURLWithPath: file).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("teemoonTests/Fixtures/audits_index_incidents_39eed56.json")
+        let index = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        let records = index?["incidents"] as? [String: [String: Any]] ?? [:]
+        return records.keys.sorted().flatMap { page -> [String] in
+            let record = records[page] ?? [:]
+            let window = record["window"] as? [String: Any] ?? [:]
+            let parts = [page, record["status"] as? String ?? "",
+                         window["from"] as? String ?? "", window["to"] as? String ?? ""]
+            return ["-incidentSheetSeen." + parts.joined(separator: "|"), "YES"]
+        }
+    }
+
     static func launch(
         arguments: [String] = ["--uitesting"],
         environment: [String: String] = [:]
@@ -302,6 +320,16 @@ enum ProductE2E {
         let block = titleBlock(app)
         guard block.waitForExistence(timeout: 10) else { return "" }
         return block.label
+    }
+
+    /// Waits on the title block's own label, never a fixed sleep: the label changes when the launch seed lands and
+    /// when a generated title arrives.
+    @discardableResult
+    static func waitForTitle(_ app: XCUIApplication, containing fragment: String, timeout: TimeInterval = 20) -> Bool {
+        let block = titleBlock(app)
+        guard block.waitForExistence(timeout: timeout) else { return false }
+        let has = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS[c] %@", fragment), object: block)
+        return XCTWaiter().wait(for: [has], timeout: timeout) == .completed
     }
 
     /// Type into the composer and confirm the characters landed (focus flake).

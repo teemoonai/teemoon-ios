@@ -31,9 +31,7 @@ struct ImportCorpusTests {
     }
 
     static func context() throws -> ModelContext {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
-        return ModelContext(container)
+        return try TestStore.context()
     }
 
     /// The case's bytes: its committed file, or its recipe expanded. Checked against the manifest's sha256.

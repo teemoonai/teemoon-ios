@@ -37,8 +37,7 @@ import Testing
     /// A plain send after a Think Harder: the chip reads `thinkHarderLevel` while a turn runs, so the plain turn must
     /// not keep the Think Harder's level.
     @Test func aPlainSendDropsTheThinkHarderLevel() async throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let store = ProviderStore(inMemory: true)
         let provider = Provider(name: "p", endpoint: "http://127.0.0.1:9/v1", model: "m", requiresAPIKey: false)
         store.addProvider(provider)

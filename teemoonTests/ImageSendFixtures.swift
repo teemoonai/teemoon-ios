@@ -16,8 +16,7 @@ enum ImageSendFixtures {
     }
 
     static func store() throws -> ModelContext {
-        ModelContext(try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true)))
+        try TestStore.context()
     }
 
     /// A thread of `turns` user/assistant pairs; user turn i carries `imagesPerTurn` images.

@@ -13,8 +13,7 @@ struct ChatSearchServiceTests {
 
     @MainActor
     private func makeContainer() throws -> ModelContainer {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true)
-        return try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self, configurations: config)
+        return try TestStore.inMemory()
     }
 
     private func makeIndexURL() -> URL {
@@ -264,8 +263,7 @@ struct ChatSearchServiceLoggingTests {
 
     @Test @MainActor func aFailedSearchOrReconcileLogsTheErrorTypeNotItsText() async throws {
         let start = Date()
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let service = ChatSearchService(index: FailingIndex())
         #expect(await service.search("zanzibarquokka-b12") == nil, "an injected index starts ready; its search fails")
         await service.reconcile(in: container.mainContext)

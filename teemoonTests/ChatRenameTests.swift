@@ -23,8 +23,7 @@ import UIKit
     private static var keep: [ModelContainer] = []
 
     private func stored(title: String?, source: ChatTitleSource?) throws -> (ModelContainer, ChatThread) {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let thread = ChatThread()
         thread.title = title
         thread.titleSource = source
@@ -36,7 +35,7 @@ import UIKit
     }
 
     private func reread(_ container: ModelContainer, _ id: UUID) throws -> ChatThread? {
-        try ModelContext(container).fetch(FetchDescriptor<ChatThread>(predicate: #Predicate { $0.id == id })).first
+        try TestStore.keep(ModelContext(container)).fetch(FetchDescriptor<ChatThread>(predicate: #Predicate { $0.id == id })).first
     }
 
     @Test func aRenameStoresTheTrimmedNameAsManual() throws {
@@ -78,8 +77,7 @@ import UIKit
     /// An image-only chat shows "image", but that is the rule's word, not a name: the field opens empty (android
     /// feat/120-rename-prefill, 2026-11-30). A stored title "image" is a name and opens as itself.
     @Test func anImageOnlyChatOpensTheFieldEmpty() throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         Self.keep.append(container)
         let thread = ChatThread()
         container.mainContext.insert(thread)
@@ -107,8 +105,7 @@ final class RenameSheetHostedTests: XCTestCase {
     }
 
     func testTheFieldOpensOnTheShownTitleAllSelected() throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         Self.keep.append(container)
         let thread = ChatThread()
         container.mainContext.insert(thread)
