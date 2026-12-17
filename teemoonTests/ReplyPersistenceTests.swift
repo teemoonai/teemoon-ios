@@ -40,8 +40,7 @@ import Testing
 
     private func start(_ transport: Scripted, endpoint: String = "http://127.0.0.1:9/v1",
                        prompt: String = "question") throws -> Run {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let store = ProviderStore(inMemory: true)
         let provider = Provider(name: "p", endpoint: endpoint, model: "m", requiresAPIKey: false)
         store.addProvider(provider)

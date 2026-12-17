@@ -16,9 +16,7 @@ import Testing
 struct AttachmentDeletionTests {
 
     private func store() throws -> ModelContext {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
-        return ModelContext(container)
+        return try TestStore.context()
     }
 
     private func chat(_ context: ModelContext, images: Int) throws -> (ChatThread, [Message]) {

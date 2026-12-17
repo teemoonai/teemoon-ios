@@ -304,6 +304,16 @@ enum ProductE2E {
         return block.label
     }
 
+    /// Waits on the title block's own label, never a fixed sleep: the label changes when the launch seed lands and
+    /// when a generated title arrives.
+    @discardableResult
+    static func waitForTitle(_ app: XCUIApplication, containing fragment: String, timeout: TimeInterval = 20) -> Bool {
+        let block = titleBlock(app)
+        guard block.waitForExistence(timeout: timeout) else { return false }
+        let has = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS[c] %@", fragment), object: block)
+        return XCTWaiter().wait(for: [has], timeout: timeout) == .completed
+    }
+
     /// Type into the composer and confirm the characters landed (focus flake).
     static func typeIntoComposer(_ app: XCUIApplication, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let field = composer(app)

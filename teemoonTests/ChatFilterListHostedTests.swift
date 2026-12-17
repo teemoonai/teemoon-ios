@@ -19,8 +19,7 @@ final class ChatFilterListHostedTests: XCTestCase {
 
     /// `sealed` chats inside the preview incident's window (the filter keeps them), `open` ones that are not sealed.
     private func listWatch(sealed: Int, open: Int) throws -> (ModelContainer, ExposureWatch) {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         Self.keep.append(container)
         let inWindow = ISO8601DateFormatter().date(from: "2026-11-07T10:00:00Z")!
         for i in 0..<(sealed + open) {

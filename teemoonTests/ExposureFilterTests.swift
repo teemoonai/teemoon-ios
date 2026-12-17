@@ -240,7 +240,7 @@ struct ExposureFilterTests {
     // MARK: the store's first pass
 
     static func container() throws -> ModelContainer {
-        try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        try TestStore.inMemory()
     }
 
     /// Only chats with a sealed message inside a window are read, each with all its stored messages.

@@ -105,9 +105,7 @@ struct MacDesignSnapshotTests {
         let session: ConfidentialSession
 
         init() throws {
-            container = try ModelContainer(
-                for: teemoon.Thread.self, Message.self, ImageAttachment.self,
-                configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            container = try TestStore.inMemory()
             session = ConfidentialSession(providers: providers)
         }
     }

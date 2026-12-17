@@ -18,8 +18,7 @@ import Testing
     private static var keep: [ModelContainer] = []
 
     private func context() throws -> ModelContext {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         Self.keep.append(container)
         return container.mainContext
     }

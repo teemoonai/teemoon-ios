@@ -143,13 +143,25 @@ final class ProductE2ETests: XCTestCase {
     }
 
     /// The first send titles the chat with its message, in place (the cut itself is checked on a recording:
-    /// MotionClipsUITests.test00TitleOnFirstSend, the maintainer 2026-11-14).
+    /// MotionClipsUITests.test00TitleOnFirstSend, the maintainer 2026-11-14); after the first reply the chat's own model
+    /// names it (docs/CHAT_TITLES.md, shipped 1.2.0). The 1.2.1 public runner read the title after the reply and
+    /// saw the model's title: the fake server had answered the title request with the turn's reply.
     func testTheFirstSendTitlesTheChatWithItsMessage() {
+        let message = "what makes liquid glass look right"
+        server.titleReply = "liquid glass basics"
+        // Held, so the message title is read while the turn is out and no title request can exist yet.
+        server.startDelay = 10
         let app = ProductE2E.launchLocal(server: server)
         XCTAssertTrue(ProductE2E.folded(ProductE2E.titleLabel(app)).contains("chat"), ProductE2E.titleLabel(app))
-        ProductE2E.sendAndWait(app, "what makes liquid glass look right")
-        XCTAssertTrue(ProductE2E.folded(ProductE2E.titleLabel(app)).contains("what makes liquid glass look right"),
-                      "the title: \(ProductE2E.titleLabel(app))")
+        ProductE2E.typeIntoComposer(app, message)
+        ProductE2E.send(app)
+        XCTAssertTrue(ProductE2E.waitForTitle(app, containing: message, timeout: 8),
+                      "the sent message did not title the chat in place: \(ProductE2E.titleLabel(app))")
+        XCTAssertTrue(ProductE2E.waitUntilSettled(app, timeout: 40), "generation did not settle")
+        XCTAssertTrue(ProductE2E.waitForTitle(app, containing: "liquid glass basics", timeout: 30),
+                      "the chat's model did not title it after the first reply: \(ProductE2E.titleLabel(app))")
+        XCTAssertFalse(ProductE2E.folded(ProductE2E.titleLabel(app)).contains("firstreplyalpha"),
+                       "the title is the reply: \(ProductE2E.titleLabel(app))")
     }
 
     func testRetryAfterErrorResends() {
@@ -369,10 +381,13 @@ final class ProductE2ETests: XCTestCase {
         appearance.tap()
         XCTAssertTrue(app.navigationBars["appearance"].waitForExistence(timeout: 5))
 
+        // The size row is the page's last, under the theme grid: on a shorter iPhone it is below the fold, and the
+        // Form leaves an off-screen row out of the tree, so it must be scrolled to before it can be found.
         func openSizeList() {
             let size = app.descendants(matching: .any)["appearance.size"].firstMatch
-            if size.waitForExistence(timeout: 3) { size.tap() }
-            else { app.staticTexts["size"].firstMatch.tap() }
+            scrollToHittable(size, in: app, swipes: 8)
+            XCTAssertTrue(size.waitForExistence(timeout: 5), "no size row on the appearance page")
+            size.tap()
         }
         func option(_ name: String) -> XCUIElement {
             app.buttons[name].firstMatch.exists ? app.buttons[name].firstMatch : app.staticTexts[name].firstMatch
@@ -691,8 +706,12 @@ final class ProductE2ETests: XCTestCase {
         ])
         let title = ProductE2E.titleBlock(app)
         XCTAssertTrue(title.waitForExistence(timeout: 15), "title block missing")
+        // The provider store is empty at a --uitesting launch and the seed lands in a task after the first frame, so a
+        // tap on the bare title can come before it. The seeded place names itself in the label: wait for that.
+        XCTAssertTrue(ProductE2E.waitForTitle(app, containing: "near.ai", timeout: 15),
+                      "the near.ai seed never reached the title: \(ProductE2E.titleLabel(app))")
         title.tap()
-        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 10),
                       "the not-encrypted sheet did not open")
 
         let addKey = app.descendants(matching: .any)["trust.addNearAIKey"].firstMatch
@@ -727,7 +746,7 @@ final class ProductE2ETests: XCTestCase {
     /// long sheet.
     private func scrollToHittable(_ element: XCUIElement, in app: XCUIApplication, swipes: Int = 6) {
         var left = swipes
-        while !element.isHittable && left > 0 {
+        while !(element.exists && element.isHittable) && left > 0 {
             app.swipeUp()
             left -= 1
         }

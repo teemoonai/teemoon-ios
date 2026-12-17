@@ -34,8 +34,7 @@ struct ExposureDeleteTests {
     }
 
     @Test func theMarkedChatsGoWithTheirMessagesAndTheRestStay() throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let context = container.mainContext
         var threads: [ChatThread] = []
         for n in 0..<3 {

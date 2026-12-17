@@ -77,8 +77,7 @@ struct ComposerImageTests {
     }
 
     @Test func sendingStoresTheImagesWithTheMessageAndClearsTheComposer() async throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let store = ProviderStore(inMemory: true)
         var provider = Provider(name: "p", endpoint: "http://127.0.0.1:9/v1", model: "m", requiresAPIKey: false)
         provider.modelCapabilities = [.vision]
@@ -104,8 +103,7 @@ struct ComposerImageTests {
 
     /// A photo still loading when send was tapped: the text went alone and the photo landed in the emptied composer.
     @Test func aPhotoStillLoadingHoldsTheSendAndThenGoesWithTheText() async throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let store = ProviderStore(inMemory: true)
         var provider = Provider(name: "p", endpoint: "http://127.0.0.1:9/v1", model: "m", requiresAPIKey: false)
         provider.modelCapabilities = [.vision]
@@ -176,8 +174,7 @@ struct ComposerImageTests {
     /// the maintainer 2026-11-14 (Claude dims send while a photo loads): with text typed, a send during a pasted photo's decode
     /// went out as the text alone and the photo landed afterwards in the emptied composer.
     @Test func aSendDuringAPhotosDecodeNeverGoesWithoutIt() async throws {
-        let container = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         let store = ProviderStore(inMemory: true)
         var provider = Provider(name: "p", endpoint: "http://127.0.0.1:9/v1", model: "m", requiresAPIKey: false)
         provider.modelCapabilities = [.vision]
