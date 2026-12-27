@@ -1,0 +1,20 @@
+SigstoreBundleVerification is part of the unofficial Swift and Kotlin bindings for NEAR AI's inference SDK.
+
+What it checks and in which order follows NEAR AI's inference SDK (https://github.com/nearai/inference-sdk, go/provenance.go),
+MIT-licensed, Copyright (c) 2026 NEAR AI: licenses/nearai-inference-sdk.LICENSE. The recorded attestations and the trusted root
+in Fixtures/test-fixtures are copied from it unmodified. The other bundles are signed by a Sigstore of test keys.
+
+The update of the trusted root follows go-tuf (https://github.com/theupdateframework/go-tuf, the TUF authors, Apache License 2.0) in what it
+checks and in which order; no code is copied. StartingRoot.swift and Fixtures/verifier-fixtures/sigstore-root-signing hold files of
+https://github.com/sigstore/root-signing, unmodified: Copyright 2021 The Sigstore Authors, Apache License 2.0, licenses/sigstore-root-signing.LICENSE.
+
+The reading of RFC 3161 timestamps (SignedTimestamp.swift) follows the structure of the rfc3161 and timestamp folders of
+@freedomofpress/sigstore-browser 0.3.1 (https://github.com/freedomofpress/sigstore-browser), Apache License 2.0,
+Copyright 2025 Giulio B and Sacha Servan-Schreiber: licenses/sigstore-browser.LICENSE. Those files are based on sigstore-js
+(https://github.com/sigstore/sigstore-js) and say so: Copyright 2023 The Sigstore Authors, Apache License 2.0. It is written anew in
+Swift, with the rules of sigstore-go and sigstore/timestamp-authority (The Sigstore Authors, Apache License 2.0), and no code is copied.
+
+The package depends on swift-asn1 (the SwiftASN1 project authors, Apache License 2.0: licenses/swift-asn1.LICENSE and
+licenses/swift-asn1.NOTICE), and on Linux on swift-crypto (Apple, Apache License 2.0).
+
+Sigstore is a project of the Open Source Security Foundation. This package is not affiliated with it.

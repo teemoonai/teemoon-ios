@@ -21,6 +21,7 @@ import Foundation
 enum SessionAffinity {
     private static var ids: [UUID: String] = [:]
     static let secretAccount = "sessionAffinity.secret"
+    nonisolated static let secretByteCount = 32
 
     static func id(for threadID: UUID) -> String {
         if let id = ids[threadID] { return id }
@@ -37,10 +38,10 @@ enum SessionAffinity {
     }
 
     private static func installSecret() -> Data? {
-        if let stored = Keychain.load(for: secretAccount), let data = Data(base64Encoded: stored), data.count == 32 {
+        if let stored = Keychain.load(for: secretAccount), let data = Data(base64Encoded: stored), data.count == secretByteCount {
             return data
         }
-        let fresh = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+        let fresh = SymmetricKey(size: SymmetricKeySize(bitCount: secretByteCount * 8)).withUnsafeBytes { Data($0) }
         guard (try? Keychain.save(fresh.base64EncodedString(), for: secretAccount)) != nil else { return nil }
         return fresh
     }

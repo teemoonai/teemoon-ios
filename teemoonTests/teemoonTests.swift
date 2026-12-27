@@ -148,8 +148,8 @@ struct ChatGenerationTests {
     }
 
     /// The developer card under E2EE shows what the wire saw. `finishGeneration`
-    /// rebuilds the debug info field by field, and from the 234442b extraction
-    /// until 7ca0b46 it dropped `sealedBodyJSON` — the field defaults to nil, so
+    /// rebuilds the debug info field by field, and from the an earlier commit extraction
+    /// until an earlier commit it dropped `sealedBodyJSON` — the field defaults to nil, so
     /// nothing flagged it, and every FINISHED E2EE turn printed the pre-seal
     /// plaintext under "request body encrypted". The wire itself stayed sealed.
     @Test @MainActor
@@ -229,8 +229,9 @@ struct ChatGenerationTests {
     func interruptionFromBelowIsRememberedButNotAUserStop() async throws {
         let (thread, container) = try makeThread(userMessage: "write an essay")
         defer { withExtendedLifetime(container) {} }
-        var provider = Provider.braveAnswers
-        provider.endpoint = "https://api.example.com/v1"
+        let phoneModel = LocalModelCatalog.all[0].id
+        let provider = Provider(name: "phone", endpoint: "http://127.0.0.1:9/v1", model: "m", requiresAPIKey: false,
+                                localModelID: phoneModel)
 
         let llm = ChatGeneration()
         llm.makeLanguageModel = { _, _, prior, _, events, _ in
@@ -240,12 +241,14 @@ struct ChatGenerationTests {
                                groundingAPIKey: nil, apiKey: "sk-test")
         #expect(llm.lastError == nil, "an interruption is not a failure")
         #expect(llm.interruptedThreadID == thread.id)
+        #expect(llm.interruptedModelID == phoneModel)
 
         // The view-model hands the orphaned user message back exactly once.
-        let vm = ChatViewModel()
-        let first = vm.interruptedUserMessage(in: thread, llm: llm)
+        let vm = ChatViewModel.offline()
+        vm.phoneModelInstalled = { _ in true }
+        let first = vm.interruptedUserMessage(in: thread, llm: llm, activeModelID: phoneModel)
         #expect(first?.role == .user && first?.content == "write an essay")
-        #expect(vm.interruptedUserMessage(in: thread, llm: llm) == nil, "consumed on first read")
+        #expect(vm.interruptedUserMessage(in: thread, llm: llm, activeModelID: phoneModel) == nil, "consumed on first read")
 
         // A user stop on a stalled turn: remembered? No.
         let stopped = ChatGeneration()
@@ -260,7 +263,7 @@ struct ChatGenerationTests {
         stopped.stop()
         _ = await turn.value
         #expect(stopped.interruptedThreadID == nil, "a user stop must not be auto-resumed")
-        #expect(vm.interruptedUserMessage(in: thread, llm: stopped) == nil)
+        #expect(vm.interruptedUserMessage(in: thread, llm: stopped, activeModelID: phoneModel) == nil)
     }
 
     /// The cut-off reply is SAVED before the app returns — what streamed before iOS revoked the GPU lands as the
@@ -270,8 +273,9 @@ struct ChatGenerationTests {
     func anInterruptedTurnWithItsPartialReplySavedIsStillReasked() async throws {
         let (thread, container) = try makeThread(userMessage: "write an essay")
         defer { withExtendedLifetime(container) {} }
-        var provider = Provider.braveAnswers
-        provider.endpoint = "https://api.example.com/v1"
+        let phoneModel = LocalModelCatalog.all[0].id
+        let provider = Provider(name: "phone", endpoint: "http://127.0.0.1:9/v1", model: "m", requiresAPIKey: false,
+                                localModelID: phoneModel)
         let llm = ChatGeneration()
         llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: InterruptedTransport(), priorMessages: prior, events: events)
@@ -280,7 +284,9 @@ struct ChatGenerationTests {
                                groundingAPIKey: nil, apiKey: "sk-test")
         container.mainContext.insert(Message(role: .assistant, content: "The Humble Tuber: A History of the Potato", thread: thread))
         try container.mainContext.save()
-        let again = ChatViewModel().interruptedUserMessage(in: thread, llm: llm)
+        let vm = ChatViewModel.offline()
+        vm.phoneModelInstalled = { _ in true }
+        let again = vm.interruptedUserMessage(in: thread, llm: llm, activeModelID: phoneModel)
         #expect(again?.role == .user && again?.content == "write an essay", "the question behind a saved partial was not re-asked")
     }
 
@@ -437,6 +443,7 @@ struct TransportLanguageModel: LanguageModel {
     let events: StreamCallbacks
     /// The question's images, as the hook's last argument hands them over; the engine sends them as image parts.
     var promptImages: [WireImage] = []
+    var groundsItsOwnAnswers = false
 
     private func engine(session: LanguageModelSession, prompt: Prompt) -> GenerationEngine {
         GenerationEngine(
@@ -445,7 +452,8 @@ struct TransportLanguageModel: LanguageModel {
             initialMessages: priorMessages,
             prompt: prompt.description,
             promptImages: promptImages,
-            transport: transport
+            transport: transport,
+            groundsItsOwnAnswers: groundsItsOwnAnswers
         )
     }
 

@@ -11,7 +11,7 @@ import Testing
 
 struct WherePresentationTests {
 
-    /// UI audit #5 (2026-10-25): the chip read "glm-5p3-flash". It shows the name the provider's own catalogue
+    /// UI audit (2026-10-25): the chip read "glm-5p3-flash". It shows the name the provider's own catalogue
     /// gave the model (saved by LiveCatalogStore), else the id as before; a phone model keeps its own name.
     @Test func theChipShowsTheCataloguesNameWhenThereIsOne() {
         let fireworks = Provider(name: "fireworks", endpoint: "https://api.fireworks.ai/inference/v1",
@@ -530,17 +530,17 @@ struct DebugCardTimingTests {
 @Suite("Home place naming")
 struct HomePlaceNamingTests {
 
-    /// The card read "ringzero gemma4:e2b-it-qat gemma4:e4b" — the machine's stale
+    /// The card read "my-mac gemma4:e2b-it-qat gemma4:e4b" — the machine's stale
     /// auto-label ("<host> <model>", fixed at the moment it was added) followed by the
     /// model actually sent. Two model names on one row, the first one wrong.
     @Test func aMachineIsNamedByItsHostNotItsStaleLabel() {
-        var machine = Provider(name: "ringzero gemma4:e2b-it-qat",
-                               endpoint: "https://ringzero.tailnet-name.ts.net:11434/v1",
+        var machine = Provider(name: "my-mac gemma4:e2b-it-qat",
+                               endpoint: "https://my-mac.tailnet-name.ts.net:11434/v1",
                                model: "gemma4:e4b", requiresAPIKey: false)
         machine.equippedModels = ["gemma4:e4b"]
 
         let place = machine.canonicalName
-        #expect(place == "ringzero")
+        #expect(place == "my-mac")
         #expect(!place.contains("e2b"), "the place named a model, and the wrong one")
         #expect(WhereProviderPresentation.canonicalName(for: machine) == place)
     }
@@ -786,12 +786,12 @@ struct HomeServerProbeTests {
     /// `/models`, a path it doesn't serve. The list came back empty for a working
     /// server, and every capability downstream of it did nothing, quietly.
     @Test func modelListTriesV1WhenTheEndpointOmitsIt() {
-        let bare = URL(string: "https://ringzero.tailnet-name.ts.net:11434")!
+        let bare = URL(string: "https://my-mac.tailnet-name.ts.net:11434")!
         let candidates = HomeServerProbe.modelListCandidates(bare)
 
         #expect(candidates.count == 2)
-        #expect(candidates[0].absoluteString == "https://ringzero.tailnet-name.ts.net:11434")
-        #expect(candidates[1].absoluteString == "https://ringzero.tailnet-name.ts.net:11434/v1")
+        #expect(candidates[0].absoluteString == "https://my-mac.tailnet-name.ts.net:11434")
+        #expect(candidates[1].absoluteString == "https://my-mac.tailnet-name.ts.net:11434/v1")
     }
 
     /// Already carries `/v1` — no second request to waste.
@@ -934,6 +934,33 @@ struct ModelBrowserDoorTests {
         #expect(!door.allowsCustomID)          // an unknown id would claim e2ee
         #expect(door.offersLoader == nil)       // near.ai publishes no routes
         #expect(door.liveLoader != nil)
+    }
+
+    /// protects: a list says whose models it shows, at every door (the maintainer, 2026-12-26).
+    @Test func theTitleIsTheProvidersName() {
+        // The where sheet's door, and the trust screen's.
+        let doors: [(Provider, String)] = [(.nearAI, "near.ai"), (.grok, "grok"), (.openRouter, "openrouter"), (.anthropic, "anthropic"),
+                                  (Provider(name: "anything", endpoint: "https://api.anthropic.com/v1", model: "m"), "anthropic"),
+                                  (Provider(name: "My Gateway", endpoint: "https://llm.acme.example/v1", model: "m"), "my gateway"),
+                                  (Provider(name: "ollama", endpoint: "http://my-mac.tailnet-name.ts.net:11434/v1", model: "m",
+                                            requiresAPIKey: false), "my-mac")]
+        for (provider, title) in doors {
+            #expect(ModelBrowserDoor.browsing(provider, apiKey: "", homeKind: nil).title == title)
+        }
+        #expect(ModelBrowserDoor.encryptedPicker(for: .nearAI, apiKey: "").title == "near.ai")
+        #expect(ModelListTitle.name(for: Provider(name: "", endpoint: "https://llm.acme.example/v1", model: "")) == "llm.acme.example")
+        // The key form's, before anything is saved.
+        for preset in [Provider.nearAI, .grok, .anthropic] {
+            let form = AddEditProviderModel(mode: .add, initialPreset: preset)
+            form.loadInitialValues()
+            #expect(form.modelListTitle == preset.name.lowercased())
+        }
+        let custom = AddEditProviderModel(mode: .add, startsCustom: true, customStart: .cloudKey)
+        custom.loadInitialValues()
+        #expect(custom.modelListTitle == nil, "no address, no name")
+        // No provider known.
+        #expect(ModelBrowserDoor().title == nil && ModelListTitle.unknown == "browse models")
+        #expect(ModelListTitle.spoken("anthropic") == "anthropic, models" && ModelListTitle.spoken(nil) == "browse models")
     }
 
     @Test func openRouterPublishesOffersAndTakesTypedIDs() {

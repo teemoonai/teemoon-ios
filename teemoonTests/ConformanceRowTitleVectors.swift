@@ -2,7 +2,7 @@
 //  ConformanceRowTitleVectors.swift
 //  teemoonTests
 //
-//  A chat's row title (the maintainer 2026-11-24, pm features/chat-titles.md): a stored title that is non-empty after trimming,
+//  A chat's row title (the maintainer 2026-11-24, review features/chat-titles.md): a stored title that is non-empty after trimming,
 //  else the first user text anywhere in the chat, else "image" when the user sent only images. Since 1.1.0 an
 //  image-first chat (first message content "") showed a blank row. Expected titles are written by hand from the rule.
 //

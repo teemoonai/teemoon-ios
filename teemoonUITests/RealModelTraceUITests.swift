@@ -20,13 +20,18 @@ import XCTest
 
 final class RealModelTraceUITests: XCTestCase {
 
+    /// A real provider, billed: only on a live run.
+    override func setUpWithError() throws {
+        try XCTSkipUnless(ProductE2E.isLiveRun, "real-model trace: TEEMOON_LIVE=1 (TEST_RUNNER_TEEMOON_LIVE=1) only")
+    }
+
     @MainActor
     func testOneRealGenerationLeavesATrace() throws {
         let app = XCUIApplication()
         // -scrollTrace arms the wire/pace/offset pipeline. NO --uitesting:
         // real providers are the point.
         app.launchArguments = ["-scrollTrace"]
-        app.launch()
+        ProductE2E.start(app)
 
         let composer = app.composer
         XCTAssertTrue(composer.waitForExistence(timeout: 30), "composer never appeared")
@@ -60,7 +65,7 @@ final class RealModelTraceUITests: XCTestCase {
     func testOneRealGenerationFilmed() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-scrollTrace"]
-        app.launch()
+        ProductE2E.start(app)
 
         let composer = app.composer
         XCTAssertTrue(composer.waitForExistence(timeout: 30), "composer never appeared")
@@ -87,7 +92,7 @@ final class RealModelTraceUITests: XCTestCase {
     func testOneNearAIGenerationLeavesATrace() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-scrollTrace"]
-        app.launch()
+        ProductE2E.start(app)
 
         let composer = app.composer
         XCTAssertTrue(composer.waitForExistence(timeout: 30), "composer never appeared")
@@ -133,7 +138,7 @@ final class RealModelTraceUITests: XCTestCase {
     func testAParkedReaderDuringARealGenerationLeavesATrace() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-scrollTrace"]
-        app.launch()
+        ProductE2E.start(app)
 
         let composer = app.composer
         XCTAssertTrue(composer.waitForExistence(timeout: 30), "composer never appeared")

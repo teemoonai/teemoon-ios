@@ -1,0 +1,42 @@
+[
+  {
+    "name": "implicit pull",
+    "compose": "services:\n  app: {build: ., image: local-model:latest}\n  approved: {image: demo@sha256:abababababababababababababababababababababababababababababababab}\n",
+    "accepted": false
+  },
+  {
+    "name": "always pull",
+    "compose": "services:\n  app: {build: ., image: local-model:latest, pull_policy: always}\n  approved: {image: demo@sha256:abababababababababababababababababababababababababababababababab}\n",
+    "accepted": false
+  },
+  {
+    "name": "use cached image",
+    "compose": "services:\n  app: {build: ., image: local-model:latest, pull_policy: never}\n  approved: {image: demo@sha256:abababababababababababababababababababababababababababababababab}\n",
+    "accepted": false
+  },
+  {
+    "name": "explicit build",
+    "compose": "services:\n  app: {build: ., image: local-model:latest, pull_policy: build}\n  approved: {image: demo@sha256:abababababababababababababababababababababababababababababababab}\n",
+    "accepted": true
+  },
+  {
+    "name": "no build instructions",
+    "compose": "services:\n  app: {image: local-model:latest, pull_policy: build}\n  approved: {image: demo@sha256:abababababababababababababababababababababababababababababababab}\n",
+    "accepted": false
+  },
+  {
+    "name": "build without image",
+    "compose": "services:\n  app: {build: .}\n  approved: {image: demo@sha256:abababababababababababababababababababababababababababababababab}\n",
+    "accepted": true
+  },
+  {
+    "name": "approved pull",
+    "compose": "services:\n  app: {build: ., pull_policy: always, image: demo@sha256:abababababababababababababababababababababababababababababababab}\n  approved: {image: demo@sha256:abababababababababababababababababababababababababababababababab}\n",
+    "accepted": true
+  },
+  {
+    "name": "unapproved pull",
+    "compose": "services:\n  app: {build: ., pull_policy: always, image: demo@sha256:efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef}\n  approved: {image: demo@sha256:abababababababababababababababababababababababababababababababab}\n",
+    "accepted": false
+  }
+]

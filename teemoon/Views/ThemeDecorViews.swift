@@ -2,7 +2,7 @@
 //  ThemeDecorViews.swift
 //  teemoon
 //
-//  What a theme draws beyond its colours (android ThemeDecor.kt at a72975c9): the display title (plain, sticker or
+//  What a theme draws beyond its colours (android ThemeDecor.kt at a dev commit): the display title (plain, sticker or
 //  word-art), the procedural background. Each draws nothing extra for the default theme, and nothing
 //  decorative on a trust surface. Policy lives in ThemeEngine.swift; the mascot is the jump character (JumpCharacterView.swift).
 //
@@ -23,7 +23,8 @@ struct ThemeTitle: View {
 
     var body: some View {
         if theme.type.display == nil && theme.title == .plain && theme.isDefault {
-            Text(text).font(.headline).foregroundStyle(.primary)
+            // One line: a long host name is cut here, never pushed into the back button.
+            Text(text).font(.headline).foregroundStyle(.primary).lineLimit(1)
         } else if onTrustSurface {
             // a trust screen takes the theme's colours only: no display face, sticker or word-art
             Text(text).font(.headline).foregroundStyle(theme.tokens(dark: scheme == .dark).title.color).lineLimit(1)
@@ -224,26 +225,30 @@ struct AppFonts: ViewModifier {
 /// settings row label. Words in a page of ours that need a size take this, never a bare `scaledFont` (it drops the theme).
 private struct ThemeBodySized: ViewModifier {
     let size: CGFloat
+    let weight: Font.Weight
     @Environment(\.themeBodyFont) private var face
 
     func body(content: Content) -> some View {
         if let face {
-            content.font(face.font(size: size, relativeTo: ScaledText.nearestStyle(to: size)))
+            content.font(face.font(size: size, relativeTo: ScaledText.nearestStyle(to: size)).weight(weight))
         } else {
-            content.scaledFont(size: size)
+            content.scaledFont(size: size, weight: weight)
         }
     }
 }
 
 extension View {
-    func themeBodyFont(size: CGFloat) -> some View { modifier(ThemeBodySized(size: size)) }
+    func themeBodyFont(size: CGFloat, weight: Font.Weight = .regular) -> some View {
+        modifier(ThemeBodySized(size: size, weight: weight))
+    }
 
     /// A page's title in the theme's display face and sticker (ThemeTitle), as the chat's; the bar's own title stays for
     /// the back button and VoiceOver. The default theme draws the headline the bar always drew.
-    func themeNavigationTitle(_ text: String, place: TitlePlace) -> some View {
+    /// `spoken`: what VoiceOver reads for it when the words alone say too little.
+    func themeNavigationTitle(_ text: String, spoken: String? = nil, place: TitlePlace) -> some View {
         navigationTitle(text)
         #if os(iOS)
-            .toolbar { ToolbarItem(placement: .principal) { ThemeTitle(text: text, place: place).accessibilityAddTraits(.isHeader) } }
+            .toolbar { ToolbarItem(placement: .principal) { ThemeTitle(text: text, place: place).accessibilityLabel(spoken ?? text).accessibilityAddTraits(.isHeader) } }
         #endif
     }
 
@@ -263,7 +268,7 @@ extension View {
 #if os(iOS)
 /// What the transcript's edge fades draw where they hide the text: the chat's own ground and pattern at the window's size
 /// (ChatView's full-bleed background), so the theme runs under the title and the composer. Never plain ground over a
-/// pattern: that is the band the maintainer saw (pm 2026-11-30, ChatBackdropTests).
+/// pattern: that is the band the maintainer saw (2026-11-30, ChatBackdropTests).
 enum ChatBackdrop {
     struct Source: Equatable {
         let theme: ThemeTokens

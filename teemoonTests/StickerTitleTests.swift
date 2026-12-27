@@ -2,7 +2,7 @@
 //  StickerTitleTests.swift
 //  teemoonTests
 //
-//  the maintainer's iPhone (nap cat, dark, pm 2026-11-30, evidence/1.2.0-ui/ios/maintainer-phone/2026-11-30_1317_napcat-jump-and-title.png):
+//  a test phone (nap cat, dark, 2026-11-30, private notes):
 //  "finding beef shin in yok…" read as a blurred green glow. Dark drew the light edge, white and 5 pt wide with a drop
 //  shadow, and at 17 pt the stroke filled the gaps between glyphs. Dark's edge is thin, in the ground's colour, with no
 //  shadow; a long title shrinks before it truncates.
@@ -32,7 +32,7 @@ struct StickerTitleTests {
     }
 
     /// The title's fill over the pattern at full strength, in every theme with one: dark's thin edge is decoration and
-    /// counts for nothing. Mochi dark read 4.38, so its dots fade 0x27 → 0x24 (pm's rule: fade the dots, keep the colours).
+    /// counts for nothing. Mochi dark read 4.38, so its dots fade 0x27 → 0x24 (the maintainer's rule: fade the dots, keep the colours).
     @Test func theTitleReadsOverThePatternInEveryTheme() {
         var misses: [String] = []
         for t in Themes.all { for dark in [false, true] {

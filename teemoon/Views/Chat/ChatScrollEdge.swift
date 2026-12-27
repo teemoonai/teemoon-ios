@@ -10,12 +10,8 @@ extension View {
     /// (`ChatChrome`) draws that edge. SwiftUI applies these to the representable's collection view too.
     @ViewBuilder func chatScrollEdgeEffects() -> some View {
         #if os(iOS)
-        if #available(iOS 26.0, *) {
-            self.scrollEdgeEffectStyle(.soft, for: .top)
-                .scrollEdgeEffectHidden(true, for: .bottom)
-        } else {
-            self
-        }
+        self.scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectHidden(true, for: .bottom)
         #else
         self
         #endif

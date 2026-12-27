@@ -35,7 +35,7 @@ struct TrustVerdictTests {
         #expect(v.chipCaption == "end-to-end encrypted")
     }
 
-    /// the maintainer 2026-11-20: the quant follows the model's enclave key ("GLM-5.1 · AWQ's enclave key" read as the quant's key).
+    /// The maintainer 2026-11-20: the quant follows the model's enclave key ("GLM-5.1 · AWQ's enclave key" read as the quant's key).
     @Test func theQuantFollowsTheModelsEnclaveKey() {
         let quanted = TrustVerdict.make(input { $0.modelName = "GLM-5.1"; $0.quant = "AWQ" })
         #expect(quanted.heroTitle == "encrypted to GLM-5.1's enclave key · AWQ")
@@ -43,8 +43,8 @@ struct TrustVerdictTests {
         // Subtitle and sealed row name the model only, with or without a quant.
         for quant in [nil, "AWQ"] as [String?] {
             let v = TrustVerdict.make(input { $0.modelName = "GLM-5.1"; $0.quant = quant })
-            #expect(v.heroSubtitle == "sealed to GLM-5.1's enclave key. near.ai's key service decides which secure enclaves hold it.")
-            #expect(v.everydayClaims.first { $0.id == "sealed" }?.title == "sealed to GLM-5.1's enclave key")
+            #expect(v.heroSubtitle == "locked to GLM-5.1's key. near.ai's key service picks which secure enclaves get it.")
+            #expect(v.everydayClaims.first { $0.id == "sealed" }?.title == "locked to GLM-5.1's key")
         }
         // 1.1.2: the headline speaks for hardware and key only, so an unreviewed build keeps the enclave-key title.
         let unreviewed = TrustVerdict.make(input { $0.modelName = "GLM-5.1"; $0.quant = "AWQ"; $0.auditState = nil })
@@ -59,7 +59,7 @@ struct TrustVerdictTests {
         let found = "every prompt is written to the container log and shipped to telemetry."
         let v = TrustVerdict.make(input { $0.auditState = .leaks; $0.leaksExposure = found })
         #expect(v.heroTitle == "encrypted to glm-5.2")
-        #expect(v.heroSubtitle == "sealed to the model's hardware on the way in. a review of this exact build found: \(found)")
+        #expect(v.heroSubtitle == "sealed to the model's hardware on the way in. teemoon's AI-assisted fable miniaudit of this exact build found: \(found)")
         #expect(v.everydayClaims.contains { $0.id == "audit" && $0.status == .alert && $0.title == found })
         #expect(!v.everydayClaims.contains { $0.title.contains("copies what you type") || $0.detail.contains("monitoring systems") },
                 "the fixed claim is gone from title and detail")
@@ -70,7 +70,7 @@ struct TrustVerdictTests {
         #expect(bare.sendPolicy == .allow, "audits never gate")
     }
 
-    /// pm 2026-12-11 (b): the honest ambiguous copy is no reviewer's finding, so the hero never introduces it as one.
+    /// 2026-12-11 (b): the honest ambiguous copy is no reviewer's finding, so the hero never introduces it as one.
     @Test func theAmbiguousCopyIsNotIntroducedAsAFinding() {
         let v = TrustVerdict.make(input { $0.auditState = .leaks; $0.leaksExposure = AmbiguousPathCopy.finding })
         #expect(!v.heroSubtitle.contains(AuditedSealText.leaksLead))
@@ -84,13 +84,13 @@ struct TrustVerdictTests {
     @Test func theHeadlineReadsOnlyAWarningReview() {
         let caveat = TrustVerdict.make(input { $0.auditState = .reviewedWithCaveat })
         #expect(caveat.heroTitle == "encrypted to glm-5.2")
-        #expect(caveat.heroSubtitle == "sealed to the model's hardware on the way in. teemoon's review found code inside that could expose it \u{2014} see below.")
+        #expect(caveat.heroSubtitle == "sealed to the model's hardware on the way in. teemoon's AI-assisted fable miniaudit found code inside that could expose it \u{2014} see below.")
         #expect(caveat.chipCaption == "end-to-end encrypted", "row 5: the chip is unchanged")
         let reviewed = TrustVerdict.make(input { _ in })
         for v in [reviewed, TrustVerdict.make(input { $0.auditState = nil }), TrustVerdict.make(input { $0.auditState = .incomplete }),
                   TrustVerdict.make(input { $0.provenanceState = .unchecked })] {
             #expect(v.heroTitle == reviewed.heroTitle)
-            #expect(v.heroSubtitle == "sealed to glm-5.2's enclave key. near.ai's key service decides which secure enclaves hold it.")
+            #expect(v.heroSubtitle == "locked to glm-5.2's key. near.ai's key service picks which secure enclaves get it.")
         }
     }
 
@@ -102,7 +102,7 @@ struct TrustVerdictTests {
         })
         #expect(v.heroTitle == "sending blocked")
         #expect(v.sendPolicy == .block)
-        #expect(v.chipCaption == "verification failed \u{2014} sending blocked")
+        #expect(v.chipCaption == "check failed, sending blocked")
     }
 
     @Test func softDegradeAsksBeforeSending() {
@@ -114,6 +114,43 @@ struct TrustVerdictTests {
         #expect(v.heroTitle == "sending paused")
         #expect(v.sendPolicy == .confirm)
         #expect(v.chipCaption == "not end-to-end encrypted")
+    }
+
+    /// The held sheet's first sentence promises only what the send gate does, one test per state. 1.2.2, simulator,
+    /// 2026-12-17: with AMD's key server unreached the sheet read "nothing is sent without your confirmation" while
+    /// the gate blocked the send and offered nothing to confirm.
+    @Test func aHardFailureSaysSendingIsBlockedFirst() {
+        let v = TrustVerdict.make(input {
+            $0.attestationState = .degraded
+            $0.requiresConfirmation = true
+            $0.degradeIsHardFailure = true
+            $0.heldUntilChecked = true
+            $0.e2eeDegradedReason = "the cause."
+        })
+        #expect(v.heroTitle == "sending blocked")
+        #expect(v.heroSubtitle == "sending is blocked. the cause.")
+    }
+
+    @Test func aSoftDegradeSaysNothingIsSentWithoutConfirmation() {
+        let v = TrustVerdict.make(input {
+            $0.attestationState = .degraded
+            $0.requiresConfirmation = true
+            $0.e2eeDegradedReason = "the cause."
+        })
+        #expect(v.heroTitle == "sending paused")
+        #expect(v.heroSubtitle == "nothing is sent without your confirmation. the cause.")
+    }
+
+    @Test func aSendHeldOnAnUnrunCheckSaysNothingIsSentUntilTheCheckFinishes() {
+        let v = TrustVerdict.make(input {
+            $0.attestationState = .degraded
+            $0.requiresConfirmation = true
+            $0.heldUntilChecked = true
+            $0.e2eeDegradedReason = SNPReason.amdUnreachable
+        })
+        #expect(v.heroTitle == "sending blocked")
+        #expect(v.heroSubtitle == "nothing is sent yet. \(SNPReason.amdUnreachable)")
+        #expect(!v.heroSubtitle.contains("confirmation"), "this state offers nothing to confirm")
     }
 
     @Test func mismatchCaptionNamesTheFailedReply() {
@@ -147,7 +184,7 @@ struct TrustVerdictTests {
         let sealed = try #require(v.everydayLadder.first { $0.id == "sealed" })
         #expect(sealed.status == .alert)
         #expect(sealed.title == "couldn't lock this chat")
-        #expect(sealed.detail == "glm-5.2's key wasn't available, so nothing was sealed to it.")
+        #expect(sealed.detail == "couldn't reach the attestation server.", "the header's own cause")
         #expect(!v.everydayLadder.contains { $0.status == .pending }, "nothing in the ladder is still checking")
         // still verifying: the step is in progress, as before
         let verifying = TrustVerdict.make(input { $0.attestationState = .verifying; $0.e2eeKeyBound = nil })
@@ -155,7 +192,7 @@ struct TrustVerdictTests {
     }
 }
 
-/// trust-blocked-chain-and-gateway-row (a) with the pm ruling (2026-11-06, Android d971bdb5): steps after a
+/// trust-blocked-chain-and-gateway-row (a) with the review ruling (2026-11-06, Android d971bdb5): steps after a
 /// failure, a block or a stale record are empty grey rings (not checked); a step that genuinely passed before a
 /// later failure keeps its ✓; the rail into a failing step is grey.
 @Suite("TrustVerdict — halted chain")
@@ -231,7 +268,7 @@ struct TrustVerdictHaltedChainTests {
     }
 }
 
-/// Audit 1.2.0 LOW (2026-12-09): the known-code caption ("its operator can't swap in a version that logs your chats")
+/// Audit 1.2.0 LOW (2026-12-09): the known-code caption
 /// showed while provenance was unchecked, stuck or pending, and beside a LEAKS or COMPROMISABLE review.
 struct KnownCodeCaptionTests {
     @Test(arguments: [EverydayAuditState.reviewed, .incomplete, nil] as [EverydayAuditState?])

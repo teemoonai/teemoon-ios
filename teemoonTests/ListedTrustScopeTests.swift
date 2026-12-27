@@ -9,6 +9,8 @@
 //
 
 import Foundation
+import NearAITrust
+import Synchronization
 import Testing
 @testable import teemoon
 
@@ -116,7 +118,7 @@ struct ListedTrustScopeTests {
     @Test func theRunningComparisonNeverHoldsTheSend() async throws {
         let c = try LiveCandidates.load()
         let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
-                                    dcapService: DCAPService(collateral: ForgedSiblingQuoteTests.RecordingCollateral()),
+                                    dcapService: DCAPService(services: .offline),
                                     runningPairCheck: Self.hangingPairs())
         s.attestationTask?.cancel()
         var record = AttestationRecord.preview
@@ -140,7 +142,7 @@ struct ListedTrustScopeTests {
         let pairs = RunningPairCheck(session: URLSession(configuration: config),
                                      defaults: UserDefaults(suiteName: "listed-late-\(UUID().uuidString)")!, timeout: .seconds(120))
         let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
-                                    dcapService: DCAPService(collateral: EnclaveListAskTests.Offline()), runningPairCheck: pairs)
+                                    dcapService: DCAPService(services: .offline), runningPairCheck: pairs)
         s.attestationTask?.cancel()
         var r = AttestationRecord.preview
         r.modelCandidates = nil
@@ -232,7 +234,7 @@ struct ListedTrustScopeTests {
     @Test func adoptingARecordWithAListStartsItsScopes() throws {
         let c = try LiveCandidates.load()
         let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
-                                    dcapService: DCAPService(collateral: ForgedSiblingQuoteTests.RecordingCollateral()),
+                                    dcapService: DCAPService(services: .offline),
                                     runningPairCheck: Self.offlinePairs())
         s.attestationTask?.cancel()
         var record = AttestationRecord.preview
@@ -247,9 +249,9 @@ struct ListedTrustScopeTests {
     /// record's quotes each go to Intel once (listed nodes, compose managers, the record's own legs).
     @Test func eachQuoteOfARecordGoesToIntelOnce() async throws {
         let c = try LiveCandidates.load()
-        let collateral = ForgedSiblingQuoteTests.RecordingCollateral()
+        let quotes = Mutex<[String]>([])
         let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
-                                    dcapService: DCAPService(collateral: collateral), runningPairCheck: Self.offlinePairs())
+                                    dcapService: DCAPService(check: { quote in quotes.withLock { $0.append(quote.lowercased()) }; return .unchecked("intel is out of reach") }), runningPairCheck: Self.offlinePairs())
         s.attestationTask?.cancel()
         var record = AttestationRecord.preview
         record.modelCandidates = try Self.listed(c.list, nonce: c.nonce, key: c.key)
@@ -257,9 +259,9 @@ struct ListedTrustScopeTests {
         await waitFor(timeout: .seconds(30)) { s.dcapVerification != nil && s.listedTrustScopes != nil }
         #expect(s.dcapVerification?.listed.count == 3)
         #expect(s.listedTrustScopes?.count == 3)
-        let asked = collateral.quotes
+        let asked = quotes.withLock { $0 }
         for listed in c.list {
-            let quote = try Data(hexString: listed["intel_quote"] as! String)
+            let quote = (listed["intel_quote"] as! String).lowercased()
             #expect(asked.filter { $0 == quote }.count == 1, "a listed quote went to Intel \(asked.filter { $0 == quote }.count) times")
         }
         #expect(asked.count > 3, "the compose managers' quotes were never asked")

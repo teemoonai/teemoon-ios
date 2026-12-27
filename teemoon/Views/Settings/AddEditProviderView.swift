@@ -30,7 +30,7 @@ struct AddEditProviderView: View {
 
     @Environment(ProviderStore.self) var providerStore
     @Environment(OllamaDownloadCenter.self) var downloadCenter: OllamaDownloadCenter?
-    @Environment(\.dismiss) var dismiss
+    @PageDismiss() var dismiss
 
     let mode: Mode
 
@@ -143,7 +143,7 @@ struct AddEditProviderView: View {
 
     var body: some View {
         if embedInNavigationStack {
-            NavigationStack { formView }
+            NavigationStack { formView }.environment(\.inInspector, false)
         } else {
             formView
         }
@@ -163,6 +163,7 @@ struct AddEditProviderView: View {
                 showDownloadSheet: $form.showDownloadSheet,
                 selectedModel: $form.model,
                 models: form.fetchedModels,
+                modelsTitle: form.modelListTitle,
                 showsConfidentialityTags: form.browsablePreset?.id == Provider.nearAI.id,
                 downloadBaseURL: form.probeBaseURL,
                 browseFilters: form.browseFilters,
@@ -220,26 +221,18 @@ struct AddEditProviderView: View {
             .onChange(of: downloadingHere.count) { oldCount, newCount in
                 if newCount < oldCount { Task { await form.probe() } }
             }
-            // Auto-probe as soon as the endpoint looks complete (has a path like /v1)
-            // and typing settles: one call populates the model picker AND detects auth
-            // (401 → reveal the key field) — no manual "fetch models" needed. Restarts
-            // whenever the endpoint changes; "fetch models" is then just a refresh.
-            .task(id: form.fullEndpoint) {
+            // The form's own probe (`probeWhenSettled`): one call fills the model picker and learns whether a key is
+            // needed. Never for an address still being typed: its key would go to whatever the half-typed name resolves to.
+            .task(id: form.settledAddress) {
                 // A canvas with an overridden state must not have it overwritten by a
                 // real request the canvas can't make anyway — the two rendered on top
                 // of each other, "connecting…" showing through the failure.
                 guard connOverride == nil else { return }
-                guard form.probeBaseURL != nil, form.endpointHost.contains("/") else { return }
-                // DON'T ASK A QUESTION WHOSE ANSWER IS ALREADY KNOWN. Silence
-                // was the previous fix and was not enough: the request still
-                // went out, still 401'd, and was merely not reported. Skipping
-                // it means the empty state is genuinely idle rather than
-                // quietly failing.
-                guard !form.probeBlockedOnMissingKey else { return }
-                try? await Task.sleep(for: .seconds(0.6))          // debounce typing
-                guard !Task.isCancelled, form.probeBaseURL != nil else { return }
-                await form.probe()
+                try? await Task.sleep(for: .seconds(0.6))
+                guard !Task.isCancelled else { return }
+                await form.probeWhenSettled()
             }
+            .onChange(of: endpointFocused) { _, focused in if !focused { form.addressEditFinished() } }
             // Add mode: start with the cursor in the url field — you type the url
             // first, and the label auto-fills from the model.
             .task {
@@ -247,6 +240,7 @@ struct AddEditProviderView: View {
                 try? await Task.sleep(for: .seconds(0.4))
                 if form.selectedPresetName.isEmpty { endpointFocused = true }   // only focus the url in custom mode
             }
+            .onLeaveBegins { form.abandon() }
             .onAppear {
                 guard let connOverride, !appliedConnOverride else { return }
                 appliedConnOverride = true
@@ -257,34 +251,24 @@ struct AddEditProviderView: View {
     @ViewBuilder
     var formCore: some View {
         Form {
-            if form.isEditing { ProviderIdentitySection(form: form) }
-            // No preset grid when the caller already named the provider.
-            //
-            // Arriving from Where's "brave answers · add key", the place is
-            // chosen — the grid would ask the user to pick it a second time, and
-            // worse, offers them the chance to pick a different one, so the row
-            // they tapped and the screen they landed on disagree about what is
-            // being configured. The key field is the whole job here.
-            if !form.isEditing, initialPreset == nil, !startsCustom {
-                ProviderPresetSection(form: form, endpointFocused: $endpointFocused)
+            Group {
+                if form.isEditing { ProviderIdentitySection(form: form) }
+                if form.layout == .edit {
+                    ProviderConnectionSection(form: form, endpointFocused: $endpointFocused, onSave: saveChecked)
+                } else {
+                    AddSetupForm(form: form, endpointFocused: $endpointFocused, onSave: saveChecked,
+                                 downloads: downloadingHere,
+                                 onCancelDownload: { downloadCenter?.cancel(ref: $0.id) })
+                }
+                // Never in `.serverAndKey`: the models are what that screen is not for.
+                if form.layout == .edit, scope == .full, form.fullEndpointURL != nil {
+                    ProviderModelSection(form: form,
+                                         downloads: downloadingHere,
+                                         onCancelDownload: { downloadCenter?.cancel(ref: $0.id) })
+                }
+                if form.isEditing { ProviderEditActionsSection(form: form) }
             }
-            ProviderConnectionSection(form: form, endpointFocused: $endpointFocused)
-            // Progressive disclosure — and never in `.serverAndKey`, where the models
-            // are exactly what this screen is not for.
-            //
-            // Safe in ADD mode too, which is where it looks riskiest: nothing visible
-            // picks a model, but nothing visible picked one before either. A preset
-            // carries its own default, `.task(id: fullEndpoint)` probes the endpoint on
-            // its own (debounced, independent of this section), and `probe()` resolves
-            // the model from `defaultModelRule` or the first one served. The section
-            // only ever DISPLAYED that choice — and displaying it here is what made
-            // "add cloud key" a model picker.
-            if scope == .full, form.fullEndpointURL != nil {
-                ProviderModelSection(form: form,
-                                     downloads: downloadingHere,
-                                     onCancelDownload: { downloadCenter?.cancel(ref: $0.id) })
-            }
-            if form.isEditing { ProviderEditActionsSection(form: form) }
+            .paneRows()
         }
         .formStyle(.grouped)
         // A grouped Form reserves header room above its first section even when
@@ -296,35 +280,59 @@ struct AddEditProviderView: View {
         // "add near.ai key" when the provider is already decided, so the title
         // answers the same question the row that opened it asked.
         .themePage()
-        .navigationTitle(navTitle)
         #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
+        .inspectorPage(navTitle) { saveButton }
         #endif
-        .toolbar {
-            #if os(iOS) || os(visionOS)
-            ToolbarItem(placement: .topBarLeading) {
-                Button("cancel") { dismiss() }.sheetControl()
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("save") { saveChecked() }
-                    .fontWeight(.semibold)
-                    .disabled(!form.isValid || form.checkingKeyForSave)
-            }
-            #elseif os(macOS)
-            ToolbarItem(placement: .cancellationAction) {
-                Button("cancel") { dismiss() }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("save") { saveChecked() }
-                    .disabled(!form.isValid || form.checkingKeyForSave)
-            }
-            #endif
-        }
+        .systemBar { barred($0) }
     }
+
+    private func barred(_ page: some View) -> some View {
+        page
+            .navigationTitle(navTitle)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                #if os(iOS) || os(visionOS)
+                // A page inside a sheet has the back button; only a sheet of its own needs "cancel".
+                if embedInNavigationStack {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("cancel") { form.abandon(); dismiss() }.sheetControl()
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) { saveButton }
+                #elseif os(macOS)
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { saveChecked() } label: { SaveButtonLabel(state: form.saveButton, enabled: form.canSave) }
+                        .disabled(!form.canSave || form.saveButton != .save)
+                        .accessibilityHint(form.saveHint ?? "")
+                }
+                #endif
+            }
+    }
+
+    #if os(iOS) || os(visionOS)
+    /// The button is its own progress (MOTION.md §3): save → spinner → a drawn checkmark.
+    private var saveButton: some View {
+        Button { saveChecked() } label: { SaveButtonLabel(state: form.saveButton, enabled: form.canSave) }
+            .fontWeight(.semibold)
+            .disabled(!form.canSave || form.saveButton != .save)
+            .accessibilityHint(form.saveHint ?? "")
+            .sensoryFeedback(.success, trigger: form.saveButton) { _, new in new == .saved }
+            .sensoryFeedback(.error, trigger: form.keyRejections)
+    }
+    #endif
 
     /// A key saved with a caveat (not checked, no credit) says so before the sheet closes.
     private func saveChecked() {
-        Task { if await form.saveChecked(), form.keySaveNotice == nil { dismiss() } }
+        Task {
+            guard await form.saveChecked(), form.keySaveNotice == nil else { return }
+            try? await Task.sleep(for: .seconds(AddEditProviderModel.dismissAfterSaved))
+            dismiss()
+        }
     }
 
     /// Split a full endpoint URL string into (scheme, host+path).
@@ -336,5 +344,23 @@ struct AddEditProviderView: View {
         } else {
             return (.https, endpoint)
         }
+    }
+}
+
+/// save → spinner → checkmark, morphing in place so the toolbar never jumps.
+struct SaveButtonLabel: View {
+    let state: AddEditProviderModel.SaveButton
+    /// Handed down: the environment's `isEnabled` went stale in the toolbar, and a working "save" stayed dim.
+    let enabled: Bool
+
+    var body: some View {
+        ZStack {
+            // The glass toolbar draws a disabled button's words at full strength.
+            Text("save").opacity(state != .save ? 0 : enabled ? 1 : 0.35)
+            if state == .checking { ProgressView().controlSize(.small).tint(.secondary).transition(.opacity) }
+            if state == .saved { DrawnCheckmark().foregroundStyle(teeVerified) }
+        }
+        .animation(.snappy, value: state)
+        .accessibilityLabel(Text("save"))
     }
 }

@@ -2,7 +2,7 @@
 //  ComposerEdgeClipUITests.swift
 //  teemoonUITests
 //
-//  The composer edge's proof clip (the maintainer 2026-12-04 via pm; workspace rule pm 2026-11-27): a seeded long chat in mochi,
+//  The composer edge's proof clip (the maintainer 2026-12-04 via review; workspace rule 2026-11-27): a seeded long chat in mochi,
 //  dragged slowly so its text passes under the composer into the margin below it, light then dark. The CLIP lines mark
 //  where each drag starts, so the edit keeps only the app in front. Seeded thread, `--uitesting`, fake
 //  data only, the simulator only. Prints a TAPLOG line per finger point (epoch seconds, points) for feature_video.py.
@@ -26,7 +26,7 @@ final class ComposerEdgeClipUITests: XCTestCase {
             let app = XCUIApplication()
             app.launchArguments = ["--uitesting", "-appColorScheme", mode, "-appTheme", "mochi"]
             app.launchEnvironment["UITEST_SEED_LONG_THREAD"] = "12"   // long: it opens at the end, text above the composer
-            app.launch()
+            ProductE2E.start(app)
             let chats = app.buttons["list.bullet"].firstMatch
             XCTAssertTrue(chats.waitForExistence(timeout: 20), "chats-list button never appeared")
             chats.tap()

@@ -63,11 +63,11 @@ final class ProductLiveE2ETests: XCTestCase {
 
         if app.alerts.firstMatch.waitForExistence(timeout: 3) {
             ProductE2E.attachScreenshot(app, name: "live-send-alert", to: self)
-            let retry = app.alerts.firstMatch.buttons["retry verification"]
+            let retry = app.alerts.firstMatch.buttons["retry check"]
             if retry.exists {
                 retry.tap()
                 if !ProductE2E.waitUntilVerified(app, timeout: 45) {
-                    XCTFail("retry verification did not reach sealed (title=\(ProductE2E.titleLabel(app)))")
+                    XCTFail("retry check did not reach sealed (title=\(ProductE2E.titleLabel(app)))")
                     return
                 }
                 ProductE2E.send(app)
@@ -219,12 +219,8 @@ final class ProductLiveE2ETests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the key field took no focus")
         key.typeText("sk-or-v1-" + String(repeating: "0", count: 64))
         XCTAssertFalse((key.value as? String ?? "").isEmpty, "the key never reached the field")
-        sleep(3)   // editing the key re-probes on its own
-        let said = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "rejected")).firstMatch
-        if !said.exists {
-            let fetch = app.buttons.matching(NSPredicate(format: "label ==[c] %@ OR label ==[c] %@ OR label ==[c] %@", "fetch models", "test connection", "refresh models")).firstMatch
-            if fetch.exists { fetch.tap() }
-        }
+        app.buttons["save"].firstMatch.tap()
+        let said = app.descendants(matching: .any)["provider.keyFieldError"].firstMatch
         ProductE2E.attachScreenshot(app, name: "a5-after-key", to: self)
         XCTAssertTrue(said.waitForExistence(timeout: 30), "the form did not say the key is refused: \(app.debugDescription.prefix(3000))")
     }

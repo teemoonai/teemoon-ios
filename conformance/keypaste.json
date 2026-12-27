@@ -1,0 +1,5842 @@
+{
+ "fixtureClass": "keypaste",
+ "kitVersion": "0.5.0",
+ "sourceOfTruth": "teemoon-ios",
+ "spec": "docs/design/65-onboarding-ios/BRIEF-keys.md, 'Flexible key paste' (the maintainer's call, 2026-12-15); KeyPaste.swift / KeyPrefix.swift; Anthropic keys (sk-ant-, ANTHROPIC_API_KEY) recognised: the maintainer's call, 2026-12-20; most providers' keys and pasted addresses: the maintainer's call, 2026-12-22",
+ "rule": "Smart quotes (U+201C U+201D U+201E U+2018 U+2019 U+201A) are first read as \" and '. Lines split on any line end (CRLF is one). A key is a run of [A-Za-z0-9_-], or a dotted key (below). An assignment is NAME, optional quotes, spaces, ':' or '=', spaces, an optional quote, then the value run; NAME is [A-Za-z_][A-Za-z0-9_]* not preceded by [A-Za-z0-9_-]. It counts only when NAME (upper-cased) is in 'names', or looks like a variable (has '_' or is all upper case, 2+ chars); any other 'word:' is prose. An assignment value under minNamedLength characters is no key. Known NAME: its prefix guess agrees -> the named service (bare sk- agrees with near.ai, BSA with either brave), no guess -> the named service, any other guess -> mismatch (looksLike = the guess). BRAVE_API_KEY asks which brave key. Unknown variable NAME: a definite prefix (not ask:*) -> that service, else the value is dropped (or unknown, below). The whole word after '=' (to whitespace or one of \"',;}) is never scanned again. Outside assignments, every key run of minBareLength+ characters with a prefix guess is a row (name null). A line that is nothing but one key run (quotes and trailing ;, removed) of minBareLength+ characters, with a letter and a digit and no guess, is 'unknown'. The same key again is not a new row; the first wins. ignoredLines counts lines with a letter or digit on which no key was found. Prefixes are tried in order, case-sensitive, on the value with whitespace and line ends trimmed. PROVIDERS BESIDE THE PRESETS are keyproviders.json's: its never_a_chat_key, then its prefixes, are tried before 'prefixes'; its names after 'names'. Verdict 'server' = one address; 'ask:region' = two, the user picks. Under such a name a bare sk- is no disagreement; the value must reach the end of its word. 'never' = a key that can't chat, wherever it stands; its key is not returned (\"\") and it is drawn as a bar. Unknown FOO_API_KEY whose value is minBareLength+ with a letter and a digit and reaches the end of its word: 'unknown'. DOTTED KEY: 'dottedKey', minBareLength+, with a digit. An assigned value takes in its dots; one with a dot that is no dotted key is no key. Outside assignments a dotted key with a definite guess is a row; any other dotted word in lower case with no run of 16+ letters and digits holding a digit is a host or file name and is not scanned; the rest is scanned run by run. ADDRESS: NAME ending in one of 'addressSuffixes' (case-insensitive; the rest is its stem), then : or =, then a word to whitespace or one of \"',;}. Not when commented out (before it: a line starting # or //, or a # after a space), not when empty. It pairs with a key whose name, less one of 'keySuffixes', has that stem, if the name is known or ends _API_KEY. It must match 'addressShape' whole, ignoring case, with a port under 65536, no '..' in the host and no dots-only path part, else 'unreadable'; http only to a private host (Provider.isPrivateHost), else 'not_https'; two different ones for a stem: 'several'. Those three are 'bad_address': never sent, not even to the named provider (an unknown name with no definite prefix ignores an unreadable one). A definite prefix is a mismatch when the address is another known provider's host, or when name and prefix disagree and the address is not the prefix's provider's. An address that is a provider's own (https, same host, same path or none, or /v1 where the table has none) and that provider is the name's or the prefix's: that provider's verdict, unless it has two regions. Any other: 'pasted', base = the address less trailing /, /chat/completions or the /messages of /v1/messages, with /v1 added to a bare host; the Messages wire for anthropic's names and keys (keyproviders.json), /v1/messages and paths ending /anthropic (or /anthropic/v1), always ending /v1. A provider's own address keeps the table's spelling. Its label (and 'provider') is the host with its port, never a name from the text. A web-search or BRAVE_API_KEY key ignores brave's own host and is 'bad_address' (unreadable) with any other. A line whose address was used is not ignored. TEXT THAT ISN'T ASCII, before all of this, per line: characters of no width (U+00AD 034F 061C 180E 200B-200F 202A-202E 2060-206F FE00-FE0F FEFF) are taken out, but between two characters of [A-Za-z0-9_-./@%] one mark stays. Then, one unit for one unit: 「」『』 and full-width or half-width quotes are quotes, ：＝；｝ are : = ; }, ，、 are a comma, any other Unicode space is a space. 。 and （） stay and end a word, as does anything else not ASCII except the mark and a look-alike letter (Latin, Greek, Cyrillic, Armenian, full-width, a combining accent). A word is BROKEN, so no key, and nothing on its line is 'unknown', when beside it stands the mark; or one look-alike letter, or several with a key character behind them; or a non-breaking space (U+00A0 2007 202F) and then a word with a digit or a capital after a small letter that has no prefix guess and no : or = after it. An address is read as typed: a full-width mark or space ends it only when a quote, or when what follows is not ASCII, or a space, or nothing, or when a path has begun; otherwise it stays in and the address is unreadable. Any character that is not ASCII, or a host label starting xn--, is unreadable: a case-insensitive match alone takes U+212A and U+017F for k and s. HINT ('hint', with 'ask:sk' and 'unknown' and only when name is null): the one provider whose 'spoken' or 'presetSpoken' names stand on the key's line; when that line names none, on the line just above, unless that line has a key of its own, broken or not. Runs of 20+ [A-Za-z0-9_-] are not read for names. A Latin name is a whole word, any case, neighbours not [a-z0-9_]; one in another script stands anywhere. On a line with a compatibleWord openai's name doesn't count. Two providers: none. On an sk- key only near.ai and keyproviders.json's providers can be hinted; the presets' own keys start otherwise. The line used is not ignored. It is the preselected first answer, never a verdict: nothing is sent, checked or saved before the user confirms. With a hint, KEY, API_KEY, APIKEY or the provider's own name before the : or = is prose, when the value has no guess or a bare sk-. With a hint and no other key on the line, its one word of minBareLength+ with a letter and a digit, no guess, and a run of 16+ letters and digits holding a digit (or a uuid), that no assignment claimed and (with a dot) is a dotted key, is 'unknown', if what stands before it, less anything not a letter or digit, ends in key, api_key, apikey, the provider's name or a letter that is not ASCII. REGION ('region': 'china', with 'ask:region' or a hint with two addresses): the provider's china address stands in the paste as a whole host, or a spoken name of its that is not ASCII stands on the key's line or the one above (as for a hint), and its other address is nowhere in the paste. Only a preselection: the question still comes, after the hint's. 'drawings': each line drawn, 'bar n' = other text n UTF-16 units wide, 'space', or the key; what has no width takes none.",
+ "dottedKey": "^(?!eyJ)(?:AQ|[A-Za-z0-9]{8,})\\.(?!eyJ)(?=[A-Za-z0-9_-]*[A-Za-z0-9]{16})[A-Za-z0-9_-]+$",
+ "addressShape": "^(https?)://([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)(:[0-9]{1,5})?((?:/[a-z0-9._~-]+)*)/*$",
+ "addressSuffixes": [
+  "_API_BASE_URL",
+  "_BASE_URL",
+  "_API_BASE",
+  "_API_ENDPOINT",
+  "_ENDPOINT",
+  "_API_URL"
+ ],
+ "keySuffixes": [
+  "_API_KEY",
+  "_KEY",
+  "_API_TOKEN",
+  "_TOKEN"
+ ],
+ "minBareLength": 20,
+ "minNamedLength": 8,
+ "prefixes": [
+  {
+   "prefix": "sk-or-v1-",
+   "guess": "openrouter"
+  },
+  {
+   "prefix": "xai-",
+   "guess": "grok"
+  },
+  {
+   "prefix": "nvapi-",
+   "guess": "nvidia"
+  },
+  {
+   "prefix": "fw_",
+   "guess": "fireworks"
+  },
+  {
+   "prefix": "BSA",
+   "guess": "ask:brave"
+  },
+  {
+   "prefix": "sk-",
+   "guess": "ask:sk"
+  }
+ ],
+ "names": {
+  "NEAR_AI_API_KEY": "near.ai",
+  "NEARAI_API_KEY": "near.ai",
+  "NEAR_API_KEY": "near.ai",
+  "NEAR_AI_KEY": "near.ai",
+  "OPENROUTER_API_KEY": "openrouter",
+  "OPENROUTER_KEY": "openrouter",
+  "XAI_API_KEY": "grok",
+  "XAI_KEY": "grok",
+  "GROK_API_KEY": "grok",
+  "GROK_KEY": "grok",
+  "FIREWORKS_API_KEY": "fireworks",
+  "FIREWORKS_KEY": "fireworks",
+  "FIREWORKS_AI_API_KEY": "fireworks",
+  "NVIDIA_API_KEY": "nvidia",
+  "NVIDIA_KEY": "nvidia",
+  "NVIDIA_NIM_API_KEY": "nvidia",
+  "BRAVE_SEARCH_API_KEY": "brave-search",
+  "BRAVE_SEARCH_KEY": "brave-search",
+  "BRAVE_ANSWERS_API_KEY": "brave-answers",
+  "BRAVE_ANSWERS_KEY": "brave-answers",
+  "BRAVE_API_KEY": "ask:brave",
+  "BRAVE_KEY": "ask:brave"
+ },
+ "guesses": [
+  {
+   "value": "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",
+   "guess": "openrouter"
+  },
+  {
+   "value": "  xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789\n",
+   "guess": "grok"
+  },
+  {
+   "value": "nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+   "guess": "nvidia"
+  },
+  {
+   "value": "fw_TESTtestTESTtest0123456789ab",
+   "guess": "fireworks"
+  },
+  {
+   "value": "BSATESTtestTESTtest0123456789a",
+   "guess": "ask:brave"
+  },
+  {
+   "value": "sk-ant-api03-TESTtestTEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_testAA",
+   "guess": "anthropic"
+  },
+  {
+   "value": "sk-ant-",
+   "guess": "anthropic"
+  },
+  {
+   "value": "sk-0123456789abcdef0123456789abcdef",
+   "guess": "ask:sk"
+  },
+  {
+   "value": "sk-or-",
+   "guess": "ask:sk"
+  },
+  {
+   "value": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+   "guess": "openai"
+  },
+  {
+   "value": "sk-an",
+   "guess": "ask:sk"
+  },
+  {
+   "value": "bsaTESTtest0123456789",
+   "guess": null
+  },
+  {
+   "value": "ghp_EXAMPLEexampleEXAMPLEexample012345",
+   "guess": "never:github"
+  },
+  {
+   "value": "sk-ant-api03-TESTtestTEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_testAA",
+   "guess": "anthropic"
+  },
+  {
+   "value": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+   "guess": "openai"
+  },
+  {
+   "value": "sk-svcacct-TESTtestTEST_test-0123456789abcdef",
+   "guess": "openai"
+  },
+  {
+   "value": "sk-TESTtestTEST0123456789T3BlbkFJTESTtestTEST0123456789",
+   "guess": "openai"
+  },
+  {
+   "value": "AIzaTESTtestTEST_test-0123456789abcdefgh",
+   "guess": "google gemini"
+  },
+  {
+   "value": "AQ.Ab8TESTtestTEST0123456789_abcdefghijklmnop-TEST",
+   "guess": "google gemini"
+  },
+  {
+   "value": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+   "guess": "groq"
+  },
+  {
+   "value": "tgp_v1_TESTtest_TEST-0123456789abcdefghijklmnop",
+   "guess": "together ai"
+  },
+  {
+   "value": "pplx-TESTtestTEST0123456789abcdefghijklmnopqrstuv",
+   "guess": "perplexity"
+  },
+  {
+   "value": "hf_TESTtestTESTabcdefghijklmnopqrstuv",
+   "guess": "hugging face"
+  },
+  {
+   "value": "b10_TESTtestTEST0123456789abcdef",
+   "guess": "baseten"
+  },
+  {
+   "value": "sk-admin-TESTtestTEST0123456789T3BlbkFJTESTtest",
+   "guess": "never:openai admin"
+  },
+  {
+   "value": "sk-ant-admin01-TESTtestTEST_0123456789-abcdef",
+   "guess": "never:anthropic admin"
+  },
+  {
+   "value": "r8_TESTtestTEST0123456789abcdefghijklmnop",
+   "guess": "never:replicate"
+  },
+  {
+   "value": "ghp_EXAMPLEexampleEXAMPLEexample012345",
+   "guess": "never:github"
+  },
+  {
+   "value": "github_pat_TESTtest0123456789_TESTtestTEST0123456789abcdef",
+   "guess": "never:github"
+  },
+  {
+   "value": "dop_v1_7e570123456789abcdef7e570123456789abcdef7e570123456789abcdef",
+   "guess": "never:digitalocean account"
+  },
+  {
+   "value": "dapi7e570123456789abcdef0123456789ab",
+   "guess": "never:databricks"
+  },
+  {
+   "value": "tgo_v1_TESTtest_TEST-0123456789abcdefghijklmnop",
+   "guess": "never:together organization"
+  },
+  {
+   "value": "hf_hub_enable_hf_transfer",
+   "guess": null
+  },
+  {
+   "value": "",
+   "guess": null
+  }
+ ],
+ "drawings": [
+  {
+   "note": "full-width marks and Chinese are bars as wide as the text, the key sits where it was",
+   "input": "我的密钥：gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST。谢谢",
+   "lines": [
+    [
+     "bar 5",
+     "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "bar 3"
+    ]
+   ]
+  },
+  {
+   "note": "what has no width takes none",
+   "input": "\u200bMISTRAL_API_KEY=\u200bTESTtest01abcdef0123456789\u200b\u3000ok",
+   "lines": [
+    [
+     "bar 16",
+     "TESTtest01abcdef0123456789",
+     "space",
+     "bar 2"
+    ]
+   ]
+  },
+  {
+   "note": "a key with a hidden character inside is a bar",
+   "input": "sk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\u200b90a1b2c3d4e5f60718293a4b5c6d7e8f9\n\u00a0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",
+   "lines": [
+    [
+     "bar 73"
+    ],
+    [
+     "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"
+    ]
+   ]
+  },
+  {
+   "note": "right to left: the marks take no room",
+   "input": "\u200fמפתח: \u200egsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST\u200e",
+   "lines": [
+    [
+     "bar 5",
+     "space",
+     "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST"
+    ]
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "note": "env dump from a mac terminal, with decoys: the AWS ones never come through, github is named without its key",
+   "input": "TERM_PROGRAM=Apple_Terminal\nSHELL=/bin/zsh\nHOME=/Users/someone\nPATH=/opt/homebrew/bin:/usr/bin:/bin\nAWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE\nAWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\nGITHUB_TOKEN=ghp_EXAMPLEexampleEXAMPLEexample012345\nOPENAI_API_KEY=sk-proj-EXAMPLEexampleEXAMPLEexample0123456789\nOPENROUTER_API_KEY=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\nXAI_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789\nLANG=en_US.UTF-8\n",
+   "found": [
+    {
+     "key": "",
+     "name": "GITHUB_TOKEN",
+     "verdict": "never",
+     "provider": "github",
+     "why": "not_ai"
+    },
+    {
+     "key": "sk-proj-EXAMPLEexampleEXAMPLEexample0123456789",
+     "name": "OPENAI_API_KEY",
+     "verdict": "server",
+     "provider": "openai"
+    },
+    {
+     "key": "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",
+     "name": "OPENROUTER_API_KEY",
+     "verdict": "openrouter"
+    },
+    {
+     "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789",
+     "name": "XAI_API_KEY",
+     "verdict": "grok"
+    }
+   ],
+   "ignoredLines": 7
+  },
+  {
+   "note": ".env with a comment, export, double and single quotes and a trailing semicolon",
+   "input": "# teemoon keys\nexport FIREWORKS_API_KEY=\"fw_TESTtestTESTtest0123456789ab\"\nexport NVIDIA_API_KEY='nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ';\nBRAVE_SEARCH_API_KEY=\"BSATESTtestTESTtest0123456789a\"\nDEBUG=true\n",
+   "found": [
+    {
+     "key": "fw_TESTtestTESTtest0123456789ab",
+     "name": "FIREWORKS_API_KEY",
+     "verdict": "fireworks"
+    },
+    {
+     "key": "nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+     "name": "NVIDIA_API_KEY",
+     "verdict": "nvidia"
+    },
+    {
+     "key": "BSATESTtestTESTtest0123456789a",
+     "name": "BRAVE_SEARCH_API_KEY",
+     "verdict": "brave-search"
+    }
+   ],
+   "ignoredLines": 2
+  },
+  {
+   "note": "a JSON object; braces alone are not lines with content; a nested github token is named without its key",
+   "input": "{\n  \"OPENROUTER_API_KEY\": \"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\",\n  \"NEAR_AI_API_KEY\": \"sk-0123456789abcdef0123456789abcdef\",\n  \"other\": {\"GITHUB_TOKEN\": \"ghp_EXAMPLEexampleEXAMPLEexample012345\"}\n}\n",
+   "found": [
+    {
+     "key": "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",
+     "name": "OPENROUTER_API_KEY",
+     "verdict": "openrouter"
+    },
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": "NEAR_AI_API_KEY",
+     "verdict": "near.ai"
+    },
+    {
+     "key": "",
+     "name": "GITHUB_TOKEN",
+     "verdict": "never",
+     "provider": "github",
+     "why": "not_ai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "yaml, lower-case names match the table case-insensitively",
+   "input": "providers:\n  openrouter_api_key: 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\n  grok_api_key: \"xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789\"\n  temperature: 0.7\n",
+   "found": [
+    {
+     "key": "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",
+     "name": "openrouter_api_key",
+     "verdict": "openrouter"
+    },
+    {
+     "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789",
+     "name": "grok_api_key",
+     "verdict": "grok"
+    }
+   ],
+   "ignoredLines": 2
+  },
+  {
+   "note": "keys mid-sentence; prose before a colon is not a variable name, so 'near key: sk-…' still asks",
+   "input": "here's my openrouter key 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 and the xai one is xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789. thanks!\nnear key: sk-0123456789abcdef0123456789abcdef\nuse BSATESTtestTESTtest0123456789a for search",
+   "found": [
+    {
+     "key": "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",
+     "name": null,
+     "verdict": "openrouter"
+    },
+    {
+     "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789",
+     "name": null,
+     "verdict": "grok"
+    },
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "BSATESTtestTESTtest0123456789a",
+     "name": null,
+     "verdict": "ask:brave"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "several per line, assignments and bare keys; a repeat on a later line is not a new row",
+   "input": "OPENROUTER_API_KEY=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 XAI_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789 FIREWORKS_API_KEY=fw_TESTtestTESTtest0123456789ab\nnvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ fw_TESTtestTESTtest0123456789ab\n",
+   "found": [
+    {
+     "key": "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",
+     "name": "OPENROUTER_API_KEY",
+     "verdict": "openrouter"
+    },
+    {
+     "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789",
+     "name": "XAI_API_KEY",
+     "verdict": "grok"
+    },
+    {
+     "key": "fw_TESTtestTESTtest0123456789ab",
+     "name": "FIREWORKS_API_KEY",
+     "verdict": "fireworks"
+    },
+    {
+     "key": "nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+     "name": null,
+     "verdict": "nvidia"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "the same key three times is one row, the first one seen",
+   "input": "OPENROUTER_API_KEY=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\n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\nexport OPENROUTER_API_KEY=\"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\"\n",
+   "found": [
+    {
+     "key": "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",
+     "name": "OPENROUTER_API_KEY",
+     "verdict": "openrouter"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "two different keys for one provider are two rows; an unknown variable name with a definite prefix goes by the prefix",
+   "input": "OPENROUTER_API_KEY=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\nOPENROUTER_API_KEY_OLD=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\n",
+   "found": [
+    {
+     "key": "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",
+     "name": "OPENROUTER_API_KEY",
+     "verdict": "openrouter"
+    },
+    {
+     "key": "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",
+     "name": "OPENROUTER_API_KEY_OLD",
+     "verdict": "openrouter"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "the name says one provider and the prefix another: a mismatch row, never checked",
+   "input": "FIREWORKS_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789\nNEAR_AI_API_KEY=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\nOPENROUTER_API_KEY=sk-0123456789abcdef0123456789abcdef\n",
+   "found": [
+    {
+     "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789",
+     "name": "FIREWORKS_API_KEY",
+     "verdict": "mismatch",
+     "looksLike": "grok"
+    },
+    {
+     "key": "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",
+     "name": "NEAR_AI_API_KEY",
+     "verdict": "mismatch",
+     "looksLike": "openrouter"
+    },
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": "OPENROUTER_API_KEY",
+     "verdict": "mismatch",
+     "looksLike": "ask:sk"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "CRLF line ends (a Windows .env): the carriage return is never part of a key",
+   "input": "OPENROUTER_API_KEY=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\r\nPATH=/usr/bin\r\nNVIDIA_API_KEY=nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ\r\n",
+   "found": [
+    {
+     "key": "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",
+     "name": "OPENROUTER_API_KEY",
+     "verdict": "openrouter"
+    },
+    {
+     "key": "nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+     "name": "NVIDIA_API_KEY",
+     "verdict": "nvidia"
+    }
+   ],
+   "ignoredLines": 1
+  },
+  {
+   "note": "bare lines: BSA and bare sk- ask, a long key-shaped line with no prefix is not recognised, BRAVE_API_KEY asks which brave key",
+   "input": "BSATESTtestTESTtest0123456789a\nsk-0123456789abcdef0123456789abcdef\nabcdef0123456789abcdef0123456789\nBRAVE_API_KEY=BSAANOTHERtest0123456789abcdef\n",
+   "found": [
+    {
+     "key": "BSATESTtestTESTtest0123456789a",
+     "name": null,
+     "verdict": "ask:brave"
+    },
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "abcdef0123456789abcdef0123456789",
+     "name": null,
+     "verdict": "unknown"
+    },
+    {
+     "key": "BSAANOTHERtest0123456789abcdef",
+     "name": "BRAVE_API_KEY",
+     "verdict": "ask:brave"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a known name with no recognised prefix goes by the name (older fireworks keys have no fw_); a value under 8 characters is not a key",
+   "input": "FIREWORKS_API_KEY=abcd1234efgh5678ijkl\nNVIDIA_API_KEY=short\n",
+   "found": [
+    {
+     "key": "abcd1234efgh5678ijkl",
+     "name": "FIREWORKS_API_KEY",
+     "verdict": "fireworks"
+    }
+   ],
+   "ignoredLines": 1
+  },
+  {
+   "note": "an unknown variable with an ambiguous prefix belongs to something else and is dropped",
+   "input": "MY_TOKEN=BSATESTtestTESTtest0123456789a\nOTHER_KEY=sk-0123456789abcdef0123456789abcdef\n",
+   "found": [],
+   "ignoredLines": 2
+  },
+  {
+   "note": "smart quotes (typed into a box with smart punctuation on) read as straight quotes",
+   "input": "export OPENROUTER_API_KEY=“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”\nXAI_API_KEY: ‘xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789’\n",
+   "found": [
+    {
+     "key": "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",
+     "name": "OPENROUTER_API_KEY",
+     "verdict": "openrouter"
+    },
+    {
+     "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789",
+     "name": "XAI_API_KEY",
+     "verdict": "grok"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "anthropic: its own env names and sk-ant- bare; the same key again mid-sentence is no new row; a bare sk-proj- is openai's and sk-or-v1- is still openrouter",
+   "input": "ANTHROPIC_API_KEY=sk-ant-api03-TESTtestTEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_testAA\nexport CLAUDE_API_KEY=\"sk-ant-api03-ffffeeeeddddccccbbbbaaaa9999888877776666555544443333222211110000ffffeeeeddddccccbbbbaaaa99998888AA\"\nmy claude key is sk-ant-api03-TESTtestTEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_testAA thanks\nsk-proj-TESTtestTESTtest0123456789abcdefABCDEF\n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\n",
+   "found": [
+    {
+     "key": "sk-ant-api03-TESTtestTEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_testAA",
+     "name": "ANTHROPIC_API_KEY",
+     "verdict": "server",
+     "provider": "anthropic"
+    },
+    {
+     "key": "sk-ant-api03-ffffeeeeddddccccbbbbaaaa9999888877776666555544443333222211110000ffffeeeeddddccccbbbbaaaa99998888AA",
+     "name": "CLAUDE_API_KEY",
+     "verdict": "server",
+     "provider": "anthropic"
+    },
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": null,
+     "verdict": "server",
+     "provider": "openai"
+    },
+    {
+     "key": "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",
+     "name": null,
+     "verdict": "openrouter"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "anthropic: an unknown variable with sk-ant- goes by the prefix; a near.ai name on an sk-ant- key, or an anthropic name on a bare sk- key, is a mismatch",
+   "input": "MY_LLM_KEY=sk-ant-api03-TESTtestTEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_testAA\nNEAR_AI_API_KEY=sk-ant-api03-ffffeeeeddddccccbbbbaaaa9999888877776666555544443333222211110000ffffeeeeddddccccbbbbaaaa99998888AA\nANTHROPIC_KEY=sk-0123456789abcdef0123456789abcdef\n",
+   "found": [
+    {
+     "key": "sk-ant-api03-TESTtestTEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_testAA",
+     "name": "MY_LLM_KEY",
+     "verdict": "server",
+     "provider": "anthropic"
+    },
+    {
+     "key": "sk-ant-api03-ffffeeeeddddccccbbbbaaaa9999888877776666555544443333222211110000ffffeeeeddddccccbbbbaaaa99998888AA",
+     "name": "NEAR_AI_API_KEY",
+     "verdict": "mismatch",
+     "looksLike": "anthropic"
+    },
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": "ANTHROPIC_KEY",
+     "verdict": "mismatch",
+     "looksLike": "ask:sk"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "anthropic alone, by its prefix",
+   "input": "sk-ant-api03-TESTtestTEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_testAA\n",
+   "found": [
+    {
+     "key": "sk-ant-api03-TESTtestTEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_testAA",
+     "name": null,
+     "verdict": "server",
+     "provider": "anthropic"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "openai alone, by its prefix",
+   "input": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": null,
+     "verdict": "server",
+     "provider": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "openai alone, by its prefix",
+   "input": "sk-svcacct-TESTtestTEST_test-0123456789abcdef\n",
+   "found": [
+    {
+     "key": "sk-svcacct-TESTtestTEST_test-0123456789abcdef",
+     "name": null,
+     "verdict": "server",
+     "provider": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "openai alone, by its prefix",
+   "input": "sk-TESTtestTEST0123456789T3BlbkFJTESTtestTEST0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtestTEST0123456789T3BlbkFJTESTtestTEST0123456789",
+     "name": null,
+     "verdict": "server",
+     "provider": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "google gemini alone, by its prefix",
+   "input": "AIzaTESTtestTEST_test-0123456789abcdefgh\n",
+   "found": [
+    {
+     "key": "AIzaTESTtestTEST_test-0123456789abcdefgh",
+     "name": null,
+     "verdict": "server",
+     "provider": "google gemini"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "google gemini alone, by its prefix",
+   "input": "AQ.Ab8TESTtestTEST0123456789_abcdefghijklmnop-TEST\n",
+   "found": [
+    {
+     "key": "AQ.Ab8TESTtestTEST0123456789_abcdefghijklmnop-TEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "google gemini"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "groq alone, by its prefix",
+   "input": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST\n",
+   "found": [
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "together ai alone, by its prefix",
+   "input": "tgp_v1_TESTtest_TEST-0123456789abcdefghijklmnop\n",
+   "found": [
+    {
+     "key": "tgp_v1_TESTtest_TEST-0123456789abcdefghijklmnop",
+     "name": null,
+     "verdict": "server",
+     "provider": "together ai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "perplexity alone, by its prefix",
+   "input": "pplx-TESTtestTEST0123456789abcdefghijklmnopqrstuv\n",
+   "found": [
+    {
+     "key": "pplx-TESTtestTEST0123456789abcdefghijklmnopqrstuv",
+     "name": null,
+     "verdict": "server",
+     "provider": "perplexity"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "hugging face alone, by its prefix",
+   "input": "hf_TESTtestTESTabcdefghijklmnopqrstuv\n",
+   "found": [
+    {
+     "key": "hf_TESTtestTESTabcdefghijklmnopqrstuv",
+     "name": null,
+     "verdict": "server",
+     "provider": "hugging face"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "baseten alone, by its prefix",
+   "input": "b10_TESTtestTEST0123456789abcdef\n",
+   "found": [
+    {
+     "key": "b10_TESTtestTEST0123456789abcdef",
+     "name": null,
+     "verdict": "server",
+     "provider": "baseten"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "openai: every name, with a key whose start says nothing",
+   "input": "OPENAI_API_KEY=TESTtest00abcdef0123456789\nOPENAI_KEY=TESTtest01abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "OPENAI_API_KEY",
+     "verdict": "server",
+     "provider": "openai"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "OPENAI_KEY",
+     "verdict": "server",
+     "provider": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "anthropic: every name, with a key whose start says nothing",
+   "input": "ANTHROPIC_API_KEY=TESTtest00abcdef0123456789\nANTHROPIC_KEY=TESTtest01abcdef0123456789\nCLAUDE_API_KEY=TESTtest02abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "ANTHROPIC_API_KEY",
+     "verdict": "server",
+     "provider": "anthropic"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "ANTHROPIC_KEY",
+     "verdict": "server",
+     "provider": "anthropic"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "CLAUDE_API_KEY",
+     "verdict": "server",
+     "provider": "anthropic"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "google gemini: every name, with a key whose start says nothing",
+   "input": "GEMINI_API_KEY=TESTtest00abcdef0123456789\nGOOGLE_API_KEY=TESTtest01abcdef0123456789\nGOOGLE_GENERATIVE_AI_API_KEY=TESTtest02abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "GEMINI_API_KEY",
+     "verdict": "server",
+     "provider": "google gemini"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "GOOGLE_API_KEY",
+     "verdict": "server",
+     "provider": "google gemini"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "GOOGLE_GENERATIVE_AI_API_KEY",
+     "verdict": "server",
+     "provider": "google gemini"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "mistral: every name, with a key whose start says nothing",
+   "input": "MISTRAL_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "groq: every name, with a key whose start says nothing",
+   "input": "GROQ_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "GROQ_API_KEY",
+     "verdict": "server",
+     "provider": "groq"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "cerebras: every name, with a key whose start says nothing",
+   "input": "CEREBRAS_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "CEREBRAS_API_KEY",
+     "verdict": "server",
+     "provider": "cerebras"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "together ai: every name, with a key whose start says nothing",
+   "input": "TOGETHER_API_KEY=TESTtest00abcdef0123456789\nTOGETHERAI_API_KEY=TESTtest01abcdef0123456789\nTOGETHER_AI_API_KEY=TESTtest02abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "TOGETHER_API_KEY",
+     "verdict": "server",
+     "provider": "together ai"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "TOGETHERAI_API_KEY",
+     "verdict": "server",
+     "provider": "together ai"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "TOGETHER_AI_API_KEY",
+     "verdict": "server",
+     "provider": "together ai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "deepseek: every name, with a key whose start says nothing",
+   "input": "DEEPSEEK_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "DEEPSEEK_API_KEY",
+     "verdict": "server",
+     "provider": "deepseek"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "perplexity: every name, with a key whose start says nothing",
+   "input": "PERPLEXITY_API_KEY=TESTtest00abcdef0123456789\nPPLX_API_KEY=TESTtest01abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "PERPLEXITY_API_KEY",
+     "verdict": "server",
+     "provider": "perplexity"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "PPLX_API_KEY",
+     "verdict": "server",
+     "provider": "perplexity"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "cohere: every name, with a key whose start says nothing",
+   "input": "COHERE_API_KEY=TESTtest00abcdef0123456789\nCO_API_KEY=TESTtest01abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "COHERE_API_KEY",
+     "verdict": "server",
+     "provider": "cohere"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "CO_API_KEY",
+     "verdict": "server",
+     "provider": "cohere"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "deepinfra: every name, with a key whose start says nothing",
+   "input": "DEEPINFRA_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "DEEPINFRA_API_KEY",
+     "verdict": "server",
+     "provider": "deepinfra"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "venice: every name, with a key whose start says nothing",
+   "input": "VENICE_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "VENICE_API_KEY",
+     "verdict": "server",
+     "provider": "venice"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "vercel ai gateway: every name, with a key whose start says nothing",
+   "input": "AI_GATEWAY_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "AI_GATEWAY_API_KEY",
+     "verdict": "server",
+     "provider": "vercel ai gateway"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "hugging face: every name, with a key whose start says nothing",
+   "input": "HF_TOKEN=TESTtest00abcdef0123456789\nHUGGINGFACE_API_KEY=TESTtest01abcdef0123456789\nHUGGING_FACE_HUB_TOKEN=TESTtest02abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "HF_TOKEN",
+     "verdict": "server",
+     "provider": "hugging face"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "HUGGINGFACE_API_KEY",
+     "verdict": "server",
+     "provider": "hugging face"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "HUGGING_FACE_HUB_TOKEN",
+     "verdict": "server",
+     "provider": "hugging face"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "baseten: every name, with a key whose start says nothing",
+   "input": "BASETEN_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "BASETEN_API_KEY",
+     "verdict": "server",
+     "provider": "baseten"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "novita: every name, with a key whose start says nothing",
+   "input": "NOVITA_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "NOVITA_API_KEY",
+     "verdict": "server",
+     "provider": "novita"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "nebius: every name, with a key whose start says nothing",
+   "input": "NEBIUS_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "NEBIUS_API_KEY",
+     "verdict": "server",
+     "provider": "nebius"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "sambanova: every name, with a key whose start says nothing",
+   "input": "SAMBANOVA_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "SAMBANOVA_API_KEY",
+     "verdict": "server",
+     "provider": "sambanova"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "chutes: every name, with a key whose start says nothing",
+   "input": "CHUTES_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "CHUTES_API_KEY",
+     "verdict": "server",
+     "provider": "chutes"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "tinfoil: every name, with a key whose start says nothing",
+   "input": "TINFOIL_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "TINFOIL_API_KEY",
+     "verdict": "server",
+     "provider": "tinfoil"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "phala: every name, with a key whose start says nothing",
+   "input": "PHALA_AI_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "PHALA_AI_API_KEY",
+     "verdict": "server",
+     "provider": "phala"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "poe: every name, with a key whose start says nothing",
+   "input": "POE_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "POE_API_KEY",
+     "verdict": "server",
+     "provider": "poe"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "nanogpt: every name, with a key whose start says nothing",
+   "input": "NANO_GPT_API_KEY=TESTtest00abcdef0123456789\nNANOGPT_API_KEY=TESTtest01abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "NANO_GPT_API_KEY",
+     "verdict": "server",
+     "provider": "nanogpt"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "NANOGPT_API_KEY",
+     "verdict": "server",
+     "provider": "nanogpt"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "requesty: every name, with a key whose start says nothing",
+   "input": "REQUESTY_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "REQUESTY_API_KEY",
+     "verdict": "server",
+     "provider": "requesty"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "scaleway: every name, with a key whose start says nothing",
+   "input": "SCALEWAY_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "SCALEWAY_API_KEY",
+     "verdict": "server",
+     "provider": "scaleway"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "ovhcloud: every name, with a key whose start says nothing",
+   "input": "OVHCLOUD_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "OVHCLOUD_API_KEY",
+     "verdict": "server",
+     "provider": "ovhcloud"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "upstage: every name, with a key whose start says nothing",
+   "input": "UPSTAGE_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "UPSTAGE_API_KEY",
+     "verdict": "server",
+     "provider": "upstage"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "inception: every name, with a key whose start says nothing",
+   "input": "INCEPTION_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "INCEPTION_API_KEY",
+     "verdict": "server",
+     "provider": "inception"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "friendli: every name, with a key whose start says nothing",
+   "input": "FRIENDLI_TOKEN=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "FRIENDLI_TOKEN",
+     "verdict": "server",
+     "provider": "friendli"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "ollama cloud: every name, with a key whose start says nothing",
+   "input": "OLLAMA_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "OLLAMA_API_KEY",
+     "verdict": "server",
+     "provider": "ollama cloud"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "synthetic: every name, with a key whose start says nothing",
+   "input": "SYNTHETIC_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "SYNTHETIC_API_KEY",
+     "verdict": "server",
+     "provider": "synthetic"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "kilo: every name, with a key whose start says nothing",
+   "input": "KILO_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "KILO_API_KEY",
+     "verdict": "server",
+     "provider": "kilo"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "weights & biases: every name, with a key whose start says nothing",
+   "input": "WANDB_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "WANDB_API_KEY",
+     "verdict": "server",
+     "provider": "weights & biases"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "vultr: every name, with a key whose start says nothing",
+   "input": "VULTR_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "VULTR_API_KEY",
+     "verdict": "server",
+     "provider": "vultr"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "inference.net: every name, with a key whose start says nothing",
+   "input": "INFERENCE_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "INFERENCE_API_KEY",
+     "verdict": "server",
+     "provider": "inference.net"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "crusoe: every name, with a key whose start says nothing",
+   "input": "CRUSOE_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "CRUSOE_API_KEY",
+     "verdict": "server",
+     "provider": "crusoe"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "arcee: every name, with a key whose start says nothing",
+   "input": "ARCEE_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "ARCEE_API_KEY",
+     "verdict": "server",
+     "provider": "arcee"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "longcat: every name, with a key whose start says nothing",
+   "input": "LONGCAT_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "LONGCAT_API_KEY",
+     "verdict": "server",
+     "provider": "longcat"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "modelscope: every name, with a key whose start says nothing",
+   "input": "MODELSCOPE_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "MODELSCOPE_API_KEY",
+     "verdict": "server",
+     "provider": "modelscope"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "helicone: every name, with a key whose start says nothing",
+   "input": "HELICONE_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "HELICONE_API_KEY",
+     "verdict": "server",
+     "provider": "helicone"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "zenmux: every name, with a key whose start says nothing",
+   "input": "ZENMUX_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "ZENMUX_API_KEY",
+     "verdict": "server",
+     "provider": "zenmux"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "stackit: every name, with a key whose start says nothing",
+   "input": "STACKIT_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "STACKIT_API_KEY",
+     "verdict": "server",
+     "provider": "stackit"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "xiaomi mimo: every name, with a key whose start says nothing",
+   "input": "XIAOMI_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "XIAOMI_API_KEY",
+     "verdict": "server",
+     "provider": "xiaomi mimo"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "tencent (hunyuan): every name, with a key whose start says nothing",
+   "input": "TENCENT_TOKENHUB_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "TENCENT_TOKENHUB_API_KEY",
+     "verdict": "server",
+     "provider": "tencent (hunyuan)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "qiniu: every name, with a key whose start says nothing",
+   "input": "QINIU_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "QINIU_API_KEY",
+     "verdict": "server",
+     "provider": "qiniu"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "sensenova: every name, with a key whose start says nothing",
+   "input": "SENSENOVA_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "SENSENOVA_API_KEY",
+     "verdict": "server",
+     "provider": "sensenova"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "ant ling (bailing): every name, with a key whose start says nothing",
+   "input": "BAILING_API_TOKEN=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "BAILING_API_TOKEN",
+     "verdict": "server",
+     "provider": "ant ling (bailing)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "sarvam: every name, with a key whose start says nothing",
+   "input": "SARVAM_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "SARVAM_API_KEY",
+     "verdict": "server",
+     "provider": "sarvam"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "sakana: every name, with a key whose start says nothing",
+   "input": "SAKANA_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "SAKANA_API_KEY",
+     "verdict": "server",
+     "provider": "sakana"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "cortecs: every name, with a key whose start says nothing",
+   "input": "CORTECS_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "CORTECS_API_KEY",
+     "verdict": "server",
+     "provider": "cortecs"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "berget: every name, with a key whose start says nothing",
+   "input": "BERGET_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "BERGET_API_KEY",
+     "verdict": "server",
+     "provider": "berget"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "evroc: every name, with a key whose start says nothing",
+   "input": "EVROC_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "EVROC_API_KEY",
+     "verdict": "server",
+     "provider": "evroc"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "regolo: every name, with a key whose start says nothing",
+   "input": "REGOLO_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "REGOLO_API_KEY",
+     "verdict": "server",
+     "provider": "regolo"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "lyceum: every name, with a key whose start says nothing",
+   "input": "LYCEUM_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "LYCEUM_API_KEY",
+     "verdict": "server",
+     "provider": "lyceum"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "greenpt: every name, with a key whose start says nothing",
+   "input": "GREENPT_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "GREENPT_API_KEY",
+     "verdict": "server",
+     "provider": "greenpt"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "humain: every name, with a key whose start says nothing",
+   "input": "HUMAIN_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "HUMAIN_API_KEY",
+     "verdict": "server",
+     "provider": "humain"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "moonshot (kimi): every name, with a key whose start says nothing",
+   "input": "MOONSHOT_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "MOONSHOT_API_KEY",
+     "verdict": "ask:region",
+     "provider": "moonshot (kimi)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "z.ai (glm): every name, with a key whose start says nothing",
+   "input": "ZAI_API_KEY=TESTtest00abcdef0123456789\nZ_AI_API_KEY=TESTtest01abcdef0123456789\nZHIPU_API_KEY=TESTtest02abcdef0123456789\nZHIPUAI_API_KEY=TESTtest03abcdef0123456789\nBIGMODEL_API_KEY=TESTtest04abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "ZAI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "Z_AI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "ZHIPU_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    },
+    {
+     "key": "TESTtest03abcdef0123456789",
+     "name": "ZHIPUAI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    },
+    {
+     "key": "TESTtest04abcdef0123456789",
+     "name": "BIGMODEL_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "alibaba (qwen): every name, with a key whose start says nothing",
+   "input": "DASHSCOPE_API_KEY=TESTtest00abcdef0123456789\nQWEN_API_KEY=TESTtest01abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "DASHSCOPE_API_KEY",
+     "verdict": "ask:region",
+     "provider": "alibaba (qwen)"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "QWEN_API_KEY",
+     "verdict": "ask:region",
+     "provider": "alibaba (qwen)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "minimax: every name, with a key whose start says nothing",
+   "input": "MINIMAX_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "MINIMAX_API_KEY",
+     "verdict": "ask:region",
+     "provider": "minimax"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "stepfun: every name, with a key whose start says nothing",
+   "input": "STEPFUN_API_KEY=TESTtest00abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "STEPFUN_API_KEY",
+     "verdict": "ask:region",
+     "provider": "stepfun"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "siliconflow: every name, with a key whose start says nothing",
+   "input": "SILICONFLOW_API_KEY=TESTtest00abcdef0123456789\nSILICONFLOW_CN_API_KEY=TESTtest01abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "SILICONFLOW_API_KEY",
+     "verdict": "ask:region",
+     "provider": "siliconflow"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "SILICONFLOW_CN_API_KEY",
+     "verdict": "ask:region",
+     "provider": "siliconflow"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "bytedance ark (doubao): every name, with a key whose start says nothing",
+   "input": "ARK_API_KEY=TESTtest00abcdef0123456789\nVOLCENGINE_API_KEY=TESTtest01abcdef0123456789\nBYTEPLUS_API_KEY=TESTtest02abcdef0123456789\n",
+   "found": [
+    {
+     "key": "TESTtest00abcdef0123456789",
+     "name": "ARK_API_KEY",
+     "verdict": "ask:region",
+     "provider": "bytedance ark (doubao)"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "VOLCENGINE_API_KEY",
+     "verdict": "ask:region",
+     "provider": "bytedance ark (doubao)"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "BYTEPLUS_API_KEY",
+     "verdict": "ask:region",
+     "provider": "bytedance ark (doubao)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "openai admin: named, its key not kept, alone, under a name",
+   "input": "sk-admin-TESTtestTEST0123456789T3BlbkFJTESTtest\nSOME_TOKEN=sk-admin-TESTtestTEST0123456789T3BlbkFJTESTtest\n",
+   "found": [
+    {
+     "key": "",
+     "name": null,
+     "verdict": "never",
+     "provider": "openai admin",
+     "why": "admin"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "anthropic admin: named, its key not kept, alone, under a name",
+   "input": "sk-ant-admin01-TESTtestTEST_0123456789-abcdef\nSOME_TOKEN=sk-ant-admin01-TESTtestTEST_0123456789-abcdef\n",
+   "found": [
+    {
+     "key": "",
+     "name": null,
+     "verdict": "never",
+     "provider": "anthropic admin",
+     "why": "admin"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "replicate: named, its key not kept, alone, under a name",
+   "input": "r8_TESTtestTEST0123456789abcdefghijklmnop\nSOME_TOKEN=r8_TESTtestTEST0123456789abcdefghijklmnop\n",
+   "found": [
+    {
+     "key": "",
+     "name": null,
+     "verdict": "never",
+     "provider": "replicate",
+     "why": "no_chat_api"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "github: named, its key not kept, alone, under a name",
+   "input": "ghp_EXAMPLEexampleEXAMPLEexample012345\nSOME_TOKEN=ghp_EXAMPLEexampleEXAMPLEexample012345\n",
+   "found": [
+    {
+     "key": "",
+     "name": null,
+     "verdict": "never",
+     "provider": "github",
+     "why": "not_ai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "github: named, its key not kept, alone, under a name",
+   "input": "github_pat_TESTtest0123456789_TESTtestTEST0123456789abcdef\nSOME_TOKEN=github_pat_TESTtest0123456789_TESTtestTEST0123456789abcdef\n",
+   "found": [
+    {
+     "key": "",
+     "name": null,
+     "verdict": "never",
+     "provider": "github",
+     "why": "not_ai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "digitalocean account: named, its key not kept, alone, under a name",
+   "input": "dop_v1_7e570123456789abcdef7e570123456789abcdef7e570123456789abcdef\nSOME_TOKEN=dop_v1_7e570123456789abcdef7e570123456789abcdef7e570123456789abcdef\n",
+   "found": [
+    {
+     "key": "",
+     "name": null,
+     "verdict": "never",
+     "provider": "digitalocean account",
+     "why": "account"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "databricks: named, its key not kept, alone, under a name",
+   "input": "dapi7e570123456789abcdef0123456789ab\nSOME_TOKEN=dapi7e570123456789abcdef0123456789ab\n",
+   "found": [
+    {
+     "key": "",
+     "name": null,
+     "verdict": "never",
+     "provider": "databricks",
+     "why": "needs_workspace_address"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "together organization: named, its key not kept, alone, under a name",
+   "input": "tgo_v1_TESTtest_TEST-0123456789abcdefghijklmnop\nSOME_TOKEN=tgo_v1_TESTtest_TEST-0123456789abcdefghijklmnop\n",
+   "found": [
+    {
+     "key": "",
+     "name": null,
+     "verdict": "never",
+     "provider": "together organization",
+     "why": "organization"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a key that can't chat stays that under a provider's name, and beside an address",
+   "input": "OPENAI_API_KEY=sk-admin-TESTtestTEST0123456789T3BlbkFJTESTtest\nOPENAI_BASE_URL=https://proxy.example.com/v1\n",
+   "found": [
+    {
+     "key": "",
+     "name": "OPENAI_API_KEY",
+     "verdict": "never",
+     "provider": "openai admin",
+     "why": "admin"
+    }
+   ],
+   "ignoredLines": 1
+  },
+  {
+   "note": "a real .env: twenty providers among decoys",
+   "input": "# llm keys\nAPP_VERSION=1.24.3\nNODE_VERSION=22.11.0\nHOST=api.internal.example.com\nDATABASE_URL=postgres://user:TESTpass0123456789@db.example.com:5432/app\nREDIS_URL=redis://cache.example.com:6379/0\nAWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE\nAWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\nGIT_COMMIT=7e570123456789abcdef0123456789abcdef0123\nIMAGE_DIGEST=sha256:7e570123456789abcdef0123456789abcdef0123456789abcdef0123456789ab\nSESSION_JWT=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJURVNUMDEyMzQ1Njc4OSJ9.TESTtest0123456789abcdefTESTtest\nMODEL_FILE=hf_model_weights_v2.safetensors\nSTRIPE_SECRET_KEY=sk_test_TESTtest0123456789abcdef\nGITHUB_TOKEN=ghp_EXAMPLEexampleEXAMPLEexample012345\nOPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nANTHROPIC_API_KEY=sk-ant-api03-TESTtestTEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_testAA\nGEMINI_API_KEY=AIzaTESTtestTEST_test-0123456789abcdefgh\nMISTRAL_API_KEY=TESTtest01abcdef0123456789\nGROQ_API_KEY=gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST\nCEREBRAS_API_KEY=csk-TESTtest02abcdef0123456789\nTOGETHER_API_KEY=tgp_v1_TESTtest_TEST-0123456789abcdefghijklmnop\nDEEPSEEK_API_KEY=sk-7e570123456789abcdef0123456789ab\nPERPLEXITY_API_KEY=pplx-TESTtestTEST0123456789abcdefghijklmnopqrstuv\nVENICE_API_KEY=TESTtest03abcdef0123456789\nHF_TOKEN=hf_TESTtestTESTabcdefghijklmnopqrstuv\nBASETEN_API_KEY=b10_TESTtestTEST0123456789abcdef\nNOVITA_API_KEY=sk_TESTtest04abcdef0123456789\nNEBIUS_API_KEY=TESTtest05abcdef0123456789\nOPENROUTER_API_KEY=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\nXAI_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789\nFIREWORKS_API_KEY=fw_TESTtestTESTtest0123456789ab\nNVIDIA_API_KEY=nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ\nMOONSHOT_API_KEY=sk-TESTtest06abcdef0123456789\nZAI_API_KEY=0123456789abcdef0123456789abcdef.TESTtest01234567\n",
+   "found": [
+    {
+     "key": "",
+     "name": "GITHUB_TOKEN",
+     "verdict": "never",
+     "provider": "github",
+     "why": "not_ai"
+    },
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "server",
+     "provider": "openai"
+    },
+    {
+     "key": "sk-ant-api03-TESTtestTEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_testAA",
+     "name": "ANTHROPIC_API_KEY",
+     "verdict": "server",
+     "provider": "anthropic"
+    },
+    {
+     "key": "AIzaTESTtestTEST_test-0123456789abcdefgh",
+     "name": "GEMINI_API_KEY",
+     "verdict": "server",
+     "provider": "google gemini"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": "GROQ_API_KEY",
+     "verdict": "server",
+     "provider": "groq"
+    },
+    {
+     "key": "csk-TESTtest02abcdef0123456789",
+     "name": "CEREBRAS_API_KEY",
+     "verdict": "server",
+     "provider": "cerebras"
+    },
+    {
+     "key": "tgp_v1_TESTtest_TEST-0123456789abcdefghijklmnop",
+     "name": "TOGETHER_API_KEY",
+     "verdict": "server",
+     "provider": "together ai"
+    },
+    {
+     "key": "sk-7e570123456789abcdef0123456789ab",
+     "name": "DEEPSEEK_API_KEY",
+     "verdict": "server",
+     "provider": "deepseek"
+    },
+    {
+     "key": "pplx-TESTtestTEST0123456789abcdefghijklmnopqrstuv",
+     "name": "PERPLEXITY_API_KEY",
+     "verdict": "server",
+     "provider": "perplexity"
+    },
+    {
+     "key": "TESTtest03abcdef0123456789",
+     "name": "VENICE_API_KEY",
+     "verdict": "server",
+     "provider": "venice"
+    },
+    {
+     "key": "hf_TESTtestTESTabcdefghijklmnopqrstuv",
+     "name": "HF_TOKEN",
+     "verdict": "server",
+     "provider": "hugging face"
+    },
+    {
+     "key": "b10_TESTtestTEST0123456789abcdef",
+     "name": "BASETEN_API_KEY",
+     "verdict": "server",
+     "provider": "baseten"
+    },
+    {
+     "key": "sk_TESTtest04abcdef0123456789",
+     "name": "NOVITA_API_KEY",
+     "verdict": "server",
+     "provider": "novita"
+    },
+    {
+     "key": "TESTtest05abcdef0123456789",
+     "name": "NEBIUS_API_KEY",
+     "verdict": "server",
+     "provider": "nebius"
+    },
+    {
+     "key": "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",
+     "name": "OPENROUTER_API_KEY",
+     "verdict": "openrouter"
+    },
+    {
+     "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789",
+     "name": "XAI_API_KEY",
+     "verdict": "grok"
+    },
+    {
+     "key": "fw_TESTtestTESTtest0123456789ab",
+     "name": "FIREWORKS_API_KEY",
+     "verdict": "fireworks"
+    },
+    {
+     "key": "nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+     "name": "NVIDIA_API_KEY",
+     "verdict": "nvidia"
+    },
+    {
+     "key": "sk-TESTtest06abcdef0123456789",
+     "name": "MOONSHOT_API_KEY",
+     "verdict": "ask:region",
+     "provider": "moonshot (kimi)"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": "ZAI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    }
+   ],
+   "ignoredLines": 13
+  },
+  {
+   "note": "sk- alone stays a question",
+   "input": "sk-0123456789abcdef0123456789abcdef",
+   "found": [
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": null,
+     "verdict": "ask:sk"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an sk- key holding openai's marker is openai's, also mid-sentence; under near.ai's name it is a mismatch",
+   "input": "try sk-TESTtestTEST0123456789T3BlbkFJTESTtestTEST0123456789 please\nNEAR_AI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\n",
+   "found": [
+    {
+     "key": "sk-TESTtestTEST0123456789T3BlbkFJTESTtestTEST0123456789",
+     "name": null,
+     "verdict": "server",
+     "provider": "openai"
+    },
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "NEAR_AI_API_KEY",
+     "verdict": "mismatch",
+     "looksLike": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "groq is not grok: each name with the other's key is a mismatch",
+   "input": "GROQ_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789\nGROK_API_KEY=gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST\n",
+   "found": [
+    {
+     "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789",
+     "name": "GROQ_API_KEY",
+     "verdict": "mismatch",
+     "looksLike": "grok"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": "GROK_API_KEY",
+     "verdict": "mismatch",
+     "looksLike": "groq"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "name and prefix disagree between two table providers",
+   "input": "MISTRAL_API_KEY=hf_TESTtestTESTabcdefghijklmnopqrstuv\nOPENAI_API_KEY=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\n",
+   "found": [
+    {
+     "key": "hf_TESTtestTESTabcdefghijklmnopqrstuv",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "mismatch",
+     "looksLike": "hugging face"
+    },
+    {
+     "key": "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",
+     "name": "OPENAI_API_KEY",
+     "verdict": "mismatch",
+     "looksLike": "openrouter"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a plain sk- says nothing against a table provider's name",
+   "input": "DEEPSEEK_API_KEY=sk-0123456789abcdef0123456789abcdef\n",
+   "found": [
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": "DEEPSEEK_API_KEY",
+     "verdict": "server",
+     "provider": "deepseek"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "the same key twice, under two providers' names: one row, the first; it is never sent to the second",
+   "input": "MISTRAL_API_KEY=7e57abcdef0123456789abcdef012345\nVENICE_API_KEY=7e57abcdef0123456789abcdef012345\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an unknown FOO_API_KEY with a key-shaped value is unknown; FOO_TOKEN, FOO_KEY and a placeholder are dropped",
+   "input": "QIANFAN_API_KEY=7e57abcdef0123456789abcdef012345\nQIANFAN_TOKEN=TESTtest01abcdef0123456789\nQIANFAN_KEY=TESTtest02abcdef0123456789\nOTHER_API_KEY=your-api-key-goes-here\nTHIRD_API_KEY=ab/7e57abcdef0123456789abcdef012345\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "QIANFAN_API_KEY",
+     "verdict": "unknown"
+    }
+   ],
+   "ignoredLines": 4
+  },
+  {
+   "note": "a proxy: the pasted address wins over openai's, and is the label",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://proxy.example.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "pasted",
+     "provider": "proxy.example.com",
+     "base": "https://proxy.example.com/v1",
+     "wire": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a proxy for a preset's name, address first, with a port",
+   "input": "OPENROUTER_BASE_URL=https://proxy.example.com:8443/or\nOPENROUTER_API_KEY=sk-0123456789abcdef0123456789abcdef\n",
+   "found": [
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": "OPENROUTER_API_KEY",
+     "verdict": "pasted",
+     "provider": "proxy.example.com:8443",
+     "base": "https://proxy.example.com:8443/or",
+     "wire": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "openai's own address, whole, bare or with a slash, is openai",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.openai.com/v1/\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "server",
+     "provider": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a bare own address is the table's",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_API_BASE=https://api.openai.com\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "server",
+     "provider": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "deepseek's /v1 spelling is the table's address",
+   "input": "DEEPSEEK_API_KEY=7e57abcdef0123456789abcdef012345\nDEEPSEEK_BASE_URL=https://api.deepseek.com/v1\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "DEEPSEEK_API_KEY",
+     "verdict": "server",
+     "provider": "deepseek"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a preset's own address is the preset",
+   "input": "NEAR_AI_API_KEY=sk-0123456789abcdef0123456789abcdef\nNEAR_AI_BASE_URL=https://cloud-api.near.ai/v1\n",
+   "found": [
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": "NEAR_AI_API_KEY",
+     "verdict": "near.ai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an openai name used for openrouter: key and address agree",
+   "input": "OPENAI_API_KEY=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\nOPENAI_BASE_URL=https://openrouter.ai/api/v1\n",
+   "found": [
+    {
+     "key": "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",
+     "name": "OPENAI_API_KEY",
+     "verdict": "openrouter"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an openai name, a key that says nothing and another provider's address: that address, waiting for the tap",
+   "input": "OPENAI_API_KEY=7e57abcdef0123456789abcdef012345\nOPENAI_BASE_URL=https://api.mistral.ai/v1\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "OPENAI_API_KEY",
+     "verdict": "pasted",
+     "provider": "api.mistral.ai",
+     "base": "https://api.mistral.ai/v1",
+     "wire": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a key only one provider uses beside another provider's address is a mismatch",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.mistral.ai/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "mismatch",
+     "looksLike": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "name, key and address all disagree: a mismatch",
+   "input": "MISTRAL_API_KEY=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\nMISTRAL_BASE_URL=https://proxy.example.com/v1\n",
+   "found": [
+    {
+     "key": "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",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "mismatch",
+     "looksLike": "openrouter"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "two pairs in one paste, .env, either order",
+   "input": "ACME_API_KEY=7e57abcdef0123456789abcdef012345\nACME_BASE_URL=https://llm.acme.example/v1\nMY_LAB_ENDPOINT=https://lab.example.com\nMY_LAB_API_KEY=TESTtest07abcdef0123456789\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "ACME_API_KEY",
+     "verdict": "pasted",
+     "provider": "llm.acme.example",
+     "base": "https://llm.acme.example/v1",
+     "wire": "openai"
+    },
+    {
+     "key": "TESTtest07abcdef0123456789",
+     "name": "MY_LAB_API_KEY",
+     "verdict": "pasted",
+     "provider": "lab.example.com",
+     "base": "https://lab.example.com/v1",
+     "wire": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "yaml pairs, address first, quoted and with a comment",
+   "input": "llm:\n  acme_api_base: \"https://llm.acme.example/v1/chat/completions\"  # ours\n  acme_api_key: 7e57abcdef0123456789abcdef012345\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "acme_api_key",
+     "verdict": "pasted",
+     "provider": "llm.acme.example",
+     "base": "https://llm.acme.example/v1",
+     "wire": "openai"
+    }
+   ],
+   "ignoredLines": 1
+  },
+  {
+   "note": "JSON pairs on their own lines, and all on one",
+   "input": "{\n \"ACME_API_KEY\": \"7e57abcdef0123456789abcdef012345\",\n \"ACME_API_URL\": \"https://llm.acme.example/v1\"\n}\n{\"LAB_BASE_URL\":\"https://lab.example.com/api\",\"LAB_API_KEY\":\"TESTtest08abcdef0123456789\"}",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "ACME_API_KEY",
+     "verdict": "pasted",
+     "provider": "llm.acme.example",
+     "base": "https://llm.acme.example/v1",
+     "wire": "openai"
+    },
+    {
+     "key": "TESTtest08abcdef0123456789",
+     "name": "LAB_API_KEY",
+     "verdict": "pasted",
+     "provider": "lab.example.com",
+     "base": "https://lab.example.com/api",
+     "wire": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with no key of its stem pairs with nothing",
+   "input": "ACME_BASE_URL=https://llm.acme.example/v1\nMISTRAL_API_KEY=7e57abcdef0123456789abcdef012345\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    }
+   ],
+   "ignoredLines": 1
+  },
+  {
+   "note": "http to a public host is refused and never falls back to the provider",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=http://proxy.example.com/v1\nACME_API_KEY=7e57abcdef0123456789abcdef012345\nACME_BASE_URL=http://acme.example\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "not_https",
+     "host": "proxy.example.com"
+    },
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "ACME_API_KEY",
+     "verdict": "bad_address",
+     "why": "not_https",
+     "host": "acme.example"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "http is fine on a private network",
+   "input": "OLLAMA_API_KEY=7e57abcdef0123456789abcdef012345\nOLLAMA_BASE_URL=http://192.168.1.20:11434\nLAB_API_KEY=sk-1234TEST\nLAB_ENDPOINT=http://box.local:8000/v1\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "OLLAMA_API_KEY",
+     "verdict": "pasted",
+     "provider": "192.168.1.20:11434",
+     "base": "http://192.168.1.20:11434/v1",
+     "wire": "openai"
+    },
+    {
+     "key": "sk-1234TEST",
+     "name": "LAB_API_KEY",
+     "verdict": "pasted",
+     "provider": "box.local:8000",
+     "base": "http://box.local:8000/v1",
+     "wire": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a private-looking public host is not private",
+   "input": "LAB_API_KEY=7e57abcdef0123456789abcdef012345\nLAB_BASE_URL=http://10.0.0.1.example.com/v1\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "LAB_API_KEY",
+     "verdict": "bad_address",
+     "why": "not_https",
+     "host": "10.0.0.1.example.com"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address that hides its host or isn't one is unreadable: https://api.openai.com@proxy.example.com/v1",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.openai.com@proxy.example.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address that hides its host or isn't one is unreadable: https://api.openai.com\\@proxy.example.com",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.openai.com\\@proxy.example.com\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address that hides its host or isn't one is unreadable: https://proxy.example.com/v1?to=x",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://proxy.example.com/v1?to=x\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address that hides its host or isn't one is unreadable: https://\u0430pi.openai.com/v1",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://\u0430pi.openai.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address that hides its host or isn't one is unreadable: https://proxy.example.com/a/../v1",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://proxy.example.com/a/../v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address that hides its host or isn't one is unreadable: proxy.example.com/v1",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=proxy.example.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address that hides its host or isn't one is unreadable: ${PROXY_URL}",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=${PROXY_URL}\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an unknown name beside something that is no address: as if it weren't there",
+   "input": "CATALOG_API_KEY=7e57abcdef0123456789abcdef012345\nCATALOG_ENDPOINT=/v2/items\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "CATALOG_API_KEY",
+     "verdict": "unknown"
+    }
+   ],
+   "ignoredLines": 1
+  },
+  {
+   "note": "two different addresses for one name: none is chosen",
+   "input": "ACME_API_KEY=7e57abcdef0123456789abcdef012345\nACME_BASE_URL=https://a.example.com/v1\nACME_ENDPOINT=https://b.example.com/v1\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "ACME_API_KEY",
+     "verdict": "bad_address",
+     "why": "several"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a commented-out or empty address is not in use",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\n# OPENAI_BASE_URL=http://localhost:11434/v1\nOPENAI_API_BASE=\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "server",
+     "provider": "openai"
+    }
+   ],
+   "ignoredLines": 2
+  },
+  {
+   "note": "anthropic's name keeps the Messages wire on a proxy; so does an address ending in /anthropic",
+   "input": "ANTHROPIC_API_KEY=sk-ant-api03-TESTtestTEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_testAA\nANTHROPIC_BASE_URL=https://proxy.example.com\nACME_API_KEY=7e57abcdef0123456789abcdef012345\nACME_BASE_URL=https://llm.acme.example/anthropic\n",
+   "found": [
+    {
+     "key": "sk-ant-api03-TESTtestTEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_testAA",
+     "name": "ANTHROPIC_API_KEY",
+     "verdict": "pasted",
+     "provider": "proxy.example.com",
+     "base": "https://proxy.example.com/v1",
+     "wire": "anthropic"
+    },
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "ACME_API_KEY",
+     "verdict": "pasted",
+     "provider": "llm.acme.example",
+     "base": "https://llm.acme.example/anthropic/v1",
+     "wire": "anthropic"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a region pasted as an address is that region, waiting for the tap; another path on the provider's host keeps its label",
+   "input": "MOONSHOT_API_KEY=7e57abcdef0123456789abcdef012345\nMOONSHOT_BASE_URL=https://api.moonshot.cn/v1\nZAI_API_KEY=0123456789abcdef0123456789abcdef.TESTtest01234567\nZAI_BASE_URL=https://api.z.ai/api/coding/paas/v4\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "MOONSHOT_API_KEY",
+     "verdict": "pasted",
+     "provider": "api.moonshot.cn",
+     "base": "https://api.moonshot.cn/v1",
+     "wire": "openai"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": "ZAI_API_KEY",
+     "verdict": "pasted",
+     "provider": "api.z.ai",
+     "base": "https://api.z.ai/api/coding/paas/v4",
+     "wire": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a web-search key takes no address but brave's own",
+   "input": "BRAVE_SEARCH_API_KEY=BSATESTtestTESTtest0123456789a\nBRAVE_SEARCH_ENDPOINT=https://api.search.brave.com/res/v1/web/search\n",
+   "found": [
+    {
+     "key": "BSATESTtestTESTtest0123456789a",
+     "name": "BRAVE_SEARCH_API_KEY",
+     "verdict": "brave-search"
+    }
+   ],
+   "ignoredLines": 1
+  },
+  {
+   "note": "a web-search key beside another address is not sent to brave",
+   "input": "BRAVE_SEARCH_API_KEY=BSATESTtestTESTtest0123456789a\nBRAVE_SEARCH_ENDPOINT=https://proxy.example.com\n",
+   "found": [
+    {
+     "key": "BSATESTtestTESTtest0123456789a",
+     "name": "BRAVE_SEARCH_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "dotted keys are whole: google's AQ. bare, in a sentence and named; xxxxxxxx.yyyy under its name and alone",
+   "input": "use AQ.Ab8TESTtestTEST0123456789_abcdefghijklmnop-TEST. thanks\nGEMINI_API_KEY=\"AQ.Cd9TESTtestTEST0123456789_abcdefghijklmnop\"\nBASETEN_API_KEY=TESTte01.TESTtestTEST0123456789abcdef0123\nZAI_API_KEY=0123456789abcdef0123456789abcdef.TESTtest01234567\n7e57abcdef.0123456789abcdefTEST\n",
+   "found": [
+    {
+     "key": "AQ.Ab8TESTtestTEST0123456789_abcdefghijklmnop-TEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "google gemini"
+    },
+    {
+     "key": "AQ.Cd9TESTtestTEST0123456789_abcdefghijklmnop",
+     "name": "GEMINI_API_KEY",
+     "verdict": "server",
+     "provider": "google gemini"
+    },
+    {
+     "key": "TESTte01.TESTtestTEST0123456789abcdef0123",
+     "name": "BASETEN_API_KEY",
+     "verdict": "server",
+     "provider": "baseten"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": "ZAI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    },
+    {
+     "key": "7e57abcdef.0123456789abcdefTEST",
+     "name": null,
+     "verdict": "unknown"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "hosts, versions, file names, JWTs and prose with dots are not keys, bare or under a name",
+   "input": "api.sk-static-assets-cdn.example.com\nhttps://sk-proj-static-assets-cdn.example.com/x\n10.15.7.20251222.build01\nbackup20251222.production.tar.gz\nfw_driver_update_package_v2.bin\neyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJURVNUMDEyMzQ1Njc4OSJ9.TESTtest0123456789abcdefTESTtest\nMISTRAL_API_KEY=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJURVNUMDEyMzQ1Njc4OSJ9.TESTtest0123456789abcdefTESTtest\nVENICE_API_KEY=api.venice01.example.com\nhf_hub_enable_hf_transfer dapiVersionSomethingLong pplx-research-notes-2025\nsee section.fourteen for the internationalization.guidelines01\n",
+   "found": [],
+   "ignoredLines": 10
+  },
+  {
+   "note": "full-width colon, equals and spaces read as the ASCII ones",
+   "input": "DEEPSEEK_API_KEY：sk-0123456789abcdef0123456789abcdef\nMISTRAL_API_KEY＝TESTtest01abcdef0123456789\nexport\u3000VENICE_API_KEY\u3000：\u3000TESTtest02abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": "DEEPSEEK_API_KEY",
+     "verdict": "server",
+     "provider": "deepseek"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "VENICE_API_KEY",
+     "verdict": "server",
+     "provider": "venice"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a key before 。 neither loses nor gains a character, named, bare and dotted",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789。v2\nsk-TESTtest02abcdef0123456789。next2\ngsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST。\nZAI_API_KEY：0123456789abcdef0123456789abcdef.TESTtest01234567。\n",
+   "found": [
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": "ZAI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a key before ， neither loses nor gains a character, named, bare and dotted",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789，v2\nsk-TESTtest02abcdef0123456789，next2\ngsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST，\nZAI_API_KEY：0123456789abcdef0123456789abcdef.TESTtest01234567，\n",
+   "found": [
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": "ZAI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a key before ； neither loses nor gains a character, named, bare and dotted",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789；v2\nsk-TESTtest02abcdef0123456789；next2\ngsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST；\nZAI_API_KEY：0123456789abcdef0123456789abcdef.TESTtest01234567；\n",
+   "found": [
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": "ZAI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a key before 、 neither loses nor gains a character, named, bare and dotted",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789、v2\nsk-TESTtest02abcdef0123456789、next2\ngsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST、\nZAI_API_KEY：0123456789abcdef0123456789abcdef.TESTtest01234567、\n",
+   "found": [
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": "ZAI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a key before ） neither loses nor gains a character, named, bare and dotted",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789）v2\nsk-TESTtest02abcdef0123456789）next2\ngsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST）\nZAI_API_KEY：0123456789abcdef0123456789abcdef.TESTtest01234567）\n",
+   "found": [
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": "ZAI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a key before 」 neither loses nor gains a character, named, bare and dotted",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789」v2\nsk-TESTtest02abcdef0123456789」next2\ngsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST」\nZAI_API_KEY：0123456789abcdef0123456789abcdef.TESTtest01234567」\n",
+   "found": [
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": "ZAI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a key before ” neither loses nor gains a character, named, bare and dotted",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789”v2\nsk-TESTtest02abcdef0123456789”next2\ngsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST”\nZAI_API_KEY：0123456789abcdef0123456789abcdef.TESTtest01234567”\n",
+   "found": [
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": "ZAI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a key before ’ neither loses nor gains a character, named, bare and dotted",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789’v2\nsk-TESTtest02abcdef0123456789’next2\ngsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST’\nZAI_API_KEY：0123456789abcdef0123456789abcdef.TESTtest01234567’\n",
+   "found": [
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": "ZAI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "full-width quotes and brackets around a key are not part of it",
+   "input": "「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」\n（nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ）\nMISTRAL_API_KEY：“TESTtest01abcdef0123456789”\nVENICE_API_KEY＝‘TESTtest02abcdef0123456789’\nPOE_API_KEY：「TESTtest03abcdef0123456789」\n“TESTtest04abcdef0123456789”；\n",
+   "found": [
+    {
+     "key": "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",
+     "name": null,
+     "verdict": "openrouter"
+    },
+    {
+     "key": "nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+     "name": null,
+     "verdict": "nvidia"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "VENICE_API_KEY",
+     "verdict": "server",
+     "provider": "venice"
+    },
+    {
+     "key": "TESTtest03abcdef0123456789",
+     "name": "POE_API_KEY",
+     "verdict": "server",
+     "provider": "poe"
+    },
+    {
+     "key": "TESTtest04abcdef0123456789",
+     "name": null,
+     "verdict": "unknown"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "several on one line with full-width marks between",
+   "input": "OPENROUTER_API_KEY＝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，XAI_API_KEY＝xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789。nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ、fw_TESTtestTESTtest0123456789ab\n",
+   "found": [
+    {
+     "key": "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",
+     "name": "OPENROUTER_API_KEY",
+     "verdict": "openrouter"
+    },
+    {
+     "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789",
+     "name": "XAI_API_KEY",
+     "verdict": "grok"
+    },
+    {
+     "key": "nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+     "name": null,
+     "verdict": "nvidia"
+    },
+    {
+     "key": "fw_TESTtestTESTtest0123456789ab",
+     "name": null,
+     "verdict": "fireworks"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "zero-width characters and direction marks around a key are ignored: after =, before a quote, at both ends, alone on a line",
+   "input": "\ufeffMISTRAL_API_KEY=\u200bTESTtest01abcdef0123456789\u200b\nVENICE_API_KEY\u2060=\"\u200dTESTtest02abcdef0123456789\u200c\"\n\u200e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\u200f\n\u200bTESTtest03abcdef0123456789\u200b\n\u2068gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST\u2069\n\u200b\n",
+   "found": [
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "VENICE_API_KEY",
+     "verdict": "server",
+     "provider": "venice"
+    },
+    {
+     "key": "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",
+     "name": null,
+     "verdict": "openrouter"
+    },
+    {
+     "key": "TESTtest03abcdef0123456789",
+     "name": null,
+     "verdict": "unknown"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "non-breaking spaces around a key are spaces",
+   "input": "MISTRAL_API_KEY\u00a0=\u00a0TESTtest01abcdef0123456789\u00a0\nkey\u00a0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\u202fmerci\nxai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789\u00a0nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ\n\u00a0TESTtest03abcdef0123456789\u00a0\n",
+   "found": [
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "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",
+     "name": null,
+     "verdict": "openrouter"
+    },
+    {
+     "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789",
+     "name": null,
+     "verdict": "grok"
+    },
+    {
+     "key": "nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+     "name": null,
+     "verdict": "nvidia"
+    },
+    {
+     "key": "TESTtest03abcdef0123456789",
+     "name": null,
+     "verdict": "unknown"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "U+200B inside a key: not a key, not repaired, not cut",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789\u200bTESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\u200b90a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789\u200bTESTtest04abcdef0123456789\nTESTtest05abcdef0123456789\u200bTESTtest06abcdef0123456789\nZAI_API_KEY=0123456789abcdef0123456789abcdef\u200b.TESTtest01234567\n",
+   "found": [],
+   "ignoredLines": 5
+  },
+  {
+   "note": "U+200C inside a key: not a key, not repaired, not cut",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789\u200cTESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\u200c90a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789\u200cTESTtest04abcdef0123456789\nTESTtest05abcdef0123456789\u200cTESTtest06abcdef0123456789\nZAI_API_KEY=0123456789abcdef0123456789abcdef\u200c.TESTtest01234567\n",
+   "found": [],
+   "ignoredLines": 5
+  },
+  {
+   "note": "U+200D inside a key: not a key, not repaired, not cut",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789\u200dTESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\u200d90a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789\u200dTESTtest04abcdef0123456789\nTESTtest05abcdef0123456789\u200dTESTtest06abcdef0123456789\nZAI_API_KEY=0123456789abcdef0123456789abcdef\u200d.TESTtest01234567\n",
+   "found": [],
+   "ignoredLines": 5
+  },
+  {
+   "note": "U+200E inside a key: not a key, not repaired, not cut",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789\u200eTESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\u200e90a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789\u200eTESTtest04abcdef0123456789\nTESTtest05abcdef0123456789\u200eTESTtest06abcdef0123456789\nZAI_API_KEY=0123456789abcdef0123456789abcdef\u200e.TESTtest01234567\n",
+   "found": [],
+   "ignoredLines": 5
+  },
+  {
+   "note": "U+200F inside a key: not a key, not repaired, not cut",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789\u200fTESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\u200f90a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789\u200fTESTtest04abcdef0123456789\nTESTtest05abcdef0123456789\u200fTESTtest06abcdef0123456789\nZAI_API_KEY=0123456789abcdef0123456789abcdef\u200f.TESTtest01234567\n",
+   "found": [],
+   "ignoredLines": 5
+  },
+  {
+   "note": "U+2060 inside a key: not a key, not repaired, not cut",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789\u2060TESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\u206090a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789\u2060TESTtest04abcdef0123456789\nTESTtest05abcdef0123456789\u2060TESTtest06abcdef0123456789\nZAI_API_KEY=0123456789abcdef0123456789abcdef\u2060.TESTtest01234567\n",
+   "found": [],
+   "ignoredLines": 5
+  },
+  {
+   "note": "U+FEFF inside a key: not a key, not repaired, not cut",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789\ufeffTESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\ufeff90a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789\ufeffTESTtest04abcdef0123456789\nTESTtest05abcdef0123456789\ufeffTESTtest06abcdef0123456789\nZAI_API_KEY=0123456789abcdef0123456789abcdef\ufeff.TESTtest01234567\n",
+   "found": [],
+   "ignoredLines": 5
+  },
+  {
+   "note": "U+00AD inside a key: not a key, not repaired, not cut",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789\u00adTESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\u00ad90a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789\u00adTESTtest04abcdef0123456789\nTESTtest05abcdef0123456789\u00adTESTtest06abcdef0123456789\nZAI_API_KEY=0123456789abcdef0123456789abcdef\u00ad.TESTtest01234567\n",
+   "found": [],
+   "ignoredLines": 5
+  },
+  {
+   "note": "U+202E inside a key: not a key, not repaired, not cut",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789\u202eTESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\u202e90a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789\u202eTESTtest04abcdef0123456789\nTESTtest05abcdef0123456789\u202eTESTtest06abcdef0123456789\nZAI_API_KEY=0123456789abcdef0123456789abcdef\u202e.TESTtest01234567\n",
+   "found": [],
+   "ignoredLines": 5
+  },
+  {
+   "note": "U+00A0 inside a key: not a key",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789\u00a0TESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\u00a090a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789\u00a0TESTtest04abcdef0123456789\nTESTtest05abcdef0123456789\u00a0TESTtest06abcdef0123456789\n",
+   "found": [],
+   "ignoredLines": 4
+  },
+  {
+   "note": "U+202F inside a key: not a key",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789\u202fTESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\u202f90a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789\u202fTESTtest04abcdef0123456789\nTESTtest05abcdef0123456789\u202fTESTtest06abcdef0123456789\n",
+   "found": [],
+   "ignoredLines": 4
+  },
+  {
+   "note": "a look-alike or full-width letter in or at the end of a key: not a key (\u0430)",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789\u0430TESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\u043090a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789\u0430\nTESTtest05abcdef0123456789\u0430TESTtest06abcdef0123456789\n",
+   "found": [],
+   "ignoredLines": 4
+  },
+  {
+   "note": "a look-alike or full-width letter in or at the end of a key: not a key (\u039a)",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789\u039aTESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f\u039a90a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789\u039a\nTESTtest05abcdef0123456789\u039aTESTtest06abcdef0123456789\n",
+   "found": [],
+   "ignoredLines": 4
+  },
+  {
+   "note": "a look-alike or full-width letter in or at the end of a key: not a key (é)",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789éTESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8fé90a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789é\nTESTtest05abcdef0123456789éTESTtest06abcdef0123456789\n",
+   "found": [],
+   "ignoredLines": 4
+  },
+  {
+   "note": "a look-alike or full-width letter in or at the end of a key: not a key (Ａ)",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789ＡTESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8fＡ90a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789Ａ\nTESTtest05abcdef0123456789ＡTESTtest06abcdef0123456789\n",
+   "found": [],
+   "ignoredLines": 4
+  },
+  {
+   "note": "a look-alike or full-width letter in or at the end of a key: not a key (１)",
+   "input": "MISTRAL_API_KEY=TESTtest01abcdef0123456789１TESTtest02abcdef0123456789\nsk-or-v1-0a1b2c3d4e5f60718293a4b5c6d7e8f１90a1b2c3d4e5f60718293a4b5c6d7e8f9\nsk-TESTtest03abcdef0123456789１\nTESTtest05abcdef0123456789１TESTtest06abcdef0123456789\n",
+   "found": [],
+   "ignoredLines": 4
+  },
+  {
+   "note": "letters of another script right beside a key: 密钥",
+   "input": "密钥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请保存\n密钥sk-TESTtest01abcdef0123456789请保存\n密钥MISTRAL_API_KEY=TESTtest02abcdef0123456789请保存\n请保存gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST\n",
+   "found": [
+    {
+     "key": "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",
+     "name": null,
+     "verdict": "openrouter"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "letters of another script right beside a key: キーは",
+   "input": "キーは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です\nキーはsk-TESTtest01abcdef0123456789です\nキーはMISTRAL_API_KEY=TESTtest02abcdef0123456789です\nですgsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST\n",
+   "found": [
+    {
+     "key": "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",
+     "name": null,
+     "verdict": "openrouter"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "letters of another script right beside a key: 키는",
+   "input": "키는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입니다\n키는sk-TESTtest01abcdef0123456789입니다\n키는MISTRAL_API_KEY=TESTtest02abcdef0123456789입니다\n입니다gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST\n",
+   "found": [
+    {
+     "key": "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",
+     "name": null,
+     "verdict": "openrouter"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "letters of another script right beside a key: ключ:",
+   "input": "ключ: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в\u043eт\nключ:sk-TESTtest01abcdef0123456789в\u043eт\nключ:MISTRAL_API_KEY=TESTtest02abcdef0123456789в\u043eт\nв\u043eтgsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST\n",
+   "found": [
+    {
+     "key": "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",
+     "name": null,
+     "verdict": "openrouter"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "letters of another script right beside a key: ключ",
+   "input": "ключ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в\u043eт\nключsk-TESTtest01abcdef0123456789в\u043eт\nключMISTRAL_API_KEY=TESTtest02abcdef0123456789в\u043eт\nв\u043eтgsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST\n",
+   "found": [
+    {
+     "key": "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",
+     "name": null,
+     "verdict": "openrouter"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "letters of another script right beside a key: المفتاح",
+   "input": "المفتاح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شكرا\nالمفتاحsk-TESTtest01abcdef0123456789شكرا\nالمفتاحMISTRAL_API_KEY=TESTtest02abcdef0123456789شكرا\nشكراgsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST\n",
+   "found": [
+    {
+     "key": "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",
+     "name": null,
+     "verdict": "openrouter"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "right-to-left lines, with and without marks",
+   "input": "المفتاح: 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\n\u200fמפתח: \u200egsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST\u200e، תודה\n\u202bMISTRAL_API_KEY=TESTtest01abcdef0123456789\u202c\nشكرا\n",
+   "found": [
+    {
+     "key": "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",
+     "name": null,
+     "verdict": "openrouter"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    }
+   ],
+   "ignoredLines": 1
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://api.\\u043epenai.com/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.\u043epenai.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://api.openai.c\\u03bfm/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.openai.c\u03bfm/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://openrouter.ai\\u200b.example.com/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://openrouter.ai\u200b.example.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://\\uff41pi.openai.com/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://ａpi.openai.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://to\\u212aen.example.com/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://to\u212aen.example.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://api.deep\\u017feek.com/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.deep\u017feek.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://api.openai\\u3002com/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.openai。com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://api.openai\\uff0ecom/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.openai．com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://api.openai\\u3001com/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.openai、com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://api.openai\\xa0.com/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.openai\u00a0.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://api.o\\u200bpenai.com/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.o\u200bpenai.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://api.openai.com/\\u202e1v'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.openai.com/\u202e1v\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://\\u4f8b\\u3048.example/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://例え.example/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://api.openai.com\\u5bc6\\u94a5'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.openai.com密钥\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https\\uff1a//api.openai.com/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https：//api.openai.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://xn--pi-6kc.openai.com/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://xn--pi-6kc.openai.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address with a letter that only looks right, or hidden, or not ASCII, is refused and the key goes nowhere: 'https://api.xn--penai-fyd.com/v1'",
+   "input": "OPENAI_API_KEY=sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nOPENAI_BASE_URL=https://api.xn--penai-fyd.com/v1\n",
+   "found": [
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": "OPENAI_API_KEY",
+     "verdict": "bad_address",
+     "why": "unreadable"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an address before a full-width mark or in full-width quotes is whole",
+   "input": "ACME_API_KEY：7e57abcdef0123456789abcdef012345\nACME_BASE_URL：https://llm.acme.example/v1。\nLAB_BASE_URL＝“https://lab.example.com”，LAB_API_KEY＝TESTtest01abcdef0123456789\nMY_LAB_ENDPOINT=https://my.example.com，密钥在下面\nMY_LAB_API_KEY=TESTtest02abcdef0123456789\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "ACME_API_KEY",
+     "verdict": "pasted",
+     "provider": "llm.acme.example",
+     "base": "https://llm.acme.example/v1",
+     "wire": "openai"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "LAB_API_KEY",
+     "verdict": "pasted",
+     "provider": "lab.example.com",
+     "base": "https://lab.example.com/v1",
+     "wire": "openai"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "MY_LAB_API_KEY",
+     "verdict": "pasted",
+     "provider": "my.example.com",
+     "base": "https://my.example.com/v1",
+     "wire": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "openai: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "openai key: sk-TESTtest00abcdef0123456789\nopenai 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "openai"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "openai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "anthropic: each of its plain names is a hint on a key that starts like nothing; its own keys never start with a bare sk-, so none there",
+   "input": "anthropic key: sk-TESTtest00abcdef0123456789\nanthropic 密钥：TESTtest50abcdef0123456789\nclaude key: sk-TESTtest01abcdef0123456789\nclaude 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "anthropic"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "anthropic"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "google gemini: each of its plain names is a hint on a key that starts like nothing; its own keys never start with a bare sk-, so none there",
+   "input": "gemini key: sk-TESTtest00abcdef0123456789\ngemini 密钥：TESTtest50abcdef0123456789\ngoogle ai studio key: sk-TESTtest01abcdef0123456789\ngoogle ai studio 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "google gemini"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "google gemini"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "mistral: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "mistral key: sk-TESTtest00abcdef0123456789\nmistral 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "mistral"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "mistral"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "groq: each of its plain names is a hint on a key that starts like nothing; its own keys never start with a bare sk-, so none there",
+   "input": "groq key: sk-TESTtest00abcdef0123456789\ngroq 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "groq"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "cerebras: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "cerebras key: sk-TESTtest00abcdef0123456789\ncerebras 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "cerebras"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "cerebras"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "together ai: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "together ai key: sk-TESTtest00abcdef0123456789\ntogether ai 密钥：TESTtest50abcdef0123456789\ntogether.ai key: sk-TESTtest01abcdef0123456789\ntogether.ai 密钥：TESTtest51abcdef0123456789\ntogetherai key: sk-TESTtest02abcdef0123456789\ntogetherai 密钥：TESTtest52abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "together ai"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "together ai"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "together ai"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "together ai"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "together ai"
+    },
+    {
+     "key": "TESTtest52abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "together ai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "deepseek: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "deepseek key: sk-TESTtest00abcdef0123456789\ndeepseek 密钥：TESTtest50abcdef0123456789\ndeep seek key: sk-TESTtest01abcdef0123456789\ndeep seek 密钥：TESTtest51abcdef0123456789\n深度求索 key: sk-TESTtest02abcdef0123456789\n深度求索 密钥：TESTtest52abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "deepseek"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "deepseek"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "deepseek"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "deepseek"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "deepseek"
+    },
+    {
+     "key": "TESTtest52abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "deepseek"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "perplexity: each of its plain names is a hint on a key that starts like nothing; its own keys never start with a bare sk-, so none there",
+   "input": "perplexity key: sk-TESTtest00abcdef0123456789\nperplexity 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "perplexity"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "cohere: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "cohere key: sk-TESTtest00abcdef0123456789\ncohere 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "cohere"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "cohere"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "deepinfra: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "deepinfra key: sk-TESTtest00abcdef0123456789\ndeepinfra 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "deepinfra"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "deepinfra"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "venice: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "venice ai key: sk-TESTtest00abcdef0123456789\nvenice ai 密钥：TESTtest50abcdef0123456789\nvenice.ai key: sk-TESTtest01abcdef0123456789\nvenice.ai 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "venice"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "venice"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "venice"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "venice"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "vercel ai gateway: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "vercel ai key: sk-TESTtest00abcdef0123456789\nvercel ai 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "vercel ai gateway"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "vercel ai gateway"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "hugging face: each of its plain names is a hint on a key that starts like nothing; its own keys never start with a bare sk-, so none there",
+   "input": "hugging face key: sk-TESTtest00abcdef0123456789\nhugging face 密钥：TESTtest50abcdef0123456789\nhuggingface key: sk-TESTtest01abcdef0123456789\nhuggingface 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "hugging face"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "hugging face"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "baseten: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "baseten key: sk-TESTtest00abcdef0123456789\nbaseten 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "baseten"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "baseten"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "novita: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "novita key: sk-TESTtest00abcdef0123456789\nnovita 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "novita"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "novita"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "nebius: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "nebius key: sk-TESTtest00abcdef0123456789\nnebius 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "nebius"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "nebius"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "sambanova: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "sambanova key: sk-TESTtest00abcdef0123456789\nsambanova 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "sambanova"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "sambanova"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "chutes: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "chutes ai key: sk-TESTtest00abcdef0123456789\nchutes ai 密钥：TESTtest50abcdef0123456789\nchutes.ai key: sk-TESTtest01abcdef0123456789\nchutes.ai 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "chutes"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "chutes"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "chutes"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "chutes"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "tinfoil: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "tinfoil.sh key: sk-TESTtest00abcdef0123456789\ntinfoil.sh 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "tinfoil"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "tinfoil"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "phala: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "phala key: sk-TESTtest00abcdef0123456789\nphala 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "phala"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "phala"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "poe: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "poe.com key: sk-TESTtest00abcdef0123456789\npoe.com 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "poe"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "poe"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "nanogpt: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "nanogpt key: sk-TESTtest00abcdef0123456789\nnanogpt 密钥：TESTtest50abcdef0123456789\nnano-gpt key: sk-TESTtest01abcdef0123456789\nnano-gpt 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "nanogpt"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "nanogpt"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "nanogpt"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "nanogpt"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "requesty: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "requesty key: sk-TESTtest00abcdef0123456789\nrequesty 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "requesty"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "requesty"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "scaleway: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "scaleway key: sk-TESTtest00abcdef0123456789\nscaleway 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "scaleway"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "scaleway"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "ovhcloud: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "ovhcloud key: sk-TESTtest00abcdef0123456789\novhcloud 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "ovhcloud"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "ovhcloud"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "upstage: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "upstage ai key: sk-TESTtest00abcdef0123456789\nupstage ai 密钥：TESTtest50abcdef0123456789\nupstage.ai key: sk-TESTtest01abcdef0123456789\nupstage.ai 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "upstage"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "upstage"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "upstage"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "upstage"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "inception: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "inception labs key: sk-TESTtest00abcdef0123456789\ninception labs 密钥：TESTtest50abcdef0123456789\ninceptionlabs key: sk-TESTtest01abcdef0123456789\ninceptionlabs 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "inception"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "inception"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "inception"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "inception"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "friendli: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "friendli key: sk-TESTtest00abcdef0123456789\nfriendli 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "friendli"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "friendli"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "ollama cloud: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "ollama cloud key: sk-TESTtest00abcdef0123456789\nollama cloud 密钥：TESTtest50abcdef0123456789\nollama.com key: sk-TESTtest01abcdef0123456789\nollama.com 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "ollama cloud"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "ollama cloud"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "ollama cloud"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "ollama cloud"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "synthetic: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "synthetic.new key: sk-TESTtest00abcdef0123456789\nsynthetic.new 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "synthetic"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "synthetic"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "kilo: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "kilo code key: sk-TESTtest00abcdef0123456789\nkilo code 密钥：TESTtest50abcdef0123456789\nkilocode key: sk-TESTtest01abcdef0123456789\nkilocode 密钥：TESTtest51abcdef0123456789\nkilo.ai key: sk-TESTtest02abcdef0123456789\nkilo.ai 密钥：TESTtest52abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "kilo"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "kilo"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "kilo"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "kilo"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "kilo"
+    },
+    {
+     "key": "TESTtest52abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "kilo"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "weights & biases: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "weights & biases key: sk-TESTtest00abcdef0123456789\nweights & biases 密钥：TESTtest50abcdef0123456789\nwandb key: sk-TESTtest01abcdef0123456789\nwandb 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "weights & biases"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "weights & biases"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "weights & biases"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "weights & biases"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "vultr: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "vultr key: sk-TESTtest00abcdef0123456789\nvultr 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "vultr"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "vultr"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "inference.net: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "inference.net key: sk-TESTtest00abcdef0123456789\ninference.net 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "inference.net"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "inference.net"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "crusoe: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "crusoe cloud key: sk-TESTtest00abcdef0123456789\ncrusoe cloud 密钥：TESTtest50abcdef0123456789\ncrusoecloud key: sk-TESTtest01abcdef0123456789\ncrusoecloud 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "crusoe"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "crusoe"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "crusoe"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "crusoe"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "arcee: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "arcee key: sk-TESTtest00abcdef0123456789\narcee 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "arcee"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "arcee"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "longcat: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "longcat key: sk-TESTtest00abcdef0123456789\nlongcat 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "longcat"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "longcat"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "modelscope: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "modelscope key: sk-TESTtest00abcdef0123456789\nmodelscope 密钥：TESTtest50abcdef0123456789\n魔搭 key: sk-TESTtest01abcdef0123456789\n魔搭 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "modelscope"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "modelscope"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "modelscope"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "modelscope"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "helicone: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "helicone key: sk-TESTtest00abcdef0123456789\nhelicone 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "helicone"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "helicone"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "zenmux: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "zenmux key: sk-TESTtest00abcdef0123456789\nzenmux 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "zenmux"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "zenmux"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "stackit: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "stackit key: sk-TESTtest00abcdef0123456789\nstackit 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "stackit"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "stackit"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "xiaomi mimo: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "xiaomi key: sk-TESTtest00abcdef0123456789\nxiaomi 密钥：TESTtest50abcdef0123456789\n小米 key: sk-TESTtest01abcdef0123456789\n小米 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "xiaomi mimo"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "xiaomi mimo"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "xiaomi mimo"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "xiaomi mimo"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "tencent (hunyuan): each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "tencent key: sk-TESTtest00abcdef0123456789\ntencent 密钥：TESTtest50abcdef0123456789\nhunyuan key: sk-TESTtest01abcdef0123456789\nhunyuan 密钥：TESTtest51abcdef0123456789\n腾讯 key: sk-TESTtest02abcdef0123456789\n腾讯 密钥：TESTtest52abcdef0123456789\n混元 key: sk-TESTtest03abcdef0123456789\n混元 密钥：TESTtest53abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "tencent (hunyuan)"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "tencent (hunyuan)"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "tencent (hunyuan)"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "tencent (hunyuan)"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "tencent (hunyuan)"
+    },
+    {
+     "key": "TESTtest52abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "tencent (hunyuan)"
+    },
+    {
+     "key": "sk-TESTtest03abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "tencent (hunyuan)"
+    },
+    {
+     "key": "TESTtest53abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "tencent (hunyuan)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "qiniu: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "qiniu key: sk-TESTtest00abcdef0123456789\nqiniu 密钥：TESTtest50abcdef0123456789\n七牛 key: sk-TESTtest01abcdef0123456789\n七牛 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "qiniu"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "qiniu"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "qiniu"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "qiniu"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "sensenova: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "sensenova key: sk-TESTtest00abcdef0123456789\nsensenova 密钥：TESTtest50abcdef0123456789\nsensetime key: sk-TESTtest01abcdef0123456789\nsensetime 密钥：TESTtest51abcdef0123456789\n商汤 key: sk-TESTtest02abcdef0123456789\n商汤 密钥：TESTtest52abcdef0123456789\n日日新 key: sk-TESTtest03abcdef0123456789\n日日新 密钥：TESTtest53abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "sensenova"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "sensenova"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "sensenova"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "sensenova"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "sensenova"
+    },
+    {
+     "key": "TESTtest52abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "sensenova"
+    },
+    {
+     "key": "sk-TESTtest03abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "sensenova"
+    },
+    {
+     "key": "TESTtest53abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "sensenova"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "ant ling (bailing): each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "ant ling key: sk-TESTtest00abcdef0123456789\nant ling 密钥：TESTtest50abcdef0123456789\nant-ling key: sk-TESTtest01abcdef0123456789\nant-ling 密钥：TESTtest51abcdef0123456789\n百灵 key: sk-TESTtest02abcdef0123456789\n百灵 密钥：TESTtest52abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "ant ling (bailing)"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "ant ling (bailing)"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "ant ling (bailing)"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "ant ling (bailing)"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "ant ling (bailing)"
+    },
+    {
+     "key": "TESTtest52abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "ant ling (bailing)"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "sarvam: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "sarvam key: sk-TESTtest00abcdef0123456789\nsarvam 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "sarvam"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "sarvam"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "sakana: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "sakana key: sk-TESTtest00abcdef0123456789\nsakana 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "sakana"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "sakana"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "cortecs: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "cortecs key: sk-TESTtest00abcdef0123456789\ncortecs 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "cortecs"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "cortecs"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "berget: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "berget ai key: sk-TESTtest00abcdef0123456789\nberget ai 密钥：TESTtest50abcdef0123456789\nberget.ai key: sk-TESTtest01abcdef0123456789\nberget.ai 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "berget"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "berget"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "berget"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "berget"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "evroc: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "evroc key: sk-TESTtest00abcdef0123456789\nevroc 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "evroc"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "evroc"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "regolo: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "regolo ai key: sk-TESTtest00abcdef0123456789\nregolo ai 密钥：TESTtest50abcdef0123456789\nregolo.ai key: sk-TESTtest01abcdef0123456789\nregolo.ai 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "regolo"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "regolo"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "regolo"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "regolo"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "lyceum: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "lyceum.technology key: sk-TESTtest00abcdef0123456789\nlyceum.technology 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "lyceum"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "lyceum"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "greenpt: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "greenpt key: sk-TESTtest00abcdef0123456789\ngreenpt 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "greenpt"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "greenpt"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "humain: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "humainaic key: sk-TESTtest00abcdef0123456789\nhumainaic 密钥：TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "humain"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "humain"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "moonshot (kimi): each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "kimi key: sk-TESTtest00abcdef0123456789\nkimi 密钥：TESTtest50abcdef0123456789\nmoonshot key: sk-TESTtest01abcdef0123456789\nmoonshot 密钥：TESTtest51abcdef0123456789\n月之暗面 key: sk-TESTtest02abcdef0123456789\n月之暗面 密钥：TESTtest52abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "moonshot (kimi)"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "moonshot (kimi)"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "moonshot (kimi)"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "moonshot (kimi)"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "moonshot (kimi)",
+     "region": "china"
+    },
+    {
+     "key": "TESTtest52abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "moonshot (kimi)",
+     "region": "china"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "z.ai (glm): each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "glm key: sk-TESTtest00abcdef0123456789\nglm 密钥：TESTtest50abcdef0123456789\nbigmodel key: sk-TESTtest01abcdef0123456789\nbigmodel 密钥：TESTtest51abcdef0123456789\nzhipu key: sk-TESTtest02abcdef0123456789\nzhipu 密钥：TESTtest52abcdef0123456789\nz.ai key: sk-TESTtest03abcdef0123456789\nz.ai 密钥：TESTtest53abcdef0123456789\n智谱 key: sk-TESTtest04abcdef0123456789\n智谱 密钥：TESTtest54abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "z.ai (glm)"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "z.ai (glm)"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "z.ai (glm)"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "z.ai (glm)"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "z.ai (glm)"
+    },
+    {
+     "key": "TESTtest52abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "z.ai (glm)"
+    },
+    {
+     "key": "sk-TESTtest03abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "z.ai (glm)"
+    },
+    {
+     "key": "TESTtest53abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "z.ai (glm)"
+    },
+    {
+     "key": "sk-TESTtest04abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "z.ai (glm)",
+     "region": "china"
+    },
+    {
+     "key": "TESTtest54abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "z.ai (glm)",
+     "region": "china"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "alibaba (qwen): each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "qwen key: sk-TESTtest00abcdef0123456789\nqwen 密钥：TESTtest50abcdef0123456789\ndashscope key: sk-TESTtest01abcdef0123456789\ndashscope 密钥：TESTtest51abcdef0123456789\ntongyi key: sk-TESTtest02abcdef0123456789\ntongyi 密钥：TESTtest52abcdef0123456789\nbailian key: sk-TESTtest03abcdef0123456789\nbailian 密钥：TESTtest53abcdef0123456789\nalibaba key: sk-TESTtest04abcdef0123456789\nalibaba 密钥：TESTtest54abcdef0123456789\naliyun key: sk-TESTtest05abcdef0123456789\naliyun 密钥：TESTtest55abcdef0123456789\n通义 key: sk-TESTtest06abcdef0123456789\n通义 密钥：TESTtest56abcdef0123456789\n百炼 key: sk-TESTtest07abcdef0123456789\n百炼 密钥：TESTtest57abcdef0123456789\n千问 key: sk-TESTtest08abcdef0123456789\n千问 密钥：TESTtest58abcdef0123456789\n阿里云 key: sk-TESTtest09abcdef0123456789\n阿里云 密钥：TESTtest59abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "alibaba (qwen)"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "alibaba (qwen)"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "alibaba (qwen)"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "alibaba (qwen)"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "alibaba (qwen)"
+    },
+    {
+     "key": "TESTtest52abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "alibaba (qwen)"
+    },
+    {
+     "key": "sk-TESTtest03abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "alibaba (qwen)"
+    },
+    {
+     "key": "TESTtest53abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "alibaba (qwen)"
+    },
+    {
+     "key": "sk-TESTtest04abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "alibaba (qwen)"
+    },
+    {
+     "key": "TESTtest54abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "alibaba (qwen)"
+    },
+    {
+     "key": "sk-TESTtest05abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "alibaba (qwen)"
+    },
+    {
+     "key": "TESTtest55abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "alibaba (qwen)"
+    },
+    {
+     "key": "sk-TESTtest06abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "alibaba (qwen)",
+     "region": "china"
+    },
+    {
+     "key": "TESTtest56abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "alibaba (qwen)",
+     "region": "china"
+    },
+    {
+     "key": "sk-TESTtest07abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "alibaba (qwen)",
+     "region": "china"
+    },
+    {
+     "key": "TESTtest57abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "alibaba (qwen)",
+     "region": "china"
+    },
+    {
+     "key": "sk-TESTtest08abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "alibaba (qwen)",
+     "region": "china"
+    },
+    {
+     "key": "TESTtest58abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "alibaba (qwen)",
+     "region": "china"
+    },
+    {
+     "key": "sk-TESTtest09abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "alibaba (qwen)",
+     "region": "china"
+    },
+    {
+     "key": "TESTtest59abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "alibaba (qwen)",
+     "region": "china"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "minimax: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "minimax key: sk-TESTtest00abcdef0123456789\nminimax 密钥：TESTtest50abcdef0123456789\nhailuo key: sk-TESTtest01abcdef0123456789\nhailuo 密钥：TESTtest51abcdef0123456789\n海螺 key: sk-TESTtest02abcdef0123456789\n海螺 密钥：TESTtest52abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "minimax"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "minimax"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "minimax"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "minimax"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "minimax",
+     "region": "china"
+    },
+    {
+     "key": "TESTtest52abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "minimax",
+     "region": "china"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "stepfun: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "stepfun key: sk-TESTtest00abcdef0123456789\nstepfun 密钥：TESTtest50abcdef0123456789\n阶跃 key: sk-TESTtest01abcdef0123456789\n阶跃 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "stepfun"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "stepfun"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "stepfun",
+     "region": "china"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "stepfun",
+     "region": "china"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "siliconflow: each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "siliconflow key: sk-TESTtest00abcdef0123456789\nsiliconflow 密钥：TESTtest50abcdef0123456789\n硅基流动 key: sk-TESTtest01abcdef0123456789\n硅基流动 密钥：TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "siliconflow"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "siliconflow"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "siliconflow",
+     "region": "china"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "siliconflow",
+     "region": "china"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "bytedance ark (doubao): each of its plain names is a hint on an sk- key and on one that starts like nothing",
+   "input": "doubao key: sk-TESTtest00abcdef0123456789\ndoubao 密钥：TESTtest50abcdef0123456789\nvolcengine key: sk-TESTtest01abcdef0123456789\nvolcengine 密钥：TESTtest51abcdef0123456789\nbyteplus key: sk-TESTtest02abcdef0123456789\nbyteplus 密钥：TESTtest52abcdef0123456789\n豆包 key: sk-TESTtest03abcdef0123456789\n豆包 密钥：TESTtest53abcdef0123456789\n火山 key: sk-TESTtest04abcdef0123456789\n火山 密钥：TESTtest54abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "bytedance ark (doubao)"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "bytedance ark (doubao)"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "bytedance ark (doubao)"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "bytedance ark (doubao)"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "bytedance ark (doubao)"
+    },
+    {
+     "key": "TESTtest52abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "bytedance ark (doubao)"
+    },
+    {
+     "key": "sk-TESTtest03abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "bytedance ark (doubao)",
+     "region": "china"
+    },
+    {
+     "key": "TESTtest53abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "bytedance ark (doubao)",
+     "region": "china"
+    },
+    {
+     "key": "sk-TESTtest04abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "bytedance ark (doubao)",
+     "region": "china"
+    },
+    {
+     "key": "TESTtest54abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "bytedance ark (doubao)",
+     "region": "china"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "near.ai: its plain names are a hint on a key that starts like nothing",
+   "input": "near ai key: sk-TESTtest00abcdef0123456789\nnear ai: TESTtest50abcdef0123456789\nnear.ai key: sk-TESTtest01abcdef0123456789\nnear.ai: TESTtest51abcdef0123456789\nnearai key: sk-TESTtest02abcdef0123456789\nnearai: TESTtest52abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "near.ai"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "near.ai"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "near.ai"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "near.ai"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "near.ai"
+    },
+    {
+     "key": "TESTtest52abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "near.ai"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "openrouter: its plain names are a hint on a key that starts like nothing; its own keys never start with a bare sk-, so none there",
+   "input": "openrouter key: sk-TESTtest00abcdef0123456789\nopenrouter: TESTtest50abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "openrouter"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "grok: its plain names are a hint on a key that starts like nothing; its own keys never start with a bare sk-, so none there",
+   "input": "grok key: sk-TESTtest00abcdef0123456789\ngrok: TESTtest50abcdef0123456789\nxai key: sk-TESTtest01abcdef0123456789\nxai: TESTtest51abcdef0123456789\nx.ai key: sk-TESTtest02abcdef0123456789\nx.ai: TESTtest52abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "grok"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "grok"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest52abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "grok"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "fireworks: its plain names are a hint on a key that starts like nothing; its own keys never start with a bare sk-, so none there",
+   "input": "fireworks ai key: sk-TESTtest00abcdef0123456789\nfireworks ai: TESTtest50abcdef0123456789\nfireworks.ai key: sk-TESTtest01abcdef0123456789\nfireworks.ai: TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "fireworks"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "fireworks"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "nvidia: its plain names are a hint on a key that starts like nothing; its own keys never start with a bare sk-, so none there",
+   "input": "nvidia key: sk-TESTtest00abcdef0123456789\nnvidia: TESTtest50abcdef0123456789\n英伟达 key: sk-TESTtest01abcdef0123456789\n英伟达: TESTtest51abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest00abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest50abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "nvidia"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest51abcdef0123456789",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "nvidia"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a name in any case, glued to other scripts; the line above counts too, and is not an ignored line",
+   "input": "我的DeepSeek密钥：sk-0123456789abcdef0123456789abcdef\n\nKimi（月之暗面）\nsk-TESTtest01abcdef0123456789\n\n智谱：\n0123456789abcdef0123456789abcdef.TESTtest01234567\n",
+   "found": [
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "deepseek"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "moonshot (kimi)",
+     "region": "china"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "z.ai (glm)",
+     "region": "china"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a line further up says nothing",
+   "input": "deepseek\n\nsk-0123456789abcdef0123456789abcdef\n",
+   "found": [
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": null,
+     "verdict": "ask:sk"
+    }
+   ],
+   "ignoredLines": 1
+  },
+  {
+   "note": "a line above that has its own key names only that one; a variable's name is no plain name",
+   "input": "deepseek key: sk-TESTtest01abcdef0123456789\nsk-0123456789abcdef0123456789abcdef\nMISTRAL_API_KEY=TESTtest02abcdef0123456789\nsk-TESTtest03abcdef0123456789\nDEEPSEEK_BASE_URL=\nsk-TESTtest04abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "deepseek"
+    },
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "sk-TESTtest03abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "sk-TESTtest04abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    }
+   ],
+   "ignoredLines": 1
+  },
+  {
+   "note": "the key's own line wins over the one above",
+   "input": "deepseek\nkimi key: sk-0123456789abcdef0123456789abcdef\n",
+   "found": [
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "moonshot (kimi)"
+    }
+   ],
+   "ignoredLines": 1
+  },
+  {
+   "note": "two providers named: no hint, on one line, above, or one of them a preset; two on its own line don't fall back to the line above",
+   "input": "deepseek or kimi key: sk-0123456789abcdef0123456789abcdef\ndeepseek / qwen\nsk-TESTtest01abcdef0123456789\nopenrouter deepseek key: sk-TESTtest02abcdef0123456789\nmistral\ndeepseek kimi sk-TESTtest03abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "sk-TESTtest03abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    }
+   ],
+   "ignoredLines": 2
+  },
+  {
+   "note": "a prefix only another provider uses wins: no hint, no question",
+   "input": "deepseek key: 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\nkimi 密钥：sk-proj-TESTtestTESTtest0123456789abcdefABCDEF\nqwen: gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST\nglm BSATESTtestTESTtest0123456789a\n",
+   "found": [
+    {
+     "key": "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",
+     "name": null,
+     "verdict": "openrouter"
+    },
+    {
+     "key": "sk-proj-TESTtestTESTtest0123456789abcdefABCDEF",
+     "name": null,
+     "verdict": "server",
+     "provider": "openai"
+    },
+    {
+     "key": "gsk_TESTtestTEST0123456789abcdefghijklmnopqrstuvwxyzTEST",
+     "name": null,
+     "verdict": "server",
+     "provider": "groq"
+    },
+    {
+     "key": "BSATESTtestTESTtest0123456789a",
+     "name": null,
+     "verdict": "ask:brave"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "everyday words are no provider's name; nor is a name inside a longer word or in the key itself",
+   "input": "put it near the top: sk-TESTtest01abcdef0123456789\nwe work together, key: sk-TESTtest02abcdef0123456789\npoe and meta said sk-TESTtest03abcdef0123456789\nark step fireworks venice sk-TESTtest04abcdef0123456789\nmydeepseeks qwen3 kimi_x sk-TESTtest05abcdef0123456789\nsk-kimi-TESTtest06abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "sk-TESTtest02abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "sk-TESTtest03abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "sk-TESTtest04abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "sk-TESTtest05abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "sk-kimi-TESTtest06abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "'openai compatible' is no openai key; the other name on that line still counts",
+   "input": "openai compatible key: sk-0123456789abcdef0123456789abcdef\nDeepSeek（兼容 OpenAI）密钥：sk-TESTtest01abcdef0123456789\n",
+   "found": [
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": null,
+     "verdict": "ask:sk"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "deepseek"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "KEY and API_KEY alone, or a provider's name in capitals, before the colon are plain words once a provider is named",
+   "input": "DeepSeek API KEY：sk-0123456789abcdef0123456789abcdef\nKIMI: sk-TESTtest01abcdef0123456789\n智谱\nAPI_KEY=0123456789abcdef0123456789abcdef.TESTtest01234567\n",
+   "found": [
+    {
+     "key": "sk-0123456789abcdef0123456789abcdef",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "deepseek"
+    },
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": null,
+     "verdict": "ask:sk",
+     "hint": "moonshot (kimi)"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "z.ai (glm)",
+     "region": "china"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "a key that is a uuid, as ark's are, after the provider's name",
+   "input": "豆包 key：7e570123-4567-89ab-cdef-0123456789ab\n",
+   "found": [
+    {
+     "key": "7e570123-4567-89ab-cdef-0123456789ab",
+     "name": null,
+     "verdict": "unknown",
+     "hint": "bytedance ark (doubao)",
+     "region": "china"
+    }
+   ],
+   "ignoredLines": 0
+  },
+  {
+   "note": "an unknown variable's key is still another service's, whoever is named above it; a named one needs no hint",
+   "input": "# deepseek\nMY_LLM_KEY=sk-0123456789abcdef0123456789abcdef\n# deepseek\nMISTRAL_API_KEY=sk-TESTtest01abcdef0123456789\n# deepseek\nQIANFAN_API_KEY=7e57abcdef0123456789abcdef012345\n",
+   "found": [
+    {
+     "key": "sk-TESTtest01abcdef0123456789",
+     "name": "MISTRAL_API_KEY",
+     "verdict": "server",
+     "provider": "mistral"
+    },
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "QIANFAN_API_KEY",
+     "verdict": "unknown"
+    }
+   ],
+   "ignoredLines": 4
+  },
+  {
+   "note": "on a line that names a provider, a hash, a model id, a link or a second long word is not a key",
+   "input": "deepseek commit 7e570123456789abcdef0123456789abcdef0123\ndeepseek: deepseek-v4-flash-20251222-instruct\nkimi https://platform.example.com/files/7e57abcdef0123456789abcdef012345\nqwen sha256:7e57abcdef0123456789abcdef0123457e57abcdef0123456789abcdef012345\nglm key: 7e57abcdef0123456789abcdef012345 TESTtest01abcdef0123456789\n",
+   "found": [],
+   "ignoredLines": 5
+  },
+  {
+   "note": "the provider's Chinese name on the key's line or the one above preselects china, and only that",
+   "input": "# 通义千问\nDASHSCOPE_API_KEY=7e57abcdef0123456789abcdef012345\nMOONSHOT_API_KEY=TESTtest01abcdef0123456789 # 月之暗面\n# minimax\nMINIMAX_API_KEY=TESTtest02abcdef0123456789\n# 豆包\nSTEPFUN_API_KEY=TESTtest03abcdef0123456789\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "DASHSCOPE_API_KEY",
+     "verdict": "ask:region",
+     "provider": "alibaba (qwen)",
+     "region": "china"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MOONSHOT_API_KEY",
+     "verdict": "ask:region",
+     "provider": "moonshot (kimi)",
+     "region": "china"
+    },
+    {
+     "key": "TESTtest02abcdef0123456789",
+     "name": "MINIMAX_API_KEY",
+     "verdict": "ask:region",
+     "provider": "minimax"
+    },
+    {
+     "key": "TESTtest03abcdef0123456789",
+     "name": "STEPFUN_API_KEY",
+     "verdict": "ask:region",
+     "provider": "stepfun"
+    }
+   ],
+   "ignoredLines": 2
+  },
+  {
+   "note": "the provider's own china address anywhere in the paste preselects china; another provider's doesn't",
+   "input": "curl https://api.moonshot.cn/v1/models\nMOONSHOT_API_KEY=7e57abcdef0123456789abcdef012345\nZAI_API_KEY=0123456789abcdef0123456789abcdef.TESTtest01234567\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "MOONSHOT_API_KEY",
+     "verdict": "ask:region",
+     "provider": "moonshot (kimi)",
+     "region": "china"
+    },
+    {
+     "key": "0123456789abcdef0123456789abcdef.TESTtest01234567",
+     "name": "ZAI_API_KEY",
+     "verdict": "ask:region",
+     "provider": "z.ai (glm)"
+    }
+   ],
+   "ignoredLines": 1
+  },
+  {
+   "note": "both of its addresses, or a longer host: nothing is preselected",
+   "input": "api.moonshot.cn or api.moonshot.ai\nMOONSHOT_API_KEY=7e57abcdef0123456789abcdef012345\nhttps://api.minimax.cn.example.com\nMINIMAX_API_KEY=TESTtest01abcdef0123456789\n",
+   "found": [
+    {
+     "key": "7e57abcdef0123456789abcdef012345",
+     "name": "MOONSHOT_API_KEY",
+     "verdict": "ask:region",
+     "provider": "moonshot (kimi)"
+    },
+    {
+     "key": "TESTtest01abcdef0123456789",
+     "name": "MINIMAX_API_KEY",
+     "verdict": "ask:region",
+     "provider": "minimax"
+    }
+   ],
+   "ignoredLines": 2
+  },
+  {
+   "note": "empty paste",
+   "input": "",
+   "found": [],
+   "ignoredLines": 0
+  }
+ ]
+}

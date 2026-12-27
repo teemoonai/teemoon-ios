@@ -5,12 +5,18 @@
 //  Created by Jordan Singer on 10/4/24.
 //
 
+import NearAITrust
 import SwiftData
 import SwiftUI
+import UserNotifications
 import os.log
 
 @main
 struct TeemoonApp: App {
+    #if PLAY
+    /// First stored property: it must run before the model container and every other store opens a file.
+    private let startedOver: Bool = StartOver.app.runIfPending()
+    #endif
     #if os(macOS)
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     #endif
@@ -27,7 +33,7 @@ struct TeemoonApp: App {
     /// Diagnostics only: `TEEMOON_NATIVE_LOG=1` in the launch environment
     /// redirects stderr — where LiteRT's native runtime logs — to
     /// Documents/native.log, so a device run can be read back afterwards.
-    /// Never in a store build: the file takes ALL of stderr, which can carry anything (pm 2026-12-08).
+    /// Never in a store build: the file takes ALL of stderr, which can carry anything (2026-12-08).
     private static func captureNativeLogIfAsked() {
         #if DEBUG || TEEMOON_FRAME_LOG
         guard ProcessInfo.processInfo.environment["TEEMOON_NATIVE_LOG"] == "1" else { return }
@@ -45,6 +51,11 @@ struct TeemoonApp: App {
     init() {
         // First: the shared URL cache stores nothing, ever. See SharedURLCache.
         SharedURLCache.disable()
+        #if DEBUG
+        // Before any session exists: a UI test's `-teemoonNoLiveNet YES` refuses every live host.
+        LiveNetRefusal.installForUITestIfAsked()
+        LiveNetRefusal.probeIfAsked()
+        #endif
         // Before any view: the themes' bundled fonts (not Info.plist UIAppFonts, which the Mac ignores).
         ThemeFont.registerBundled()
         Self.captureNativeLogIfAsked()
@@ -52,6 +63,8 @@ struct TeemoonApp: App {
         ImportStaging.app.sweep()
         // Shares older than ShareInbox.expiry go, whether or not one is ever opened again.
         ShareInbox.inApp()?.purgeExpired()
+        // What earlier versions kept of Intel's, AMD's and NVIDIA's documents; nothing reads it any more.
+        Task.detached(priority: .background) { NearSDK.dropRetired(in: .applicationSupportDirectory) }
         // An image turn still marked from the last run was killed by the OS (§4b).
         PhoneImageMemory.KillStore.shared.settleAfterLaunch()
         #if DEBUG
@@ -82,6 +95,7 @@ struct TeemoonApp: App {
         #else
         let store = ProviderStore(inMemory: Self.usesEphemeralProviderStore())
         #endif
+        ProviderStore.app = store
         let session = ConfidentialSession(providers: store)
         // Re-attest whenever the active provider changes, without ProviderStore
         // depending on the attestation layer.
@@ -144,10 +158,18 @@ struct TeemoonApp: App {
         }
         #endif
         #endif
+        // A stopped download ends the questions held for it, heard here and not in a view: reconnect() below
+        // can deliver a failure before any screen exists.
+        LocalModelDownloader.shared.onStopped = { HeldSendStops.shared.stopped(modelID: $0) }
         // Downloads outlive the process. Pick up whatever the daemon is still
         // moving, or has landed, before any screen can start a new one — and on
         // every launch, including the background relaunch that delivers a file.
-        Task { await LocalModelDownloader.shared.reconnect() }
+        let reconnected = Task {
+            await LocalModelDownloader.shared.reconnect()
+            HeldSendStops.shared.sweep(
+                installed: { id in LocalModelCatalog.model(id: id).map(LocalModelStorage.isInstalled) ?? false },
+                downloading: { LocalModelDownloader.shared.willArrive($0) })
+        }
         // Wi-fi-only downloads are parked by the app, not only by the daemon,
         // the moment the path turns expensive — see `pathChanged`.
         NetworkPathObserver.shared.addChangeHandler { mobileData, constrained in
@@ -170,6 +192,50 @@ struct TeemoonApp: App {
         _providerStore = State(initialValue: store)
         _confidentialSession = State(initialValue: session)
         _llm = State(initialValue: generation)
+        // Before any turn can start: a phone-only question a kill left with no reply and no hold ends "not sent".
+        // Not on the empty stand-in store: every question would read as unreplied.
+        if TeemoonApp.storeOpenFailure == nil {
+            let launchContext = sharedModelContainer.mainContext
+            HeldSendStops.shared.endUnreplied { HeldSendStore.hasReply($0, in: launchContext, joined: $1) }
+        }
+        // A launch before the first unlock reads nothing: both run again once the held-send file opens, whether or not
+        // the chat store opened (HeldSendLaunchChecks decides what runs).
+        let launchContainer = sharedModelContainer
+        HeldSendStore.onBecameReadable = {
+            // After reconnect(): before it, a download still moving reads as stopped and the sweep would end its holds.
+            Task { @MainActor in
+                await reconnected.value
+                HeldSendLaunchChecks.becameReadable(
+                    chatStoreOpen: TeemoonApp.storeOpenFailure == nil,
+                    sweep: {
+                        HeldSendStops.shared.sweep(
+                            installed: { id in LocalModelCatalog.model(id: id).map(LocalModelStorage.isInstalled) ?? false },
+                            downloading: { LocalModelDownloader.shared.willArrive($0) })
+                    },
+                    endUnreplied: {
+                        HeldSendStops.shared.endUnreplied {
+                            HeldSendStore.hasReply($0, in: launchContainer.mainContext, joined: $1)
+                        }
+                    })
+            }
+        }
+        #if canImport(UIKit)
+        // A held-send write failed in this process: one full write on every return to the foreground (and after each
+        // turn, ChatViewModel), so freed space heals it. Also the first read once the file opens after the first unlock.
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil,
+                                               queue: .main) { _ in
+            MainActor.assumeIsolated {
+                let store = HeldSendStore()
+                store.retryMoveNow()
+                store.retryFailedWrite()
+                _ = store.unreadable
+            }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification,
+                                               object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { _ = HeldSendStore().unreadable }
+        }
+        #endif
     }
 
     let sharedModelContainer: ModelContainer = {
@@ -242,7 +308,9 @@ struct TeemoonApp: App {
         // chat history can't be recovered from a device backup or a lost/locked
         // device.
         StoreLocation.app().storeOpened(at: configuration.url)
-        TeemoonApp.hardenConversationStore(at: configuration.url)
+        // Queued, never inline: the walk grows with every image the store holds and this runs before the first frame.
+        let opened = configuration.url
+        TeemoonApp.storeHardening.async { TeemoonApp.hardenConversationStore(at: opened) }
         TeemoonApp.imageSaveObserver = TeemoonApp.hardenAfterImageSaves(storeAt: configuration.url)
         // The URL is recorded, NOT used to build the search index here.
         //
@@ -337,7 +405,7 @@ struct TeemoonApp: App {
     /// untouched on disk. Written once during container creation.
     nonisolated(unsafe) static var storeOpenFailure: String?
 
-    static func hardenConversationStore(at storeURL: URL) {
+    nonisolated static func hardenConversationStore(at storeURL: URL) {
         let sidecars = ["-wal", "-shm"].map { URL(fileURLWithPath: storeURL.path + $0) }
         for url in [storeURL] + sidecars + externalStorageTree(besideStoreAt: storeURL) {
             hardenFile(at: url)
@@ -345,7 +413,7 @@ struct TeemoonApp: App {
     }
 
     /// Out of backups and `.completeUnlessOpen` at rest; a missing file is skipped.
-    static func hardenFile(at url: URL) {
+    nonisolated static func hardenFile(at url: URL) {
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         var mutableURL = url
         var values = URLResourceValues()
@@ -359,7 +427,7 @@ struct TeemoonApp: App {
 
     /// SwiftData's ".<store>_SUPPORT" folder, where an image's `.externalStorage` bytes land: the folder,
     /// its subfolders and every file. Never skip it — those files are chat images.
-    static func externalStorageTree(besideStoreAt storeURL: URL) -> [URL] {
+    nonisolated static func externalStorageTree(besideStoreAt storeURL: URL) -> [URL] {
         let support = storeURL.deletingLastPathComponent()
             .appendingPathComponent(".\(storeURL.deletingPathExtension().lastPathComponent)_SUPPORT", isDirectory: true)
         guard FileManager.default.fileExists(atPath: support.path) else { return [] }
@@ -370,13 +438,19 @@ struct TeemoonApp: App {
         return tree
     }
 
+    /// Serial and off the main thread. `storeHardening.sync {}` waits for the walks queued so far.
+    nonisolated static let storeHardening = DispatchQueue(label: "ai.teemoon.store-hardening", qos: .utility)
+
     /// Re-hardens after every save that inserted an image: its external file is new since launch.
-    static func hardenAfterImageSaves(storeAt storeURL: URL) -> NSObjectProtocol {
+    nonisolated static func hardenAfterImageSaves(
+        storeAt storeURL: URL,
+        harden: @escaping @Sendable (URL) -> Void = { TeemoonApp.hardenConversationStore(at: $0) }
+    ) -> NSObjectProtocol {
         NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: nil) { note in
             let inserted = note.userInfo?[ModelContext.NotificationKey.insertedIdentifiers.rawValue]
                 as? [PersistentIdentifier] ?? []
             guard inserted.contains(where: { $0.entityName == String(describing: ImageAttachment.self) }) else { return }
-            hardenConversationStore(at: storeURL)
+            TeemoonApp.storeHardening.async { harden(storeURL) }
         }
     }
 
@@ -405,6 +479,8 @@ struct TeemoonApp: App {
                     .environment(llm)
                     .environment(downloadCenter)
                     .task { Self.runResidentMaintenance() }
+                    .task { [container = sharedModelContainer] in Self.backfillThreadActivity(in: container) }
+                    .task { [container = sharedModelContainer] in await Self.finishPendingDeletes(in: container) }
             }
             #else
             ContentView()
@@ -417,6 +493,8 @@ struct TeemoonApp: App {
                 #if os(iOS)
                 .task { Self.runResidentMaintenance() }
                 #endif
+                .task { [container = sharedModelContainer] in Self.backfillThreadActivity(in: container) }
+                .task { [container = sharedModelContainer] in await Self.finishPendingDeletes(in: container) }
                 // No global pinned banner — it blocked the nav bar. In-flight pulls
                 // surface as a disabled row in the provider's model list instead.
                 #if os(macOS) || os(visionOS)
@@ -433,7 +511,9 @@ struct TeemoonApp: App {
         // started over once a scene is on screen — see `scenePhaseChanged`.
         .onChange(of: scenePhase, initial: true) { _, phase in
             LocalModelDownloader.shared.scenePhaseChanged(isActive: phase == .active)
-            if phase == .active { confidentialSession.refreshOnReturn() }
+            // Before the refetch below: a part of a check cut off while away is made again, for the same check.
+            if phase == .background { confidentialSession.leftFront(); SealedTails.shared.end() }
+            if phase == .active { confidentialSession.cameToFront(); confidentialSession.refreshOnReturn() }
             // The phone turn is abandoned in the background; a swipe-away then is not an OS kill.
             if phase == .background { PhoneImageMemory.KillStore.shared.ended() }
             // Launch (`initial: true`) and every return: backgrounding evicts
@@ -621,6 +701,19 @@ struct TeemoonApp: App {
         #endif
     }
 
+    /// From the root view's `.task` only, never from `sharedModelContainer`: the pass reads every message.
+    /// Never on the in-memory fallback: that would mark the real store done.
+    private static func backfillThreadActivity(in container: ModelContainer) {
+        guard storeOpenFailure == nil else { return }
+        ThreadActivity.backfillAfterFirstFrame(in: container)
+    }
+
+    /// A chat delete a kill cut off is finished here. Never on the in-memory fallback: the marker would clear unfinished.
+    private static func finishPendingDeletes(in container: ModelContainer) async {
+        guard storeOpenFailure == nil else { return }
+        await PendingChatDeletes.finish(in: container)
+    }
+
     #if os(iOS)
     /// On-device weight reclamation — only for normal launches, not DesignTour.
     private static func runResidentMaintenance() {
@@ -640,6 +733,10 @@ extension Notification.Name {
 
     /// Posted when teemoon is opened by its share link; ChatView owns the composer the share goes into.
     static let teemoonShareArrived = Notification.Name("ai.teemoon.shareArrived")
+    /// Posted with the chat's id before a delete lets it go (ChatViewModel.chatDeleted).
+    static let teemoonChatWillDelete = Notification.Name("ai.teemoon.chatWillDelete")
+    /// Posted with the chat's id when a delete's store write failed and the row came back (ChatViewModel.chatRestored).
+    static let teemoonChatRestored = Notification.Name("ai.teemoon.chatRestored")
 
     #if os(macOS)
     /// Posted by Edit ▸ find (⌘F). Same reason as above: the command lives in
@@ -802,6 +899,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 /// must be called once the events are handled, or the system stops relaunching
 /// us for this session.
 final class BackgroundDownloadDelegate: NSObject, UIApplicationDelegate {
+    /// Before launch finishes, or a tap on a reply notice that cold-launches the app never reaches ReadyNoticeCenter.
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = ReadyNoticeTapDelegate.shared
+        return true
+    }
+
     func application(_ application: UIApplication,
                      handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {

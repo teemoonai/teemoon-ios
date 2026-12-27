@@ -241,7 +241,7 @@ struct ConfidentialLanguageModelTests {
     }
 
     @Test @MainActor func e2ee_decryptFailure_failsTheStream() async throws {
-        // Security fix #3: ciphertext is never rendered as content — a field
+        // Security fix : ciphertext is never rendered as content — a field
         // that fails to decrypt fails the whole stream.
         let modelEdKey = Curve25519.Signing.PrivateKey()
         let attestation = makeAttestation(modelEd25519PubKey: modelEdKey.publicKey.rawRepresentation)

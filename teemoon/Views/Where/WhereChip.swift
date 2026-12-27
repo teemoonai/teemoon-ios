@@ -23,7 +23,9 @@ struct WhereChip: View {
     /// it answer" belongs; a percentage is part of that answer, not a separate
     /// announcement.
     var progress: Double?
-    /// Replaces "downloading N%" when the transfer is parked — "waiting for
+    /// The weights just landed: the ring gives way to a checkmark, then the chip is itself again.
+    var justLanded: Bool = false
+    /// Set when the transfer is parked — "waiting for
     /// wi-fi" — so the chip and the Where row tell the same story.
     var progressLabel: String? = nil
     /// Selected, local, and the weights aren't on disk with nothing running — an
@@ -55,6 +57,8 @@ struct WhereChip: View {
     var inPanel = false
     /// Developer mode's reasoning level, drawn after the name in the panel (nil: none).
     var reasoningLevel: String? = nil
+    /// False on a small phone beside a status (ComposerPanelPolicy.chipShowsChevron).
+    var showsChevron = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -62,9 +66,9 @@ struct WhereChip: View {
     /// Lift's `model · place` in the panel, in mono: the place yields before the name's floor.
     private var liftPlace: String? {
         guard lift != nil, inPanel, showsName, !hasStatus, !showsLevel, let provider else { return nil }
-        return chipPlace(for: provider)
+        return Self.place(for: provider)
     }
-    private var hasStatus: Bool { progress != nil || needsDownload }
+    private var hasStatus: Bool { progress != nil || needsDownload || justLanded }
     /// Beside a status or a level the place glyph drops, so the name keeps the room (docs/COMPOSER_PANEL.md).
     private var showsGlyph: Bool { !(inPanel && (hasStatus || showsLevel)) }
     private var showsName: Bool { !(inPanel && dynamicTypeSize.isAccessibilitySize) }
@@ -73,7 +77,7 @@ struct WhereChip: View {
 
     @Environment(\.theme) private var theme
     private var dark: Bool { colorScheme == .dark }
-    /// "choose where" is the primary pill (pm 2026-11-29): accent.fill under its on-accent ink, white only where white
+    /// "choose where" is the primary pill (2026-11-29): accent.fill under its on-accent ink, white only where white
     /// reads at 4.5:1 (light orange's #FF7A1A takes black, 8.05:1; white was 2.61).
     private var accentFill: Color { theme.accentFill(dark: dark).color }
     private var onAccentColor: Color { theme.onAccent(dark: dark).color }
@@ -203,6 +207,11 @@ struct WhereChip: View {
     @ViewBuilder
     private func labelRow(withGlyph: Bool) -> some View {
         HStack(spacing: 6) {
+            if let progress {
+                ring(progress).transition(.opacity)
+            } else if justLanded {
+                DrawnCheckmark().scaledFont(size: 13).foregroundStyle(theme.color(\.ok)).accessibilityHidden(true)
+            }
             if withGlyph {
                 Image(systemName: glyph)
                     .scaledFont(size: 12, weight: .semibold)
@@ -234,7 +243,7 @@ struct WhereChip: View {
                         .lineLimit(1)
                         // The name's floor: about 4 characters before the status or the level takes the rest.
                         .frame(minWidth: inPanel && (hasStatus || showsLevel) ? 40 : nil, alignment: .leading)
-                        // A model switch crossfades the name in place (motion audit #8); the chip resizes with it.
+                        // A model switch crossfades the name in place (motion audit ); the chip resizes with it.
                         .contentTransition(.opacity)
                     // Developer mode's reasoning level, as the Claude app's "Opus 5.5 Medium"; never cut.
                     if showsLevel, let reasoningLevel {
@@ -246,20 +255,21 @@ struct WhereChip: View {
                             .contentTransition(.opacity)
                     }
                 }
+                // A percentage or, parked on mobile data, the reason; never a word, so the name is never cut.
                 if let progress {
-                    if showsName {
-                        Text("·")
-                            .foregroundStyle(.tertiary)
+                    if progressLabel != nil {
+                        Image(systemName: "wifi.exclamationmark").scaledFont(size: 12, weight: .semibold)
+                            .foregroundStyle(theme.color(\.ink2))
+                    } else {
+                        Text("\(Int(progress * 100))%")
+                            .scaledFont(size: 14)
+                            .foregroundStyle(theme.color(\.ink2))
+                            .monospacedDigit()
+                            .contentTransition(.numericText(value: progress))
+                            .animation(.snappy, value: progress)
+                            .lineLimit(1)
+                            .fixedSize()
                     }
-                    // "downloading" plus a number, not a bar: a 2pt bar
-                    // inside a 44pt capsule is decoration, and the percentage
-                    // is the part that tells you whether to wait.
-                    Text(progressLabel ?? "downloading \(Int(progress * 100))%")
-                        .scaledFont(size: 14)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize()
                 }
                 // The place is dropped when the title bar is already saying
                 // it. For an on-device model the trust caption up there IS
@@ -290,7 +300,7 @@ struct WhereChip: View {
                 // Place only when there's no progress to report — a chip
                 // saying model · place · downloading 5% is three facts in a
                 // capsule that has room for two.
-                if !inPanel, progress == nil, !needsDownload, let place = chipPlace(for: provider) {
+                if !inPanel, progress == nil, !needsDownload, let place = Self.place(for: provider) {
                     Text("·")
                         .foregroundStyle(.tertiary)
                     Text(place)
@@ -302,11 +312,26 @@ struct WhereChip: View {
                 Text("choose where")
                     .scaledFont(size: 14, weight: .semibold)
                     .foregroundStyle(onAccent)
+                    .lineLimit(1)
             }
-            Image(systemName: "chevron.up.chevron.down")
-                .scaledFont(size: 10, weight: .semibold)
-                .foregroundStyle(chevronStyle)
+            if showsChevron {
+                Image(systemName: "chevron.up.chevron.down")
+                    .scaledFont(size: 10, weight: .semibold)
+                    .foregroundStyle(chevronStyle)
+            }
         }
+    }
+
+    private func ring(_ progress: Double) -> some View {
+        ZStack {
+            Circle().stroke(theme.color(\.ink).opacity(0.14), lineWidth: 2.5)
+            Circle().trim(from: 0, to: progress)
+                .stroke(accentFill, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 14, height: 14)
+        .animation(.smooth, value: progress)
+        .accessibilityHidden(true)
     }
 
     /// The place, unless the title bar is already stating it.
@@ -315,7 +340,14 @@ struct WhereChip: View {
     /// verdict is literally "on this device". Cloud and home don't collide: the
     /// title says "end-to-end encrypted" or "on your own machine", where the chip
     /// names the provider or the server.
-    private func chipPlace(for provider: Provider) -> String? {
+    /// And never the chip's own name again: a setup with no model is named by its provider, which is the place too.
+    @MainActor
+    static func place(for provider: Provider) -> String? {
+        guard let place = placeName(for: provider) else { return nil }
+        return place.lowercased() == WhereProviderPresentation.chipLabel(for: provider).lowercased() ? nil : place
+    }
+
+    private static func placeName(for provider: Provider) -> String? {
         switch WhereLocality.of(provider) {
         case .phone:
             return nil
@@ -371,17 +403,29 @@ struct WhereChip: View {
     }
 
 
-    private var accessibilityLabel: String { Self.accessibilityLabel(for: provider) }
+    private var accessibilityLabel: String {
+        Self.accessibilityLabel(for: provider, status: Self.spokenStatus(progress: progress, waiting: progressLabel,
+                                                                         needsDownload: needsDownload))
+    }
+
+    /// The words the ring stands for.
+    static func spokenStatus(progress: Double?, waiting: String?, needsDownload: Bool) -> String? {
+        if let progress { return waiting ?? "downloading \(Int(progress * 100))%" }
+        return needsDownload ? "not downloaded" : nil
+    }
 
     /// What VoiceOver says for the chip. Static so the `Menu` ChatView wraps the
     /// chip in can say it too: the Menu is the element VoiceOver lands on, and a
     /// label set on its content label does not travel up to it — the system audit
     /// found the chip announced as an unnamed button (Android's I7 port, 2026-10-04).
     @MainActor
-    static func accessibilityLabel(for provider: Provider?, reasoningLevel: String? = nil) -> String {
+    static func accessibilityLabel(for provider: Provider?, reasoningLevel: String? = nil,
+                                   status: String? = nil) -> String {
         guard let provider else { return "choose where" }
-        let label = "\(WhereProviderPresentation.chipLabel(for: provider)), \(WhereProviderPresentation.placeCaption(for: provider))"
-        return reasoningLevel.map { "\(label), reasoning \($0)" } ?? label
+        let name = WhereProviderPresentation.chipLabel(for: provider).lowercased(), place = WhereProviderPresentation.placeCaption(for: provider)
+        // "openai", not "openai, openai"; "near.ai · end-to-end encrypted" names it already.
+        let label = place.lowercased() == name || place.lowercased().hasPrefix("\(name) · ") ? place : "\(name), \(place)"
+        return [label, status, reasoningLevel.map { "reasoning \($0)" }].compactMap { $0 }.joined(separator: ", ")
     }
 }
 

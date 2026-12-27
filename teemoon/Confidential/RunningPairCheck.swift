@@ -4,8 +4,8 @@
 //
 //  Trust scope (c), option A (audit 2026-11-04): fetch each (commit, file) the action log names as
 //  running from near.ai's compose-files repo and check SHA256(body) == file_sha256. A mismatch is hard;
-//  a 404 at the pinned commit is "unpublished"; network trouble is inconclusive. Answers are cached by
-//  (commit, file) with no expiry: a file at a commit never changes.
+//  a 404 at the pinned commit is "unpublished"; network trouble or a body over the size cap is inconclusive.
+//  Answers are cached by (commit, file, sha) for 30 days, at most 2000 of them: the log supplies the keys.
 //
 
 import CryptoKit
@@ -27,6 +27,11 @@ actor RunningPairCheck {
     /// GitHub fetches one action log may make (one `TrustScope.run`): about twice the 99 compose files the largest
     /// live log named (2026-11-20 capture, RunningPairBudgetTests). Over it a file is couldn't-check, never a pass.
     static let fetchBudget = 200
+    /// One compose file's body, at most. A larger one is not read: couldn't-check, never a pass and never a mismatch.
+    static let maxBodyBytes = 512 * 1024
+    /// A cached outcome is asked again after this long, and the cache keeps at most `maxCached` (the log supplies the keys).
+    static let cacheLifetime: TimeInterval = 30 * 24 * 3600
+    static let maxCached = 2000
 
     /// Fetches left for one action log; its concurrent fetches share it.
     final class Budget: Sendable {
@@ -47,13 +52,43 @@ actor RunningPairCheck {
     /// Per fetch, whole request: the pairs run in parallel inside the send gate's 15 s settle, so a slow or
     /// black-holed GitHub ends as inconclusive instead of holding every send.
     private let timeout: Duration
+    private let now: @Sendable () -> Date
+    private let limits: HostLimits
+    /// The model's recipe is one of these files, and the provenance check has often just read it.
+    private let recipes: KeptRecipes?
+    /// "outcome@seconds since 1970". An entry with no time (written before the expiry existed) reads as expired.
     private static let cacheKey = "runningPairCheck.outcomes"
 
     init(session: URLSession = SessionNetwork.publicHostSession, defaults: UserDefaults = .standard,
-         timeout: Duration = .seconds(5)) {
+         timeout: Duration = .seconds(5), now: @escaping @Sendable () -> Date = { Date() }, limits: HostLimits? = nil,
+         recipes: KeptRecipes? = nil) {
         self.session = session
         self.defaults = defaults
         self.timeout = timeout
+        self.now = now
+        self.limits = limits ?? .of(session)
+        self.recipes = recipes ?? .of(session)
+    }
+
+    private func cachedOutcome(_ key: String) -> Outcome? {
+        guard let entry = (defaults.dictionary(forKey: Self.cacheKey) as? [String: String])?[key] else { return nil }
+        let parts = entry.split(separator: "@", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let at = TimeInterval(parts[1]),
+              now().timeIntervalSince1970 - at < Self.cacheLifetime else { return nil }
+        return Outcome(rawValue: parts[0])
+    }
+
+    private func remember(_ outcome: Outcome, for key: String) {
+        let stamp = now().timeIntervalSince1970
+        func time(_ entry: String) -> TimeInterval { entry.split(separator: "@").last.flatMap { TimeInterval($0) } ?? 0 }
+        var cache = (defaults.dictionary(forKey: Self.cacheKey) as? [String: String] ?? [:])
+            .filter { entry in entry.value.contains("@") && stamp - time(entry.value) < Self.cacheLifetime }
+        cache[key] = "\(outcome.rawValue)@\(Int(stamp))"
+        if cache.count > Self.maxCached {
+            let oldest = cache.sorted { time($0.value) < time($1.value) }.prefix(cache.count - Self.maxCached).map(\.key)
+            for old in oldest { cache.removeValue(forKey: old) }
+        }
+        defaults.set(cache, forKey: Self.cacheKey)
     }
 
     nonisolated static func url(for source: ActionLogReading.Source) -> URL? {
@@ -78,9 +113,12 @@ actor RunningPairCheck {
             guard case (.verified, let data?) = await resolve(source, needBody: true, budget: budget) else { return nil }
             body = data
         }
-        guard let text = String(data: body, encoding: .utf8) else { return nil }
+        // The services of a file that isn't read are unknown, never none.
+        guard let text = String(data: body, encoding: .utf8), ComposeText.refusal(text) == nil else { return nil }
         let names = ActionLogReading.serviceNames(inCompose: text)
         var cache = defaults.dictionary(forKey: Self.namesKey) as? [String: [String]] ?? [:]
+        // No times here: past the cap the names start over, and each is one fetch to read again.
+        if cache.count >= Self.maxCached { cache = [:] }
         cache[key] = names
         defaults.set(cache, forKey: Self.namesKey)
         return names
@@ -98,6 +136,8 @@ actor RunningPairCheck {
 
     /// Bodies fetched this launch, for the chat path. Memory only: a file at a commit never changes.
     private var bodies: [String: Data] = [:]
+    private var heldBytes = 0
+    static let maxHeldBytes = 32 * 1024 * 1024
 
     /// The running revisions' files, hash-checked, for the chat path. Missing entries couldn't be read.
     func bodies(for sources: [ActionLogReading.Source], budget: Budget) async -> [ActionLogReading.Source: String] {
@@ -110,25 +150,31 @@ actor RunningPairCheck {
                 }
             }
             var out: [ActionLogReading.Source: String] = [:]
-            for await (source, text) in group { if let text { out[source] = text } }
+            // A body that isn't read is one that wasn't had: the path through it is unknown.
+            for await (source, text) in group { if let text, ComposeText.refusal(text) == nil { out[source] = text } }
             return out
         }
     }
 
     private func cachedBody(_ source: ActionLogReading.Source) -> Data? { bodies[Self.key(source)] }
 
-    private static let namesKey = "runningPairCheck.serviceNames"
+    /// Renamed when the reader changed (1.2.2, then the YAML library): names an earlier version read from a file it misread must not be used.
+    private static let namesKey = "runningPairCheck.serviceNames.3"
     private static func key(_ s: ActionLogReading.Source) -> String { "\(s.commit)|\(s.file)|\(s.fileSHA256)" }
 
     /// The outcome, and the body when this call fetched it. A cached outcome comes back without one.
     private func resolve(_ source: ActionLogReading.Source, needBody: Bool, budget: Budget) async -> (outcome: Outcome, body: Data?) {
         let key = Self.key(source)
-        if !needBody, let cached = (defaults.dictionary(forKey: Self.cacheKey) as? [String: String])?[key],
-           let outcome = Outcome(rawValue: cached) {
+        if !needBody, let outcome = cachedOutcome(key) {
             return (outcome, nil)
         }
-        guard let url = Self.url(for: source),
-              let (data, status) = await fetch(url, budget: budget) else { return (.inconclusive, nil) }
+        // Another log's pass read it this launch.
+        if needBody, let data = bodies[key] { return (.verified, data) }
+        guard let url = Self.url(for: source) else { return (.inconclusive, nil) }
+        let answer: (Data, Int)?
+        if let kept = recipes?.recipe(commit: source.commit, path: source.file, sha256: source.fileSHA256) { answer = (kept, 200) }
+        else { answer = await fetch(url, budget: budget) }
+        guard let (data, status) = answer else { return (.inconclusive, nil) }
         let outcome: Outcome
         switch status {
         case 200:
@@ -138,31 +184,54 @@ actor RunningPairCheck {
         default:
             return (.inconclusive, nil)
         }
-        var cache = defaults.dictionary(forKey: Self.cacheKey) as? [String: String] ?? [:]
-        cache[key] = outcome.rawValue
-        defaults.set(cache, forKey: Self.cacheKey)
-        if outcome == .verified { bodies[key] = data }
+        remember(outcome, for: key)
+        // Held for the chat path, up to a bound: the log names the files, so a long list must not pin memory.
+        if outcome == .verified, bodies[key] == nil, heldBytes + data.count <= Self.maxHeldBytes {
+            bodies[key] = data
+            heldBytes += data.count
+        }
         return (outcome, data)
     }
 
+    /// One file on its way, and how many logs' passes wait for it.
+    private struct Flight {
+        let task: Task<(Data, Int)?, Never>
+        var waiting: Int
+    }
+    private var flights: [URL: Flight] = [:]
+
     /// The body and status, or nil when the deadline passed first, the request failed or the log's budget is spent.
+    /// near.ai's enclaves for one model run much the same files and their logs are read at once: whoever wants a file that
+    /// is on its way waits for that request, which costs its own budget nothing. One every asker gave up on is cancelled.
     private func fetch(_ url: URL, budget: Budget) async -> (Data, Int)? {
-        guard budget.take() else { return nil }
-        let session = self.session
-        let timeout = self.timeout
-        return await withTaskGroup(of: (Data, Int)?.self) { group in
-            group.addTask {
-                var request = URLRequest(url: url)
-                request.timeoutInterval = Double(timeout.components.seconds) + 1
-                guard let (data, response) = try? await session.data(for: request),
-                      let status = (response as? HTTPURLResponse)?.statusCode else { return nil }
-                return (data, status)
-            }
-            group.addTask { try? await Task.sleep(for: timeout); return nil }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
+        guard !Task.isCancelled else { return nil }
+        let task: Task<(Data, Int)?, Never>
+        if let flight = flights[url] {
+            task = flight.task
+            flights[url]?.waiting += 1
+        } else {
+            guard budget.take() else { return nil }
+            let session = session, timeout = timeout, limits = limits
+            task = Task { await Self.ask(url, session: session, timeout: timeout, limits: limits) }
+            flights[url] = Flight(task: task, waiting: 1)
         }
+        let answer = await withTaskCancellationHandler { await task.value } onCancel: { Task { await self.gaveUp(url, on: task) } }
+        if flights[url]?.task == task { flights[url] = nil }
+        return answer
+    }
+
+    private func gaveUp(_ url: URL, on task: Task<(Data, Int)?, Never>) {
+        guard let flight = flights[url], flight.task == task else { return }
+        guard flight.waiting <= 1 else { flights[url]?.waiting -= 1; return }
+        flights[url] = nil
+        task.cancel()
+    }
+
+    private static func ask(_ url: URL, session: URLSession, timeout: Duration, limits: HostLimits) async -> (Data, Int)? {
+        // A body over the cap, or a 206 that isn't the whole file, is no answer: couldn't-check.
+        guard case .body(let data, let status) = await CappedFetch.get(url, session: session, cap: maxBodyBytes, deadline: timeout, limits: limits)
+        else { return nil }
+        return (data, status)
     }
 
     /// Option A: every pair at once, each fetched once; past the cap, "not fetched". Order is kept.

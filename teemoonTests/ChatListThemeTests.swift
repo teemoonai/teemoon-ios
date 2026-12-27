@@ -2,7 +2,7 @@
 //  ChatListThemeTests.swift
 //  teemoonTests
 //
-//  The chats list is themed as settings is (themes apply to every view, pm 2026-11-30; the maintainer 2026-12-06: "the settings
+//  The chats list is themed as settings is (themes apply to every view, 2026-11-30; the maintainer 2026-12-06: "the settings
 //  view is fully themed but the chat list looks half themed"). Every shown theme, light and dark, and the largest text
 //  size: a row's title in the theme's body font at a settings row label's weight, its preview and date in the theme's
 //  secondary ink, and the section header in settings' header style.
@@ -40,8 +40,7 @@ struct ChatListThemeTests {
     private static let long = "two days in lisbon, then a slow week walking the coast"
 
     private func thread(_ title: String, reply: String? = nil) -> ChatThread {
-        let c = try! ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                    configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let c = try! TestStore.inMemory()
         Self.keep.append(c)
         let t = ChatThread(); t.title = title; c.mainContext.insert(t)
         if let reply {

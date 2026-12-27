@@ -187,13 +187,20 @@ extension WhereSheetView {
         // in settings.
         ModelBrowserView(
             selectedModel: $browseSelectedModel,
-            door: .browsing(provider, apiKey: browseKey(for: provider), homeKind: nil),
+            door: browseDoor(for: provider),
             onSelect: { known in
                 applyBrowseSelection(provider: provider, model: known)
             },
             initialFilters: filters,
             embedsNavigationStack: false
         )
+    }
+
+    /// The setup's whole catalogue, with its equipped set as stars ( E2).
+    func browseDoor(for provider: Provider) -> ModelBrowserDoor {
+        var door = ModelBrowserDoor.browsing(provider, apiKey: browseKey(for: provider), homeKind: nil)
+        door.stars = ModelStars.hooks(providerID: provider.id, store: providerStore)
+        return door
     }
 
     /// Browse EQUIPS. It used to replace `provider.model`, so picking a second
@@ -203,29 +210,12 @@ extension WhereSheetView {
     /// behaviour a user sees is unchanged; the difference is that the previous
     /// model is still in the list when they come back.
     func applyBrowseSelection(provider: Provider, model: KnownModel) {
-        var updated = provider.equipping(model.id)
-        // Always the picked model's own answer, nil included: keeping the
-        // previous model's bits is how a no-tools pick kept the tools gate open.
-        updated.modelCapabilities = model.capabilities
-        // MATERIALISE THE RECORD IF THERE ISN'T ONE.
-        //
-        // `updateProvider` only ever updates — it has no insert branch, so a
-        // selection made against a keyed preset with no `servers` row would be
-        // dropped on the floor and `currentProviderID` left pointing at an id
-        // that does not exist. `addProvider` folds by endpoint, so it cannot
-        // produce a second record for a server already configured.
-        let equippedID: UUID
-        if providerStore.providers.contains(where: { $0.id == updated.id }) {
-            providerStore.updateProvider(updated)
-            equippedID = updated.id
-        } else {
-            equippedID = providerStore.addProvider(updated)
-        }
-        providerStore.currentProviderID = equippedID.uuidString
+        let isSaved = providerStore.pick(model, on: provider)
         // No recent recorded here either — equipping a model is the strongest
         // possible statement of intent and still isn't use.
-        Haptics.play()
         browseTarget = nil
+        guard isSaved else { return }   // its setup was deleted meanwhile: back to the list
+        Haptics.play()
         dismiss()
     }
 

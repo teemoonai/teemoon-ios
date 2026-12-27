@@ -4,9 +4,9 @@ import SwiftUI
 import UIKit
 @testable import teemoon
 
-/// the maintainer 2026-12-01 (via pm): "the bunny's ears (and others?) are still clipping slightly when its at the top of its
+/// The maintainer 2026-12-01 (via review): "the bunny's ears (and others?) are still clipping slightly when its at the top of its
 /// animation". The character is never masked (android 87be0217): a stander is drawn whole in front of the composer, a
-/// peeker's lower part goes BEHIND the panel (pm 2026-12-02), never into a clipping frame; what keeps every frame on
+/// peeker's lower part goes BEHIND the panel (2026-12-02), never into a clipping frame; what keeps every frame on
 /// screen is that none rises past the band left above it.
 @MainActor
 struct MascotClipTests {
@@ -18,7 +18,7 @@ struct MascotClipTests {
         }
     }
 
-    /// The idle runs at all times now (pm 2026-12-02): a stander's foot never goes below the edge in any idle or beckon
+    /// The idle runs at all times now (2026-12-02): a stander's foot never goes below the edge in any idle or beckon
     /// frame, and a peeker's never below its seat.
     @Test(arguments: Themes.all.compactMap(\.jumpCharacter))
     func theIdleAndTheBeckonNeverGoBelowTheSeat(_ m: ThemeMascot) {

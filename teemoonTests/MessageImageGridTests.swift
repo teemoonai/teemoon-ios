@@ -2,7 +2,7 @@
 //  MessageImageGridTests.swift
 //  teemoonTests
 //
-//  the maintainer 2026-11-14 (via pm), both apps: a sent message shows at most 4 tiles, a 2×2 grid; from the 5th photo on the
+//  The maintainer 2026-11-14 (via review), both apps: a sent message shows at most 4 tiles, a 2×2 grid; from the 5th photo on the
 //  4th tile is "+N", N = count − 3. Before, up to 6 tiles three to a row, so 5 shared photos drew 3 + 2 with no "+N".
 //
 

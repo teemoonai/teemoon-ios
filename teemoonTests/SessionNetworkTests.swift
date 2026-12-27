@@ -2,7 +2,7 @@
 //  SessionNetworkTests.swift
 //  teemoonTests
 //
-//  Backlog #102: the seam that keeps a hosted test off the network. `HostedTestRun` recognises the host of a unit-test
+//  : the seam that keeps a hosted test off the network. `HostedTestRun` recognises the host of a unit-test
 //  run; a `ConfidentialSession` or `VerdictDeadline` built there without a network gets `SessionNetwork.offline`,
 //  and a test that wants an answer passes its own. The verifiers that hold a URLSession get `publicHostSession`, which
 //  refuses every request there. The app passes none and Release compiles the test-host branch

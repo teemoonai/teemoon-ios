@@ -4,7 +4,7 @@
 //
 //  A saved reply that kept an inline <think> block (a model that writes it into its
 //  answer) hid its sources chip although the sources were stored: the chip was gated
-//  on `thinking == nil`. Every message with sources shows the chip (pm sources-ui,
+//  on `thinking == nil`. Every message with sources shows the chip (review sources-ui,
 //  The maintainer 2026-10-16). Measured by height, because the chip is the only thing sources add.
 //
 

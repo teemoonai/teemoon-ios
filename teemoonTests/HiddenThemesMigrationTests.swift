@@ -2,8 +2,8 @@
 //  HiddenThemesMigrationTests.swift
 //  teemoonTests
 //
-//  1.2.0 ships teemoon and six animals only (the maintainer, pm features/themes-1.1.md:504, 2026-12-02). Blue, mono, the coconut
-//  can, little bao, momo, onigiri, boba and (pm 2026-12-03) cloud sheep were hidden, then deleted from the code (backlog #1
+//  1.2.0 ships teemoon and six animals only (the maintainer, review features/themes-1.1.md:504, 2026-12-02). Blue, mono, the coconut
+//  can, little bao, momo, onigiri, boba and (2026-12-03) cloud sheep were hidden, then deleted from the code (
 //  item 11, the maintainer 2026-12-09: "Delete them"; recoverable at tag archive/hidden-themes). A saved choice of one, of the
 //  removed butter tin, or a 1.1.x tint must read as a SHOWN theme, decided by explicit tables with no chains; the stored
 //  value is read, never rewritten. android ThemeMigration.hidden / .tints (Themes.kt).
@@ -34,7 +34,7 @@ struct HiddenThemesMigrationTests {
         let expected: [String: ThemeID] = [
             "blue": .teemoon, "mono": .teemoon, "coconutCan": .teemoon, "littleBao": .teemoon,
             "onigiri": .teemoon, "boba": .teemoon, "momo": .mochi,
-            "cloudSheep": .teemoon,   // hidden 2026-12-03 (pm: the maintainer did not find the sheep cute)
+            "cloudSheep": .teemoon,   // hidden 2026-12-03 (review: the maintainer did not find the sheep cute)
             "butterTin": .teemoon,   // removed 2026-12-01 (:492), read as blue until blue was hidden
         ]
         #expect(ThemeMigration.hidden == expected)
@@ -51,7 +51,7 @@ struct HiddenThemesMigrationTests {
         #expect(ThemeID.from(nil, defined: ThemeID.shown) == nil)
     }
 
-    /// Every 1.1.x tint, explicitly (pm/release 2026-12-02; the rest as android's table: a tint whose theme is hidden goes
+    /// Every 1.1.x tint, explicitly (the maintainer's release notes 2026-12-02; the rest as android's table: a tint whose theme is hidden goes
     /// where that theme's saved choices go).
     @Test func everyTintLandsOnItsExplicitShownTheme() {
         let expected: [AppTintColor: ThemeID] = [
@@ -74,7 +74,7 @@ struct HiddenThemesMigrationTests {
         #expect(Set(ThemeMigration.hidden.values.map(\.rawValue)).isDisjoint(with: Set(ThemeMigration.hidden.keys)))
     }
 
-    /// The sheep is hidden in 1.2.0 (pm 2026-12-03). A 1.1.x build never had a cloudSheep id, but a 1.2.0 TestFlight did,
+    /// The sheep is hidden in 1.2.0 (2026-12-03). A 1.1.x build never had a cloudSheep id, but a 1.2.0 TestFlight did,
     /// and every 1.1.x purple tint was going to land on it: both read as teemoon in the store build's table.
     @Test func aSavedCloudSheepOrPurpleReadsAsTeemoonInTheStoreBuild() {
         #expect(ThemeID.from("cloudSheep", defined: ThemeID.shown) == .teemoon)

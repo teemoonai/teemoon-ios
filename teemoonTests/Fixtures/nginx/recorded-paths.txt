@@ -1,0 +1,385 @@
+23e17f384a87 flux2-klein-i3.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+23e17f384a87 flux2-klein.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+23e17f384a87 flux2-klein.completions.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+23e17f384a87 glm-5-3-flash-b0123456789ab.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+23e17f384a87 glm-5-3-flash-i3.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+23e17f384a87 glm-5-3-flash-long-b0123456789ab.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+23e17f384a87 glm-5-3-flash-long-i3.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+23e17f384a87 glm-5-3-flash-long.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+23e17f384a87 glm-5-3-flash-long.completions.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+23e17f384a87 glm-5-3-flash.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+23e17f384a87 glm-5-3-flash.completions.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+23e17f384a87 gpu13.hosts.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+23e17f384a87 nobody.completions.near.ai -
+23e17f384a87 privacy-filter-i3.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+23e17f384a87 privacy-filter.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+23e17f384a87 privacy-filter.completions.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+23e17f384a87 qwen3-6-35b-i3.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+23e17f384a87 qwen3-6-35b.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+23e17f384a87 qwen3-6-35b.completions.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+23e17f384a87 qwen3-8-27b-abliterated-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+23e17f384a87 qwen3-8-27b-abliterated.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+23e17f384a87 qwen3-8-27b-abliterated.completions.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+23e17f384a87 qwen3-8-27b-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+23e17f384a87 qwen3-8-27b.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+23e17f384a87 qwen3-8-27b.completions.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+23e17f384a87 qwen3-embedding-i3.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+23e17f384a87 qwen3-embedding.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+23e17f384a87 qwen3-embedding.completions.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+23e17f384a87 qwen3-reranker-i3.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+23e17f384a87 qwen3-reranker.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+23e17f384a87 qwen3-reranker.completions.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+23e17f384a87 qwen3-vl-30b-i3.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+23e17f384a87 qwen3-vl-30b.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+23e17f384a87 qwen3-vl-30b.completions.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+23e17f384a87 whisper-large-v3-i3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+23e17f384a87 whisper-large-v3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+23e17f384a87 whisper-large-v3.completions.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+2a4865b227a6 glm-5-3-flash-i3.completions-stg.near.ai -
+2a4865b227a6 glm-5-3-flash.completions-stg.near.ai -
+2a4865b227a6 glm-5-3-flash.completions.near.ai -
+2a4865b227a6 nobody.completions.near.ai -
+2afeafa24b31 deepseek-v4-1-flash-abliterated-b0123456789ab.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+2afeafa24b31 deepseek-v4-1-flash-abliterated-i3.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+2afeafa24b31 deepseek-v4-1-flash-abliterated.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+2afeafa24b31 deepseek-v4-1-flash-abliterated.completions.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+2afeafa24b31 deepseek-v4-1-flash-b0123456789ab.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+2afeafa24b31 deepseek-v4-1-flash-i3.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+2afeafa24b31 deepseek-v4-1-flash.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+2afeafa24b31 deepseek-v4-1-flash.completions.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+2afeafa24b31 flux2-klein-i3.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+2afeafa24b31 flux2-klein.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+2afeafa24b31 flux2-klein.completions.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+2afeafa24b31 nobody.completions.near.ai -
+2afeafa24b31 privacy-filter-i3.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+2afeafa24b31 privacy-filter.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+2afeafa24b31 privacy-filter.completions.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+2afeafa24b31 qwen3-6-35b-i3.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+2afeafa24b31 qwen3-6-35b.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+2afeafa24b31 qwen3-6-35b.completions.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+2afeafa24b31 qwen3-8-27b-abliterated-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+2afeafa24b31 qwen3-8-27b-abliterated.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+2afeafa24b31 qwen3-8-27b-abliterated.completions.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+2afeafa24b31 qwen3-8-27b-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+2afeafa24b31 qwen3-8-27b.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+2afeafa24b31 qwen3-8-27b.completions.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+2afeafa24b31 qwen3-embedding-i3.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+2afeafa24b31 qwen3-embedding.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+2afeafa24b31 qwen3-embedding.completions.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+2afeafa24b31 qwen3-reranker-i3.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+2afeafa24b31 qwen3-reranker.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+2afeafa24b31 qwen3-reranker.completions.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+2afeafa24b31 qwen3-vl-30b-i3.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+2afeafa24b31 qwen3-vl-30b.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+2afeafa24b31 qwen3-vl-30b.completions.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+2afeafa24b31 whisper-large-v3-i3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+2afeafa24b31 whisper-large-v3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+2afeafa24b31 whisper-large-v3.completions.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+309c07af98ff glm-5-3-flash-i3.completions-stg.near.ai -
+309c07af98ff glm-5-3-flash.completions-stg.near.ai -
+309c07af98ff glm-5-3-flash.completions.near.ai -
+309c07af98ff nobody.completions.near.ai -
+320afade84f1 deepseek-v4-1-flash-abliterated-b0123456789ab.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+320afade84f1 deepseek-v4-1-flash-abliterated-i3.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+320afade84f1 deepseek-v4-1-flash-abliterated.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+320afade84f1 deepseek-v4-1-flash-abliterated.completions.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+320afade84f1 deepseek-v4-1-flash-b0123456789ab.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+320afade84f1 deepseek-v4-1-flash-i3.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+320afade84f1 deepseek-v4-1-flash.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+320afade84f1 deepseek-v4-1-flash.completions.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+320afade84f1 flux2-klein-i3.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+320afade84f1 flux2-klein.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+320afade84f1 flux2-klein.completions.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+320afade84f1 nobody.completions.near.ai -
+320afade84f1 privacy-filter-i3.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+320afade84f1 privacy-filter.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+320afade84f1 privacy-filter.completions.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+320afade84f1 qwen3-6-35b-i3.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+320afade84f1 qwen3-6-35b.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+320afade84f1 qwen3-6-35b.completions.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+320afade84f1 qwen3-8-27b-abliterated-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+320afade84f1 qwen3-8-27b-abliterated.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+320afade84f1 qwen3-8-27b-abliterated.completions.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+320afade84f1 qwen3-8-27b-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+320afade84f1 qwen3-8-27b.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+320afade84f1 qwen3-8-27b.completions.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+320afade84f1 qwen3-embedding-i3.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+320afade84f1 qwen3-embedding.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+320afade84f1 qwen3-embedding.completions.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+320afade84f1 qwen3-reranker-i3.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+320afade84f1 qwen3-reranker.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+320afade84f1 qwen3-reranker.completions.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+320afade84f1 qwen3-vl-30b-i3.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+320afade84f1 qwen3-vl-30b.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+320afade84f1 qwen3-vl-30b.completions.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+320afade84f1 whisper-large-v3-i3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+320afade84f1 whisper-large-v3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+320afade84f1 whisper-large-v3.completions.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+5a5b72283a75 glm-5-3-flash-i3.completions-stg.near.ai -
+5a5b72283a75 glm-5-3-flash.completions-stg.near.ai -
+5a5b72283a75 glm-5-3-flash.completions.near.ai -
+5a5b72283a75 nobody.completions.near.ai -
+68b80451c141 deepseek-v4-1-flash-abliterated-b0123456789ab.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+68b80451c141 deepseek-v4-1-flash-abliterated-i3.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+68b80451c141 deepseek-v4-1-flash-abliterated.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+68b80451c141 deepseek-v4-1-flash-abliterated.completions.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+68b80451c141 deepseek-v4-1-flash-b0123456789ab.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+68b80451c141 deepseek-v4-1-flash-i3.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+68b80451c141 deepseek-v4-1-flash.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+68b80451c141 deepseek-v4-1-flash.completions.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+68b80451c141 flux2-klein-i3.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+68b80451c141 flux2-klein.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+68b80451c141 flux2-klein.completions.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+68b80451c141 nobody.completions.near.ai -
+68b80451c141 privacy-filter-i3.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+68b80451c141 privacy-filter.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+68b80451c141 privacy-filter.completions.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+68b80451c141 qwen3-6-35b-i3.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+68b80451c141 qwen3-6-35b.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+68b80451c141 qwen3-6-35b.completions.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+68b80451c141 qwen3-8-27b-abliterated-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+68b80451c141 qwen3-8-27b-abliterated.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+68b80451c141 qwen3-8-27b-abliterated.completions.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+68b80451c141 qwen3-8-27b-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+68b80451c141 qwen3-8-27b.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+68b80451c141 qwen3-8-27b.completions.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+68b80451c141 qwen3-embedding-i3.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+68b80451c141 qwen3-embedding.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+68b80451c141 qwen3-embedding.completions.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+68b80451c141 qwen3-reranker-i3.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+68b80451c141 qwen3-reranker.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+68b80451c141 qwen3-reranker.completions.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+68b80451c141 qwen3-vl-30b-i3.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+68b80451c141 qwen3-vl-30b.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+68b80451c141 qwen3-vl-30b.completions.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+68b80451c141 whisper-large-v3-i3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+68b80451c141 whisper-large-v3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+68b80451c141 whisper-large-v3.completions.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+6dacc0c5300b glm-5-3-flash-i3.completions-stg.near.ai -
+6dacc0c5300b glm-5-3-flash.completions-stg.near.ai -
+6dacc0c5300b glm-5-3-flash.completions.near.ai -
+6dacc0c5300b nobody.completions.near.ai -
+71d005a45c5b glm-5-2.completions.near.ai nginx > proxy-glm52 > model-sg-glm52-w4a-tp4-r1 > model-sg-glm52-w4a-tp4-r2
+71d005a45c5b nobody.completions.near.ai -
+79f6fe9c746b deepseek-v4-1-flash-abliterated-b0123456789ab.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+79f6fe9c746b deepseek-v4-1-flash-abliterated-i3.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+79f6fe9c746b deepseek-v4-1-flash-abliterated.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+79f6fe9c746b deepseek-v4-1-flash-abliterated.completions.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+79f6fe9c746b deepseek-v4-1-flash-b0123456789ab.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+79f6fe9c746b deepseek-v4-1-flash-i3.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+79f6fe9c746b deepseek-v4-1-flash.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+79f6fe9c746b deepseek-v4-1-flash.completions.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+79f6fe9c746b flux2-klein-i3.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+79f6fe9c746b flux2-klein.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+79f6fe9c746b flux2-klein.completions.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+79f6fe9c746b nobody.completions.near.ai -
+79f6fe9c746b privacy-filter-i3.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+79f6fe9c746b privacy-filter.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+79f6fe9c746b privacy-filter.completions.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+79f6fe9c746b qwen3-6-35b-i3.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+79f6fe9c746b qwen3-6-35b.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+79f6fe9c746b qwen3-6-35b.completions.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+79f6fe9c746b qwen3-8-27b-abliterated-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+79f6fe9c746b qwen3-8-27b-abliterated.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+79f6fe9c746b qwen3-8-27b-abliterated.completions.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+79f6fe9c746b qwen3-8-27b-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+79f6fe9c746b qwen3-8-27b.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+79f6fe9c746b qwen3-8-27b.completions.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+79f6fe9c746b qwen3-embedding-i3.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+79f6fe9c746b qwen3-embedding.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+79f6fe9c746b qwen3-embedding.completions.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+79f6fe9c746b qwen3-reranker-i3.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+79f6fe9c746b qwen3-reranker.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+79f6fe9c746b qwen3-reranker.completions.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+79f6fe9c746b qwen3-vl-30b-i3.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+79f6fe9c746b qwen3-vl-30b.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+79f6fe9c746b qwen3-vl-30b.completions.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+79f6fe9c746b whisper-large-v3-i3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+79f6fe9c746b whisper-large-v3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+79f6fe9c746b whisper-large-v3.completions.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+88e8371122f7 flux2-klein-i3.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+88e8371122f7 flux2-klein.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+88e8371122f7 flux2-klein.completions.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+88e8371122f7 glm-5-3-flash-b0123456789ab.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+88e8371122f7 glm-5-3-flash-i3.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+88e8371122f7 glm-5-3-flash.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+88e8371122f7 glm-5-3-flash.completions.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+88e8371122f7 gpu13.hosts.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+88e8371122f7 nobody.completions.near.ai -
+88e8371122f7 privacy-filter-i3.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+88e8371122f7 privacy-filter.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+88e8371122f7 privacy-filter.completions.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+88e8371122f7 qwen3-6-35b-i3.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+88e8371122f7 qwen3-6-35b.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+88e8371122f7 qwen3-6-35b.completions.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+88e8371122f7 qwen3-8-27b-abliterated.completions.near.ai nginx-qwen38-abliterated > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+88e8371122f7 qwen3-8-27b-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+88e8371122f7 qwen3-8-27b.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+88e8371122f7 qwen3-8-27b.completions.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+88e8371122f7 qwen3-embedding-i3.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+88e8371122f7 qwen3-embedding.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+88e8371122f7 qwen3-embedding.completions.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+88e8371122f7 qwen3-reranker-i3.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+88e8371122f7 qwen3-reranker.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+88e8371122f7 qwen3-reranker.completions.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+88e8371122f7 qwen3-vl-30b-i3.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+88e8371122f7 qwen3-vl-30b.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+88e8371122f7 qwen3-vl-30b.completions.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+88e8371122f7 whisper-large-v3-i3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+88e8371122f7 whisper-large-v3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+88e8371122f7 whisper-large-v3.completions.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+904054f502cc glm-5-3-flash-i3.completions-stg.near.ai -
+904054f502cc glm-5-3-flash.completions-stg.near.ai -
+904054f502cc glm-5-3-flash.completions.near.ai -
+904054f502cc nobody.completions.near.ai -
+a49d9c15e866 glm-5-3-flash-i3.completions-stg.near.ai -
+a49d9c15e866 glm-5-3-flash.completions-stg.near.ai -
+a49d9c15e866 glm-5-3-flash.completions.near.ai -
+a49d9c15e866 nobody.completions.near.ai -
+a7549a898ed0 dsv4-flash-i3.completions.near.ai -
+a7549a898ed0 dsv4-flash.completions.near.ai -
+a7549a898ed0 glm-5-3-flash-i3.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-fp8-tp4-r1
+a7549a898ed0 glm-5-3-flash.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-fp8-tp4-r1
+a7549a898ed0 glm-5-3-flash.completions.near.ai nginx > proxy-glm53 > model-sg-glm53-fp8-tp4-r1
+a7549a898ed0 nobody.completions.near.ai -
+b0afda84354b deepseek-v4-1-flash-1214-abliterated-i3.completions-stg.near.ai nginx > proxy-dsv41-abliterated > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+b0afda84354b deepseek-v4-1-flash-1214-abliterated.completions-stg.near.ai nginx > proxy-dsv41-abliterated > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+b0afda84354b deepseek-v4-1-flash-1214-abliterated.completions.near.ai nginx > proxy-dsv41-abliterated > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+b0afda84354b deepseek-v4-1-flash-1214-i3.completions-stg.near.ai nginx > proxy-dsv41 > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+b0afda84354b deepseek-v4-1-flash-1214.completions-stg.near.ai nginx > proxy-dsv41 > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+b0afda84354b deepseek-v4-1-flash-1214.completions.near.ai nginx > proxy-dsv41 > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+b0afda84354b deepseek-v4-1-flash-abliterated-i3.completions-stg.near.ai nginx > proxy-dsv41-abliterated > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+b0afda84354b deepseek-v4-1-flash-abliterated.completions-stg.near.ai nginx > proxy-dsv41-abliterated > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+b0afda84354b deepseek-v4-1-flash-abliterated.completions.near.ai nginx > proxy-dsv41-abliterated > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+b0afda84354b deepseek-v4-1-flash-i3.completions-stg.near.ai nginx > proxy-dsv41 > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+b0afda84354b deepseek-v4-1-flash.completions-stg.near.ai nginx > proxy-dsv41 > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+b0afda84354b deepseek-v4-1-flash.completions.near.ai nginx > proxy-dsv41 > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+b0afda84354b nobody.completions.near.ai -
+bb7505f16a94 glm-5-3-flash-i3.completions-stg.near.ai -
+bb7505f16a94 glm-5-3-flash.completions-stg.near.ai -
+bb7505f16a94 glm-5-3-flash.completions.near.ai -
+bb7505f16a94 nobody.completions.near.ai -
+bcd313cf7117 glm-5-3-flash-i3.completions-stg.near.ai -
+bcd313cf7117 glm-5-3-flash.completions-stg.near.ai -
+bcd313cf7117 glm-5-3-flash.completions.near.ai -
+bcd313cf7117 nobody.completions.near.ai -
+d76413cd231a glm-5-3-flash-i3.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-fp8-tp4-r1 > model-sg-glm53-fp8-tp4-r2
+d76413cd231a glm-5-3-flash.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-fp8-tp4-r1 > model-sg-glm53-fp8-tp4-r2
+d76413cd231a glm-5-3-flash.completions.near.ai nginx > proxy-glm53 > model-sg-glm53-fp8-tp4-r1 > model-sg-glm53-fp8-tp4-r2
+d76413cd231a nobody.completions.near.ai -
+d82a5c1c1993 deepseek-v4-1-flash-1214-abliterated-i3.completions-stg.near.ai nginx > proxy-dsv41-abliterated > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+d82a5c1c1993 deepseek-v4-1-flash-1214-abliterated.completions-stg.near.ai nginx > proxy-dsv41-abliterated > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+d82a5c1c1993 deepseek-v4-1-flash-1214-abliterated.completions.near.ai nginx > proxy-dsv41-abliterated > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+d82a5c1c1993 deepseek-v4-1-flash-1214-i3.completions-stg.near.ai nginx > proxy-dsv41 > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+d82a5c1c1993 deepseek-v4-1-flash-1214.completions-stg.near.ai nginx > proxy-dsv41 > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+d82a5c1c1993 deepseek-v4-1-flash-1214.completions.near.ai nginx > proxy-dsv41 > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+d82a5c1c1993 deepseek-v4-1-flash-abliterated-i3.completions-stg.near.ai nginx > proxy-dsv41-abliterated > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+d82a5c1c1993 deepseek-v4-1-flash-abliterated.completions-stg.near.ai nginx > proxy-dsv41-abliterated > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+d82a5c1c1993 deepseek-v4-1-flash-abliterated.completions.near.ai nginx > proxy-dsv41-abliterated > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+d82a5c1c1993 deepseek-v4-1-flash-i3.completions-stg.near.ai nginx > proxy-dsv41 > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+d82a5c1c1993 deepseek-v4-1-flash.completions-stg.near.ai nginx > proxy-dsv41 > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+d82a5c1c1993 deepseek-v4-1-flash.completions.near.ai nginx > proxy-dsv41 > pd-router-dsv41 > model-vllm-dsv41-p0 > model-vllm-dsv41-p1 > model-vllm-dsv41-p2 > model-vllm-dsv41-p3 > model-vllm-dsv41-d0 > model-vllm-dsv41-d1 > model-vllm-dsv41-d2 > model-vllm-dsv41-d3
+d82a5c1c1993 nobody.completions.near.ai -
+dfac28986618 flux2-klein-i3.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+dfac28986618 flux2-klein.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+dfac28986618 flux2-klein.completions.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+dfac28986618 glm-5-3-flash-b0123456789ab.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+dfac28986618 glm-5-3-flash-i3.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+dfac28986618 glm-5-3-flash.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+dfac28986618 glm-5-3-flash.completions.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+dfac28986618 gpu13.hosts.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+dfac28986618 nobody.completions.near.ai -
+dfac28986618 privacy-filter-i3.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+dfac28986618 privacy-filter.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+dfac28986618 privacy-filter.completions.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+dfac28986618 qwen3-6-35b-i3.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+dfac28986618 qwen3-6-35b.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+dfac28986618 qwen3-6-35b.completions.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+dfac28986618 qwen3-8-27b-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+dfac28986618 qwen3-8-27b.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+dfac28986618 qwen3-8-27b.completions.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+dfac28986618 qwen3-embedding-i3.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+dfac28986618 qwen3-embedding.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+dfac28986618 qwen3-embedding.completions.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+dfac28986618 qwen3-reranker-i3.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+dfac28986618 qwen3-reranker.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+dfac28986618 qwen3-reranker.completions.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+dfac28986618 qwen3-vl-30b-i3.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+dfac28986618 qwen3-vl-30b.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+dfac28986618 qwen3-vl-30b.completions.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+dfac28986618 whisper-large-v3-i3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+dfac28986618 whisper-large-v3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+dfac28986618 whisper-large-v3.completions.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+e2f4aac22eea flux2-klein-i3.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+e2f4aac22eea flux2-klein.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+e2f4aac22eea flux2-klein.completions.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+e2f4aac22eea glm-5-3-flash-b0123456789ab.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+e2f4aac22eea glm-5-3-flash-i3.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+e2f4aac22eea glm-5-3-flash-long-b0123456789ab.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+e2f4aac22eea glm-5-3-flash-long-i3.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+e2f4aac22eea glm-5-3-flash-long.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+e2f4aac22eea glm-5-3-flash-long.completions.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+e2f4aac22eea glm-5-3-flash.completions-stg.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+e2f4aac22eea glm-5-3-flash.completions.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+e2f4aac22eea gpu13.hosts.near.ai nginx > proxy-glm53 > model-sg-glm53-w4afp8-tp2-r1a > model-sg-glm53-w4afp8-tp2-r1b
+e2f4aac22eea nobody.completions.near.ai -
+e2f4aac22eea privacy-filter-i3.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+e2f4aac22eea privacy-filter.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+e2f4aac22eea privacy-filter.completions.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+e2f4aac22eea qwen3-6-35b-i3.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+e2f4aac22eea qwen3-6-35b.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+e2f4aac22eea qwen3-6-35b.completions.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+e2f4aac22eea qwen3-8-27b-abliterated-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+e2f4aac22eea qwen3-8-27b-abliterated.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+e2f4aac22eea qwen3-8-27b-abliterated.completions.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+e2f4aac22eea qwen3-8-27b-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+e2f4aac22eea qwen3-8-27b.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+e2f4aac22eea qwen3-8-27b.completions.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+e2f4aac22eea qwen3-embedding-i3.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+e2f4aac22eea qwen3-embedding.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+e2f4aac22eea qwen3-embedding.completions.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+e2f4aac22eea qwen3-reranker-i3.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+e2f4aac22eea qwen3-reranker.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+e2f4aac22eea qwen3-reranker.completions.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+e2f4aac22eea qwen3-vl-30b-i3.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+e2f4aac22eea qwen3-vl-30b.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+e2f4aac22eea qwen3-vl-30b.completions.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+e2f4aac22eea whisper-large-v3-i3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+e2f4aac22eea whisper-large-v3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+e2f4aac22eea whisper-large-v3.completions.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+f146e3604ba9 deepseek-v4-1-flash-abliterated-b0123456789ab.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+f146e3604ba9 deepseek-v4-1-flash-abliterated-i3.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+f146e3604ba9 deepseek-v4-1-flash-abliterated.completions-stg.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+f146e3604ba9 deepseek-v4-1-flash-abliterated.completions.near.ai nginx > proxy-dsv41-abliterated > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+f146e3604ba9 deepseek-v4-1-flash-b0123456789ab.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+f146e3604ba9 deepseek-v4-1-flash-i3.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+f146e3604ba9 deepseek-v4-1-flash.completions-stg.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+f146e3604ba9 deepseek-v4-1-flash.completions.near.ai nginx > proxy-dsv41 > model-vllm-dsv41-dp4 > model-vllm-dsv41-dp5 > model-vllm-dsv41-dp6 > model-vllm-dsv41-dp7
+f146e3604ba9 flux2-klein-i3.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+f146e3604ba9 flux2-klein.completions-stg.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+f146e3604ba9 flux2-klein.completions.near.ai nginx > proxy-flux2-klein-4b > model-sg-flux2-klein-4b-tp1
+f146e3604ba9 nobody.completions.near.ai -
+f146e3604ba9 privacy-filter-i3.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+f146e3604ba9 privacy-filter.completions-stg.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+f146e3604ba9 privacy-filter.completions.near.ai nginx > proxy-privacy-filter > model-privacy-filter
+f146e3604ba9 qwen3-6-35b-i3.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+f146e3604ba9 qwen3-6-35b.completions-stg.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+f146e3604ba9 qwen3-6-35b.completions.near.ai nginx > proxy-qwen36-35b-a3b > model-sg-qwen36-35b-a3b-fp8-tp1-r1
+f146e3604ba9 qwen3-8-27b-abliterated-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+f146e3604ba9 qwen3-8-27b-abliterated.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+f146e3604ba9 qwen3-8-27b-abliterated.completions.near.ai nginx-qwen38 > proxy-qwen38-27b-abliterated > model-sg-qwen38-27b-fp8-tp1-coloc
+f146e3604ba9 qwen3-8-27b-i3.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+f146e3604ba9 qwen3-8-27b.completions-stg.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+f146e3604ba9 qwen3-8-27b.completions.near.ai nginx-qwen38 > proxy-qwen38-27b > model-sg-qwen38-27b-fp8-tp1-coloc
+f146e3604ba9 qwen3-embedding-i3.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+f146e3604ba9 qwen3-embedding.completions-stg.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+f146e3604ba9 qwen3-embedding.completions.near.ai nginx > proxy-qwen3-embedding-0.6b > model-vllm-qwen3-embedding-0.6b-tp1
+f146e3604ba9 qwen3-reranker-i3.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+f146e3604ba9 qwen3-reranker.completions-stg.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+f146e3604ba9 qwen3-reranker.completions.near.ai nginx > proxy-qwen3-reranker-0.6b > model-vllm-qwen3-reranker-0.6b-tp1
+f146e3604ba9 qwen3-vl-30b-i3.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+f146e3604ba9 qwen3-vl-30b.completions-stg.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+f146e3604ba9 qwen3-vl-30b.completions.near.ai nginx > proxy-qwen3vl-30b-a3b > model-vllm-qwen3vl-30b-a3b-fp8-tp1
+f146e3604ba9 whisper-large-v3-i3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+f146e3604ba9 whisper-large-v3.completions-stg.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1
+f146e3604ba9 whisper-large-v3.completions.near.ai nginx > proxy-whisper-large-v3 > model-vllm-whisper-large-v3-tp1

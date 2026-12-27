@@ -2,7 +2,7 @@
 //  ThemeTokens.swift
 //  teemoon
 //
-//  The app's own colours, one theme at a time (1.2.0 look; picked in pm 2026-11-29, android 1a3328d0, 781928fb,
+//  The app's own colours, one theme at a time (1.2.0 look; picked in 2026-11-29, android 1a3328d0, 781928fb,
 //  109f9779, bc3ab3e9, b6b91d59). Plain data so the contrast tests read exactly what the screens draw. Views read the
 //  theme from the environment (`\.theme`) and pick the appearance with `tokens(for:)`; never a value at a use site.
 //  The eight 1.2.0 themes are values of this type (Themes.swift); the default is `ThemeTokens.default`. Liquid Glass and
@@ -32,7 +32,7 @@ struct ColorTokens: Equatable, Sendable {
     var ink2: LiftRGB
     var ink3: LiftRGB
     /// The composer's placeholder: a hint, not content. ~3.1:1 on what the composer draws (light: the bare surface; dark:
-    /// iOS's Liquid Glass, not android's panel, pm 2026-12-01), 3.0-3.3, dimmer than ink2, ink2's hue and chroma
+    /// iOS's Liquid Glass, not android's panel, 2026-12-01), 3.0-3.3, dimmer than ink2, ink2's hue and chroma
     /// (ComposerPlaceholderPinnedTests). Never other text.
     var placeholder: LiftRGB
 
@@ -59,7 +59,7 @@ struct ColorTokens: Equatable, Sendable {
     var stopFill: LiftRGB
     var stopGlyph: LiftRGB
 
-    /// The theme layer (android ThemeColors at a72975c9): the outlined shape's stroke, links (always underlined), the
+    /// The theme layer (android ThemeColors at a dev commit): the outlined shape's stroke, links (always underlined), the
     /// display title's colour.
     var outline: LiftRGB
     var link: LiftRGB
@@ -117,9 +117,9 @@ struct ColorTokens: Equatable, Sendable {
     }
 }
 
-/// A theme (android ThemeSpec at a72975c9): its light and dark tokens, its type, shape, title, background, mascot and motion.
+/// A theme (android ThemeSpec at a dev commit): its light and dark tokens, its type, shape, title, background, mascot and motion.
 /// `identity` is the colour it reads as, which the tint migration matches against. No accent override inside a theme:
-/// it would break the theme's tuned contrast (pm DECISION 2026-11-29, "one picker, theme cards only").
+/// it would break the theme's tuned contrast (review DECISION 2026-11-29, "one picker, theme cards only").
 struct ThemeTokens: Equatable, Sendable {
     var id: ThemeID = .teemoon
     var identity = LiftRGB(hex: 0xFF7A1A)
@@ -192,7 +192,7 @@ struct ThemeTokens: Equatable, Sendable {
             sendIdle: LiftRGB(hex: 0xFF7A1A, alpha: 0.3), sendIdleGlyph: LiftRGB(hex: 0x000000),
             stopFill: LiftRGB(hex: 0x787880, alpha: 0.36), stopGlyph: LiftRGB(hex: 0xFFFFFF),
             outline: LiftRGB(hex: 0x38383A), link: LiftRGB(hex: 0xFF7A1A), title: LiftRGB(hex: 0xFFFFFF)),
-        // the B3 moon (the maintainer 2026-12-03 via pm, "ok lets do b3"): a moonrise, its disc r 11 of 32, 45% behind the panel
+        // the B3 moon (the maintainer 2026-12-03 via review, "ok lets do b3"): a moonrise, its disc r 11 of 32, 45% behind the panel
         character: ThemeMascot(asset: "JumpMoon", reaction: .tipAndDrop, peek: 76, seat: .peek,
                                ink: 0.15625...0.84375, hides: 0.45, glow: .moon))
 

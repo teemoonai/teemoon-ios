@@ -7,7 +7,7 @@
 //
 //    • verdict            ✅ complete / ❌ incomplete / ⚠️ not-attestable
 //    • engine image       sglang · vllm-openai · built-in-enclave (which one)
-//    • guest-OS row       present? (tier-1 private-ml-sdk os_image row)
+//    • guest-OS row       present? (tier-1 os_image row)
 //    • fable miniaudits    which egress reviews render (plaintext/process/log)
 //    • E2EE terminator    vllm-proxy-rs "encryption terminates here"
 //
@@ -48,14 +48,10 @@ class ModelExpertHarness: XCTestCase {
     func harvest(id: String, name: String) throws {
         try ProductE2E.requireHostKey(forPreset: "nearai")
         try ProductE2E.requireReachable("completions.near.ai")
-        // Strict, and only the chip's failure: a chip that appears turns this red, any other failure still fails.
-        let noChip = XCTExpectedFailure.Options()
-        noChip.issueMatcher = { $0.compactDescription.contains("no title chip") }
-        XCTExpectFailure("on 5778a0e4 too; teemoon-backlog #99", options: noChip)
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting"]
         app.launchEnvironment["UITEST_SEED_NEARAI_MODEL"] = id
-        app.launch()
+        ProductE2E.start(app)
         defer { app.terminate() }
 
         func emit(_ emoji: String, engine: String, os: Bool, egress: [String],
@@ -69,8 +65,8 @@ class ModelExpertHarness: XCTestCase {
             if let fail { XCTFail("\(id): \(fail)") }
         }
 
-        let chip = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS %@", "double tap to view details")).firstMatch
+        // By identifier: the label's verb follows the platform ("double tap" / "click") and its text is copy.
+        let chip = ProductE2E.titleBlock(app)
         guard chip.waitForExistence(timeout: 20) else {
             return emit("❌", engine: "—", os: false, egress: [], e2ee: false,
                         notes: "title chip never appeared", fail: "no title chip")
@@ -120,7 +116,7 @@ class ModelExpertHarness: XCTestCase {
             if hay.contains("built in-enclave") { return "in-enclave" }
             return "?"
         }()
-        let osRow = hay.contains("private-ml-sdk") || hay.contains("os_image sha256")
+        let osRow = hay.contains("os_image sha256")
         let e2ee = hay.contains("terminates here") || hay.contains("vllm-proxy-rs")
         // Which egress reviews rendered as fable miniaudits (dedup by type).
         let egress = ["plaintext", "process-access", "log-forwarding"]

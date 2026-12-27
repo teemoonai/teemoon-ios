@@ -2,7 +2,7 @@
 //  TitleBlurSystemUITests.swift
 //  teemoonUITests
 //
-//  The top edge's proof (pm 2026-12-05, the maintainer: "Why cant the blur look like claude?"; workspace rule pm
+//  The top edge's proof (2026-12-05, the maintainer: "Why cant the blur look like claude?"; workspace rule review
 //  2026-11-27): the system's soft scroll-edge effect under the title pills, filmed and stilled on the simulator with
 //  fake data only. Prints a TAPLOG line per finger point (epoch seconds, points) for feature_video.py and CLIP lines
 //  where each take starts. Stills go to TOP_SHOT_DIR (set it with the TEST_RUNNER_ prefix); without it, they skip.
@@ -28,7 +28,7 @@ final class TitleBlurSystemUITests: XCTestCase {
             app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = endpoint
             app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = "fake-model"
         }
-        app.launch()
+        ProductE2E.start(app)
         let chats = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chats.waitForExistence(timeout: 20), "chats-list button never appeared")
         chats.tap()
@@ -55,7 +55,7 @@ final class TitleBlurSystemUITests: XCTestCase {
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name))
     }
 
-    /// The title pill's clip (pm 2026-12-04): teemoon light, a slow drag down so the chat passes out from under the pill
+    /// The title pill's clip (2026-12-04): teemoon light, a slow drag down so the chat passes out from under the pill
     /// and the bar, then a tap on the pill opens the trust sheet.
     @MainActor
     func testTheChatPassesUnderTheTitlePillThenThePillOpens() throws {

@@ -1,0 +1,262 @@
+{
+ "name": "amd-kds-download",
+ "op": "amd_kds_download",
+ "about": "Upstream go/snp_collateral.go snpCollateralClient.fetch: one fetch of https://kdsintf.amd.com/vcek/v1/Turin/crl from a fresh client and cache, against scripted replies in order (a 200 has the body 'ok'). The result is whether it succeeded, the value as hex, how many requests left, and the time the fetch took on the test clock (Go: testing/synctest; the bindings: FixedClock). A fresh client has no hold, so the bindings' hold (design D20) does not show here; its cases are each binding's unit tests.",
+ "cases": [
+  {
+   "id": "200",
+   "replies": [
+    {
+     "status": 200
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "requests": 1,
+    "elapsed_ms": 0,
+    "value": "6f6b"
+   }
+  },
+  {
+   "id": "429-without-a-hint-waits-ten-seconds",
+   "replies": [
+    {
+     "status": 429
+    },
+    {
+     "status": 200
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "requests": 2,
+    "elapsed_ms": 10000,
+    "value": "6f6b"
+   }
+  },
+  {
+   "id": "429-retry-after-zero-asks-once-more",
+   "replies": [
+    {
+     "status": 429,
+     "headers": {
+      "Retry-After": "0"
+     }
+    },
+    {
+     "status": 429,
+     "headers": {
+      "Retry-After": "0"
+     }
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "requests": 2,
+    "elapsed_ms": 0
+   }
+  },
+  {
+   "id": "429-retry-after-ms",
+   "replies": [
+    {
+     "status": 429,
+     "headers": {
+      "Retry-After-Ms": "1500"
+     }
+    },
+    {
+     "status": 200
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "requests": 2,
+    "elapsed_ms": 1500,
+    "value": "6f6b"
+   }
+  },
+  {
+   "id": "429-retry-after-fourteen-fits-the-budget",
+   "replies": [
+    {
+     "status": 429,
+     "headers": {
+      "Retry-After": "14"
+     }
+    },
+    {
+     "status": 200
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "requests": 2,
+    "elapsed_ms": 14000,
+    "value": "6f6b"
+   }
+  },
+  {
+   "id": "429-retry-after-fifteen-does-not-fit",
+   "replies": [
+    {
+     "status": 429,
+     "headers": {
+      "Retry-After": "15"
+     }
+    },
+    {
+     "status": 200
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "requests": 1,
+    "elapsed_ms": 0
+   }
+  },
+  {
+   "id": "429-retry-after-sixty-does-not-fit",
+   "replies": [
+    {
+     "status": 429,
+     "headers": {
+      "Retry-After": "60"
+     }
+    },
+    {
+     "status": 200
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "requests": 1,
+    "elapsed_ms": 0
+   }
+  },
+  {
+   "id": "429-retry-after-unreadable-is-not-retried",
+   "replies": [
+    {
+     "status": 429,
+     "headers": {
+      "Retry-After": "invalid"
+     }
+    },
+    {
+     "status": 200
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "requests": 1,
+    "elapsed_ms": 0
+   }
+  },
+  {
+   "id": "429-told-not-to-retry",
+   "replies": [
+    {
+     "status": 429,
+     "headers": {
+      "X-Should-Retry": "false"
+     }
+    },
+    {
+     "status": 200
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "requests": 1,
+    "elapsed_ms": 0
+   }
+  },
+  {
+   "id": "429-then-500",
+   "replies": [
+    {
+     "status": 429,
+     "headers": {
+      "Retry-After": "1"
+     }
+    },
+    {
+     "status": 500
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "requests": 2,
+    "elapsed_ms": 1000
+   }
+  },
+  {
+   "id": "500-is-not-retried",
+   "replies": [
+    {
+     "status": 500
+    },
+    {
+     "status": 200
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "requests": 1,
+    "elapsed_ms": 0
+   }
+  },
+  {
+   "id": "503-with-retry-after-is-not-retried",
+   "replies": [
+    {
+     "status": 503,
+     "headers": {
+      "Retry-After": "1"
+     }
+    },
+    {
+     "status": 200
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "requests": 1,
+    "elapsed_ms": 0
+   }
+  },
+  {
+   "id": "302-is-not-followed",
+   "replies": [
+    {
+     "status": 302,
+     "headers": {
+      "Location": "https://kdsintf.amd.com/elsewhere"
+     }
+    },
+    {
+     "status": 200
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "requests": 1,
+    "elapsed_ms": 0
+   }
+  },
+  {
+   "id": "204-is-not-200",
+   "replies": [
+    {
+     "status": 204
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "requests": 1,
+    "elapsed_ms": 0
+   }
+  }
+ ]
+}

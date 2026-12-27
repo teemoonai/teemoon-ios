@@ -38,7 +38,7 @@ final class ChatBottomEdgeCaptureUITests: XCTestCase {
         app.launchArguments = ["--uitesting"]
         app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = endpoint
         app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = model
-        app.launch()
+        ProductE2E.start(app)
 
         let composer = app.composer
         XCTAssertTrue(composer.waitForExistence(timeout: 20), "composer never appeared")

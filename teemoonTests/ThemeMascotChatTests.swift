@@ -2,7 +2,7 @@
 //  ThemeMascotChatTests.swift
 //  teemoonTests
 //
-//  The mascot as a user meets it, on the shipping ChatView in a window (android motion/ThemeMascotTest at a72975c9):
+//  The mascot as a user meets it, on the shipping ChatView in a window (android motion/ThemeMascotTest at a dev commit):
 //  mochi's empty chat draws it over the composer's right end, larger than on a chat with turns; the default theme draws
 //  none; a trust screen up over the chat takes it away. Measured in pixels: the bunny's dark outline in the strip above
 //  the composer panel.
@@ -59,8 +59,7 @@ final class ThemeMascotChatTests: XCTestCase {
     }
 
     private func chat(theme: ThemeTokens, turns: Int = 0) -> some View {
-        let container = try! ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try! TestStore.inMemory()
         Self.keep.append(container)
         var thread: ChatThread?
         if turns > 0 {

@@ -1,0 +1,336 @@
+{
+ "name": "amd-cpu-verifier",
+ "op": "amd_cpu_verifier",
+ "about": "Upstream go/snp.go CreateDefaultAMDCPUVerifier on a report read by prepare from a fixture, at the Unix time `now`, against a scripted KDS: replies in order per file (crl, vcek, chain; a body is a fixture file). A fresh cache, and in the bindings an empty store, per case. The result is the authenticated claims as hex, or the error's code and retryable flag (details are the bindings' own and not compared), and how many requests left for each file. The files are asked for at the same time and the first failure cancels the rest: `may_not_ask` lists the files beside the one that fails, which may or may not have been asked for by then, and `requests` leaves them out.",
+ "cases": [
+  {
+   "id": "detached-report-downloads-three-files",
+   "attestation": "@verifier-fixtures/rs/src/dstack/fixtures/turin.scale",
+   "now": 1797292800,
+   "http": {
+    "crl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin.crl"
+     }
+    ],
+    "vcek": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin-vcek.pem"
+     }
+    ],
+    "chain": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/snp/turin-ask.der"
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "requests": {
+     "crl": 1,
+     "vcek": 1,
+     "chain": 1
+    },
+    "report_data": "6174746573742d746573742d666978747572652d3230323600000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "measurement": "485e19d7c60144977ec0a6f1a057cec0a78b2bc9b3797c4d15bb8c5a0f94062b7d2ca4f93d107f118a0d5a614390a849",
+    "host_data": "10649b42a94d1d258da3b2f0ca23e1860023ed7fe3faf72fa76946d9624e300a"
+   }
+  },
+  {
+   "id": "embedded-chain-needs-the-crl-only",
+   "attestation": "@test-fixtures/turin-with-chain.scale",
+   "now": 1797292800,
+   "http": {
+    "crl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin.crl"
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "requests": {
+     "crl": 1,
+     "vcek": 0,
+     "chain": 0
+    },
+    "report_data": "6174746573742d746573742d666978747572652d3230323600000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "measurement": "485e19d7c60144977ec0a6f1a057cec0a78b2bc9b3797c4d15bb8c5a0f94062b7d2ca4f93d107f118a0d5a614390a849",
+    "host_data": "10649b42a94d1d258da3b2f0ca23e1860023ed7fe3faf72fa76946d9624e300a"
+   }
+  },
+  {
+   "id": "429-for-the-vcek-then-200",
+   "attestation": "@verifier-fixtures/rs/src/dstack/fixtures/turin.scale",
+   "now": 1797292800,
+   "http": {
+    "crl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin.crl"
+     }
+    ],
+    "vcek": [
+     {
+      "status": 429,
+      "headers": {
+       "Retry-After": "1"
+      }
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin-vcek.pem"
+     }
+    ],
+    "chain": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/snp/turin-ask.der"
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "requests": {
+     "crl": 1,
+     "vcek": 2,
+     "chain": 1
+    },
+    "report_data": "6174746573742d746573742d666978747572652d3230323600000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "measurement": "485e19d7c60144977ec0a6f1a057cec0a78b2bc9b3797c4d15bb8c5a0f94062b7d2ca4f93d107f118a0d5a614390a849",
+    "host_data": "10649b42a94d1d258da3b2f0ca23e1860023ed7fe3faf72fa76946d9624e300a"
+   }
+  },
+  {
+   "id": "429-for-the-vcek-twice",
+   "attestation": "@verifier-fixtures/rs/src/dstack/fixtures/turin.scale",
+   "now": 1797292800,
+   "http": {
+    "crl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin.crl"
+     }
+    ],
+    "vcek": [
+     {
+      "status": 429,
+      "headers": {
+       "Retry-After": "1"
+      }
+     },
+     {
+      "status": 429,
+      "headers": {
+       "Retry-After": "1"
+      }
+     }
+    ],
+    "chain": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/snp/turin-ask.der"
+     }
+    ]
+   },
+   "may_not_ask": ["crl", "chain"],
+   "expect": {
+    "ok": false,
+    "code": "quote.collateral_unavailable",
+    "retryable": true,
+    "requests": {
+     "vcek": 2
+    }
+   }
+  },
+  {
+   "id": "crl-not-found",
+   "attestation": "@test-fixtures/turin-with-chain.scale",
+   "now": 1797292800,
+   "http": {
+    "crl": [
+     {
+      "status": 404
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "code": "quote.collateral_unavailable",
+    "retryable": true,
+    "requests": {
+     "crl": 1,
+     "vcek": 0,
+     "chain": 0
+    }
+   }
+  },
+  {
+   "id": "expired-crl",
+   "attestation": "@test-fixtures/turin-with-chain.scale",
+   "now": 1799456400,
+   "http": {
+    "crl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin.crl"
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "code": "quote.verification_failed",
+    "retryable": false,
+    "requests": {
+     "crl": 1,
+     "vcek": 0,
+     "chain": 0
+    }
+   }
+  },
+  {
+   "id": "one-second-before-the-crl-expires",
+   "attestation": "@test-fixtures/turin-with-chain.scale",
+   "now": 1799456399,
+   "http": {
+    "crl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin.crl"
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "requests": {
+     "crl": 1,
+     "vcek": 0,
+     "chain": 0
+    },
+    "report_data": "6174746573742d746573742d666978747572652d3230323600000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "measurement": "485e19d7c60144977ec0a6f1a057cec0a78b2bc9b3797c4d15bb8c5a0f94062b7d2ca4f93d107f118a0d5a614390a849",
+    "host_data": "10649b42a94d1d258da3b2f0ca23e1860023ed7fe3faf72fa76946d9624e300a"
+   }
+  },
+  {
+   "id": "wrong-vcek",
+   "attestation": "@verifier-fixtures/rs/src/dstack/fixtures/turin.scale",
+   "now": 1797292800,
+   "http": {
+    "crl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin.crl"
+     }
+    ],
+    "vcek": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/snp/turin-ask.der"
+     }
+    ],
+    "chain": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/snp/turin-ask.der"
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "code": "quote.verification_failed",
+    "retryable": false,
+    "requests": {
+     "crl": 1,
+     "vcek": 1,
+     "chain": 1
+    }
+   }
+  },
+  {
+   "id": "crl-that-is-not-a-crl",
+   "attestation": "@test-fixtures/turin-with-chain.scale",
+   "now": 1797292800,
+   "http": {
+    "crl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin-vcek.pem"
+     }
+    ]
+   },
+   "expect": {
+    "ok": false,
+    "code": "quote.verification_failed",
+    "retryable": false,
+    "requests": {
+     "crl": 1,
+     "vcek": 0,
+     "chain": 0
+    }
+   }
+  },
+  {
+   "id": "milan-report-is-refused-before-any-request",
+   "attestation": "@test-fixtures/milan.scale",
+   "now": 1797292800,
+   "http": {},
+   "expect": {
+    "ok": false,
+    "code": "quote.verification_failed",
+    "retryable": false,
+    "requests": {
+     "crl": 0,
+     "vcek": 0,
+     "chain": 0
+    }
+   }
+  },
+  {
+   "id": "kds-url-with-a-query-is-invalid-input",
+   "attestation": "@test-fixtures/turin-with-chain.scale",
+   "now": 1797292800,
+   "http": {},
+   "expect": {
+    "ok": false,
+    "code": "input.invalid",
+    "retryable": false,
+    "requests": {
+     "crl": 0,
+     "vcek": 0,
+     "chain": 0
+    }
+   },
+   "kds_url": "https://kds.example/?x=1"
+  },
+  {
+   "id": "custom-kds-url-with-trailing-slashes",
+   "attestation": "@test-fixtures/turin-with-chain.scale",
+   "now": 1797292800,
+   "http": {
+    "crl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin.crl"
+     }
+    ]
+   },
+   "expect": {
+    "ok": true,
+    "requests": {
+     "crl": 1,
+     "vcek": 0,
+     "chain": 0
+    },
+    "report_data": "6174746573742d746573742d666978747572652d3230323600000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "measurement": "485e19d7c60144977ec0a6f1a057cec0a78b2bc9b3797c4d15bb8c5a0f94062b7d2ca4f93d107f118a0d5a614390a849",
+    "host_data": "10649b42a94d1d258da3b2f0ca23e1860023ed7fe3faf72fa76946d9624e300a"
+   },
+   "kds_url": "https://kds.example/mirror//"
+  }
+ ]
+}

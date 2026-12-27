@@ -13,13 +13,22 @@ import SwiftUI
 
 struct WhereSheetView: View {
     @Environment(ProviderStore.self) var providerStore
-    @Environment(\.dismiss) var dismiss
+    @Environment(\.dismiss) var dismissPresentation
+    /// The inspector's close (ChatView owns its flag); nil: the sheet's own dismiss.
+    var onClose: (() -> Void)?
+    /// Every way out of the picker; never call `dismissPresentation` directly, or the inspector stays open.
+    func dismiss() {
+        if let onClose { onClose() } else { dismissPresentation() }
+    }
     /// Secondary text is `theme.color(\.ink2)`, never `.secondary`: a plain button's label collapses the hierarchy and
     /// `.secondary` becomes the ink at half strength (3.0:1 in light).
     @Environment(\.theme) var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// When true, scroll emphasis is on Get (add / browse) — e.g. no-provider deep link.
     var openToGet: Bool = false
+    /// The phone's sheet, or the trailing inspector at regular width: the X follows it.
+    let presentedAs: WherePresentation
 
     @State var filter: WhereLocality?
     /// The "show only" row's filters (docs/IMAGES.md §4e). Off on every open but the can't-see ones.
@@ -92,6 +101,8 @@ struct WhereSheetView: View {
     @Environment(\.dynamicTypeSize) private var sheetTypeSize
     /// Preset whose key the user is about to enter — the add sheet opens on it.
     @State var addingPreset: Provider?
+    /// A setup with no model whose address and key are open: the page settings' own row opens.
+    @State var editingSetup: Provider?
     /// Provider ids as they were before an add sheet opened, so the one that came
     /// back can be identified without the sheet having to report it.
     @State var idsBeforeAdd: Set<UUID> = []
@@ -101,6 +112,8 @@ struct WhereSheetView: View {
         var id: String { rawValue }
     }
     @State var firstRunPush: FirstRunPush?
+    /// The sheet's height, once the user dragged it or a form grew it; nil is the opening height.
+    @State private var detent: PresentationDetent?
     /// Row to scroll to — the setup that was just added.
     @State var scrollTarget: String?
     enum AddTarget: String, Identifiable {
@@ -149,6 +162,8 @@ struct WhereSheetView: View {
         openToGet: Bool = false,
         startingAt filter: WhereLocality? = nil,
         showingOnly: ModelBrowserQuery.Filter = [],
+        /// Opens on this setup's own list: it has no model yet.
+        browsing: Provider? = nil,
         pathObserver: NetworkPathObserver = .shared,
         downloader: LocalModelDownloader = .shared,
         // Defaulted to a shared instance rather than a fresh one: the init is
@@ -156,9 +171,13 @@ struct WhereSheetView: View {
         homeProbe: HomeServerProbe = .shared,
         residency: LocalEngineResidency = .shared,
         isInstalled: @escaping (LocalModel) -> Bool = LocalModelStorage.isInstalled,
-        hasKey: ((Provider) -> Bool)? = nil
+        hasKey: ((Provider) -> Bool)? = nil,
+        presentedAs: WherePresentation = .sheet,
+        onClose: (() -> Void)? = nil
     ) {
         self.openToGet = openToGet
+        self.presentedAs = presentedAs
+        self.onClose = onClose
         self.pathObserver = pathObserver
         self.downloader = downloader
         self.homeProbe = homeProbe
@@ -167,6 +186,7 @@ struct WhereSheetView: View {
         self.keyOverride = hasKey
         _filter = State(initialValue: filter)
         _showOnly = State(initialValue: showingOnly)
+        _browseTarget = State(initialValue: browsing.map { BrowseTarget(provider: $0, filters: []) })
     }
 
     var body: some View {
@@ -206,151 +226,165 @@ struct WhereSheetView: View {
     }
     #endif
 
-    private var sheet: some View {
-        NavigationStack {
-            ScrollViewReader { scroller in
-            List {
-                if !pathObserver.isSatisfied {
-                    airplaneBanner
-                }
-                mergeNoticeBanner
-                if showsFirstRun {
-                    firstRunSections
+    /// The first page, with all that is its own: in the panel a page over it takes it down (PanelPages).
+    private var list: some View {
+        List {
+            if !pathObserver.isSatisfied {
+                airplaneBanner.paneRows()
+            }
+            mergeNoticeBanner.paneRows()
+            if showsFirstRun {
+                firstRunSections.paneRows()
+            } else {
+                localityPicker
+                #if os(iOS)
+                    // The show-only row belongs to the tabs (mock: 6 pt under them).
+                    .listSectionSpacing(.custom(4))
+                #endif
+                showOnlySection
+                readySection.paneRows()
+                if pathObserver.isSatisfied {
+                    recentsSection.paneRows()
+                    WhereGetSection(
+                        policy: getPolicy,
+                        openToGet: openToGet,
+                        downloader: downloader,
+                        path: pathObserver,
+                        hasKey: hasKey,
+                        sectionHeader: sectionHeader,
+                        idsBeforeAdd: $idsBeforeAdd,
+                        addTarget: $addTarget,
+                        addingPreset: $addingPreset,
+                        pullingOnProvider: $pullingOnProvider,
+                        detailTarget: $detailTarget,
+                        openBrowse: { openBrowse($0, filters: $1) },
+                        startAndSelect: startAndSelect
+                    )
+                    .paneRows()
                 } else {
-                    localityPicker
-                    #if os(iOS)
-                        // The show-only row belongs to the tabs (mock: 6 pt under them).
-                        .listSectionSpacing(.custom(4))
-                    #endif
-                    showOnlySection
-                    readySection
-                    if pathObserver.isSatisfied {
-                        recentsSection
-                        WhereGetSection(
-                            policy: getPolicy,
-                            openToGet: openToGet,
-                            downloader: downloader,
-                            path: pathObserver,
-                            hasKey: hasKey,
-                            sectionHeader: sectionHeader,
-                            idsBeforeAdd: $idsBeforeAdd,
-                            addTarget: $addTarget,
-                            addingPreset: $addingPreset,
-                            pullingOnProvider: $pullingOnProvider,
-                            detailTarget: $detailTarget,
-                            openBrowse: { openBrowse($0, filters: $1) },
-                            startAndSelect: startAndSelect
-                        )
-                    } else {
-                        offlineGetSection
-                    }
+                    offlineGetSection.paneRows()
                 }
             }
-            .groupedListStyle()
-            .themePage()
+        }
+        .groupedListStyle()
+        .themePage()
+        #if os(iOS)
+        .safeAreaInset(edge: .bottom, spacing: 0) { reasoningBar }
+        #endif
+        // The list adds ~35pt above its first section, which under a nav bar
+        // put the segmented control most of an inch below the title with
+        // nothing in between. The picker is the sheet's primary control —
+        // it belongs against the title, not adrift below it.
+        .contentMargins(.top, 0, for: .scrollContent)
+        // Same chrome as the settings sheet: an inline navigation title and
+        // a plain tinted ✕ on the leading side.
+        //
+        // This sheet had a hand-drawn header for a while — the design draws
+        // one, and a nav bar on an iOS 26 sheet renders glass that looked
+        // like a grey slab. But teemoon already has a sheet convention, and
+        // matching the design against the app's own settings sheet is the
+        // wrong trade: two sheets in one app that dismiss differently is a
+        // worse inconsistency than either header is a win.
+        // macOS's popover carries neither: its ✕ was hoisted into the window's toolbar beside the chat title.
+        #if !os(macOS)
+        .systemBar { page in
+            page
+                .themeNavigationTitle("where", place: .page)
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    // The inspector's close is InspectorHeader; a toolbar item there lands in the chat's bar.
+                    if presentedAs.closeInToolbar {
+                        ToolbarItem(placement: .barLeading) {
+                            Button { dismiss() } label: {
+                                Image(systemName: presentedAs.closeGlyph)
+                            }
+                            .accessibilityLabel("close")
+                            .sheetControl()
+                        }
+                    }
+                }
+        }
+        #endif
+        .modifier(InspectorHeaderBar(pane: .whereList, applies: presentedAs == .inspector, onClose: dismiss))
+        .task {
+            // Persisted facts FIRST, so a machine that answered before is named
+            // and listed on the first frame instead of after the network agrees
+            // — and stays that way if this refresh fails.
+            homeProbe.seed(from: providerStore)
+            // Names the server, lists its models, and finds which are warm.
+            // The home probe waits on a LAN box that may be asleep; the
+            // catalogue counts should not queue behind it.
+            async let home: Void = homeProbe.refresh(providerStore.providers) { provider in
+                providerStore.credential(for: provider)
+            }
+            async let catalogues: Void = LiveCatalogStore.shared.refreshAll(
+                providerStore.providers, maxAge: 86_400,
+                credential: { providerStore.browseCredential(for: $0) })
+            _ = await (home, catalogues)
+            syncHomeEquipped()
+            await HomeCapabilityRefresh.shared.refresh(providerStore.providers,
+                                                       kind: { homeProbe.info(for: $0)?.kind ?? providerStore.storedKind(of: $0) },
+                                                       adopt: { providerStore.adoptCapabilities(from: $0, forServer: $1) })
+        }
+        .onAppear {
+            // NO cloud override.
+            //
+            // This used to force `filter = .cloud` when arriving from the
+            // send-blocked alert with nothing configured, "to prefer showing
+            // cloud get path when empty". Two things were wrong with it.
+            //
+            // The alert's own text names the phone FIRST — "download a model
+            // to this phone, connect a computer, or add a cloud key" — and
+            // then its button dropped the user on a screen showing "no cloud
+            // keys" and a list of vendors wanting API keys, with the free
+            // on-device option hidden behind a tab. The recommendation and
+            // the destination disagreed.
+            //
+            // And it silently bypassed first run: `showsFirstRun` requires
+            // `filter == nil`, so the one entry point where the user has
+            // demonstrated intent got the old seven-row `get` list instead
+            // of "start here". Verified by capture, not by reading.
+            //
+            // `openToGet` still scrolls to `get` for someone who already has
+            // setups; it just no longer picks a tier on their behalf.
+        }
+    }
+
+    private func pages(over list: some View) -> some View {
+        list
             #if os(iOS)
-            .safeAreaInset(edge: .bottom, spacing: 0) { reasoningBar }
-            .navigationDestination(isPresented: $showsReasoningLevels) { reasoningLevels }
+            .pushedPage(isPresented: $showsReasoningLevels) { reasoningLevels }
             #endif
             // PUSHED, like settings → places & keys, and the same screens:
             // the computer form, or pick the provider then its key form. A
             // sheet rising over this sheet read as a different task, and two
             // rows side by side must animate the same way. On pop, adopt
             // whatever the form saved, exactly as the sheet paths do.
-            .navigationDestination(item: $firstRunPush) { push in
-                switch push {
-                case .computer:
-                    // No keyboard until a field is tapped, like the key form:
-                    // a keyboard on appear springs the sheet to full height.
+            // The inspector is phone-width and full height: the forms push there too.
+            .pushedPage(item: $firstRunPush) { push in
+                firstRunForm(push)
+            }
+            // Every add path is a page inside this sheet (one sheet at a time, the maintainer 2026-12-22) and reports
+            // back the same way: whatever provider appeared while it was up is the one the user just made.
+            .pushedPage(item: $addTarget) { target in
+                switch target {
+                case .selfHosted:
                     AddEditProviderView(mode: .add, startsCustom: true, customStart: .computer,
-                                        focusesEndpointOnAppear: false)
-                        .navigationBarBackButtonHidden(true)
+                                        embedInNavigationStack: false, focusesEndpointOnAppear: false,
+                                        browseFilters: showOnly)
                 case .cloudKey:
-                    CloudKeyProviderPickerView()
+                    // The same screen as "start here" and settings open.
+                    CloudKeyProviderPickerView(browseFilters: showOnly)
                 }
-            }
-            .onChange(of: firstRunPush) { _, push in
-                if push == nil { adoptNewlyAdded() }
-            }
-            // A setup SAVED from a first-run push ends the sheet, not just
-            // the push. The user came here to start chatting; the composer
-            // with the chip naming their new model is that. Popping to the
-            // picker asked them to pick again, and popping to the sheet
-            // showed a list of one. Cancel still pops, since nothing changed.
-            .onChange(of: providerStore.providers.count) { old, new in
-                guard firstRunPush != nil, new > old else { return }
-                adoptNewlyAdded()
-                dismiss()
-            }
-            // The list adds ~35pt above its first section, which under a nav bar
-            // put the segmented control most of an inch below the title with
-            // nothing in between. The picker is the sheet's primary control —
-            // it belongs against the title, not adrift below it.
-            .contentMargins(.top, 0, for: .scrollContent)
-            // Same chrome as the settings sheet: an inline navigation title and
-            // a plain tinted ✕ on the leading side.
-            //
-            // This sheet had a hand-drawn header for a while — the design draws
-            // one, and a nav bar on an iOS 26 sheet renders glass that looked
-            // like a grey slab. But teemoon already has a sheet convention, and
-            // matching the design against the app's own settings sheet is the
-            // wrong trade: two sheets in one app that dismiss differently is a
-            // worse inconsistency than either header is a win.
-            // A POPOVER CARRIES NO TITLE AND NO CLOSE BUTTON.
-            //
-            // Both exist because this was a modal. A modal has to say what it is
-            // and offer a way out. A popover does neither: it is anchored to the
-            // control that opened it, so it is self-evidently about that
-            // control, and it dismisses by clicking anywhere else.
-            //
-            // Left in place, they did visible damage. The title reserved a
-            // navigation bar's worth of height — about 150pt of empty space
-            // above the filter in a 460pt popover — and the ✕ was hoisted out of
-            // the popover entirely and drawn in the WINDOW's toolbar, next to
-            // the chat title, where it looked like a control for closing the
-            // conversation.
-            #if !os(macOS)
-            .themeNavigationTitle("where", place: .page)
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .barLeading) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .accessibilityLabel("close")
-                    .sheetControl()
-                }
-            }
-            #endif
-            // Both add paths report back the same way: whatever provider appeared
-            // while the sheet was up is the one the user just made, and it is why
-            // they opened it.
-            .sheet(item: $addTarget, onDismiss: adoptNewlyAdded) { target in
-                // BOTH paths skip the cloud preset grid, for the same reason.
-                //
-                // "connect a computer" wants an address; the grid's four options
-                // are all things that row isn't. And every preset already has its
-                // OWN row in `get` — "browse near.ai · add key" — which opens the
-                // sheet on that preset via `initialPreset`. So the generic "add a
-                // cloud key" row is by elimination the one for an endpoint teemoon
-                // ships no preset for, and defaulting it to near.ai answered a
-                // question the user had already answered by not tapping near.ai's
-                // own row.
-                AddEditProviderView(
-                    mode: .add,
-                    startsCustom: true,
-                    customStart: target == .selfHosted ? .computer : .cloudKey,
-                    browseFilters: showOnly
-                )
             }
             // Looking at models PUSHES inside this sheet (§4e, the maintainer 2026-11-11); only forms that add or change a
             // setup are sheets.
-            .navigationDestination(item: $browseTarget) { target in
+            .pushedPage(item: $browseTarget) { target in
                 browseSheet(for: target.provider, filters: target.filters)
             }
-            .navigationDestination(item: $detailTarget) { target in
+            .pushedPage(item: $detailTarget) { target in
                     ModelDetailView(
                         model: target.model,
                         // The entry says what it knows; this view does not
@@ -367,7 +401,7 @@ struct WhereSheetView: View {
                         reasoning: ReasoningLevel.Setup(target.provider, model: target.model.id, store: providerStore)
                     )
             }
-            .navigationDestination(item: $pullingOnProvider) { provider in
+            .pushedPage(item: $pullingOnProvider) { provider in
                 if let base = provider.openAIBaseURL {
                     OllamaModelDownloadView(
                         baseURL: base,
@@ -400,8 +434,42 @@ struct WhereSheetView: View {
                     )
                 }
             }
-            .sheet(item: $addingPreset, onDismiss: adoptNewlyAdded) { preset in
-                AddEditProviderView(mode: .add, initialPreset: preset, browseFilters: showOnly)
+            .pushedPage(item: $addingPreset) { preset in
+                AddEditProviderView(mode: .add, initialPreset: preset, embedInNavigationStack: false,
+                                    browseFilters: showOnly)
+            }
+            .pushedPage(item: $editingSetup) { provider in
+                AddEditProviderView(scope: .serverAndKey, mode: .edit(provider), embedInNavigationStack: false)
+            }
+    }
+
+    private var sheet: some View {
+        PageStack {
+            ScrollViewReader { scroller in
+            pages(over: list)
+            .onChange(of: firstRunPush) { _, push in
+                if push == nil { adoptNewlyAdded() }
+            }
+            .onChange(of: addTarget) { _, target in
+                if target == nil { adoptNewlyAdded() }
+            }
+            .onChange(of: addingPreset?.id) { _, preset in
+                if preset == nil { adoptNewlyAdded() }
+            }
+            .asksFullSheetHeight(formIsUp, id: "where")
+            // A setup SAVED from a first-run push ends the sheet, not just
+            // the push. The user came here to start chatting; the composer
+            // with the chip naming their new model is that. Popping to the
+            // picker asked them to pick again, and popping to the sheet
+            // showed a list of one. Cancel still pops, since nothing changed.
+            .onChange(of: providerStore.providers.count) { old, new in
+                guard formIsUp, new > old else { return }
+                adoptNewlyAdded()
+                // The save button's checkmark is seen before the sheet goes.
+                Task {
+                    try? await Task.sleep(for: .seconds(AddEditProviderModel.dismissAfterSaved))
+                    dismiss()
+                }
             }
             // ONE alert for the whole sheet, dispatched on an enum.
             //
@@ -446,54 +514,12 @@ struct WhereSheetView: View {
                 }
             }
             .cellularDownloadPrompt($cellularRequest) { model, network in startAndSelect(model, network: network) }
-            .task {
-                // Persisted facts FIRST, so a machine that answered before is named
-                // and listed on the first frame instead of after the network agrees
-                // — and stays that way if this refresh fails.
-                homeProbe.seed(from: providerStore)
-                // Names the server, lists its models, and finds which are warm.
-                // The home probe waits on a LAN box that may be asleep; the
-                // catalogue counts should not queue behind it.
-                async let home: Void = homeProbe.refresh(providerStore.providers) { provider in
-                    providerStore.credential(for: provider)
-                }
-                async let catalogues: Void = LiveCatalogStore.shared.refreshAll(
-                    providerStore.providers, maxAge: 86_400,
-                    credential: { providerStore.browseCredential(for: $0) })
-                _ = await (home, catalogues)
-                syncHomeEquipped()
-                await HomeCapabilityRefresh.shared.refresh(providerStore.providers,
-                                                           kind: { homeProbe.info(for: $0)?.kind ?? providerStore.storedKind(of: $0) },
-                                                           adopt: { providerStore.adoptCapabilities(from: $0, forServer: $1) })
-            }
-            .onAppear {
-                // NO cloud override.
-                //
-                // This used to force `filter = .cloud` when arriving from the
-                // send-blocked alert with nothing configured, "to prefer showing
-                // cloud get path when empty". Two things were wrong with it.
-                //
-                // The alert's own text names the phone FIRST — "download a model
-                // to this phone, connect a computer, or add a cloud key" — and
-                // then its button dropped the user on a screen showing "no cloud
-                // keys" and a list of vendors wanting API keys, with the free
-                // on-device option hidden behind a tab. The recommendation and
-                // the destination disagreed.
-                //
-                // And it silently bypassed first run: `showsFirstRun` requires
-                // `filter == nil`, so the one entry point where the user has
-                // demonstrated intent got the old seven-row `get` list instead
-                // of "start here". Verified by capture, not by reading.
-                //
-                // `openToGet` still scrolls to `get` for someone who already has
-                // setups; it just no longer picks a tier on their behalf.
-            }
             .onChange(of: scrollTarget) { _, target in
                 guard let target else { return }
                 // Animated, so the movement itself shows that the list changed
                 // and where the new row landed. Cleared after, or returning to
                 // the sheet later would jump to a row for no reason.
-                withAnimation { scroller.scrollTo(target, anchor: .center) }
+                withAnimation(Motion.scroll(reduceMotion: reduceMotion)) { scroller.scrollTo(target, anchor: .center) }
                 scrollTarget = nil
             }
             }
@@ -555,26 +581,46 @@ struct WhereSheetView: View {
         .frame(width: 380, height: 545)
         #else
         // At accessibility sizes and on short phones the half detent left about one model row (the maintainer 2026-11-13).
-        .presentationDetents(ReasoningLevel.whereOpensLarge(accessibilitySize: sheetTypeSize.isAccessibilitySize,
-                                                            screenHeight: Self.screenHeight) ? [.large]
-                             : showsFirstRun ? [.fraction(0.76), .large]
-                             : [.height(ReasoningLevel.whereMiddleHeight(screenHeight: Self.screenHeight)), .large])
+        .presentationDetents(Set(detents), selection: detentSelection)
+        .growsForSheetForms(detentSelection)
         .presentationDragIndicator(.visible)
         #endif
-        // OPAQUE, not the default material.
-        //
-        // A sheet's default background is translucent, so whatever sits behind
-        // it blurs through — and what sits directly behind this one is the
-        // Where chip, 44pt of saturated accent. It rendered as an orange smear
-        // across `other places`, which reads as a rendering fault rather than
-        // depth. The same thing happened in light mode when the chip was filled
-        // with `.primary`: a black smudge in the same spot.
-        //
-        // `systemBackground` rather than `systemGroupedBackground`: the list is
-        // `.insetGrouped`, so its rows are `secondarySystemGroupedBackground`
-        // (#1c1c1e) and need a darker plate behind them to read as raised.
-        .presentationBackground(PlatformColors.background)
+        // Opaque, and the pages' own ground: the default material lets the where chip behind it blur through, and any
+        // other colour shows as a block below a form's page while the sheet grows for it.
+        .themeSheetGround()
     }
+
+    @ViewBuilder
+    private func firstRunForm(_ push: FirstRunPush) -> some View {
+        switch push {
+        case .computer:
+            // No keyboard until a field is tapped, like the key form:
+            // a keyboard on appear springs the sheet to full height.
+            AddEditProviderView(mode: .add, startsCustom: true, customStart: .computer,
+                                embedInNavigationStack: false, focusesEndpointOnAppear: false)
+        case .cloudKey:
+            CloudKeyProviderPickerView()
+        }
+    }
+
+    /// A setup form is a page in this sheet now: the sheet is at full height while it is.
+    var formIsUp: Bool { firstRunPush != nil || addTarget != nil || addingPreset != nil || editingSetup != nil }
+
+    #if !os(macOS)
+    /// The opening height first.
+    private var detents: [PresentationDetent] {
+        ReasoningLevel.whereOpensLarge(accessibilitySize: sheetTypeSize.isAccessibilitySize,
+                                       screenHeight: Self.screenHeight) ? [.large]
+            : showsFirstRun ? [.fraction(0.76), .large]
+            : [.height(ReasoningLevel.whereMiddleHeight(screenHeight: Self.screenHeight)), .large]
+    }
+
+    /// The height the user or a form chose, while it is still one of `detents`; else the opening height.
+    private var detentSelection: Binding<PresentationDetent> {
+        Binding(get: { detent.flatMap { detents.contains($0) ? $0 : nil } ?? detents[0] },
+                set: { detent = $0 })
+    }
+    #endif
 
     /// The design's row box: 11pt vertical, 14pt horizontal.
     ///
@@ -642,16 +688,15 @@ struct WhereSheetView: View {
     /// provider from here is not bookkeeping: it is the last step of choosing
     /// one, so it finishes the choice.
     func adoptNewlyAdded() {
-        guard let added = providerStore.providers.first(where: { !idsBeforeAdd.contains($0.id) })
-        else { return }
-        idsBeforeAdd = []
+        guard let added = providerStore.selectAdded(since: idsBeforeAdd) else { return }
+        // Not empty: the page that saved closes a moment later and asks again, and every setup would then read as new.
+        idsBeforeAdd = Set(providerStore.providers.map(\.id))
 
         // A filter that excludes the new row would scroll to something that
         // isn't rendered, so widen to the tier it belongs to.
         let locality = WhereLocality.of(added)
         if let filter, filter != locality { self.filter = locality }
 
-        providerStore.activate(modelID: added.model, on: added)
         scrollTarget = Equipped(provider: added, modelID: added.model).id
     }
 
@@ -766,21 +811,7 @@ struct WhereSheetView: View {
     /// renders its own bar with no further wiring.
     func equipArriving(_ ref: String, on provider: Provider) {
         let updated = provider.equipping(ref)
-        // MATERIALISE THE RECORD IF THERE ISN'T ONE.
-        //
-        // `updateProvider` only ever updates — it has no insert branch, so a
-        // selection made against a keyed preset with no `servers` row would be
-        // dropped on the floor and `currentProviderID` left pointing at an id
-        // that does not exist. `addProvider` folds by endpoint, so it cannot
-        // produce a second record for a server already configured.
-        let equippedID: UUID
-        if providerStore.providers.contains(where: { $0.id == updated.id }) {
-            providerStore.updateProvider(updated)
-            equippedID = updated.id
-        } else {
-            equippedID = providerStore.addProvider(updated)
-        }
-        providerStore.currentProviderID = equippedID.uuidString
+        providerStore.saveAndSelect(updated)
     }
 
     /// Deletes the model on the machine, then re-probes.

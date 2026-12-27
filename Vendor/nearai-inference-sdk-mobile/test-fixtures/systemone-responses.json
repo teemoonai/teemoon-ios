@@ -1,0 +1,540 @@
+{
+  "valid": [
+    {
+      "id": null,
+      "model": "vendor/model",
+      "answers": {
+        "__proto__": {
+          "type": "noul",
+          "noul": 0.8,
+          "future": {
+            "ok": true
+          }
+        },
+        "choice": {
+          "type": "choice",
+          "choice": "",
+          "confidence": 0.7,
+          "probabilities": {
+            "constructor": 0.7,
+            "toString": 0.3
+          }
+        },
+        "score": {
+          "type": "score",
+          "score": 2.5,
+          "confidence": 1,
+          "probabilities": {
+            "2.5": 1
+          },
+          "legend": {
+            "1": "low",
+            "2": {
+              "text": "high"
+            },
+            "3": [
+              "yes"
+            ]
+          }
+        },
+        "region": {
+          "type": "box",
+          "box": {
+            "top": 0.31,
+            "bottom": 0.69,
+            "left": 0.25,
+            "right": 0.75,
+            "future": true
+          },
+          "confidence": 0.82,
+          "future": true
+        }
+      },
+      "usage": {
+        "input_tokens": null,
+        "output_tokens": 0,
+        "extra_tokens": 1
+      },
+      "future": {
+        "preserved": true
+      }
+    },
+    {
+      "id": "body-id",
+      "model": "vendor/model",
+      "answers": {
+        "__proto__": {
+          "type": "noul",
+          "noul": 0.8,
+          "future": {
+            "ok": true
+          }
+        },
+        "choice": {
+          "type": "choice",
+          "choice": "",
+          "confidence": 0.7,
+          "probabilities": {
+            "constructor": 0.7,
+            "toString": 0.3
+          }
+        },
+        "score": {
+          "type": "score",
+          "score": 2.5,
+          "confidence": 1,
+          "probabilities": {
+            "2.5": 1
+          },
+          "legend": {
+            "1": "low",
+            "2": {
+              "text": "high"
+            },
+            "3": [
+              "yes"
+            ]
+          }
+        },
+        "region": {
+          "type": "box",
+          "box": {
+            "top": 2,
+            "bottom": -1,
+            "left": 4,
+            "right": 3,
+            "future": true
+          },
+          "confidence": null,
+          "future": true
+        },
+        "unscored_region": {
+          "type": "box",
+          "box": {
+            "top": 0.31,
+            "bottom": 0.69,
+            "left": 0.25,
+            "right": 0.75,
+            "future": true
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2,
+        "extra_tokens": 1
+      },
+      "future": {
+        "preserved": true
+      }
+    }
+  ],
+  "invalid": {
+    "empty model": {
+      "model": "",
+      "answers": {},
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "null answers": {
+      "model": "vendor/model",
+      "answers": null,
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "noul above one": {
+      "model": "vendor/model",
+      "answers": {
+        "__proto__": {
+          "type": "noul",
+          "noul": 1.2
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "null noul": {
+      "model": "vendor/model",
+      "answers": {
+        "__proto__": {
+          "type": "noul",
+          "noul": null
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "unknown answer type": {
+      "model": "vendor/model",
+      "answers": {
+        "__proto__": {
+          "type": "future",
+          "noul": 0.8
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "negative confidence": {
+      "model": "vendor/model",
+      "answers": {
+        "choice": {
+          "type": "choice",
+          "choice": "",
+          "confidence": -0.1,
+          "probabilities": {
+            "constructor": 0.7,
+            "toString": 0.3
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "null probability": {
+      "model": "vendor/model",
+      "answers": {
+        "choice": {
+          "type": "choice",
+          "choice": "",
+          "confidence": 0.7,
+          "probabilities": {
+            "constructor": null,
+            "toString": 0.3
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "numeric choice": {
+      "model": "vendor/model",
+      "answers": {
+        "choice": {
+          "type": "choice",
+          "choice": 7,
+          "confidence": 0.7,
+          "probabilities": {
+            "constructor": 0.7,
+            "toString": 0.3
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "null score": {
+      "model": "vendor/model",
+      "answers": {
+        "score": {
+          "type": "score",
+          "score": null,
+          "confidence": 1,
+          "probabilities": {
+            "2.5": 1
+          },
+          "legend": {
+            "1": "low"
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "boolean legend": {
+      "model": "vendor/model",
+      "answers": {
+        "score": {
+          "type": "score",
+          "score": 2.5,
+          "confidence": 1,
+          "probabilities": {
+            "2.5": 1
+          },
+          "legend": {
+            "1": false
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "negative input tokens": {
+      "model": "vendor/model",
+      "answers": {},
+      "usage": {
+        "input_tokens": -1,
+        "output_tokens": 2
+      }
+    },
+    "fractional output tokens": {
+      "model": "vendor/model",
+      "answers": {},
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 1.5
+      }
+    },
+    "numeric body id": {
+      "model": "vendor/model",
+      "answers": {},
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      },
+      "id": 17
+    },
+    "null usage": {
+      "model": "vendor/model",
+      "answers": {},
+      "usage": null
+    },
+    "missing model": {
+      "answers": {},
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "missing answers": {
+      "model": "vendor/model",
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "missing usage": {
+      "model": "vendor/model",
+      "answers": {}
+    },
+    "missing input tokens": {
+      "model": "vendor/model",
+      "answers": {},
+      "usage": {
+        "output_tokens": 2
+      }
+    },
+    "missing probabilities": {
+      "model": "vendor/model",
+      "answers": {
+        "choice": {
+          "type": "choice",
+          "choice": "",
+          "confidence": 0.7
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "missing legend": {
+      "model": "vendor/model",
+      "answers": {
+        "score": {
+          "type": "score",
+          "score": 2.5,
+          "confidence": 1,
+          "probabilities": {
+            "2.5": 1
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "missing noul": {
+      "model": "vendor/model",
+      "answers": {
+        "__proto__": {
+          "type": "noul"
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "missing box": {
+      "model": "vendor/model",
+      "answers": {
+        "region": {
+          "type": "box"
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "null box": {
+      "model": "vendor/model",
+      "answers": {
+        "region": {
+          "type": "box",
+          "box": null
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "missing box coordinate": {
+      "model": "vendor/model",
+      "answers": {
+        "region": {
+          "type": "box",
+          "box": {
+            "bottom": 0.69,
+            "left": 0.25,
+            "right": 0.75,
+            "future": true
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "null box coordinate": {
+      "model": "vendor/model",
+      "answers": {
+        "region": {
+          "type": "box",
+          "box": {
+            "top": null,
+            "bottom": 0.69,
+            "left": 0.25,
+            "right": 0.75,
+            "future": true
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "string box coordinate": {
+      "model": "vendor/model",
+      "answers": {
+        "region": {
+          "type": "box",
+          "box": {
+            "top": "0.31",
+            "bottom": 0.69,
+            "left": 0.25,
+            "right": 0.75,
+            "future": true
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "boolean box coordinate": {
+      "model": "vendor/model",
+      "answers": {
+        "region": {
+          "type": "box",
+          "box": {
+            "top": true,
+            "bottom": 0.69,
+            "left": 0.25,
+            "right": 0.75,
+            "future": true
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "overflow box coordinate": {
+      "model": "vendor/model",
+      "answers": {
+        "region": {
+          "type": "box",
+          "box": {
+            "top": 1e400,
+            "bottom": 0.69,
+            "left": 0.25,
+            "right": 0.75,
+            "future": true
+          }
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "invalid box confidence": {
+      "model": "vendor/model",
+      "answers": {
+        "region": {
+          "type": "box",
+          "box": {
+            "top": 0.31,
+            "bottom": 0.69,
+            "left": 0.25,
+            "right": 0.75,
+            "future": true
+          },
+          "confidence": "0.82"
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    },
+    "overflow box confidence": {
+      "model": "vendor/model",
+      "answers": {
+        "region": {
+          "type": "box",
+          "box": {
+            "top": 0.31,
+            "bottom": 0.69,
+            "left": 0.25,
+            "right": 0.75,
+            "future": true
+          },
+          "confidence": 1e400
+        }
+      },
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 2
+      }
+    }
+  }
+}

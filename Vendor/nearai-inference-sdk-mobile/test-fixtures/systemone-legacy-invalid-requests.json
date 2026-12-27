@@ -1,0 +1,12 @@
+[
+  {"name": "e2ee", "e2ee": true, "fields": {"model": "vendor/model"}},
+  {"name": "ohttp", "ohttp": true, "fields": {"model": "vendor/model"}},
+  {"name": "stream_true", "fields": {"model": "vendor/model", "stream": true}},
+  {"name": "stream_false", "fields": {"model": "vendor/model", "stream": false}},
+  {"name": "missing_model", "fields": {}},
+  {"name": "empty_model", "fields": {"model": ""}},
+  {"name": "null_model", "fields": {"model": null}},
+  {"name": "numeric_model", "fields": {"model": 1}},
+  {"name": "dot_model", "fields": {"model": "."}},
+  {"name": "parent_model", "fields": {"model": ".."}}
+]

@@ -134,6 +134,7 @@ extension ModelBrowserListing {
          selectedID: String = "",
          allowsCustomID: Bool = false,
          carried: ModelBrowserQuery.Filter = [],
+         title: String? = nil,
          tier: @escaping (String) -> NearAIModelCatalog.Confidentiality? = {
              NearAIModelCatalog.confidentiality(forID: $0)
          }) {
@@ -174,8 +175,9 @@ extension ModelBrowserListing {
         } else {
             var vendors: [String] = []
             for model in ordered where !vendors.contains(model.vendor) { vendors.append(model.vendor) }
+            let said = ModelListTitle.isSaidByTheTitle(vendors: Array(Set(models.map(\.vendor))), title: title)
             sections = vendors.map { vendor in
-                Section(id: vendor, header: vendor.lowercased(),
+                Section(id: vendor, header: said ? nil : vendor.lowercased(),
                         rows: ordered.filter { $0.vendor == vendor }.map { row($0, showsTier: false) })
             }
         }

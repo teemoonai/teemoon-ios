@@ -27,8 +27,7 @@ struct VerificationRunView: View {
     @State private var glossaryTerm: GlossaryEntry?
     @State private var scriptCopied = false
     @State private var showFullScript = false
-    /// Set when a verification attempt has been running too long — surfaces
-    /// the retry affordance in the hero.
+    /// The screen's own wait for a first record is over. What is drawn is `session.firstCheckStuck(waited:)`.
     @State private var timedOut = false
 
     /// Built live from the session each render — so a check that resolves after
@@ -36,8 +35,9 @@ struct VerificationRunView: View {
     private var audit: (state: EverydayAuditState?, leaksExposure: String?) {
         ModelNodeAudit.state(
             groups: EnclaveGrouping(attestation: session.attestation, imageProvenance: session.imageProvenance,
-                                    modelLayerManifest: session.modelLayerManifest,
-                                    modelLayerVerification: session.modelLayerVerification).groups(),
+                                    modelLayerManifest: session.modelLayerManifest, modelLayerIsCut: session.modelLayerIsCut,
+                                    modelLayerVerification: session.modelLayerVerification,
+                                    recipeWording: session.recipeWording).groups(),
             hasAttestation: session.attestation != nil,
             trace: session.chatPathTrace,
             runningSources: session.trustScope?.running.map(\.service.source) ?? [],
@@ -50,16 +50,18 @@ struct VerificationRunView: View {
 
     private var summary: AttestationSummary {
         AttestationSummary(
-            attestation: session.attestation, state: session.attestationState, timedOut: timedOut,
+            attestation: session.attestation, state: session.attestationState, timedOut: session.firstCheckStuck(waited: timedOut),
             provider: providerStore.activeProvider,
             lastRequestUsedE2EE: session.lastRequestUsedE2EE, lastE2EEFailReason: session.lastE2EEFailReason,
             verifiedResponseCount: session.verifiedResponseCount, mismatchedResponseCount: session.mismatchedResponseCount,
             gatewayTrustResponseCount: session.gatewayTrustResponseCount,
+            openChatSignatures: session.openChatSignatures,
             attestationFetchFailed: session.attestationFetchFailed, imageProvenance: session.imageProvenance,
             dcapVerification: session.dcapVerification, nrasVerification: session.gpuAttestation,
             listedTrustScopes: session.listedTrustScopes,
             tlsAttestation: session.tlsAttestation,
             modelLayerVerification: session.modelLayerVerification,
+            recipeWording: session.recipeWording,
             degradeIsHardFailure: session.degradeIsHardFailure,
             e2eeIntact: session.e2eeBindingIntact,
             provenanceInconclusive: session.provenanceInconclusive, deadlinePassed: session.deadlinePassed,
@@ -79,12 +81,14 @@ struct VerificationRunView: View {
     }
 
     private var reportText: String {
-        summary.shareText(
+        let errors = session.expertErrors(summary, groupDrawn: true)
+        return summary.shareText(
             verdictOk: verdict.isOk,
             e2eeMessageCount: session.e2eeMessageCount,
             verifiedResponseCount: session.verifiedResponseCount,
-            mismatchedResponseCount: session.mismatchedResponseCount,
-            gatewayTrustResponseCount: session.gatewayTrustResponseCount)
+            mismatchedResponseCount: session.sessionMismatchTotal,
+            gatewayTrustResponseCount: session.gatewayTrustResponseCount,
+            rows: errors.rows, gateway: errors.proof(primary: false), model: errors.proof(primary: true))
     }
 
     var body: some View {
@@ -132,10 +136,20 @@ struct VerificationRunView: View {
                 // labeled, so the consequential action isn't mistaken for a
                 // page reload (design review)
                 Button(action: rerun) {
-                    Label("re-verify", systemImage: "arrow.clockwise")
-                        .labelStyle(.titleAndIcon)
+                    Label {
+                        Text("re-verify")
+                    } icon: {
+                        if session.reverifyInFlight {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                    }
+                    .labelStyle(.titleAndIcon)
                 }
+                .disabled(session.reverifyInFlight)
                 .accessibilityLabel("re-run verification")
+                .accessibilityIdentifier("verification.reverify")
             }
         }
         .task(id: session.firstRecordWaitID) {
@@ -169,7 +183,13 @@ struct VerificationRunView: View {
                 Text(hero.subtitle)
                     .font(.subheadline).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                if summary.state == .verifying && timedOut {
+                if let status = session.reverifyStatusLine {
+                    Text(status)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("verification.status")
+                }
+                if session.firstCheckStuck(waited: timedOut) {
                     Button(action: rerun) {
                         Text("retry")
                             .font(.callout.weight(.semibold))
@@ -189,7 +209,7 @@ struct VerificationRunView: View {
 
     private func rerun() {
         timedOut = false
-        session.refreshAttestation()
+        Task { await session.reverify() }
     }
 
     private var heroColor: Color { TitleLockTint.hero(summary.headerSeverity).color }
@@ -233,9 +253,9 @@ struct VerificationRunView: View {
 
     private var trustSection: some View {
         Section {
-            trustRow("eye", "you trust that the model reads your messages in the clear **inside** the enclave — and that no one outside it (near.ai included) can.")
-            trustRow("chevron.left.forwardslash.chevron.right", "you trust that near.ai’s open-source code is benign — it’s public, so anyone can read it.")
-            trustRow("cpu", "you trust Intel’s and NVIDIA’s hardware roots and their attestation services.")
+            trustRow("eye", ResidualTrustCopy.plaintext)
+            trustRow("chevron.left.forwardslash.chevron.right", ResidualTrustCopy.code(provider: "near.ai"))
+            trustRow("cpu", ResidualTrustCopy.roots(summary.hardwareRootOwners))
         } header: {
             Text("what you still trust")
         }
@@ -508,7 +528,7 @@ struct GlossaryEntry: Identifiable, Equatable {
     /// dense wall of text at exactly their moment of anxiety).
     static let primer = GlossaryEntry(
         id: "primer", title: "how teemoon proves your privacy",
-        definition: "your messages are processed inside a **sealed region of the chip** (a TEE) whose memory the machine’s operator can’t read from outside. what the software inside does with your messages is what the published reviews check.\n\nbefore each conversation, teemoon checks **Intel- and NVIDIA-signed proofs** that the hardware is genuine, that the images its launch config names are near.ai’s published source, and that your connection is encrypted all the way into that sealed hardware.\n\nit runs the same checks near.ai documents — automatically, on your live data — and **shows you the signed values** so you can re-verify everything yourself.",
+        definition: "the model reads your messages inside a secure enclave, **a sealed part of the chip**. the machine’s operator can’t read enclave memory from outside. teemoon’s AI-assisted fable miniaudits check what the code inside does with your messages.\n\nbefore each chat, teemoon checks **proofs signed by the chip makers**. they show the hardware is genuine and that the model’s key belongs to it. teemoon also checks that the images named at launch match near.ai’s published source. then it locks your messages to the model’s key.\n\nteemoon runs near.ai’s documented checks automatically on live data, and **shows the signed values** so you can check them yourself.",
         url: "https://docs.near.ai/cloud/verification/")
 }
 
@@ -651,6 +671,12 @@ struct GlossarySheet: View {
         servedName: "zai-org/GLM-5.1-FP8",
         quant: "AWQ")
     session.verifiedResponseCount = 3
+    if let provider = store.activeProvider {
+        let chat = UUID(), reply = UUID(), place = ConfidentialSession.TurnPlace(provider)
+        session.openChat = chat
+        session.replyEnded(ReplyGeneration(1), row: reply, at: place, in: chat, rows: [reply])
+        session.signatureAnswered(.verified(.init(signingAddress: "")), for: ReplyGeneration(1), at: place, in: chat)
+    }
     return session
 }
 

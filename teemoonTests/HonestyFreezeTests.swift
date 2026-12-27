@@ -9,7 +9,7 @@
 //  direct host. The chat itself goes to near.ai's gateway (ConfidentialLanguageModel uses openAIBaseURL), and that
 //  connection is not pinned. A line that says the chat's connection ends inside the enclave overclaims.
 //  A2: the GPU row is NVIDIA's verdict; it showed the GPU node's Intel TDX text once NVIDIA passed.
-//  A3: "signed" (or "attested") action log only once (a) is bound — d5ebaccf's rule, applied everywhere.
+//  A3: "signed" (or "attested") action log only once (a) is bound — an earlier commit's rule, applied everywhere.
 //
 
 import Foundation
@@ -18,8 +18,8 @@ import Testing
 
 @Suite("Honesty freeze A (2026-11-08)")
 struct HonestyFreezeTests {
-    private static func summary(nras: NRASVerification? = nil, tls: TLSAttestation? = nil) -> AttestationSummary {
-        var record = AttestationRecord.preview
+    private static func summary(nras: NRASVerification? = nil, tls: TLSAttestation? = nil, record: AttestationRecord = .preview) -> AttestationSummary {
+        var record = record
         record.nvidiaPayload = "{}"
         return AttestationSummary(
             attestation: record, state: .ok, timedOut: false, provider: .nearAI,
@@ -45,6 +45,11 @@ struct HonestyFreezeTests {
             #expect(!card.contains(claim), "the card claims the chat connection: \(claim)")
         }
         #expect(card.contains("gateway"), "the verified card must say the chat goes through near.ai's gateway")
+        // "Pinned" only while the gateway's own attestation binds the key.
+        var record = AttestationRecord.preview
+        #expect(record.gatewayTLSBinding != .bound || Self.summary(tls: .verified, record: record).tlsRow?.detail.contains("pinned to its attested key") == true)
+        record.gatewayTLS = nil
+        #expect(Self.summary(tls: .verified, record: record).tlsRow?.detail.contains("which isn't pinned") == true)
     }
 
     /// The verification run's TLS section: same condition, in its "why" and every step it can show.
@@ -126,8 +131,9 @@ struct HonestyFreezeTests {
         for b in Self.unbound {
             session.trustScope = b.map { TrustScope(binding: $0, boot: .matches) }
             let reason = session.e2eeDegradedReason ?? ""
-            #expect(reason.contains("recipe") || reason == TrustScopeText.actionLogBanner,
-                    "precondition: the recipe or the binding names the cause")
+            let bindingBroken: Bool = { if case .mismatch? = b { true } else { false } }()
+            #expect(reason == (bindingBroken ? TrustScopeText.actionLogBanner : TrustScopeText.runningMismatchUnsignedBanner),
+                    "\(String(describing: b)): the unconfirmed line, or the binding's own when its quote contradicts the log")
             #expect(!Self.claimsSigned(reason), "\(String(describing: b)): \(reason)")
         }
     }

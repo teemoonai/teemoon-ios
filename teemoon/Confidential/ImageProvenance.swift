@@ -8,28 +8,19 @@
 //  not itself provide.
 //
 //  Input is a GitHub Artifact Attestation (a Sigstore bundle) fetched for an
-//  image digest. Verification (all against the fixture in tests):
-//    1. DSSE signature over the in-toto payload, ECDSA-P256-SHA256, under the
-//       bundle's leaf certificate's public key.
-//    2. Leaf certificate chains to the pinned Sigstore/Fulcio roots.
-//    3. The leaf's SAN identity (the GitHub workflow URI) matches a pinned
-//       near.ai repository policy — this binds the signature to near.ai's
-//       source, not merely to "some Fulcio-issued cert."
-//    4. The signed SLSA subject digest equals the running image digest.
-//    5. Rekor transparency-log inclusion: the entry's signed entry timestamp
-//       (SET) verifies under the pinned Rekor key, that key's ID matches the
-//       entry's logId, and the logged entry is bound to THIS attestation by
-//       payloadHash == SHA256(our DSSE payload). Surfaced as
-//       `transparencyLogChecked`.
-//
-//  Scope note: (5) verifies the inclusion *promise* (SET) — the standard
-//  Sigstore client check — not a Merkle inclusion *proof* against a fetched
-//  checkpoint.
+//  image digest. The SDK's Sigstore package, reached through NearAITrust's
+//  `BuildProof`, says whether the bundle holds: the signature, the certificate
+//  and its authority at the time of signing, the certificate's own log, the
+//  transparency log's entry and its proof, and the digest among what was
+//  signed. What is teemoon's own is here: whose signature counts, for which
+//  digest, and what the reader is told.
 //
 
-import CryptoKit
 import Foundation
-import Security
+import NearAITrust
+import os
+
+private let logger = Logger(subsystem: "ai.teemoon", category: "provenance")
 
 // MARK: - Policy
 
@@ -71,10 +62,8 @@ enum ImageProvenance: Sendable, Equatable {
     /// `sourceRef` (e.g. "refs/tags/v0.5.1") and `sourceCommit` come from the
     /// signed SLSA payload — attested build claims, surfaced so the user can
     /// open the exact source; the digest match remains the hard guarantee.
-    /// `transparencyLogChecked` reflects Rekor SET verification (see the file header).
     case verified(repositoryURL: String, workflowIdentity: String,
-                  sourceRef: String?, sourceCommit: String?,
-                  transparencyLogChecked: Bool)
+                  sourceRef: String?, sourceCommit: String?)
     case unverified(Reason)
 
     enum Reason: Sendable, Equatable {
@@ -82,8 +71,11 @@ enum ImageProvenance: Sendable, Equatable {
         case signatureInvalid
         case certificateChainInvalid(String)
         case identityNotTrusted(got: String)
-        /// Inside near.ai's org but not the image's own build (wrong repo, workflow or branch). Definitive, like identityNotTrusted.
+        /// Inside near.ai's org but not the image's own build (wrong repo, workflow or branch, or another repository's run of that workflow). Definitive, like identityNotTrusted.
         case identityNotThisBuild(got: String)
+        /// Not an image: the Compose file that names them isn't read, so one may be missing (`ComposeText`). No evidence
+        /// either way: couldn't check (`ManifestProvenance.isOnlyUnread`).
+        case composeFileUnread(String)
         case digestMismatch(expected: String, got: String)
         /// Definitive: the attestation was fetched and is absent/wrong (e.g.
         /// HTTP 404 — no attestation exists for this digest). Fail-closed.
@@ -119,6 +111,9 @@ enum ImageProvenance: Sendable, Equatable {
             return "signed by an identity outside near.ai\u{2019}s org"
         case .identityNotThisBuild:
             return "signed inside near.ai, but not by this image\u{2019}s build"
+        case .composeFileUnread:
+            // DRAFT (1.2.2; final wording is the maintainer's), Android's line.
+            return "written in a form teemoon doesn\u{2019}t parse, so an image could be missing from this list"
         case .digestMismatch:
             return "signed digest doesn\u{2019}t match the running image"
         case .malformedBundle:
@@ -129,280 +124,100 @@ enum ImageProvenance: Sendable, Equatable {
 
 // MARK: - Verifier
 
-struct ProvenanceVerifier {
+struct ProvenanceVerifier: Sendable {
     let policies: [BuildIdentityPolicy]
+    /// What the bundle proves of the image with a digest. Only tests put in another: one that trusts their own keys.
+    private let prove: @Sendable (Data, Data) throws(BuildProof.Refused) -> BuildProof
 
-    init(policies: [BuildIdentityPolicy] = BuildIdentityPolicy.nearAI) {
+    init(policies: [BuildIdentityPolicy] = BuildIdentityPolicy.nearAI,
+         prove: @escaping @Sendable (Data, Data) throws(BuildProof.Refused) -> BuildProof = { bundle, digest throws(BuildProof.Refused) in
+             try BuildProof(bundle: bundle, sha256Digest: digest)
+         }) {
         self.policies = policies
+        self.prove = prove
     }
 
     /// Verifies a GitHub Artifact Attestation bundle against `expectedDigest`
     /// (hex sha256, no prefix). Pure/offline — the caller fetches the bundle.
     func verify(attestationJSON: Data, expectedDigest: String) -> ImageProvenance {
-        // Parse the GitHub response envelope → the first bundle.
-        guard let response = try? JSONDecoder().decode(AttestationResponse.self, from: attestationJSON),
-              let bundle = response.attestations.first?.bundle else {
-            return .unverified(.malformedBundle("no attestation bundle"))
-        }
-        let env = bundle.dsseEnvelope
-        guard let payload = Data(base64Encoded: env.payload),
-              let signature = Data(base64Encoded: env.signatures.first?.sig ?? ""),
-              let certDER = Data(base64Encoded: bundle.verificationMaterial.certificate.rawBytes) else {
-            return .unverified(.malformedBundle("payload/signature/certificate not decodable"))
-        }
-
-        // 1. DSSE signature (ECDSA-P256-SHA256 over the PAE) under the leaf key.
-        guard let leaf = SecCertificateCreateWithData(nil, certDER as CFData),
-              let publicKey = SecCertificateCopyKey(leaf),
-              let keyData = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?,
-              let p256 = try? P256.Signing.PublicKey(x963Representation: keyData) else {
-            return .unverified(.malformedBundle("leaf certificate public key unreadable"))
-        }
-        let pae = Self.preAuthEncoding(payloadType: env.payloadType, payload: payload)
-        guard let ecdsaSig = try? P256.Signing.ECDSASignature(derRepresentation: signature),
-              p256.isValidSignature(ecdsaSig, for: pae) else {
-            return .unverified(.signatureInvalid)
-        }
-
-        // 2. Leaf chains to the pinned Sigstore roots, evaluated AS OF the
-        //    signing time. Fulcio leaf certs live ~10 minutes and are expected
-        //    to be expired at verification time, so we evaluate against the
-        //    Rekor-logged `integratedTime` rather than "now". That time is
-        //    taken from the bundle; step 5's Rekor SET verification
-        //    (transparencyLogChecked) is what makes it authoritative — chain
-        //    validity is evaluated first, against the claimed time.
-        let signingTime = bundle.verificationMaterial.tlogEntries.first
-            .flatMap { TimeInterval($0.integratedTime) }
-            .map { Date(timeIntervalSince1970: $0) }
-        if let chainError = Self.chainError(leaf: leaf, verifyDate: signingTime) {
-            return .unverified(.certificateChainInvalid(chainError))
-        }
-
-        // 3. SAN identity matches a pinned near.ai workflow.
-        guard let identity = Self.subjectAltNameURI(certDER: certDER) else {
-            return .unverified(.malformedBundle("no SAN URI in leaf certificate"))
-        }
-        guard let repositoryURL = policies.lazy
-            .compactMap({ $0.repository(forIdentity: identity) }).first else {
-            return .unverified(.identityNotTrusted(got: identity))
-        }
-
-        // 4. Signed subject digest equals the running image digest.
-        guard let statement = try? JSONDecoder().decode(InTotoStatement.self, from: payload),
-              let subjectDigest = statement.subject.first?.digest.sha256 else {
-            return .unverified(.malformedBundle("no subject digest in statement"))
-        }
-        guard subjectDigest.lowercased() == expectedDigest.lowercased() else {
-            return .unverified(.digestMismatch(expected: expectedDigest, got: subjectDigest))
-        }
-
-        // 5. Rekor transparency-log inclusion: prove the entry was publicly
-        //    logged, and that the logged entry is THIS attestation.
-        let tlogVerified = Self.transparencyLogVerified(
-            tlogEntry: bundle.verificationMaterial.tlogEntries.first,
-            dssePayload: payload)
-
-        return .verified(repositoryURL: repositoryURL,
-                         workflowIdentity: identity,
-                         sourceRef: statement.workflowRef,
-                         sourceCommit: statement.sourceCommit,
-                         transparencyLogChecked: tlogVerified)
+        guard let (bundle, json) = Self.bundle(attestationJSON) else { return .unverified(.malformedBundle("no attestation bundle")) }
+        let proof: Result<BuildProof, BuildProof.Refused>
+        do throws(BuildProof.Refused) { proof = .success(try prove(json, Self.bytes(expectedDigest))) } catch { proof = .failure(error) }
+        return judged(proof, bundle: bundle, expectedDigest: expectedDigest)
     }
 
-    // MARK: Rekor transparency log
-
-    /// Verifies the Rekor entry's signed entry timestamp (SET) under the pinned
-    /// Rekor key, and binds it to our attestation via the entry's payloadHash.
-    /// Returns true only when both hold.
-    private static func transparencyLogVerified(tlogEntry: SigstoreBundle.VerificationMaterial.TlogEntry?, dssePayload: Data) -> Bool {
-        guard let entry = tlogEntry,
-              let setSig = Data(base64Encoded: entry.inclusionPromise.signedEntryTimestamp),
-              let bodyData = Data(base64Encoded: entry.canonicalizedBody),
-              let integratedTime = Int(entry.integratedTime),
-              let logIndex = Int(entry.logIndex),
-              let keyIdData = Data(base64Encoded: entry.logId.keyId) else { return false }
-
-        // Pinned Rekor key, and its identity must match the entry's logId
-        // (keyId is SHA256 of the key's DER SubjectPublicKeyInfo).
-        guard let rekorKey = Self.rekorPublicKey(),
-              let rekorDER = Self.rekorPublicKeyDER(),
-              Data(SHA256.hash(data: rekorDER)) == keyIdData else { return false }
-
-        // Bind the logged entry to THIS attestation: its payloadHash must equal
-        // SHA256(our DSSE payload).
-        guard let body = try? JSONSerialization.jsonObject(with: bodyData) as? [String: Any],
-              let spec = body["spec"] as? [String: Any],
-              let payloadHash = spec["payloadHash"] as? [String: Any],
-              let hashValue = payloadHash["value"] as? String,
-              SHA256.hash(data: dssePayload).map({ String(format: "%02x", $0) }).joined() == hashValue.lowercased()
-        else { return false }
-
-        // Verify the SET signature over the canonical {body,integratedTime,logIndex,logID}.
-        let logIDHex = keyIdData.map { String(format: "%02x", $0) }.joined()
-        let canonical = Self.rekorSETCanonicalJSON(
-            body: entry.canonicalizedBody, integratedTime: integratedTime,
-            logIndex: logIndex, logID: logIDHex)
-        guard let ecdsaSig = try? P256.Signing.ECDSASignature(derRepresentation: setSig) else { return false }
-        return rekorKey.isValidSignature(ecdsaSig, for: canonical)
+    /// `verify` under Sigstore's current keys. `usedOlderKeys`: those at hand are known to be behind and newer ones couldn't be fetched; no failure, but told.
+    /// `usedUpdate`: they came from Sigstore, not with the app. Throws only when the caller was cancelled.
+    func check(attestationJSON: Data, expectedDigest: String, keys: SigstoreKeys?) async throws -> (outcome: ImageProvenance, usedOlderKeys: Bool, usedUpdate: Bool) {
+        guard let keys else { return (verify(attestationJSON: attestationJSON, expectedDigest: expectedDigest), false, false) }
+        guard let (bundle, json) = Self.bundle(attestationJSON) else { return (.unverified(.malformedBundle("no attestation bundle")), false, false) }
+        let checked = try await BuildProof.check(bundle: json, sha256Digest: Self.bytes(expectedDigest), keys: keys)
+        // No verdict, colour or word changes with it: newer keys just aren't asked for.
+        if checked.storeIsFailing { logger.debug("[provenance] the file of Sigstore's keys can't be read or written, so newer keys aren't asked for") }
+        return (judged(checked.result, bundle: bundle, expectedDigest: expectedDigest), checked.usedOlderKeys, checked.usedUpdate)
     }
 
-    /// Rekor's canonical SET message: JSON with lexicographically sorted keys
-    /// and no whitespace. Sorted order is body, integratedTime, logID, logIndex
-    /// ("logID" < "logIndex" since 'D' < 'n').
-    static func rekorSETCanonicalJSON(body: String, integratedTime: Int, logIndex: Int, logID: String) -> Data {
-        let json = "{\"body\":\"\(body)\",\"integratedTime\":\(integratedTime),\"logID\":\"\(logID)\",\"logIndex\":\(logIndex)}"
-        return Data(json.utf8)
+    private static func bytes(_ digest: String) -> Data { (try? Data(hexString: digest)) ?? Data() }
+
+    /// GitHub's answer: a list, of which the first is read. A name twice in it is refused, as on Android: the package gets it written anew.
+    private static func bundle(_ attestationJSON: Data) -> (bundle: [String: Any], json: Data)? {
+        guard let text = String(data: attestationJSON, encoding: .utf8), (try? StrictJSON(text)) != nil,
+              let answer = try? JSONSerialization.jsonObject(with: attestationJSON) as? [String: Any],
+              let bundle = (answer["attestations"] as? [[String: Any]])?.first?["bundle"] as? [String: Any],
+              let json = try? JSONSerialization.data(withJSONObject: bundle) else { return nil }
+        return (bundle, json)
     }
 
-    private static func rekorPublicKeyDER() -> Data? {
-        let base64 = SigstoreTrustRoot.rekorPublicKeyPEM
-            .replacingOccurrences(of: "-----BEGIN PUBLIC KEY-----", with: "")
-            .replacingOccurrences(of: "-----END PUBLIC KEY-----", with: "")
-            .replacingOccurrences(of: "\n", with: "")
-        return Data(base64Encoded: base64)
-    }
-
-    private static func rekorPublicKey() -> P256.Signing.PublicKey? {
-        guard let der = rekorPublicKeyDER() else { return nil }
-        return try? P256.Signing.PublicKey(derRepresentation: der)
-    }
-
-    // MARK: DSSE PAE (v1)
-
-    /// `DSSEv1 SP len(type) SP type SP len(payload) SP payload`, payload raw bytes.
-    static func preAuthEncoding(payloadType: String, payload: Data) -> Data {
-        var pae = Data("DSSEv1 \(payloadType.utf8.count) \(payloadType) \(payload.count) ".utf8)
-        pae.append(payload)
-        return pae
-    }
-
-    // MARK: Certificate chain
-
-    /// Returns nil when `leaf` chains to the pinned Sigstore roots, else an error string.
-    /// `verifyDate` should be the signing time (Fulcio leaves are short-lived);
-    /// nil falls back to "now", which will reject any real (expired) Fulcio leaf.
-    static func chainError(leaf: SecCertificate, verifyDate: Date?) -> String? {
-        guard let intermediate = pinnedCertificate(SigstoreTrustRoot.intermediatePEM),
-              let root = pinnedCertificate(SigstoreTrustRoot.rootPEM) else {
-            return "pinned Sigstore roots not loadable"
+    /// teemoon's own rules over what the package proved.
+    private func judged(_ result: Result<BuildProof, BuildProof.Refused>, bundle: [String: Any], expectedDigest: String) -> ImageProvenance {
+        let proof: BuildProof
+        switch result {
+        case .success(let held): proof = held
+        case .failure(let refused): return .unverified(Self.reason(refused, bundle: bundle, expectedDigest: expectedDigest))
         }
-        var trust: SecTrust?
-        let policy = SecPolicyCreateBasicX509()
-        let status = SecTrustCreateWithCertificates([leaf, intermediate] as CFArray, policy, &trust)
-        guard status == errSecSuccess, let trust else { return "trust creation failed (\(status))" }
-        SecTrustSetAnchorCertificates(trust, [root] as CFArray)
-        SecTrustSetAnchorCertificatesOnly(trust, true)
-        if let verifyDate { SecTrustSetVerifyDate(trust, verifyDate as CFDate) }
-        var error: CFError?
-        guard SecTrustEvaluateWithError(trust, &error) else {
-            return (error.map { CFErrorCopyDescription($0) as String }) ?? "chain evaluation failed"
+        guard let repositoryURL = policies.lazy.compactMap({ $0.repository(forIdentity: proof.signer) }).first else { return .unverified(.identityNotTrusted(got: proof.signer)) }
+        // Whose build it was. A reusable workflow signs under its own name for every repository that calls it, so near.ai's name on the signature says
+        // nothing of a caller outside near.ai. No repository named counts as another's.
+        guard proof.repository == repositoryURL else {
+            let ours = proof.repository.map { caller in policies.contains { $0.repository(forIdentity: caller + "/.github/workflows/") != nil } } ?? true
+            let got = proof.repository ?? proof.signer
+            return .unverified(ours ? .identityNotThisBuild(got: got) : .identityNotTrusted(got: got))
         }
-        return nil
-    }
-
-    private static func pinnedCertificate(_ pem: String) -> SecCertificate? {
-        let base64 = pem
-            .replacingOccurrences(of: "-----BEGIN CERTIFICATE-----", with: "")
-            .replacingOccurrences(of: "-----END CERTIFICATE-----", with: "")
-            .replacingOccurrences(of: "\n", with: "")
-        guard let der = Data(base64Encoded: base64) else { return nil }
-        return SecCertificateCreateWithData(nil, der as CFData)
-    }
-
-    // MARK: SAN extraction (minimal DER walk)
-
-    /// Extracts the first URI (context tag [6]) from the certificate's
-    /// SubjectAltName extension (OID 2.5.29.17). iOS lacks
-    /// `SecCertificateCopyValues`, so we walk the DER directly.
-    static func subjectAltNameURI(certDER: Data) -> String? {
-        let bytes = [UInt8](certDER)
-        // OID 2.5.29.17 = 55 1D 11.
-        let sanOID: [UInt8] = [0x06, 0x03, 0x55, 0x1D, 0x11]
-        guard let oidIdx = firstRange(of: sanOID, in: bytes) else { return nil }
-        var i = oidIdx + sanOID.count
-        // Optional BOOLEAN "critical" (01 01 FF).
-        if i < bytes.count, bytes[i] == 0x01 { i += 3 }
-        // OCTET STRING wrapper.
-        guard i < bytes.count, bytes[i] == 0x04 else { return nil }
-        i += 1
-        guard let (octetLen, afterLen) = derLength(bytes, i) else { return nil }
-        i = afterLen
-        let octetEnd = min(i + octetLen, bytes.count)
-        // Inside: SEQUENCE of GeneralNames.
-        guard i < octetEnd, bytes[i] == 0x30 else { return nil }
-        i += 1
-        guard let (_, afterSeqLen) = derLength(bytes, i) else { return nil }
-        i = afterSeqLen
-        // Scan GeneralName entries for context tag [6] (URI) = 0x86.
-        while i < octetEnd {
-            let tag = bytes[i]; i += 1
-            guard let (len, afterL) = derLength(bytes, i) else { return nil }
-            i = afterL
-            let end = min(i + len, octetEnd)
-            if tag == 0x86, let uri = String(bytes: bytes[i..<end], encoding: .utf8) {
-                return uri
-            }
-            i = end
+        // GitHub's build attestations are about one image each. The package looks for the digest among all a statement names; teemoon asks for the first.
+        let statement = InTotoStatement(proof.statement)
+        guard statement?.firstDigest?.lowercased() == expectedDigest.lowercased() else {
+            return .unverified(Self.digestReason(statement, expectedDigest))
         }
-        return nil
+        return .verified(repositoryURL: repositoryURL, workflowIdentity: proof.signer,
+                         sourceRef: statement?.workflowRef, sourceCommit: statement?.sourceCommit)
     }
 
-    /// Parses a DER length at `idx`; returns (length, indexAfterLengthBytes).
-    private static func derLength(_ bytes: [UInt8], _ idx: Int) -> (Int, Int)? {
-        guard idx < bytes.count else { return nil }
-        let first = bytes[idx]
-        if first & 0x80 == 0 { return (Int(first), idx + 1) }
-        let count = Int(first & 0x7F)
-        guard count > 0, count <= 4, idx + count < bytes.count else { return nil }
-        var len = 0
-        for j in 0..<count { len = (len << 8) | Int(bytes[idx + 1 + j]) }
-        return (len, idx + 1 + count)
-    }
-
-    private static func firstRange(of pattern: [UInt8], in bytes: [UInt8]) -> Int? {
-        guard !pattern.isEmpty, bytes.count >= pattern.count else { return nil }
-        for start in 0...(bytes.count - pattern.count) where Array(bytes[start..<start+pattern.count]) == pattern {
-            return start
+    /// What the reader is told of a refusal; of several faults, the one the package names. The verdict stands by then: nothing read here, unverified, can turn it.
+    private static func reason(_ refused: BuildProof.Refused, bundle: [String: Any], expectedDigest: String) -> ImageProvenance.Reason {
+        switch refused.kind {
+        case .malformed: return .malformedBundle(refused.code)
+        case .certificate: return .certificateChainInvalid(refused.code)
+        case .signature: return .signatureInvalid
+        case .signer: return .identityNotTrusted(got: refused.signer ?? "")
+        case .subject:
+            let payload = ((bundle["dsseEnvelope"] as? [String: Any])?["payload"] as? String).flatMap { Data(base64Encoded: $0) }
+            return digestReason(payload.flatMap(InTotoStatement.init), expectedDigest)
         }
-        return nil
+    }
+
+    private static func digestReason(_ statement: InTotoStatement?, _ expected: String) -> ImageProvenance.Reason {
+        statement?.firstDigest.map { .digestMismatch(expected: expected, got: $0) } ?? .malformedBundle("no subject digest in statement")
     }
 }
 
-// MARK: - Bundle model (GitHub attestations API → Sigstore bundle subset)
-
-private struct AttestationResponse: Decodable {
-    let attestations: [Attestation]
-    struct Attestation: Decodable { let bundle: SigstoreBundle }
-}
-
-private struct SigstoreBundle: Decodable {
-    let dsseEnvelope: DSSEEnvelope
-    let verificationMaterial: VerificationMaterial
-
-    struct DSSEEnvelope: Decodable {
-        let payload: String
-        let payloadType: String
-        let signatures: [Signature]
-        struct Signature: Decodable { let sig: String }
-    }
-    struct VerificationMaterial: Decodable {
-        let certificate: Certificate
-        let tlogEntries: [TlogEntry]
-        struct Certificate: Decodable { let rawBytes: String }
-        /// GitHub encodes `integratedTime` and `logIndex` as strings.
-        struct TlogEntry: Decodable {
-            let integratedTime: String
-            let logIndex: String
-            let logId: LogId
-            let inclusionPromise: InclusionPromise
-            let canonicalizedBody: String
-            struct LogId: Decodable { let keyId: String }
-            struct InclusionPromise: Decodable { let signedEntryTimestamp: String }
-        }
-    }
-}
+// MARK: - The signed statement
 
 private struct InTotoStatement: Decodable {
+    init?(_ json: Data) {
+        guard let read = try? JSONDecoder().decode(Self.self, from: json) else { return nil }
+        self = read
+    }
+
     let subject: [Subject]
     /// SLSA v1 provenance predicate (GitHub Artifact Attestations). Optional
     /// at every level: a payload without it still verifies — the digest match
@@ -430,6 +245,9 @@ private struct InTotoStatement: Decodable {
             }
         }
     }
+
+    /// The first subject's digest: the image the build made.
+    var firstDigest: String? { subject.first?.digest.sha256 }
 
     /// The git ref the workflow ran on (e.g. "refs/tags/v0.5.1").
     var workflowRef: String? {

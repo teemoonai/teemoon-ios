@@ -12,6 +12,7 @@
 import Foundation
 import CryptoKit
 import SwiftData
+import NearAITrust
 import Testing
 @testable import teemoon
 
@@ -77,9 +78,9 @@ struct PromptCachePrefixTests {
         #expect(schema["required"] as? [String] == ["query"])
     }
 
-    /// The sort is on the plaintext, before E2EE sealing; sealed fields go out as plain
-    /// ciphertext strings, in the same message order, whatever the sort did.
-    @Test func sealingTakesTheSortedPlaintextAndLeavesStrings() async throws {
+    /// The sort is on the plaintext, before E2EE sealing; the whole request goes out in one
+    /// envelope, whatever the sort did.
+    @Test func sealingTakesTheSortedPlaintextWhole() async throws {
         RawBodyProtocol.bodies.value = []
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [RawBodyProtocol.self]
@@ -91,18 +92,11 @@ struct PromptCachePrefixTests {
                                                     ["role": "user", "content": "my private question"]],
                                          includeTools: true, onPartialContent: { _ in })
         let plaintext = try #require(RawBodyProtocol.bodies.value.first)
-        let peer = try E2EEPeer(modelEd25519PubKey: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
-        let sealed = try #require(try E2EEStreamCodec(peer: peer).encryptedBodyIfChanged(plaintext))
-        let json = try #require(try JSONSerialization.jsonObject(with: sealed) as? [String: Any])
-        let messages = try #require(json["messages"] as? [[String: Any]])
-        #expect(messages.map { $0["role"] as? String } == ["system", "user"])
-        for m in messages {
-            let content = try #require(m["content"] as? String, "a sealed content is one ciphertext string")
-            #expect(!content.contains("private"))
-        }
-        let fn = try #require((json["tools"] as? [[String: Any]])?.first?["function"] as? [String: Any])
-        #expect(fn["parameters"] is String, "the schema is sealed whole, as a string")
-        #expect(!String(decoding: sealed, as: UTF8.self).contains("my private question"))
+        let peer = try E2EEPeer.sealing(to: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
+        let sealed = try transport.seal(plaintext, to: peer, model: provider.model, endpoint: URL(string: "https://cloud-api.near.ai/v1/chat/completions")!, headers: [:])
+        let json = try #require(try JSONSerialization.jsonObject(with: sealed.body) as? [String: Any])
+        #expect(Set(json.keys) == ["model", "stream", "encrypted_request"], "one envelope, nothing beside it")
+        #expect(!String(decoding: sealed.body, as: UTF8.self).contains("my private question"))
     }
 }
 
@@ -123,7 +117,7 @@ private final class RawBodyProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
-/// pm, 2026-10-22 (Android writes the same fixture): for each case, the sorted-key JSON of
+/// 2026-10-22 (Android writes the same fixture): for each case, the sorted-key JSON of
 /// request N's `messages`, minus its closing `]`, is a byte prefix of request N+1's.
 /// Every request goes through ChatViewModel, ConfidentialLanguageModel and HTTPTransport;
 /// only the server is a stub.
@@ -234,7 +228,7 @@ private final class RawBodyProtocol: URLProtocol {
 
     /// (1) A search turn. History keeps stored text only, so the tool round (R2) breaks at its
     /// assistant message, and the question's own request (R1) still holds: send 2 reuses what a
-    /// chat without search would. Resending tool rounds is a product change, not done (pm, 10-22).
+    /// chat without search would. Resending tool rounds is a product change, not done (review, 10-22).
     @Test func aSearchTurnsNextSendAndItsToolRounds() async throws {
         let rig = try Rig([Self.searchCall, Self.reply("ANSWER ONE"), Self.reply("ANSWER TWO")])
         defer { rig.restore() }

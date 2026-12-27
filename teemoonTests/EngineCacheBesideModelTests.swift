@@ -2,7 +2,7 @@
 //  EngineCacheBesideModelTests.swift
 //  teemoonTests
 //
-//  The maintainer's decision (2026-10-26, via pm, for the audit's disk gate): LiteRT's
+//  The maintainer's decision (2026-10-26, via review, for the audit's disk gate): LiteRT's
 //  compiled caches — the GPU's packed weights (~780 MB for E2B), its program
 //  cache, the drafter's, and the vision encoder's — sit BESIDE the model and go
 //  with it. Through 1.1.0's betas iOS passed `tmp/` as `cacheDir`: iOS could

@@ -1,0 +1,29 @@
+{
+  "routes": [
+    {"endpoint": "chat/completions", "stream": false},
+    {"endpoint": "chat/completions", "stream": true},
+    {"endpoint": "responses", "stream": false},
+    {"endpoint": "responses", "stream": true},
+    {"endpoint": "messages", "stream": false},
+    {"endpoint": "messages", "stream": true},
+    {"endpoint": "systemone", "stream": false}
+  ],
+  "send_counts": [
+    {"client": null, "request": null, "sends": 1},
+    {"client": 1, "request": null, "sends": 2},
+    {"client": 2, "request": 0, "sends": 1},
+    {"client": 0, "request": 2, "sends": 3}
+  ],
+  "http_decisions": [
+    {"status": 408, "headers": {"retry-after": "0"}, "sends": 2},
+    {"status": 409, "headers": {"retry-after": "0"}, "sends": 2},
+    {"status": 429, "headers": {"retry-after": "0"}, "sends": 2},
+    {"status": 500, "headers": {"retry-after": "0"}, "sends": 2},
+    {"status": 503, "headers": {"retry-after": "0"}, "sends": 2},
+    {"status": 403, "headers": {"retry-after": "0"}, "sends": 1},
+    {"status": 400, "headers": {"retry-after": "0", "x-should-retry": "true"}, "sends": 2},
+    {"status": 503, "headers": {"retry-after": "0", "x-should-retry": "false"}, "sends": 1},
+    {"status": 429, "headers": {"retry-after": "121"}, "sends": 1},
+    {"status": 429, "headers": {"retry-after": "121", "retry-after-ms": "0"}, "sends": 2}
+  ]
+}

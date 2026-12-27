@@ -2,11 +2,11 @@
 //  HardwareKeyClaimTests.swift
 //  teemoonTests
 //
-//  pm 2026-12-02 (pm/features/intel-pcs-tls.md, the audit's LOW and the maintainer's decision): with Intel's collateral
+//  2026-12-02 (the maintainer's feature notes, the audit's LOW and the maintainer's decision): with Intel's collateral
 //  unreachable the hardware behind the key is unchecked, so no surface may say "verified hardware key" (A1), and the
 //  binding is not intact (A2, android's e2eeBindingIntact excludes an unchecked quote). The ask stays a soft ask.
 //  1.1.1 said "your message would still be sealed to the model's verified hardware key" in that state; the three
-//  provenance asks that carried it were deleted in b6159eb0, and these keep the phrase from coming back.
+//  provenance asks that carried it were deleted in a dev commit, and these keep the phrase from coming back.
 //
 
 import Foundation

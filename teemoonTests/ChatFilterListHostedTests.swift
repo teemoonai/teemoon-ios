@@ -55,21 +55,35 @@ final class ChatFilterListHostedTests: XCTestCase {
         for _ in 0..<n { window.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.25)) }
     }
 
-    /// The chats list in a full-screen window; `body` runs with the window up, then it is torn down.
+    /// The layout ContentView gives a window of this scene: split at regular width with the room (the iPad), else the
+    /// phone's sheet. The list alone at regular width under `.stack` is a state the app never shows.
+    private static func appLayout(_ scene: UIWindowScene) -> WindowLayout {
+        let sizeClass: UserInterfaceSizeClass? = switch scene.traitCollection.horizontalSizeClass {
+        case .regular: .regular
+        case .compact: .compact
+        default: nil
+        }
+        return WindowLayout.resolve(horizontalSizeClass: sizeClass, window: scene.coordinateSpace.bounds.size, device: .current)
+    }
+
+    /// The chats list in a full-screen window; `body` runs with the window up, then it is torn down. `appLayout`: under
+    /// the layout the app resolves for this window instead of the phone's sheet.
     private func withList(filtered: Bool, dark: Bool = false, size: UIContentSizeCategory = .large,
-                          sealed: Int = 2, open: Int = 1, _ body: (UIWindow) throws -> Void) throws {
+                          sealed: Int = 2, open: Int = 1, appLayout: Bool = false, _ body: (UIWindow) throws -> Void) throws {
         let restore = Self.overridePhoneTextSize(size)
         defer { restore() }
         let (container, watch) = try listWatch(sealed: sealed, open: open)
         watch.openFilteredRequested = filtered
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let layout = appLayout ? Self.appLayout(scene) : .stack
+        print("[layout] \(layout) at \(scene.traitCollection.horizontalSizeClass == .regular ? "regular" : "compact") width")
         let window = UIWindow(windowScene: scene)
         window.frame = scene.screen.bounds
         window.windowLevel = .alert + 1
         window.overrideUserInterfaceStyle = dark ? .dark : .light
         window.traitOverrides.preferredContentSizeCategory = size
         window.rootViewController = UIHostingController(rootView:
-            ListHost().environment(Self.settings()).environment(watch).modelContainer(container))
+            ListHost().environment(\.windowLayout, layout).environment(Self.settings()).environment(watch).modelContainer(container))
         window.makeKeyAndVisible()
         defer { window.isHidden = true; window.rootViewController = nil }
         settle(window, 10)
@@ -80,6 +94,16 @@ final class ChatFilterListHostedTests: XCTestCase {
 
     private func field(_ window: UIWindow) throws -> UISearchTextField {
         try XCTUnwrap(Self.views(window).compactMap { $0 as? UISearchTextField }.first, "no search field")
+    }
+
+    /// The list's search field wherever the layout puts it: the system's field, or split's pill at the sidebar's foot
+    /// (a text field in a `SidebarSearchLook.height` pill, measured as the pill).
+    private func searchFieldFrame(_ window: UIWindow) throws -> CGRect {
+        let views = Self.views(window)
+        if let system = views.compactMap({ $0 as? UISearchTextField }).first { return system.convert(system.bounds, to: window) }
+        let text = try XCTUnwrap(views.compactMap { $0 as? UITextField }.first, "no search field")
+        let f = text.convert(text.bounds, to: window)
+        return f.insetBy(dx: 0, dy: min(0, (f.height - SidebarSearchLook.height) / 2))
     }
 
     /// Every accessibility node under the window, as VoiceOver walks them: views, and their accessibility elements.
@@ -149,7 +173,7 @@ final class ChatFilterListHostedTests: XCTestCase {
         }
     }
 
-    // MARK: - "what happened" and the empty result (pm 2026-12-06)
+    // MARK: - "what happened" and the empty result (2026-12-06)
 
     private static func labels(_ window: UIWindow) -> [String] {
         axNodes(window).compactMap(\.accessibilityLabel).filter { !$0.isEmpty }
@@ -203,7 +227,7 @@ final class ChatFilterListHostedTests: XCTestCase {
         return n
     }
 
-    /// Parity with android 11e7d36c (pm 2026-12-07): the qualifier's "what happened" is the incident sheet's link colour
+    /// Parity with android 11e7d36c (2026-12-07): the qualifier's "what happened" is the incident sheet's link colour
     /// (IncidentSheetColors.link, the accent), not the row's ink, at both counts and in both schemes.
     func testWhatHappenedIsDrawnInTheLinkColour() throws {
         try Self.enableAccessibility()
@@ -227,9 +251,12 @@ final class ChatFilterListHostedTests: XCTestCase {
     func testAX3ListEndClearsTheSearchField() throws {
         for dark in [false, true] {
             for filtered in [false, true] {
-                try withList(filtered: filtered, dark: dark, size: .accessibilityExtraLarge, sealed: 4, open: 3) { window in
+                try withList(filtered: filtered, dark: dark, size: .accessibilityExtraLarge, sealed: 4, open: 3,
+                             appLayout: true) { window in
                     let name = "\(dark ? "dark" : "light") \(filtered ? "filtered" : "unfiltered")"
-                    let fieldFrame = try field(window).convert(try field(window).bounds, to: window)
+                    let fieldFrame = try searchFieldFrame(window)
+                    // Search is at the bottom in every layout the app shows (the maintainer's rule, 2026-12-18).
+                    XCTAssertGreaterThan(fieldFrame.midY, window.bounds.midY, "\(name): the search field is not at the bottom (\(fieldFrame))")
                     let list = try XCTUnwrap(Self.views(window).compactMap { $0 as? UICollectionView }.first, "no list")
                     let bottom = list.convert(list.bounds, to: window).maxY - fieldFrame.minY
                     print("[ax3] \(name) field=\(fieldFrame) insetBottom=\(list.adjustedContentInset.bottom) needs=\(bottom) "

@@ -2,7 +2,7 @@
 //  SealedModelsStorageTests.swift
 //  teemoonTests
 //
-//  Audit 1.1.1 B1 (pm): the near.ai ids a request went out sealed to sat in UserDefaults, which is in device backups.
+//  Audit 1.1.1 B1 (review): the near.ai ids a request went out sealed to sat in UserDefaults, which is in device backups.
 //  They now live in `Application Support/nearai-sealed-models.json` (a `ProtectedFile`, the chat store's class, out of
 //  backups). An early-1.1.1 install's key is merged in (union) and removed only once the file reads back the union.
 //  Dropping an id silently skips a downgrade ask, so every failure keeps the id: a failed write leaves it in the key,

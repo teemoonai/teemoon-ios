@@ -1,0 +1,11 @@
+services:
+  local:
+    build:
+      context: .
+    image: local-model:latest
+    pull_policy: build
+    command: |
+      grep -E 'demo@sha256:[0-9a-f]{64}' /etc/config
+  approved:
+    image: demo@sha256:abababababababababababababababababababababababababababababababab
+    # old: demo@sha256:efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef

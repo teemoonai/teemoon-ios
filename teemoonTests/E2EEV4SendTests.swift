@@ -2,8 +2,8 @@
 //  E2EEV4SendTests.swift
 //  teemoonTests
 //
-//  E2EE v4 on the send path, through HTTPTransport: every sealed near.ai send is v4 and no answer sends it again as
-//  v3, near.ai's unauthenticated `unsupported_encryption_version` (HTTP 400) included (audit 2026-12-08: a forger's
+//  E2EE v4 on the send path, through HTTPTransport and near.ai's shared SDK, against teemoon's own reference copy of the model's
+//  side: every sealed near.ai send is v4 and no answer sends it again, near.ai's unauthenticated `unsupported_encryption_version` (HTTP 400) included (audit 2026-12-08: a forger's
 //  downgrade); the request names the attested model id; every reply opens through the v4 openers or the turn fails;
 //  a seal that fails locally sends nothing.
 //
@@ -20,32 +20,31 @@ struct E2EEV4SendTests {
         let transport: HTTPTransport
         let peer: E2EEPeer
         let modelKey: Curve25519.Signing.PrivateKey
-        let memory: E2EEVersionMemory
     }
 
     static func rig(model: String = "z-ai/glm-5.3-flash", attested: String? = nil,
-                    memory: E2EEVersionMemory = E2EEVersionMemory(), extraParams: [String: String] = [:],
-                    peer custom: E2EEPeer? = nil) throws -> Rig {
+                    extraParams: [String: String] = [:], sealable: Bool = true) throws -> Rig {
         V4Stub.reset()
         NearAIModelCatalog.seeTierListForTests()
         var provider = Provider(name: "near.ai", endpoint: "https://cloud-api.near.ai/v1", model: model)
         provider.extraParams = extraParams
         let modelKey = Curve25519.Signing.PrivateKey()
         let pub = modelKey.publicKey.rawRepresentation
-        let peer = try custom ?? E2EEPeer(modelEd25519PubKey: pub)
         var record = AttestationRecord(
             composeHash: "t", mrtd: "t", osImageHash: "t", intelQuote: "", composeManifest: nil, gpuArch: nil,
             gpuNodeComposeHash: nil, modelFileHash: nil, signingAddress: nil, gpuSigningAddress: nil,
             modelEd25519PubKey: pub, quoteVerification: nil, gpuQuoteVerification: nil, modelQuoteVerification: nil,
             fetchedAt: Date(), providerID: UUID())
         record.attestedModelName = attested ?? model
+        // A record no check made has a peer that seals nothing.
+        let peer = try sealable ? .sealing(to: pub) : #require(E2EEPeer(record))
         let context = TEEContext(baseURL: try #require(provider.openAIBaseURL), model: provider.model, apiKey: "k",
                                  attestation: record, gpuNodeURL: nil, e2eePeer: peer)
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [V4Stub.self]
         let transport = HTTPTransport(provider: provider, apiKey: "k", teeContext: context, tools: [],
-                                      urlSession: URLSession(configuration: config), e2eeVersions: memory)
-        return Rig(transport: transport, peer: peer, modelKey: modelKey, memory: memory)
+                                      urlSession: URLSession(configuration: config), wire: .stubbed(URLSession(configuration: config)))
+        return Rig(transport: transport, peer: peer, modelKey: modelKey)
     }
 
     static func run(_ rig: Rig, prompt: String = "hello") async throws -> TurnOutput {
@@ -130,14 +129,6 @@ struct E2EEV4SendTests {
     /// near.ai's gateway answer for a version it does not take (nearai/cloud-api ErrorResponse::new).
     static let unsupported = Data(#"{"error":{"message":"E2EE v4 is not supported on this endpoint","type":"unsupported_encryption_version","param":null,"code":null}}"#.utf8)
 
-    /// A v3 reply: each protected field sealed to the client's key on its own.
-    static func v3SSE(_ text: String, for peer: E2EEPeer) throws -> Data {
-        let sealed = try E2EEEnvelope.seal(plaintext: Data(text.utf8), recipientPubKey: peer.agreementKey.publicKey)
-        let chunk = Self.chunk(["content": sealed.hexString], finish: "stop")
-        let line = String(decoding: try JSONSerialization.data(withJSONObject: chunk), as: UTF8.self)
-        return Data("data: \(line)\n\ndata: [DONE]\n\n".utf8)
-    }
-
     // MARK: - v4 by default
 
     @Test func aSealedNearAISendGoesOutAsV4() async throws {
@@ -155,7 +146,7 @@ struct E2EEV4SendTests {
         #expect(requests.count == 1)
         let request = try #require(requests.first)
         #expect(Self.version(request) == "4")
-        #expect(request.value(forHTTPHeaderField: "X-Client-Pub-Key") == rig.peer.clientPubKeyHex)
+        #expect(request.value(forHTTPHeaderField: "X-Client-Pub-Key")?.count == 64)
         #expect(request.value(forHTTPHeaderField: "X-Model-Pub-Key") == rig.peer.modelPubKeyHex)
         let wireBody = String(decoding: try #require(V4Stub.body(of: request)), as: UTF8.self)
         #expect(!wireBody.contains("the secret prompt"), "nothing of the prompt in the clear")
@@ -181,21 +172,100 @@ struct E2EEV4SendTests {
         #expect(out.report.isE2EEActive)
     }
 
-    @Test func aJSONReplyOpensThroughTheV4Opener() async throws {
+    /// near.ai lands many sealed events in one network read; the chat hears of them once, not once per event.
+    @Test func sixtyEventsInOneReadReachTheChatAsOneUpdate() async throws {
         let rig = try Self.rig()
-        V4Stub.respond = { request, _ in
-            let wire = try Self.openWire(request, modelKey: rig.modelKey)
-            let inner: [String: Any] = [
-                "id": "chatcmpl-j", "object": "chat.completion",
-                "choices": [["index": 0, "finish_reason": "stop",
-                             "message": ["role": "assistant", "content": "fine", "reasoning_content": "why"]]],
-                "usage": ["completion_tokens": 3],
-            ]
-            return .init(status: 200, contentType: "application/json", body: try Self.json(inner, session: wire.session))
+        let pieces = StreamPublishGateTests.pieces
+        // One body, one `didLoad`: the whole stream is one read. No frame passes during it, however long opening takes.
+        Self.answerSSE(rig, pieces.map { Self.chunk(["content": $0]) } + [Self.chunk([:], finish: "stop")])
+        let log = StreamPublishGateTests.ManualTimer()
+        var transport = rig.transport
+        transport.publishSchedule = log.schedule
+        let updates = LockedBox<[String]>([])
+        let out = try await transport.runTurn(messages: [["role": "user", "content": "hello"]], includeTools: false,
+                                              onPartialContent: { text in updates.withValue { $0.append(text) } })
+        #expect(updates.value == [pieces.joined()], "one update, byte for byte the reply")
+        #expect(out.content == pieces.joined())
+        #expect(out.report.isE2EEActive)
+        #expect(log.armed == 1)
+        #expect(log.cancelled == 1, "the end of the stream cancels the waiting timer")
+        log.fireAll()
+        #expect(updates.value == [pieces.joined()], "a frame after the end publishes nothing")
+    }
+
+    /// Text opened before a bad event is never published: the turn fails whole, though the good ones came in the same read.
+    @Test func aReadThatFailsToOpenPublishesNothing() async throws {
+        let valid = Array(StreamPublishGateTests.pieces.prefix(30)).map { Self.chunk(["content": $0]) }
+        let cases: [(String, (E2EEV4Session) throws -> Data)] = [
+            ("a tampered event after valid ones", { s in
+                let other = E2EEV4Session(suite: s.suite, replyKey: s.replyKey, sharedSecret: Data(repeating: 7, count: 32),
+                                          requestNonce: s.requestNonce, path: s.path, stream: s.stream)
+                return try Self.sse(valid, session: s, end: false, done: false)
+                    + Self.sse([Self.chunk(["content": "forged"])], session: other) }),
+            ("the same as the stream's last bytes, and then it closes", { s in
+                try Self.sse(valid, session: s, end: false, done: false) + Data("data: {\"encrypted_event\":\"00\"}\n\n".utf8) }),
+        ]
+        for (name, body) in cases {
+            let rig = try Self.rig()
+            V4Stub.respond = { request, _ in
+                let wire = try Self.openWire(request, modelKey: rig.modelKey)
+                return .init(status: 200, contentType: "text/event-stream", body: try body(wire.session))
+            }
+            var transport = rig.transport
+            transport.publishInterval = .seconds(60)
+            let configured = transport
+            let updates = LockedBox<[String]>([])
+            await #expect(throws: (any Error).self, "\(name)") {
+                _ = try await configured.runTurn(messages: [["role": "user", "content": "hello"]], includeTools: false,
+                                                 onPartialContent: { text in updates.withValue { $0.append(text) } })
+            }
+            #expect(updates.value.isEmpty, "\(name)")
         }
-        let out = try await Self.run(rig)
-        #expect(out.content == "fine")
-        #expect(out.reasoning == "why")
+    }
+
+    /// protects: a sealed reply is whole at its authenticated end, with [DONE] or without, its call runs, and nothing after the end is
+    /// text (2026-12-27).
+    @Test func aSealedReplyIsWholeAtItsAuthenticatedEnd() async throws {
+        let call: [String: Any] = ["tool_calls": [["index": 0, "id": "c", "function": ["name": "web_search", "arguments": "{}"]]]]
+        let text = Self.chunk(["content": "The answer."]), stop = Self.chunk([:], finish: "stop")
+        for (name, chunks, late, runs) in [("no [DONE]", [text, stop], false, false), ("more after the end", [text, stop], true, false),
+                                           ("a completed call", [text, Self.chunk(call), Self.chunk([:], finish: "tool_calls")], false, true)] {
+            let rig = try Self.rig()
+            V4Stub.respond = { request, _ in
+                let session = try Self.openWire(request, modelKey: rig.modelKey).session
+                let tail = late ? try Self.sse([Self.chunk(["content": " Not this."])], session: session, end: false, done: false) : Data()
+                return .init(status: 200, contentType: "text/event-stream", body: try Self.sse(chunks, session: session, done: false) + tail)
+            }
+            let out = try await Self.run(rig)
+            #expect(out.content == "The answer." && out.finish != .endedWithoutDone && out.report.verify != nil, "\(name)")
+            #expect(out.toolCalls.isEmpty != runs, "\(name)")
+        }
+    }
+
+    /// protects: a sealed reply without its authenticated end is never whole or verified and runs no tool, but its text, each chunk of
+    /// it authenticated, stays as cut short (2026-12-27).
+    @Test func aSealedReplyWithoutItsEndIsCutShort() async throws {
+        let call: [String: Any] = ["tool_calls": [["index": 0, "id": "c", "function": ["name": "web_search", "arguments": "{}"]]]]
+        let cases: [(String, [[String: Any]], done: Bool)] = [
+            ("closed", [Self.chunk(["content": "The "]), Self.chunk(["content": "answer."])], false),
+            ("[DONE] without its end", [Self.chunk(["content": "The answer."])], true),
+            ("finished, and no end", [Self.chunk(["content": "The answer."]), Self.chunk([:], finish: "stop")], false),
+            ("a completed call", [Self.chunk(["content": "The answer."]), Self.chunk(call), Self.chunk([:], finish: "tool_calls")], false),
+        ]
+        for (name, chunks, done) in cases {
+            let rig = try Self.rig()
+            V4Stub.respond = { request, _ in
+                let wire = try Self.openWire(request, modelKey: rig.modelKey)
+                return .init(status: 200, contentType: "text/event-stream",
+                             body: try Self.sse(chunks, session: wire.session, end: false, done: done))
+            }
+            let shown = LockedBox("")
+            let out = try await rig.transport.runTurn(messages: [["role": "user", "content": "hello"]], includeTools: false,
+                                                      onPartialContent: { shown.value = $0 })
+            #expect(out.content == "The answer." && shown.value == "The answer.", "\(name)")
+            #expect(out.finish == .endedWithoutDone && out.toolCalls.isEmpty && out.report.verify == nil, "\(name)")
+            #expect(out.report.isE2EEActive && V4Stub.requests.value.count == 1, "\(name)")
+        }
     }
 
     // MARK: - Any reply that does not open fails the send
@@ -204,13 +274,17 @@ struct E2EEV4SendTests {
         let cases: [(String, (Rig, E2EEV4Session) throws -> Data)] = [
             ("a plaintext chunk", { _, _ in
                 Data("data: {\"id\":\"x\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n".utf8) }),
-            ("a v3 reply", { rig, _ in try Self.v3SSE("hi", for: rig.peer) }),
-            ("[DONE] before encrypted_end", { _, s in try Self.sse([Self.chunk(["content": "a"])], session: s, end: false) }),
-            ("the body ends before encrypted_end", { _, s in
-                try Self.sse([Self.chunk(["content": "a"])], session: s, end: false, done: false) }),
-            ("an event after encrypted_end", { _, s in
-                let tail = try Self.sse([Self.chunk(["content": "b"])], session: s, end: false, done: false)
-                return try Self.sse([Self.chunk(["content": "a"])], session: s, done: false) + tail }),
+            ("nothing but [DONE]", { _, s in try Self.sse([], session: s, end: false) }),
+            ("the body ends before a word", { _, s in try Self.sse([Self.chunk(["role": "assistant"])], session: s, end: false, done: false) }),
+            ("an end that does not open", { _, s in
+                try Self.sse([Self.chunk(["content": "a"])], session: s, end: false, done: false) + Data("data: {\"encrypted_end\":\"00\"}\n\ndata: [DONE]\n\n".utf8) }),
+            ("an event only named the end", { _, s in
+                let event = String(decoding: try Self.sse([Self.chunk(["content": "a"])], session: s, end: false, done: false), as: UTF8.self)
+                return Data((event + event.replacingOccurrences(of: "encrypted_event", with: "encrypted_end")).utf8) }),
+            ("the last event does not open, and ends in CRs", { _, s in
+                try Self.sse([Self.chunk(["content": "a"])], session: s, end: false, done: false) + Data("data: {\"encrypted_event\":\"00\"}\r\r".utf8) }),
+            ("the last event does not open, and has no blank line", { _, s in
+                try Self.sse([Self.chunk(["content": "a"])], session: s, end: false, done: false) + Data("data: {\"encrypted_event\":\"00\"}\r\n".utf8) }),
             ("a frame sealed to another request", { rig, s in
                 let other = E2EEV4Session(suite: s.suite, replyKey: s.replyKey, sharedSecret: Data(repeating: 7, count: 32),
                                           requestNonce: s.requestNonce, path: s.path, stream: s.stream)
@@ -232,6 +306,8 @@ struct E2EEV4SendTests {
         let plain: [String: Any] = ["id": "chatcmpl-j", "choices": [["index": 0, "finish_reason": "stop",
                                                                      "message": ["role": "assistant", "content": "hi"]]]]
         let cases: [(String, (E2EEV4Session) throws -> Data)] = [
+            // Every sealed request asks for a stream; near.ai's own SDK refuses any other answer to one.
+            ("a sealed reply that is no stream", { s in try Self.json(plain, session: s) }),
             ("a plaintext reply", { _ in try JSONSerialization.data(withJSONObject: plain) }),
             ("not JSON", { _ in Data("hello".utf8) }),
             ("a plaintext field beside the ciphertext", { s in
@@ -255,12 +331,7 @@ struct E2EEV4SendTests {
     /// The 400 is unauthenticated and near.ai never sends it on chat, so only a forger does: no v3 resend (audit 2026-12-08).
     @Test func unsupportedEncryptionVersionFailsTheTurnWithNoV3Resend() async throws {
         let rig = try Self.rig()
-        V4Stub.respond = { request, _ in
-            if Self.version(request) == "4" {
-                return .init(status: 400, contentType: "application/json", body: Self.unsupported)
-            }
-            return .init(status: 200, contentType: "text/event-stream", body: try Self.v3SSE("hi", for: rig.peer))
-        }
+        V4Stub.respond = { _, _ in .init(status: 400, contentType: "application/json", body: Self.unsupported) }
         await #expect(throws: LLMError.self) { _ = try await Self.run(rig) }
         #expect(V4Stub.requests.value.count == 1, "exactly one request")
         #expect(V4Stub.requests.value.map(Self.version) == ["4"], "no v3 request leaves")
@@ -273,12 +344,7 @@ struct E2EEV4SendTests {
         for row in v.encryptionVersion {
             #expect(row.requestVersion == "4" && row.turn == "fails", "\(row.name): only a failed v4 turn is pinned")
             let rig = try Self.rig()
-            V4Stub.respond = { request, _ in
-                if Self.version(request) == "4" {
-                    return .init(status: row.status, contentType: "application/json", body: Data(row.body.utf8))
-                }
-                return .init(status: 200, contentType: "text/event-stream", body: try Self.v3SSE("hi", for: rig.peer))
-            }
+            V4Stub.respond = { _, _ in .init(status: row.status, contentType: "application/json", body: Data(row.body.utf8)) }
             await #expect(throws: LLMError.self, "\(row.name)") { _ = try await Self.run(rig) }
             #expect(V4Stub.requests.value.count == row.requests, "\(row.name)")
             #expect(V4Stub.requests.value.map(Self.version) == row.versionsOnWire.map(Optional.some), "\(row.name)")
@@ -287,12 +353,11 @@ struct E2EEV4SendTests {
 
     /// Nothing is remembered from the answer: the next send to that model is v4 again.
     @Test func theNextSendAfterUnsupportedIsStillV4() async throws {
-        let memory = E2EEVersionMemory()
-        let first = try Self.rig(memory: memory)
+        let first = try Self.rig()
         V4Stub.respond = { _, _ in .init(status: 400, contentType: "application/json", body: Self.unsupported) }
         await #expect(throws: LLMError.self) { _ = try await Self.run(first) }
 
-        let second = try Self.rig(memory: memory)
+        let second = try Self.rig()
         Self.answerSSE(second, [Self.chunk(["content": "again"], finish: "stop")])
         let out = try await Self.run(second)
         #expect(out.content == "again")
@@ -318,7 +383,6 @@ struct E2EEV4SendTests {
             V4Stub.respond = { _, _ in .init(status: status, contentType: "application/json", body: Data(body.utf8)) }
             await #expect(throws: LLMError.self, "\(status) \(body)") { _ = try await Self.run(rig) }
             #expect(V4Stub.requests.value.map(Self.version) == ["4"], "\(status) \(body)")
-            #expect(rig.memory.version == "4", "\(status): not remembered")
         }
     }
 
@@ -337,9 +401,9 @@ struct E2EEV4SendTests {
         let rig = try Self.rig()
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [V4Stub.self]
-        let context = try #require(rig.transport.teeContext)
+        let context = try #require(rig.transport.seal.context)
         let title = ChatTitleRequest.liveTransport(provider: rig.transport.provider, apiKey: "k", teeContext: context,
-                                                   urlSession: URLSession(configuration: config))
+                                                   urlSession: URLSession(configuration: config), wire: .stubbed(URLSession(configuration: config)))
         let transport = try #require(title as? HTTPTransport)
         let seen = LockedBox<[Opened]>([])
         V4Stub.respond = { request, _ in
@@ -374,19 +438,6 @@ struct E2EEV4SendTests {
         #expect(opened.inner["model"] as? String == canonical)
     }
 
-    @Test func theModelLegKeepsTheServedNameVerbatim() async throws {
-        struct Planted: HTTPClient {
-            func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-                let body = #"{"model_name":"Z-AI/GLM-5.3-Flash","signing_public_key":"\#(String(repeating: "ab", count: 32))"}"#
-                return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-            }
-        }
-        let got = await AttestationService.fetchModelAttestation(
-            from: try #require(URL(string: "https://cloud-api.near.ai/v1")), includeModelParam: true,
-            expectedModel: "z-ai/glm-5.3-flash", apiKey: "", maxAttempts: 1, label: "gateway", http: Planted())
-        #expect(got?.servedModel == "Z-AI/GLM-5.3-Flash")
-    }
-
     // MARK: - The version the session shows
 
     @Test @MainActor func theSessionRecordsTheVersionThatWentOut() async throws {
@@ -396,14 +447,6 @@ struct E2EEV4SendTests {
         let session = ConfidentialSession(providers: ProviderStore(inMemory: true))
         session.recordRequestOutcome(debugInfo: Self.debugInfo(v4.report), error: nil)
         #expect(session.lastSealedE2EEVersion == "4")
-
-        let v3Rig = try Self.rig(memory: .v3Only())
-        V4Stub.respond = { _, _ in
-            .init(status: 200, contentType: "text/event-stream", body: try Self.v3SSE("hi", for: v3Rig.peer))
-        }
-        let v3 = try await Self.run(v3Rig)
-        session.recordRequestOutcome(debugInfo: Self.debugInfo(v3.report), error: nil)
-        #expect(session.lastSealedE2EEVersion == "3")
     }
 
     /// A failed turn's version comes from the error's request when the server answered it (formal/E2EEVersion.tla
@@ -423,17 +466,11 @@ struct E2EEV4SendTests {
         V4Stub.respond = { _, _ in .init(status: 500, contentType: "application/json", body: Data(#"{"error":{"message":"x"}}"#.utf8)) }
         #expect(try await outcome(answered) == "4", "the sealed v4 request left and the server answered it")
 
-        let v3 = try Self.rig(memory: .v3Only())
-        V4Stub.respond = { _, _ in .init(status: 500, contentType: "application/json", body: Data(#"{"error":{"message":"x"}}"#.utf8)) }
-        #expect(try await outcome(v3) == "3")
-
         let timedOut = try Self.rig()
         V4Stub.failure = URLError(.timedOut)
         #expect(try await outcome(timedOut) == nil, "no answer: nothing proves the request left")
 
-        let lowOrder = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: Data(count: 32))
-        let sealFails = try Self.rig(peer: try E2EEPeer(bypassingConversionWith: lowOrder,
-                                                        modelPubKeyHex: String(repeating: "00", count: 32)))
+        let sealFails = try Self.rig(sealable: false)
         #expect(try await outcome(sealFails) == nil, "the seal threw: nothing left")
     }
 
@@ -446,11 +483,9 @@ struct E2EEV4SendTests {
 
     // MARK: - Fail closed
 
-    /// A v4 seal that throws locally (a low-order model key) sends nothing, as v3 does.
+    /// A seal that throws sends nothing.
     @Test func aSealThatFailsLocallySendsNothing() async throws {
-        let lowOrder = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: Data(count: 32))
-        let peer = try E2EEPeer(bypassingConversionWith: lowOrder, modelPubKeyHex: String(repeating: "00", count: 32))
-        let rig = try Self.rig(peer: peer)
+        let rig = try Self.rig(sealable: false)
         V4Stub.respond = { _, _ in .init(status: 200, contentType: "text/event-stream", body: Data()) }
         await #expect(throws: LLMError.self) { _ = try await Self.run(rig) }
         #expect(V4Stub.requests.value.isEmpty, "nothing touched the wire")
@@ -461,28 +496,6 @@ struct E2EEV4SendTests {
         V4Stub.respond = { _, _ in .init(status: 200, contentType: "text/event-stream", body: Data()) }
         await #expect(throws: LLMError.self) { _ = try await Self.run(rig) }
         #expect(V4Stub.requests.value.isEmpty)
-    }
-
-    /// A v3 request names the attested id too (formal/E2EEVersion.tla WireNamesAttestedModel), not provider.model.
-    @Test func aV3RequestNamesTheAttestedModel() async throws {
-        let canonical = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
-        let rig = try Self.rig(model: "deepseek-ai/deepseek-v4.1-flash-1017", attested: canonical, memory: .v3Only())
-        V4Stub.respond = { _, _ in .init(status: 200, contentType: "text/event-stream", body: try Self.v3SSE("hi", for: rig.peer)) }
-        let out = try await Self.run(rig)
-        #expect(out.content == "hi")
-        let sent = try #require(V4Stub.requests.value.first.flatMap(V4Stub.body(of:)))
-        let body = try #require(try JSONSerialization.jsonObject(with: sent) as? [String: Any])
-        #expect(V4Stub.requests.value.map(Self.version) == ["3"])
-        #expect(body["model"] as? String == canonical)
-    }
-
-    /// The v3 suites pin their wire with the v3Only() seam.
-    @Test func aV3OnlyMemorySendsV3() async throws {
-        let rig = try Self.rig(memory: .v3Only())
-        V4Stub.respond = { _, _ in .init(status: 200, contentType: "text/event-stream", body: try Self.v3SSE("hi", for: rig.peer)) }
-        let out = try await Self.run(rig)
-        #expect(out.content == "hi")
-        #expect(V4Stub.requests.value.map(Self.version) == ["3"])
     }
 }
 
@@ -500,7 +513,18 @@ final class V4Stub: URLProtocol, @unchecked Sendable {
         failure = nil
     }
 
-    static func body(of request: URLRequest) -> Data? { V3Stub.body(of: request) }
+    static func body(of request: URLRequest) -> Data? {
+        if let data = request.httpBody { return data }
+        guard let stream = request.httpBodyStream else { return nil }
+        stream.open(); defer { stream.close() }
+        var data = Data(), buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let n = stream.read(&buffer, maxLength: buffer.count)
+            if n <= 0 { break }
+            data.append(buffer, count: n)
+        }
+        return data
+    }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }

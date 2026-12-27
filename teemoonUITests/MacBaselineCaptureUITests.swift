@@ -45,7 +45,7 @@ final class MacBaselineCaptureUITests: XCTestCase {
         // ran against the developer's real chat history, so every capture
         // contained real thread titles and could not be checked in.
         app.launchEnvironment["UITEST_SEED_THREADS"] = "1"
-        app.launch()
+        ProductE2E.start(app)
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15),
                       "no window to capture")
     }
@@ -140,7 +140,7 @@ final class MacBaselineCaptureUITests: XCTestCase {
         app.launchArguments = ["--uitesting"]
         app.launchEnvironment["UITEST_SEED_THREADS"] = "1"
         app.launchEnvironment["UITEST_SEED_ATTESTATION"] = attestation
-        app.launch()
+        ProductE2E.start(app)
         _ = app.windows.firstMatch.waitForExistence(timeout: 15)
     }
 
@@ -199,7 +199,7 @@ final class MacBaselineCaptureUITests: XCTestCase {
         app.launchArguments = ["--uitesting"]
         app.launchEnvironment["UITEST_SEED_THREADS"] = "1"
         app.launchEnvironment["UITEST_SEED_ONDEVICE_MODEL"] = "litert-community/gemma-4-E2B-it-litert-lm"
-        app.launch()
+        ProductE2E.start(app)
         guard app.buttons["chat.trustChip"].waitForExistence(timeout: 15) else {
             throw XCTSkip("no trust chip")
         }

@@ -1,0 +1,64 @@
+{
+  "request": {
+    "state": {
+      "canvas": {
+        "type": "image_url",
+        "image_url": {
+          "url": "data:image/png;base64,ZmFrZS1pbWFnZQ=="
+        }
+      }
+    },
+    "questions": {
+      "region": {
+        "type": "box",
+        "instructions": [
+          "Locate the rectangle",
+          {
+            "type": "image_url",
+            "image_url": {
+              "url": "data:image/png;base64,ZmFrZS1pbWFnZQ=="
+            }
+          }
+        ]
+      },
+      "present": {
+        "type": "noul",
+        "instructions": "Does the canvas match?",
+        "criteria": {
+          "true": {
+            "type": "image_url",
+            "image_url": {
+              "url": "data:image/png;base64,ZmFrZS1pbWFnZQ=="
+            }
+          }
+        }
+      }
+    }
+  },
+  "response": {
+    "model": "vendor/model",
+    "answers": {
+      "region": {
+        "type": "box",
+        "box": {
+          "top": 0.31,
+          "bottom": 0.69,
+          "left": 0.25,
+          "right": 0.75,
+          "future": "preserved"
+        },
+        "future": {
+          "preserved": true
+        }
+      },
+      "present": {
+        "type": "noul",
+        "noul": 0.98
+      }
+    },
+    "usage": {
+      "input_tokens": 4,
+      "output_tokens": 2
+    }
+  }
+}

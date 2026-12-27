@@ -95,7 +95,7 @@ struct ImportPreviewTests {
         #expect(ChatImportText.progress(read: 0, total: 1) == "0 of 1 chat")
     }
 
-    /// The delete offer (pm 11-01): only after an import that wrote chats, only for the user's own writable file.
+    /// The delete offer (review 11-01): only after an import that wrote chats, only for the user's own writable file.
     @Test func theDeleteOfferNeedsChatsWrittenAndTheUsersOwnWritableFile() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let own = URL(fileURLWithPath: "/private/var/mobile/Library/Mobile Documents/export.json")

@@ -16,6 +16,7 @@
 //
 
 import Foundation
+import NearAITrust
 import os
 
 private let logger = Logger(subsystem: "ai.teemoon", category: "providers")
@@ -23,6 +24,10 @@ private let logger = Logger(subsystem: "ai.teemoon", category: "providers")
 @Observable
 @MainActor
 final class ProviderStore {
+
+    /// The store the app edits, set by TeemoonApp's init, so before any Shortcuts turn in this process. A second
+    /// `ProviderStore()` is a copy from the moment it was made: never check a place against one.
+    static var app: ProviderStore?
 
     var providers: [Provider] = [] {
         didSet { save() }
@@ -65,13 +70,16 @@ final class ProviderStore {
     /// Cleared when near.ai is deleted; tests swap in their own.
     @ObservationIgnored
     var sealedModels: SealedModels = .app
-    /// Intel collateral and NVIDIA's key set on disk: cleared with the last near.ai provider.
+    /// What near.ai's checks keep on disk goes with the last near.ai provider; tests swap in their own.
     @ObservationIgnored
-    var publicAttestationCache: PublicAttestationCache = .app
+    var clearKeptAttestation: () -> Void = { NearSDK.clearKept(in: URL.applicationSupportDirectory) }
     @ObservationIgnored
     private var selectedProviderID: String?
     @ObservationIgnored
     let config: ConfigStore
+    /// Writes a key under its account. Tests make it refuse, as the keychain can.
+    @ObservationIgnored
+    var storeKey: (_ key: String, _ account: String) throws -> Void = { try Keychain.save($0, for: $1) }
 
     /// Set when the stored config could not be read. Non-nil means the list
     /// below may be incomplete — which must be *shown*, not presented as "no
@@ -121,6 +129,22 @@ final class ProviderStore {
         return key
     }
 
+    /// The setup already at `provider`'s place: the one spelled the same (`endpointKey`), or one at Anthropic's address
+    /// spelled another way, which sends to the same place with the same wire. Of several, the first with a key: that is the
+    /// key a "replace" is about. For autodetect, which asks before it replaces. Never for `addProvider`: the key form does
+    /// not ask, so another spelling there is another setup, and nothing of the first is written over.
+    func record(at provider: Provider) -> Provider? {
+        let remote = providers.filter { !$0.isLocal }, one = Provider.oneMessagesAddress(provider.endpoint)
+        let same = remote.filter { Self.endpointKey($0.endpoint) == Self.endpointKey(provider.endpoint) }
+        let spelled = one == nil ? [] : remote.filter { other in
+            Provider.oneMessagesAddress(other.endpoint) == one && other.wireFormat == provider.wireFormat
+                && !same.contains { $0.id == other.id }
+        }
+        let here = same + spelled
+        guard here.count > 1 else { return here.first }
+        return here.first { !credential(for: $0).isEmpty } ?? here.first
+    }
+
     /// Registers a provider, or folds it into the record that already points at
     /// the same endpoint.
     ///
@@ -152,6 +176,11 @@ final class ProviderStore {
             let existing = providers[index]
             var merged = provider
             merged.id = existing.id
+            // A setup saved before its list was read has no model to say: never empty the one it had.
+            if merged.model.isEmpty {
+                merged.model = existing.model
+                merged.modelCapabilities = existing.modelCapabilities
+            }
             var models = existing.equipped
             for model in provider.equipped where !models.contains(model) { models.append(model) }
             merged.equippedModels = models
@@ -175,15 +204,14 @@ final class ProviderStore {
 
 
     /// Saves the API key to the keychain, registers the provider, and makes it
-    /// current if none is selected yet. Used by onboarding.
+    /// current if none is selected yet. A refused key leaves nothing. Autodetect's save.
     func connectProvider(_ provider: Provider, apiKey: String) throws {
-        // Register FIRST: the endpoint may already have a record, and the key
-        // has to be written under the id that survives, not the one minted here.
+        guard let apiKey = KeyEntry.usable(apiKey, at: URL(string: provider.endpoint)), KeyEntry.mayStore(apiKey, for: URL(string: provider.endpoint)) else { throw Keychain.KeychainError.invalidInput("not a key") }
+        // The key FIRST: refused, there is no setup without one. Its account is the endpoint, which every record at this place
+        // shares, so it is the surviving one's too.
+        if let account = Self.keyAccount(for: provider) { try storeKey(apiKey, account) }
+        SealedTails.shared.end()
         let savedID = addProvider(provider)
-        // Keyed by ENDPOINT, so it does not matter which record id survived the upsert.
-        if let account = Self.keyAccount(for: provider) {
-            try Keychain.save(apiKey, for: account)
-        }
         if currentProviderID == nil {
             currentProviderID = savedID.uuidString
         }
@@ -193,9 +221,13 @@ final class ProviderStore {
     /// add/delete cycle left an orphaned secret in the keychain under a UUID
     /// nothing referenced any more — unreachable, unremovable, and still a secret.
     func removeProvider(_ provider: Provider) {
+        SealedTails.shared.end()
         providers.removeAll { $0.id == provider.id }
-        if provider.isNearAI { sealedModels.clear() }
-        if provider.isNearAI, !providers.contains(where: \.isNearAI) { publicAttestationCache.clear() }
+        // The sealed record is every near.ai setup's (TierDowngrade.owed): it goes only with the last one.
+        if provider.isNearAI {
+            if providers.contains(where: \.isNearAI) { sealedModels.dropMarks(ofSetup: provider.id) } else { sealedModels.clear() }
+        }
+        if provider.isNearAI, !providers.contains(where: \.isNearAI) { clearKeptAttestation() }
         // Both accounts: the endpoint one this record uses, and any legacy UUID copy
         // that never got migrated. Leaving either behind is an unreachable secret.
         if let account = Self.keyAccount(for: provider) { try? Keychain.delete(for: account) }
@@ -218,7 +250,48 @@ final class ProviderStore {
         // "unknown", which the gate treats optimistically.
         updated.modelCapabilities = capabilities(ofModel: modelID, on: provider.id)
         updateProvider(updated)
-        currentProviderID = updated.id.uuidString
+        selectUpdated(updated.id)
+    }
+
+    /// Selects what an add flow left behind: of the setups that were not there `before`, the first that has a model. One without a
+    /// model (its list could not be read) only when nothing else was added: a send there has to ask for one.
+    @discardableResult
+    func selectAdded(since before: Set<UUID>) -> Provider? {
+        let added = providers.filter { !before.contains($0.id) }
+        guard let picked = added.first(where: { !$0.model.isEmpty }) ?? added.first else { return nil }
+        if picked.model.isEmpty { selectUpdated(picked.id) } else { activate(modelID: picked.model, on: picked) }
+        return picked
+    }
+
+    /// A model picked from a setup's own list: equipped on the setup as it is saved now, never on the copy the list was opened
+    /// with. A setup deleted meanwhile is not brought back; a preset that was never saved is added, as ever.
+    /// False: nothing was saved.
+    @discardableResult
+    func pick(_ model: KnownModel, on opened: Provider) -> Bool {
+        guard let setup = providers.first(where: { $0.id == opened.id })
+                ?? (Provider.presets.contains { $0.id == opened.id } ? opened : nil) else { return false }
+        var updated = setup.equipping(model.id)
+        // Always the picked model's own answer, nil included: keeping the
+        // previous model's bits is how a no-tools pick kept the tools gate open.
+        updated.modelCapabilities = model.capabilities
+        saveAndSelect(updated)
+        return true
+    }
+
+    /// Saves an edited setup, or adds a new one, and selects it. `onActiveProviderChanged` hears of it once.
+    func saveAndSelect(_ provider: Provider) {
+        // `updateProvider` has no insert branch: without a record the id would name nothing. `addProvider` folds by endpoint, and tells nobody.
+        guard providers.contains(where: { $0.id == provider.id }) else {
+            currentProviderID = addProvider(provider).uuidString
+            return
+        }
+        updateProvider(provider)
+        selectUpdated(provider.id)
+    }
+
+    /// Right after `updateProvider` only: it has told of a setup that was active already, and a second word would start its check twice.
+    private func selectUpdated(_ id: UUID) {
+        if currentProviderID != id.uuidString { currentProviderID = id.uuidString }
     }
 
     /// A fresh `/models` answer is what each equipped model on that server can do now. Equipping took a
@@ -308,6 +381,7 @@ final class ProviderStore {
 
     func updateProvider(_ provider: Provider) {
         if let index = providers.firstIndex(where: { $0.id == provider.id }) {
+            if providers[index].endpoint != provider.endpoint || providers[index].model != provider.model { SealedTails.shared.end() }
             providers[index] = provider
             // Editing the ACTIVE provider in place (its model, endpoint, …)
             // changes what attestation must verify, but never touches

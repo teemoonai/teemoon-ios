@@ -10,6 +10,7 @@
 
 import CryptoKit
 import Foundation
+import NearAITrust
 import os
 import TDXQuoteVerifier
 
@@ -55,7 +56,8 @@ final class ReadInstanceMemo: Sendable {
     static func names(inReport json: Data) -> Names {
         guard let report = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { return (nil, nil) }
         let info = report["info"] as? [String: Any]
-        return (BootLogReplay.instanceID(info: info, nodeQuoteHex: report["intel_quote"] as? String),
+        // A quoteless AMD report names its instance in the launch document its HOST_DATA commits to.
+        return (BootLogReplay.instanceID(info: info, nodeQuoteHex: report["intel_quote"] as? String) ?? SNPLeg.instanceID(inReport: report),
                 AttestationRecord.named(info?["instance_id"]))
     }
 }
@@ -145,6 +147,8 @@ struct AttestationRecord {
     var modelQuoteVerification: TDXVerificationResult?
     /// When this record was fetched from the endpoint.
     let fetchedAt: Date
+    /// The same moment on the clock that counts the phone's sleep (`NearClock`); nil for a record no fetch made.
+    var askedAtBoot: Duration? = nil
     /// Provider UUID this was fetched for — used for stale detection.
     let providerID: UUID
     /// The model id this record was fetched FOR. The session's read gate
@@ -156,10 +160,16 @@ struct AttestationRecord {
     var gpuNodeReportJSON: Data? = nil
     /// The model node's host the report came from: the chat path is resolved for this host.
     var gpuNodeHost: String? = nil
+    /// Why the GPU-node leg gave no report (nil when it gave one, or was not asked). Never read by the send gate.
+    var gpuLegFailure: GPULegFailure? = nil
     /// The report_data each leg's JSON advertises beside its quote; DCAPService fails a quote whose own differs.
     var gatewayAdvertisedReportData: String? = nil
     var modelAdvertisedReportData: String? = nil
     var gpuAdvertisedReportData: String? = nil
+    /// near.ai's SDK's check of the gateway's report and of the listed one the model fields come from; nil when there was
+    /// none, or in a record no fetch made (previews, tests). `verified` in the second is what a request is sealed to.
+    var gatewayCheck: NearReportCheck? = nil
+    var modelCheck: NearReportCheck? = nil
     /// Every enclave near.ai listed for the model and each one's result (C3); nil when no list was read.
     var modelCandidates: ModelCandidates.Listed? = nil
     /// The list was asked for and never came: a couldn't-check, never "verified".
@@ -172,6 +182,11 @@ struct AttestationRecord {
     var gatewayBootLog: BootLogReplay.Result? = nil
     /// The model leg's measured compose (its info.tcb_info.app_compose), read from the attestation its quote came from.
     var modelComposeManifest: String? = nil
+    /// The model leg's and the node report's AMD SEV-SNP evidence, when they carry no Intel quote, and AMD's root's
+    /// verdict on each (`SNPRecordCheck`). A leg with no verdict is not verified.
+    var snpModelLeg: SNPLeg? = nil
+    var snpNodeLeg: SNPLeg? = nil
+    var snp = RecordSNPVerification()
     /// Holds SHA-256 of `composeManifest` once worked out; copies of the record share it.
     var composeDigest = ComposeDigest()
     var modelComposeDigest = ComposeDigest()
@@ -223,8 +238,9 @@ struct AttestationRecord {
     /// Same binding for the model node's ECDSA address against the GPU-leg quote, which must itself verify.
     /// The report's `signing_address` JSON field alone proves nothing.
     var gpuSigningKeyBoundToHardware: Bool? {
-        guard let qv = gpuQuoteVerification,
-              let addr = gpuSigningAddress, !addr.isEmpty else { return nil }
+        guard let addr = gpuSigningAddress, !addr.isEmpty else { return nil }
+        // No Intel quote: the node's AMD report carries address ‖ 12 zero bytes ‖ nonce, and only a verified one binds.
+        guard let qv = gpuQuoteVerification else { return snpNodeLeg == nil ? nil : snp.node?.isVerified == true }
         let addrHex = addr.hasPrefix("0x") ? String(addr.dropFirst(2)) : addr
         guard let addrBytes = try? Data(hexString: addrHex), addrBytes.count == 20,
               qv.measurements.reportData.count >= 20 else { return false }
@@ -234,8 +250,18 @@ struct AttestationRecord {
     /// Whether the E2EE Ed25519 key is cryptographically bound to the model TEE's TDX quote: the key is in the
     /// first 32 bytes of report_data AND the quote verified. A key in a quote that didn't verify is not bound (T6).
     var e2eeKeyBoundToModelTEE: Bool? {
-        guard let inReportData = e2eeKeyInModelReportData else { return nil }
+        guard let inReportData = e2eeKeyInModelReportData else {
+            // No Intel quote: bound only by a verified AMD report; anything else is unproven (nil), which never seals as bound.
+            return snpModelLeg != nil && snp.model?.isVerified == true ? true : nil
+        }
         return inReportData && modelQuoteVerification?.isVerified == true
+    }
+
+    /// Whether the hardware evidence beside the model key verified, under whichever root it came with: Intel's quote
+    /// when there is one, else AMD's report. nil when the leg carried neither.
+    var modelLegVerified: Bool? {
+        if let mqv = modelQuoteVerification { return mqv.isVerified }
+        return snpModelLeg == nil ? nil : snp.model?.isVerified == true
     }
 
     /// Only that the key bytes appear in the model quote's report_data, whether or not the quote verified.
@@ -302,6 +328,20 @@ struct AttestationRecord {
         guard let manifest = composeManifest, !manifest.isEmpty, !composeHash.isEmpty, let qv = quoteVerification else { return nil }
         guard composeDigest.hex(of: manifest) == composeHash.lowercased() else { return false }
         return QuoteChecks.mrConfigCommits(qv.measurements.mrConfigID, toComposeSHA256: composeHash)
+    }
+
+    /// The model node's manifest, the one its image list is read from, runs a start script beside its Compose file (`StartScript`).
+    var modelStartScript: Bool { StartScript.runs(in: gpuNodeComposeManifest) }
+    /// The gateway's manifest does.
+    var gatewayStartScript: Bool { StartScript.runs(in: composeManifest) }
+
+    /// The start script's row for one machine; nil when its manifest has none. It says "attested" only of a manifest a verified quote commits to.
+    func startScriptRow(model: Bool) -> String? {
+        guard model ? modelStartScript : gatewayStartScript,
+              let manifest = model ? gpuNodeComposeManifest : composeManifest else { return nil }
+        let sha256 = (model ? gpuNodeComposeDigest : composeDigest).hex(of: manifest)
+        guard let quote = model ? gpuQuoteVerification : quoteVerification, quote.isVerified else { return StartScriptCopy.row(attested: false) }
+        return StartScriptCopy.row(attested: QuoteChecks.mrConfigCommits(quote.measurements.mrConfigID, toComposeSHA256: sha256))
     }
 
     private static func nonceMatches(_ nonce: String?, _ verification: TDXVerificationResult?) -> Bool? {

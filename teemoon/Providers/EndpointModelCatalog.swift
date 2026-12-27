@@ -141,16 +141,22 @@ enum EndpointModelCatalog {
         case fireworks
         case openRouter
         case nvidia
+        /// Anthropic's own /v1/models (x-api-key, paged). Only for api.anthropic.com: a Messages endpoint elsewhere
+        /// lists through its host's own catalogue.
+        case anthropic
         /// Plain `GET {base}/models` — a self-hosted server or an unknown cloud.
         case generic
 
         static func resolve(host: String?) -> Source {
-            guard let host = host?.lowercased() else { return .generic }
+            // A host name's trailing dot names the same host: never let it read as some other server's.
+            guard var host = host?.lowercased() else { return .generic }
+            while host.hasSuffix(".") { host.removeLast() }
             if host == "near.ai" || host.hasSuffix(".near.ai") { return .nearAI }
             if XAIAdapter.handles(host: host) { return .xAI }
             if FireworksAdapter.handles(host: host) { return .fireworks }
             if OpenRouterAdapter.handles(host: host) { return .openRouter }
             if NVIDIAAdapter.handles(host: host) { return .nvidia }
+            if Provider.isAnthropicHost(host) { return .anthropic }
             return .generic
         }
     }
@@ -171,11 +177,16 @@ enum EndpointModelCatalog {
         case .failure(let kind): return .failed(kind)
         case .success(let decoded): list = decoded
         }
+        return models(from: list, baseURL: baseURL)
+    }
+
+    /// An OpenAI-shape list as the picker's rows: chat models only, one row per id.
+    static func models(from list: OpenAIModelsResponse, baseURL: URL) -> ProbeResult {
         guard !list.data.isEmpty else { return .failed(.badResponse) }
 
         var seen = Set<String>()
-        let models: [KnownModel] = list.data.compactMap { m in
-            guard !ModelCatalog.isNonChat(m.id),
+        let models: [KnownModel] = list.data.prefix(ModelCatalog.maxListed).compactMap { m in
+            guard ModelCatalog.isPlainID(m.id), !ModelCatalog.isNonChat(m.id),
                   seen.insert(m.id.lowercased()).inserted else { return nil }
             return KnownModel(
                 id: m.id,
@@ -204,19 +215,38 @@ enum EndpointModelCatalog {
     /// a keyless call gets blamed on a key that does not exist.
     static func fetchList<T: Decodable>(
         _ type: T.Type, from url: URL, apiKey: String,
-        authHeaderName: String? = nil, session: URLSession
+        authHeaderName: String? = nil, extraHeaders: [String: String] = [:], session: URLSession
     ) async -> Swift.Result<T, FailureKind> {
         var request = URLRequest(url: url)
         request.timeoutInterval = 12
-        let key = apiKey.trimmingCharacters(in: .whitespaces)
+        // Never a cookie: `session` is often `.shared`, whose jar is on disk and outlives the key.
+        request.httpShouldHandleCookies = false
+        for (name, value) in extraHeaders { request.setValue(value, forHTTPHeaderField: name) }
+        let key = Provider.listKey(apiKey.trimmingCharacters(in: .whitespaces), for: url)
+        guard key.isEmpty || KeyEntry.isClean(key, at: url) else { return .failure(.unauthorized) }
         if !key.isEmpty {
-            request.setValue(authHeaderName == nil ? "Bearer \(key)" : key,
-                             forHTTPHeaderField: authHeaderName ?? "Authorization")
+            if let authHeaderName {
+                KeyedRedirectGuard.setCredential(key, header: authHeaderName, on: &request)
+            } else {
+                KeyedRedirectGuard.setBearer(key, on: &request)
+            }
         }
+        KeyedRedirectGuard.keepToOrigin(&request)
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            let asked = request
+            let answer = await BoundedAnswer.within(BoundedAnswer.deadline) { () -> Swift.Result<(Data, URLResponse), Error>? in
+                do {
+                    return .success(try await BoundedAnswer.data(for: asked, session: session, cap: BoundedAnswer.listCap,
+                                                                 delegate: KeyedRedirectGuard.delegate(for: asked)))
+                } catch {
+                    return .failure(error)
+                }
+            }
+            (data, response) = try (answer ?? .failure(URLError(.timedOut))).get()
+        } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
+            return .failure(.badResponse)
         } catch {
             let kind = failureKind(forTransport: error)
             if kind == .offline {
@@ -300,7 +330,8 @@ struct OpenAIModelsResponse: Decodable {
         /// the row then shows nothing rather than a guess.
         var contextLabel: String {
             let ctx = ModelCatalog.contextLabel(meta?.n_ctx ?? meta?.n_ctx_train)
-            return [ctx, meta?.ftype].compactMap { $0 }
+            // The server's own words, drawn beside teemoon's: the rule its model names follow.
+            return [ctx, ModelCatalog.plainLabel(meta?.ftype)].compactMap { $0 }
                 .filter { !$0.isEmpty }
                 .joined(separator: " · ")
         }

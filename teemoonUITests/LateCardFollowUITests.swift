@@ -2,13 +2,14 @@
 //  LateCardFollowUITests.swift
 //  teemoonUITests
 //
-//  the maintainer 2026-12-06 (near.ai, developer mode): after a turn the debug card's foot sat under the composer. The hosted
+//  The maintainer 2026-12-06 (near.ai, developer mode): after a turn the debug card's foot sat under the composer. The hosted
 //  transcript harness never reproduced it (fix/late-card-follow-2); the app on the simulator does (the late-card clip,
 //  MotionClipsUITests.test15LateCardFollow). The card is one combined accessibility element whose frame is a sliver, so
 //  this reads the dev-only transcript trace (TEEMOON_FRAME_LOG) the app writes: 1 s after the turn and its title row,
 //  the reader must be on the end (the trace's off == end). Without the flag the app writes no trace and this skips.
 //
 
+#if os(iOS)
 import XCTest
 
 final class LateCardFollowUITests: XCTestCase {
@@ -65,3 +66,4 @@ final class LateCardFollowUITests: XCTestCase {
         return try String(contentsOf: newest.0, encoding: .utf8)
     }
 }
+#endif

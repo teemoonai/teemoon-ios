@@ -21,10 +21,14 @@ final class JumpCharacterChatTests: XCTestCase {
     private static var keep: [ModelContainer] = []
     private let width: CGFloat = 402
     private var markedSeen: [String] = []
+    /// Every window a test hosted: torn down in tearDown, so no chat outlives its test.
+    private var hosted: [UIWindow] = []
 
     override func setUp() {
         super.setUp()
         TrustPresence.shared.reset()
+        // A style no chat has: the process-wide row floors and the last chat's style go, as at a launch.
+        TranscriptRowHeightCache.use(style: AnyHashable(UUID()))
         for n in IncidentNotice.all(.shared, now: Date()) where !IncidentSheetSeen.shared.isSeen(n) {
             IncidentSheetSeen.shared.markSeen(n)
             markedSeen.append(IncidentSheetSeen.key(n))
@@ -32,6 +36,8 @@ final class JumpCharacterChatTests: XCTestCase {
     }
 
     override func tearDown() {
+        for w in hosted { retire(w) }
+        hosted = []
         TrustPresence.shared.reset()
         for key in markedSeen { UserDefaults.standard.removeObject(forKey: key) }
         markedSeen = []
@@ -45,8 +51,16 @@ final class JumpCharacterChatTests: XCTestCase {
         window.overrideUserInterfaceStyle = style
         window.rootViewController = UIHostingController(rootView: view)
         window.makeKeyAndVisible()
+        hosted.append(window)
         pump(window, settle)
         return window
+    }
+
+    /// Hidden is not gone: a hidden window keeps its chat, and every chat writes the process-wide row floors
+    /// (TranscriptRowHeightCache) under its own theme. Dropping the root dismantles it.
+    private func retire(_ window: UIWindow) {
+        window.isHidden = true
+        window.rootViewController = nil
     }
 
     private func pump(_ window: UIWindow, _ n: Int = 6) {
@@ -56,8 +70,7 @@ final class JumpCharacterChatTests: XCTestCase {
     private static let reply = String(repeating: "start in alfama, then walk down to the river and take the tram. ", count: 14)
 
     private func chat(theme: ThemeTokens, turns: Int, reply: String = JumpCharacterChatTests.reply, empty: Bool = false) -> some View {
-        let container = try! ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try! TestStore.inMemory()
         Self.keep.append(container)
         let t = ChatThread(); t.title = "two days in lisbon"; container.mainContext.insert(t)
         for i in 0..<turns {
@@ -133,8 +146,8 @@ final class JumpCharacterChatTests: XCTestCase {
         return box.rows.lowerBound
     }
 
-    /// the maintainer 2026-12-01 (android 87be0217): "some of the character like the moon are covered by the composer ... it looks
-    /// weird"; then (pm 2026-12-02) "animals peek, objects whole". At the bottom (the idle lifting it 0…6 pt), a stander's top ink sits where
+    /// The maintainer's call, 2026-12-01 (seen on Android first): "some of the character like the moon are covered by the composer ... it looks
+    /// weird"; then (the maintainer's call, 2026-12-02) "animals peek, objects whole". At the bottom (the idle lifting it 0…6 pt), a stander's top ink sits where
     /// the whole drawing standing on the panel's top edge puts it (its size above the edge, less the asset's own margin);
     /// a peeker's sits `MascotPlacement.peek` of its size above the edge, the rest behind the panel.
     func testEachCharacterSitsOnThePanelsTopEdgeByItsSeat() throws {
@@ -152,19 +165,19 @@ final class JumpCharacterChatTests: XCTestCase {
                                            ink: ink(theme, ground: screenGround(theme))),
                                     "\(theme.id.label): no character over the composer").rows
             let expected = Int(top) - shown + margin
-            // the idle bob (pm 2026-12-02) lifts it 0…2×bob at whatever moment the frame is taken
+            // the idle bob (the maintainer's call, 2026-12-02) lifts it 0…2×bob at whatever moment the frame is taken
             let lift = Int(2 * MascotMotion.bob)
             XCTAssert(ink.lowerBound >= expected - lift - 4 && ink.lowerBound <= expected + 4,
                       "\(theme.id.label) (\(character.seat)): the character's top is \(ink.lowerBound - expected) pt off (the idle lifts 0…\(lift))")
         }
     }
 
-    /// pm 2026-12-02 ("It used to be half hidden by the composer which was nice"): a peeker's lower part is behind the
+    /// the maintainer's call, 2026-12-02 ("It used to be half hidden by the composer which was nice"): a peeker's lower part is behind the
     /// panel, not clipped and not drawn over it. Every pixel of the panel's top band across the character's columns (clear
     /// of the panel's rounded corner) is the panel's own colour, as it is at the panel's middle; in dark, below the glass's rim.
     func testThePanelCoversAPeekersLowerPart() throws {
         // dark too: the glass there blurred what is behind it into a ghost of the lower body (179–301 px of the band)
-        var darkRim = 0, darkRimChecked = 0
+        var darkRim = 0, darkRimChecked = 0, strayRim = 0
         for style in [UIUserInterfaceStyle.light, .dark] {
         for theme in Themes.all where theme.jumpCharacter?.seat == .peek {
             let character = try XCTUnwrap(theme.jumpCharacter)
@@ -189,17 +202,35 @@ final class JumpCharacterChatTests: XCTestCase {
             }
             let mode = style == .dark ? "dark" : "light"
             XCTAssertGreaterThan(checked, 100, "\(theme.id.label) \(mode): nothing measured")
-            // pm 2026-12-02 option (a): in dark the glass may refract the peeker's chin into its rim band; the body may not show it.
-            let rim = style == .dark ? Self.glassRimRows : 0
+            // the maintainer's call, 2026-12-02, option (a): in dark the glass may refract the peeker's chin into its rim band; the body may not show it.
+            // A shallow peeker's band can be all rim (axolotl's): the body is then the rows past it, possibly none.
+            let rim = style == .dark ? min(Self.glassRimRows, rows.count) : 0
             let rimOff = offByRow.prefix(rim).reduce(0, +), bodyOff = offByRow.dropFirst(rim).reduce(0, +)
             print("GHOST \(theme.id.label) \(mode): body \(bodyOff) of \((rows.count - rim) * xs.count), rim \(rimOff) of \(rim * xs.count), rows \(offByRow)")
             XCTAssertEqual(bodyOff, 0, "\(theme.id.label) \(mode): \(bodyOff) of \((rows.count - rim) * xs.count) pixels in the panel's body over the character (below a \(rim) pt rim) are not the panel's")
-            if style == .dark { darkRim += rimOff; darkRimChecked += rim * xs.count }
+            if style == .dark {
+                darkRim += rimOff; darkRimChecked += rim * xs.count
+                // The chin: columns whose band just above the edge is not the ground at the panel's middle.
+                func off(_ x: Int, _ y: Int) -> Bool {
+                    let i = (y * p.w + x) * 4, ref = (y * p.w + p.w / 2) * 4
+                    return (0..<3).contains { abs(Int(p.data[i + $0]) - Int(p.data[ref + $0])) > 8 }
+                }
+                // The rim is judged out past the art's leading side too: a wide peeker's chin spans every art column,
+                // and a check with no column clear of the chin judges nothing.
+                let rimXs = max(16 + Int(theme.shape.panelRadius) + 2, xs.lowerBound - Self.glassRimSide)..<xs.upperBound
+                let chin = rimXs.filter { x in ((Int(top) - 6)..<(Int(top) - 2)).contains { off(x, $0) } }
+                let clear = rimXs.filter { x in !chin.contains { abs($0 - x) <= Self.glassRimReach } }
+                let stray = rows.prefix(rim).reduce(0) { sum, y in sum + clear.filter { off($0, y) }.count }
+                strayRim += stray
+                print("GHOST \(theme.id.label) dark rim: \(rimOff) off, \(stray) with no chin above; chin \(chin.count) of \(rimXs.count) columns, \(clear.count) clear")
+                XCTAssertGreaterThanOrEqual(clear.count, Self.glassRimClear, "\(theme.id.label) dark: only \(clear.count) rim columns are clear of the chin, so the rim judges nothing")
+            }
         }
         }
-        // The cover keeps the rim's refraction to the chin: without it the rim reads the hidden body too.
-        print("GHOST dark rim, all peekers: \(darkRim) of \(darkRimChecked)")
-        XCTAssertLessThanOrEqual(darkRim, darkRimChecked / 2, "dark: \(darkRim) of \(darkRimChecked) rim pixels over the peekers are off; is the cover behind the panel?")
+        // the maintainer's call, 2026-12-02, option (a) allows the chin in the rim, so its share is no measure of the cover (1718 vs 1780 of
+        // 2128 with and without it on 26.5; the body check above is the cover's, 0 vs 331): only where it comes from is.
+        print("GHOST dark rim, all peekers: \(darkRim) of \(darkRimChecked), \(strayRim) with no chin above")
+        XCTAssertEqual(strayRim, 0, "dark: \(strayRim) rim pixels over the peekers are off where no chin is above them (\(darkRim) of \(darkRimChecked) off in all)")
     }
 
     /// `pixels` at `scale` pixels a point: the seat's measures want finer than a point (0.02 of a 62 pt drawing is 1.2 pt).
@@ -367,8 +398,8 @@ final class JumpCharacterChatTests: XCTestCase {
         return (hidden, below / Double(k), (drawn - below) / Double(k), size, failures)
     }
 
-    /// pm 2026-12-03 (kit: mascot 62, peek, 78% showing): "i think it looks better without paws but still behind composer".
-    /// At a100fd8f the seat hid 22% of the ART BOX, but the drawings start well inside it (the cloud sheep's ink begins
+    /// The maintainer's call, 2026-12-03 (kit: mascot 62, peek, 78% showing): "i think it looks better without paws but still behind composer".
+    /// At a dev commit the seat hid 22% of the ART BOX, but the drawings start well inside it (the cloud sheep's ink begins
     /// 37% down its box, mochi's at 3%): measured, mochi hid 0.19 of its drawing and the cloud sheep 0.30. A peeker hides
     /// its `hides` share of its DRAWN height (its ink, the part as it rests) below the panel's top edge at rest, ±0.02;
     /// the bob's peak draws whole; the part above the edge keeps a 44 pt target.
@@ -382,7 +413,7 @@ final class JumpCharacterChatTests: XCTestCase {
             if abs(m.hidden - want) > 0.02 {
                 failures.append(String(format: "%@: %.3f of the drawing hidden, want %.2f ± 0.02", theme.id.label, m.hidden, want))
             }
-            // pm 2026-12-03: with the keyboard up a peeker shows no more than the same chat at rest, and still peeks
+            // the maintainer's call, 2026-12-03: with the keyboard up a peeker shows no more than the same chat at rest, and still peeks
             if keyboard > 0 {
                 let rest = Double((1 - (c.hides ?? 1 - MascotPlacement.peek)) * (c.ink.upperBound - c.ink.lowerBound) * c.peek)
                 print(String(format: "PEEK %@ shown %.1f pt with the keyboard, %.1f pt at the chat's rest", theme.id.label, m.shown, rest))
@@ -398,7 +429,7 @@ final class JumpCharacterChatTests: XCTestCase {
 
     func testAPeekerHidesItsShareOfItsDrawingWithTheKeyboardUp() throws { try checkPeekers(keyboard: 336) }
 
-    /// the maintainer 2026-12-03 via pm ("ok lets do b3"; pm/evidence/1.2.0-ui/moon-b3): teemoon's moon is a moonrise, a 76 pt
+    /// The maintainer's call, 2026-12-03 ("ok lets do b3", option b3): teemoon's moon is a moonrise, a 76 pt
     /// box in a chat with 0.45 ± 0.03 of its disc behind the panel, at rest and with the keyboard up; its part above the
     /// edge keeps a 44 pt target.
     func testTheMoonRisesWithItsLowerPartBehindThePanel() throws {
@@ -470,7 +501,7 @@ final class JumpCharacterChatTests: XCTestCase {
         }
     }
 
-    /// The review stills (pm evidence, peek-depth): each shown character over a chat with turns, light and dark, the
+    /// The review stills (peek-depth): each shown character over a chat with turns, light and dark, the
     /// keyboard down and up (the keyboard's space left blank), and mochi as the box-based seat drew it before (its ink
     /// read as the whole box), written to the runner's temp folder (the paths print).
     func testPeekStills() throws {
@@ -521,7 +552,7 @@ final class JumpCharacterChatTests: XCTestCase {
         return w
     }
 
-    /// pm 2026-12-03 (android found it): at the end of a chat the last turn ends above the character, never under it;
+    /// The maintainer's call, 2026-12-03 (Android found it): at the end of a chat the last turn ends above the character, never under it;
     /// with the keyboard up the chat is not pushed behind the composer. The lowest cell on screen against the character's
     /// drawing at the bob's peak, measured over the same chat with no turns (no text in its columns).
     private func checkLastTurnClearsTheCharacter(keyboard: Bool, category: UIContentSizeCategory) throws {
@@ -565,8 +596,15 @@ final class JumpCharacterChatTests: XCTestCase {
     /// only as the idle bobs; seat3-ghost-measure.log, seat3-final-batch.log), top+10 on is clean. With it out, the summed
     /// rim is about twice (seat3-ghost-red.log).
     static let glassRimRows = 7
+    /// How far sideways (pt) the dark glass's rim carries what is just above its edge.
+    static let glassRimReach = 4
+    /// How far (pt) past the art's leading side the dark rim is judged: columns there have no chin above them. 24, not
+    /// 16: nap cat's and shiba's chins left 7 and 6 columns clear in dark (2026-12-25), too few to judge.
+    static let glassRimSide = 24
+    /// The fewest columns clear of the chin that still judge the rim.
+    static let glassRimClear = 8
 
-    /// the maintainer 2026-12-01: "there's also a chevron visible ... next to the character that shouldnt be there". Scrolled up
+    /// The maintainer's call, 2026-12-01: "there's also a chevron visible ... next to the character that shouldnt be there". Scrolled up
     /// in a character's theme the jump is available and no chevron shows; in a theme without one the chevron stays.
     func testScrolledUpACharacterThemeShowsNoChevron() throws {
         var plain = ThemeTokens.default
@@ -586,7 +624,7 @@ final class JumpCharacterChatTests: XCTestCase {
         }
     }
 
-    /// android 7195a8ab: the transcript fades at the composer's top edge, behind the character; the character's strip
+    /// As on Android: the transcript fades at the composer's top edge, behind the character; the character's strip
     /// has no ground of its own. Scrolled a little up, the reply's text runs on through the strip, left of the character,
     /// to within the fade's reach of the panel.
     func testTheTranscriptRunsOnBehindTheCharacterToThePanel() throws {
@@ -605,7 +643,7 @@ final class JumpCharacterChatTests: XCTestCase {
             XCTAssertGreaterThan(ink.upperBound, Int(top) - 40, "lifted \(lift): the text stops \(Int(top) - ink.upperBound) pt above the panel")
         }
     }
-    // MARK: - one size: the keyboard and the empty chat never resize the character (the maintainer 2026-12-03, 2026-12-05)
+    // MARK: - one size: the keyboard and the empty chat never resize the character (the maintainer's call, 2026-12-03 and 2026-12-05)
 
     /// A chat with the keyboard down or up (keyboardWillShow first, then the safe area, as on the device); `empty` has no
     /// thread, else a thread with `turns` (none: the chat's size with no text in the character's columns).
@@ -627,7 +665,7 @@ final class JumpCharacterChatTests: XCTestCase {
         return w
     }
 
-    /// One size everywhere (pm 2026-12-05, after the maintainer: "the moon icon (and perhaps others) is still oversized when the
+    /// One size everywhere (the maintainer's call, 2026-12-05: "the moon icon (and perhaps others) is still oversized when the
     /// keyboard is showing"): the character is drawn at its chat size on an empty chat too, keyboard down or up, so the
     /// first send never resizes it. Every shown theme; the drawing's columns are read from the screen (the idle bob moves
     /// only its top), its size against the drawing alone at the chat size.
@@ -636,6 +674,10 @@ final class JumpCharacterChatTests: XCTestCase {
         var failures: [String] = []
         for theme in Themes.shown {
             let m = try XCTUnwrap(theme.jumpCharacter)
+            let natural = m.peek
+            // The drawing alone, once per theme: one reference for every pass. Re-rendered per pass it read mochi's
+            // identical drawn columns (318...366 at rest and keyboard up) as 49 and 61 pt (Mac Renders run, 2026-12-19).
+            let alone = try assetInk(theme, size: natural, scale: 1).cols.count
             var seen: [(label: String, size: CGFloat, cols: ClosedRange<Int>)] = []
             for empty in [false, true] {
                 for keyboard in [false, true] {
@@ -649,8 +691,6 @@ final class JumpCharacterChatTests: XCTestCase {
                                            ink: ink(theme, ground: screenGround(theme))) else {
                         failures.append("\(full): no character drawn over the composer"); continue
                     }
-                    let natural = m.peek
-                    let alone = try assetInk(theme, size: natural, scale: 1).cols.count
                     let size = (natural * CGFloat(box.cols.count) / CGFloat(alone)).rounded()
                     print(String(format: "SIZE %@: about %.0f pt (chat size %.0f), drawn cols %d…%d (%d wide), top %d pt over the edge", full, size,
                                  natural, box.cols.lowerBound, box.cols.upperBound, box.cols.count, edge - box.rows.lowerBound))
@@ -669,9 +709,9 @@ final class JumpCharacterChatTests: XCTestCase {
     func testTheKeyboardKeepsTheCharactersSize() throws { try checkTheKeyboardKeepsTheSize(category: .large) }
     func testTheKeyboardKeepsTheCharactersSizeAX3() throws { try checkTheKeyboardKeepsTheSize(category: .accessibilityExtraLarge) }
 
-    // MARK: - the end gap (the maintainer 2026-12-03 on his phone: "Is there too much vertical padding at the end?")
+    // MARK: - the end gap (the maintainer's call, 2026-12-03, on device: "Is there too much vertical padding at the end?")
 
-    /// pm 2026-12-03: at the end of a chat the last text line ends the character's drawing above the panel's top edge
+    /// The maintainer's call, 2026-12-03: at the end of a chat the last text line ends the character's drawing above the panel's top edge
     /// plus 12 pt over that edge (16 with no character), ± 4: never the whole box plus the old padding. Every shown theme,
     /// the keyboard down and up; the text never reaches the character's columns at the bob's peak.
     func testTheEndGapIsTheCharactersDrawingPlus12() throws {
@@ -710,7 +750,7 @@ final class JumpCharacterChatTests: XCTestCase {
     }
 
 
-    // MARK: - the theme row (the maintainer 2026-12-03, "row", via pm; ThemeRowPickerTests holds the motion)
+    // MARK: - the theme row (the maintainer's call, 2026-12-03, "row"; ThemeRowPickerTests holds the motion)
 
     /// The chat's jump character model, through the transcript it hands the jump to.
     private func rowModel(_ window: UIWindow) throws -> JumpCharacterModel {
@@ -832,8 +872,7 @@ final class JumpCharacterChatTests: XCTestCase {
     /// A chat whose theme follows the settings' shown theme (the preview over the saved one), as ContentView's root does:
     /// the row's hover changes the transcript's font. Returns the settings the switcher writes.
     private func followingChat(from theme: ThemeTokens, turns: Int) -> (some View, AppSettings) {
-        let container = try! ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try! TestStore.inMemory()
         Self.keep.append(container)
         let t = ChatThread(); t.title = "two days in lisbon"; container.mainContext.insert(t)
         for i in 0..<turns {
@@ -854,16 +893,18 @@ final class JumpCharacterChatTests: XCTestCase {
         return (view, settings)
     }
 
-    /// pm 2026-12-03 (the maintainer: "shouldnt distort the screen when changing"), then pm 2026-12-06 (the row feel): a hover
+    /// The maintainer's call, 2026-12-03 ("shouldnt distort the screen when changing"), then the maintainer's call, 2026-12-06 (the row feel): a hover
     /// previews colours only, so hovering a theme with another font (teemoon's system font → mochi's M PLUS Rounded)
     /// reflows nothing; the release applies the font once, and the transcript holds at its bottom: at the end of a long
-    /// chat the last message's bottom edge stays put; scrolled to the middle, the row nearest the viewport's bottom does.
+    /// chat the last message's bottom edge stays put; scrolled to the middle, the row nearest the chrome's top does.
+    /// The viewport's bottom is the chrome's top, never `adjustedContentInset.bottom`: mid-chat that inset also carries
+    /// the last prompt's reserve, so it names a row above the one the user reads at the panel, and the rows between rewrap.
     func testHoveringAThemeWithAnotherFontKeepsTheTranscriptsBottom() throws {
         var failures: [String] = []
         for place in ["end", "middle"] {
             let (view, settings) = followingChat(from: Themes.teemoon, turns: 12)
             let w = host(view, settle: 14)
-            defer { w.isHidden = true }
+            defer { retire(w) }
             let cv = try XCTUnwrap(find(w) { $0 is PinningCollectionView } as? PinningCollectionView)
             Thread.sleep(forTimeInterval: 1.6)   // outlive the open's settle
             if place == "middle" {
@@ -871,7 +912,15 @@ final class JumpCharacterChatTests: XCTestCase {
                 cv.contentOffset.y = cv.maxContentOffsetY / 2
                 pump(w, 4)
             }
-            let viewportBottom = cv.convert(CGPoint(x: 0, y: cv.contentOffset.y + cv.bounds.height - cv.adjustedContentInset.bottom), to: w).y
+            // Where the transcript ends for the reader: the bottom chrome's top (moved down by the character's end trim)
+            // over the home indicator, the line the reflow hold anchors to.
+            var responder: UIResponder? = cv
+            while let r = responder, !(r is TranscriptViewController) { responder = r.next }
+            let vc = try XCTUnwrap(responder as? TranscriptViewController, "\(place): no transcript controller")
+            let viewportBottom = cv.convert(CGPoint(x: 0, y: cv.contentOffset.y + cv.bounds.height - vc.bottomChromeInset
+                                                    - w.safeAreaInsets.bottom), to: w).y
+            let field = try panelTop(w)
+            let insetLine = cv.convert(CGPoint(x: 0, y: cv.contentOffset.y + cv.bounds.height - cv.adjustedContentInset.bottom), to: w).y
             func frame(_ ip: IndexPath) -> CGRect? {
                 cv.layoutAttributesForItem(at: ip).map { cv.convert($0.frame, to: w) }
             }
@@ -879,6 +928,10 @@ final class JumpCharacterChatTests: XCTestCase {
             let pick = place == "end" ? shown.max { $0.1.maxY < $1.1.maxY }
                                       : shown.min { abs($0.1.maxY - viewportBottom) < abs($1.1.maxY - viewportBottom) }
             let (ip, before) = try XCTUnwrap(pick, "\(place): no row on screen")
+            let byInset = shown.min { abs($0.1.maxY - insetLine) < abs($1.1.maxY - insetLine) }
+            print(String(format: "ROW pick %@: chrome top %.1f (composer field %.1f) → row %d.%d (bottom %.1f); inset line %.1f → row %d.%d",
+                         place, viewportBottom, field, ip.section, ip.item, before.maxY, insetLine,
+                         byInset?.0.section ?? -1, byInset?.0.item ?? -1))
             let (model, layout) = try openRow(w, theme: Themes.teemoon, reduceMotion: false)
             let slot = try XCTUnwrap(Themes.shown.firstIndex { $0.id == Themes.mochi.id })
             let id = try XCTUnwrap(model.moveRow(to: CGPoint(x: layout.panelMinX + layout.x(slot), y: layout.panelMinY), now: Date()), "\(place): the hover changed nothing")
@@ -896,6 +949,10 @@ final class JumpCharacterChatTests: XCTestCase {
             pump(w, 4)
             let after = try XCTUnwrap(frame(ip), "\(place): the row is gone after the release")
             let drift = after.maxY - before.maxY
+            if let (other, was) = byInset, other != ip, let now = frame(other) {
+                print(String(format: "ROW release %@: the inset line's row %d.%d moved %.1f pt (rewrap between it and the composer)",
+                             place, other.section, other.item, now.maxY - was.maxY))
+            }
             print(String(format: "ROW release %@: bottom %.1f → %.1f, drift %.1f pt (height %.1f → %.1f)",
                          place, before.maxY, after.maxY, drift, before.height, after.height))
             if settings.appTheme != Themes.mochi.id { failures.append("\(place): the release saved \(settings.appTheme), not mochi") }

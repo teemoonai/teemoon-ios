@@ -3,7 +3,7 @@
 //  teemoonTests
 //
 //  The on-device sibling of StreamSuppressionTests. LiteRTTransport had the
-//  same defect the SSE path was cured of in b364fad, in cruder form:
+//  same defect the SSE path was cured of in a dev commit, in cruder form:
 //
 //      if !ToolCallFormat.containsAnyMarker(answer) { onPartialContent(answer) }
 //

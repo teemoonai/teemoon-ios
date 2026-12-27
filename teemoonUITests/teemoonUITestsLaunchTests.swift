@@ -18,7 +18,7 @@ final class teemoonUITestsLaunchTests: XCTestCase {
     @MainActor
     func testLaunch() throws {
         let app = XCUIApplication()
-        app.launch()
+        ProductE2E.start(app)
 
         // SCOPE THE SCREENSHOT TO THE APP'S OWN WINDOW.
         //

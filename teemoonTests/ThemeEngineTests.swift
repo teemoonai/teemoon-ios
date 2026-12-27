@@ -2,7 +2,7 @@
 //  ThemeEngineTests.swift
 //  teemoonTests
 //
-//  The 1.2.0 theme engine, ported from android ThemeEngineTest at a72975c9 (the maintainer, pm 2026-11-29: "Lets include themes
+//  The 1.2.0 theme engine, ported from android ThemeEngineTest at a dev commit (the maintainer, 2026-11-29: "Lets include themes
 //  in 1.2"): the default theme IS today's look, value for value; a saved 1.1.x tint migrates to the nearest theme through
 //  a UserDefaults key only (no SwiftData); word-art; the mascot's place and motion.
 //
@@ -56,7 +56,7 @@ struct ThemeEngineTests {
         #expect(Themes.mochi.dark.sheetGround == LiftRGB(hex: 0x362730) && Themes.mochi.dark.sheetCard == LiftRGB(hex: 0x4A3240))
     }
 
-    /// The re-solved values android's commits name (1a060ad6): mochi's dark trust red, mochi's light title.
+    /// The re-solved values android's commits name: mochi's dark trust red, mochi's light title.
     @Test func theReSolvedValuesAreAndroids() {
         #expect(Themes.mochi.dark.red == LiftRGB(hex: 0xFE7A6B))
         #expect(Themes.mochi.light.title == LiftRGB(hex: 0xC93D61))
@@ -67,9 +67,9 @@ struct ThemeEngineTests {
         #expect(Themes.mochi.shape.outlineWidth == 2 && Themes.mochi.shape.bubble == .outline && Themes.mochi.shape.send == .ringed)
     }
 
-    /// Card order: pm's set as listed (themes-1.1.md, 2026-11-29), then the round-2 cute themes in the kit 0.2.0
+    /// Card order: the maintainer's set as listed (themes-1.1.md, 2026-11-29), then the round-2 cute themes in the kit 0.2.0
     /// proposal's order (the maintainer 2026-12-01, "Add to 1.2.0", themes-1.1.md:475), less every removed theme (:492, :504;
-    /// backlog #1 item 11, 2026-12-09). Every build compiles exactly these.
+    /// item 11, 2026-12-09). Every build compiles exactly these.
     @Test func theCardsAreInPmsOrder() {
         let order = ["teemoon", "mochi", "napCat", "pond", "slowSloth", "axolotl", "shiba"]
         #expect(Themes.all.map(\.id.rawValue) == order)
@@ -82,7 +82,7 @@ struct ThemeEngineTests {
     @Test func anUpgradeWithASavedTintReadsAsItsTheme() {
         let d = defaults()
         d.set("purple", forKey: UserDefaultsKey.appTintColor)
-        #expect(AppSettings(defaults: d).appTheme == .teemoon)   // cloud sheep hidden (pm 2026-12-03)
+        #expect(AppSettings(defaults: d).appTheme == .teemoon)   // cloud sheep hidden (2026-12-03)
     }
 
     @Test func theFirstLaunchWritesTheMigratedThemeOnceAndLeavesTheTintKey() {
@@ -133,7 +133,7 @@ struct ThemeEngineTests {
         #expect(Themes.all.allSatisfy { $0.light.titleCycle.isEmpty && $0.dark.titleCycle.isEmpty })
     }
 
-    /// Only the chat's own title takes word-art (the maintainer, pm 2026-11-29: "Add word-art title"); never on a trust surface.
+    /// Only the chat's own title takes word-art (the maintainer, 2026-11-29: "Add word-art title"); never on a trust surface.
     @Test func onlyTheChatTitleTakesWordArt() {
         var c = Themes.mochi
         c.light.titleCycle = [LiftRGB(hex: 0xB00010), LiftRGB(hex: 0x1D4ED8)]
@@ -149,8 +149,8 @@ struct ThemeEngineTests {
 
     // MARK: - the mascot's place and motion
 
-    /// The strip is what shows over the panel: a stander's whole self, a peeker's peek share (pm 2026-12-02). One size on
-    /// an empty chat and in a chat (pm 2026-12-05).
+    /// The strip is what shows over the panel: a stander's whole self, a peeker's peek share (2026-12-02). One size on
+    /// an empty chat and in a chat (2026-12-05).
     @Test func theMascotHasOneSizeAndReservesWhatShows() {
         let m = Themes.mochi.mascot!
         #expect(MascotPlacement.size(m) == 62)
@@ -159,7 +159,7 @@ struct ThemeEngineTests {
     }
 
     /// A short band (the keyboard up, landscape) shrinks the mascot until what is left under its strip is 200 pt, but
-    /// never below 44 pt and never away: it is the jump button and the theme switcher (the maintainer, pm 2026-11-30: "with
+    /// never below 44 pt and never away: it is the jump button and the theme switcher (the maintainer, 2026-11-30: "with
     /// keyboard showing we lose the cat etc icons on composer").
     @Test func aShortBandShrinksTheMascotButNeverHidesIt() {
         #expect(MascotPlacement.fit(band: 600, size: 62) == 62)

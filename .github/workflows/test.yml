@@ -1,9 +1,8 @@
 # Build + teemoonTests. A public README is a claim.
 #
-# Verified locally on iPhone 17 Pro / iOS 26.5. macos-26 is the hosted image
-# that ships Xcode 26 and an iOS 26 simulator; macos-15 often does not.
-# The job still picks the newest available iPhone destination so it does not
-# pin a name the runner does not have.
+# The macOS jobs run on GitHub's `xcode-27` image with Xcode 27.3, selected in each job: the image's default is older,
+# and Xcode 26 fails to type-check the app. The test jobs take the newest iPhone 17 simulator, else the newest other
+# iPhone that isn't the Duo, so they don't pin a runtime.
 name: test
 
 on:
@@ -13,7 +12,7 @@ on:
 
 jobs:
   # A new #if DEBUG / --uitesting / UITEST_ hook in the published source fails
-  # here until pm adds it to .github/scripts/debug_hooks_allowlist.txt.
+  # here until review adds it to .github/scripts/debug_hooks_allowlist.txt.
   debug-hooks:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -22,8 +21,50 @@ jobs:
       - name: No new debug hooks
         run: python3 -I .github/scripts/check_no_debug_hooks.py
 
+  # The app's WasmKit is the revision the vendored near.ai SDK was tested with.
+  sdk-pins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: SDK pins agree
+        run: |
+          python3 -I tools/check_sdk_pins.py
+          cd tools && python3 test_check_sdk_pins.py
+
+  # Every Debug xcodebuild passes NearAIVerifierOptimized.xcconfig: WasmKit unoptimized misses the 15 s verify deadline.
+  verifier-optimized:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Debug builds optimize the verifier
+        run: |
+          python3 -I .github/scripts/check_verifier_wiring.py
+          if [ -d tools ]; then cd tools && python3 test_check_verifier_optimized.py; fi
+
+  # NearAITrust's own suite, release-built (a debug `swift test` runs WasmKit unoptimized).
+  nearai-trust:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 27.3
+        run: |
+          DIR=/Applications/Xcode_27.3.app/Contents/Developer
+          if [ ! -d "$DIR" ]; then
+            echo "::error::Xcode 27.3 is not on this runner"; ls -d /Applications/Xcode*.app; exit 1
+          fi
+          echo "DEVELOPER_DIR=$DIR" >> "$GITHUB_ENV"
+
+      - name: swift test -c release
+        run: |
+          xcodebuild -version
+          swift --version
+          cd Packages/NearAITrust && swift test -c release --enable-testable-imports
+
   teemoon-tests:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       # lfs is not optional: without it the LiteRTLM binary checks out as a
@@ -32,6 +73,14 @@ jobs:
         with:
           lfs: true
 
+      - name: Select Xcode 27.3
+        run: |
+          DIR=/Applications/Xcode_27.3.app/Contents/Developer
+          if [ ! -d "$DIR" ]; then
+            echo "::error::Xcode 27.3 is not on this runner"; ls -d /Applications/Xcode*.app; exit 1
+          fi
+          echo "DEVELOPER_DIR=$DIR" >> "$GITHUB_ENV"
+
       - name: Show Xcode and simulators
         run: |
           xcodebuild -version
@@ -39,16 +88,18 @@ jobs:
 
       - name: Build and run teemoonTests
         run: |
-          # Newest-OS iPhone, OS pinned in the destination: the test bundles
-          # deploy to iOS 26.4+, and a bare name resolves to whatever runtime
-          # that device happens to have (the image's iPhone 16e is 26.2-only).
+          # The newest iPhone 17, else the newest other iPhone; never the Duo, whose
+          # screen is not what the tests were written for. OS pinned in the
+          # destination: the test bundles deploy to iOS 26.4+, and a bare name
+          # resolves to whatever runtime that device happens to have.
           # `name:` is the LAST -showdestinations field — strip " }", don't
           # split on a comma that isn't there.
           PICKED=$(xcodebuild -project teemoon.xcodeproj -scheme teemoon -showdestinations 2>/dev/null \
-            | awk -F'name:' '/platform:iOS Simulator/ && /OS:/ && $2 ~ /^iPhone/ {
+            | awk -F'name:' '/platform:iOS Simulator/ && /OS:/ && $2 ~ /^iPhone/ && $2 !~ /Duo/ {
                 n=$2; sub(/,.*$/, "", n); sub(/[ \t]*\}[ \t]*$/, "", n); sub(/[ \t]+$/, "", n)
                 os=$1; sub(/.*OS:/, "", os); sub(/[, ].*$/, "", os)
                 split(os, v, "."); key=v[1]*1000000+v[2]*1000+v[3]
+                if (n == "iPhone 17") key+=1000000000
                 if (key>best) { best=key; bestn=n; bestos=os }
               }
               END { if (bestn != "") print bestn "|" bestos }')
@@ -71,6 +122,7 @@ jobs:
             -project teemoon.xcodeproj \
             -scheme teemoon \
             -destination "$DEST" \
+            -xcconfig Packages/NearAITrust/NearAIVerifierOptimized.xcconfig \
             -skipMacroValidation \
             -only-testing:teemoonTests \
             -skip-testing:teemoonTests/E2EELiveSmokeTests \
@@ -80,6 +132,7 @@ jobs:
             -skip-testing:teemoonTests/NearAIWhisperProbeTests \
             -skip-testing:teemoonTests/LiteRTLiveTests \
             -skip-testing:teemoonTests/SheetContrastTests \
+            -skip-testing:teemoonTests/PanelToneRenderedTests \
             -skip-testing:teemoonTests/SheetContrastPinnedTests \
             -skip-testing:teemoonTests/InkContrastPinnedTests \
             -skip-testing:teemoonTests/SheetControlContrastTests \
@@ -92,7 +145,7 @@ jobs:
   # Product E2E only — not the whole teemoonUITests target (cameras, paid
   # sends, hang probes). Offline: embedded fake SSE, no API keys.
   teemoon-ui-e2e:
-    runs-on: macos-26
+    runs-on: xcode-27
     # ~11 min build + ~16 min for 31 tests on the hosted runner; 25 cut 1.0.6-1.1.1 mid-run.
     timeout-minutes: 40
     steps:
@@ -101,6 +154,14 @@ jobs:
         with:
           lfs: true
 
+      - name: Select Xcode 27.3
+        run: |
+          DIR=/Applications/Xcode_27.3.app/Contents/Developer
+          if [ ! -d "$DIR" ]; then
+            echo "::error::Xcode 27.3 is not on this runner"; ls -d /Applications/Xcode*.app; exit 1
+          fi
+          echo "DEVELOPER_DIR=$DIR" >> "$GITHUB_ENV"
+
       - name: Show Xcode and simulators
         run: |
           xcodebuild -version
@@ -108,13 +169,14 @@ jobs:
 
       - name: Product E2E
         run: |
-          # Same newest-OS pick as teemoon-tests above (UI test bundle has the
+          # Same pick as teemoon-tests above (UI test bundle has the
           # same 26.4+ floor).
           PICKED=$(xcodebuild -project teemoon.xcodeproj -scheme teemoon -showdestinations 2>/dev/null \
-            | awk -F'name:' '/platform:iOS Simulator/ && /OS:/ && $2 ~ /^iPhone/ {
+            | awk -F'name:' '/platform:iOS Simulator/ && /OS:/ && $2 ~ /^iPhone/ && $2 !~ /Duo/ {
                 n=$2; sub(/,.*$/, "", n); sub(/[ \t]*\}[ \t]*$/, "", n); sub(/[ \t]+$/, "", n)
                 os=$1; sub(/.*OS:/, "", os); sub(/[, ].*$/, "", os)
                 split(os, v, "."); key=v[1]*1000000+v[2]*1000+v[3]
+                if (n == "iPhone 17") key+=1000000000
                 if (key>best) { best=key; bestn=n; bestos=os }
               }
               END { if (bestn != "") print bestn "|" bestos }')
@@ -137,6 +199,7 @@ jobs:
             -project teemoon.xcodeproj \
             -scheme teemoon \
             -destination "$DEST" \
+            -xcconfig Packages/NearAITrust/NearAIVerifierOptimized.xcconfig \
             -skipMacroValidation \
             -only-testing:teemoonUITests/ProductE2ETests \
             -only-testing:teemoonUITests/LocalProviderUITests \

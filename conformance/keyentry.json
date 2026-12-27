@@ -1,0 +1,1003 @@
+{
+ "fixtureClass": "keyentry",
+ "kitVersion": "0.1.0",
+ "sourceOfTruth": "teemoon-ios",
+ "rule": "What a field that takes one provider's key makes of its text, typed or pasted: a provider's own form, the key card at send, the web search key, a custom server's form. 'place' is whose key the field takes: a word of keypaste.json's guesses, a label of keyproviders.json for a server at that provider's own address, 'home' for one of the user's own machines (loopback, a private or link-local address, 100.64.0.0/10, .local, .ts.net, localhost), 'custom' for any other address, public by then. 'expect': the key to fill, save and send, or why nothing is: 'empty', 'no key', 'several' (more than one, and not exactly one of them this provider's), 'another' (one, and some other provider's), 'never' (never_a_chat_key). The detector is autodetect's (keypaste.json). An unknown key alone is taken: the field says whose it is; among others it is nobody's. Words that name another provider beside a bare sk- or an unknown key make it that one's, also where that provider's own keys never start so. Among others a bare sk- or BSA key counts as this provider's only when its variable, or a word beside it as for autodetect's hint, says so (for BSA: 'brave' as a word on the key's own line; when that line also says only 'search' or only 'answers', it is that kind). A bare sk- is another's where the provider is marked onlyItsPrefixes (keyproviders.json), and at every preset but near.ai. At 'home' and 'custom', in this order: more than one key found: 'several'; NAME=key or NAME:key, all of the text, with a NAME that is KEY, TOKEN or APIKEY or ends in _KEY or _TOKEN, any case: its value; one word, whatever it looks like ('user_1:pass', 'changeme'), without a pair of quotes around it or a 'Bearer' before it: that word; one variable of any name with something around it ('export', spaces, quotes): its value; a text with one key: that key. Then at 'home' only: one line with spaces inside, in which nothing is found: that line; a key variable's value in a pair of quotes may hold spaces there too. A name of that kind with no value is no key. Text the detector finds nothing in is taken only when it is one word, or the value of KEY, API_KEY, TOKEN, Authorization or this provider's own variable. 'placeholders' are never offered by autodetect nor taken here. 'stored': the hard stop below the screens: what is sent of a key as it was stored; null: nothing, it counts as a rejected key before anything leaves, and it is never stored nor put into a header. 'at': whose address it goes to, a place as above; without it, any known provider's. A key with spaces inside (U+0020 alone, on one line, no provider's key recognised in it) is sent at 'home' and 'custom', as it was stored. 'storable': what may be stored: at 'home' the same, at 'custom' one word; the key an earlier version stored there with spaces stays, and may be written again.",
+ "placeholders": [
+  "your-key-here",
+  "your_api_key",
+  "sk-xxxxxxxxxxxxxxxxxxxx",
+  "xxxx-xxxx-xxxx",
+  "YOUR_NVIDIA_API_KEY",
+  "changeme",
+  "change-me",
+  "replace-me",
+  "yourapikeyhere",
+  "nvapi-your-key-here-0123456789",
+  "api-key-here",
+  "placeholder"
+ ],
+ "notPlaceholders": [
+  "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",
+  "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789",
+  "nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnop",
+  "fw_TESTtestTESTtest0123456789ab",
+  "sk-0123456789abcdef0123456789abcdef",
+  "BSATESTtestTESTtest0123456789a",
+  "TESTtest01abcdef0123456789",
+  "fw_bad0000000000000000"
+ ],
+ "cases": [
+  {
+   "note": "a bare key",
+   "input": "  fw_TESTtestTESTtest0123456789ab\n",
+   "place": "fireworks",
+   "expect": {
+    "key": "fw_TESTtestTESTtest0123456789ab"
+   }
+  },
+  {
+   "note": "a line end inside the copy",
+   "input": "fw_TESTtestTESTtest0123456789ab\r\n\r\n",
+   "place": "fireworks",
+   "expect": {
+    "key": "fw_TESTtestTESTtest0123456789ab"
+   }
+  },
+  {
+   "note": "NAME=key",
+   "input": "OPENROUTER_API_KEY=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",
+   "place": "openrouter",
+   "expect": {
+    "key": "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"
+   }
+  },
+  {
+   "note": "export, quoted, a comment",
+   "input": "export FIREWORKS_API_KEY=\"fw_TESTtestTESTtest0123456789ab\"  # work",
+   "place": "fireworks",
+   "expect": {
+    "key": "fw_TESTtestTESTtest0123456789ab"
+   }
+  },
+  {
+   "note": "single quotes, spaces around =",
+   "input": "XAI_API_KEY = 'xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789'",
+   "place": "grok",
+   "expect": {
+    "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789"
+   }
+  },
+  {
+   "note": "Bearer",
+   "input": "Authorization: Bearer fw_TESTtestTESTtest0123456789ab",
+   "place": "fireworks",
+   "expect": {
+    "key": "fw_TESTtestTESTtest0123456789ab"
+   }
+  },
+  {
+   "note": "Bearer alone",
+   "input": "Bearer TESTtest01abcdef0123456789",
+   "place": "fireworks",
+   "expect": {
+    "key": "TESTtest01abcdef0123456789"
+   }
+  },
+  {
+   "note": "JSON",
+   "input": "{\"api_key\": \"nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnop\"}",
+   "place": "nvidia",
+   "expect": {
+    "key": "nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnop"
+   }
+  },
+  {
+   "note": "JSON, a key with no known start",
+   "input": "{\"api_key\": \"TESTtest01abcdef0123456789\"}",
+   "place": "mistral",
+   "expect": {
+    "key": "TESTtest01abcdef0123456789"
+   }
+  },
+  {
+   "note": "YAML",
+   "input": "api_key: TESTtest01abcdef0123456789",
+   "place": "fireworks",
+   "expect": {
+    "key": "TESTtest01abcdef0123456789"
+   }
+  },
+  {
+   "note": "a sentence around it",
+   "input": "here is the key: fw_TESTtestTESTtest0123456789ab thanks",
+   "place": "fireworks",
+   "expect": {
+    "key": "fw_TESTtestTESTtest0123456789ab"
+   }
+  },
+  {
+   "note": "a curl command",
+   "input": "curl https://api.fireworks.ai/inference/v1/models -H \"Authorization: Bearer fw_TESTtestTESTtest0123456789ab\"",
+   "place": "fireworks",
+   "expect": {
+    "key": "fw_TESTtestTESTtest0123456789ab"
+   }
+  },
+  {
+   "note": "a key with no known start",
+   "input": "TESTtest01abcdef0123456789",
+   "place": "fireworks",
+   "expect": {
+    "key": "TESTtest01abcdef0123456789"
+   }
+  },
+  {
+   "note": "typed, too short for autodetect",
+   "input": "fw-bad",
+   "place": "fireworks",
+   "expect": {
+    "key": "fw-bad"
+   }
+  },
+  {
+   "note": "a variable of another name, a key with no known start",
+   "input": "MY_LLM_API_KEY=TESTtest01abcdef0123456789",
+   "place": "fireworks",
+   "expect": {
+    "key": "TESTtest01abcdef0123456789"
+   }
+  },
+  {
+   "note": "two keys on one line, none of them this provider's (the fault of 2026-12-27)",
+   "input": "OPENROUTER_API_KEY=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 XAI_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789",
+   "place": "nvidia",
+   "expect": "several"
+  },
+  {
+   "note": "two keys on one line, one of them this provider's",
+   "input": "OPENROUTER_API_KEY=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 XAI_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789",
+   "place": "grok",
+   "expect": {
+    "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789"
+   }
+  },
+  {
+   "note": "a .env of several lines, one is this provider's",
+   "input": "# keys\nOPENROUTER_API_KEY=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\nFIREWORKS_API_KEY=fw_TESTtestTESTtest0123456789ab\nNVIDIA_API_KEY=nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnop\nPORT=8080\n",
+   "place": "fireworks",
+   "expect": {
+    "key": "fw_TESTtestTESTtest0123456789ab"
+   }
+  },
+  {
+   "note": "the same .env, none is",
+   "input": "# keys\nOPENROUTER_API_KEY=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\nFIREWORKS_API_KEY=fw_TESTtestTESTtest0123456789ab\nNVIDIA_API_KEY=nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnop\nPORT=8080\n",
+   "place": "grok",
+   "expect": "several"
+  },
+  {
+   "note": "two keys of this provider",
+   "input": "nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnop\nnvapi-OTHER_test-OTHER_test-0123456789abcdefghijklmno",
+   "place": "nvidia",
+   "expect": "several"
+  },
+  {
+   "note": "the same key twice",
+   "input": "nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnop\nnvapi-TEST_test-TEST_test-0123456789abcdefghijklmnop",
+   "place": "nvidia",
+   "expect": {
+    "key": "nvapi-TEST_test-TEST_test-0123456789abcdefghijklmnop"
+   }
+  },
+  {
+   "note": "two keys with a comma between",
+   "input": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789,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",
+   "place": "grok",
+   "expect": {
+    "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789"
+   }
+  },
+  {
+   "note": "two short ones with a comma",
+   "input": "xai-one,xai-two",
+   "place": "grok",
+   "expect": "no key"
+  },
+  {
+   "note": "two bare keys with a space",
+   "input": "fw_TESTtestTESTtest0123456789ab TESTtest01abcdef0123456789",
+   "place": "fireworks",
+   "expect": {
+    "key": "fw_TESTtestTESTtest0123456789ab"
+   }
+  },
+  {
+   "note": "two unknown ones",
+   "input": "TESTtest01abcdef0123456789 9876543210fedcba10tsetTSET",
+   "place": "fireworks",
+   "expect": "no key"
+  },
+  {
+   "note": "another provider's key",
+   "input": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789",
+   "place": "fireworks",
+   "expect": "another"
+  },
+  {
+   "note": "another provider's name",
+   "input": "OPENAI_API_KEY=TESTtest01abcdef0123456789",
+   "place": "fireworks",
+   "expect": "another"
+  },
+  {
+   "note": "this provider's name over another's key",
+   "input": "FIREWORKS_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789",
+   "place": "fireworks",
+   "expect": "another"
+  },
+  {
+   "note": "another's name over this provider's key",
+   "input": "OPENROUTER_API_KEY=fw_TESTtestTESTtest0123456789ab",
+   "place": "fireworks",
+   "expect": "another"
+  },
+  {
+   "note": "a bare sk- where keys start otherwise",
+   "input": "sk-0123456789abcdef0123456789abcdef",
+   "place": "fireworks",
+   "expect": "another"
+  },
+  {
+   "note": "a bare sk- at near.ai",
+   "input": "sk-0123456789abcdef0123456789abcdef",
+   "place": "near.ai",
+   "expect": {
+    "key": "sk-0123456789abcdef0123456789abcdef"
+   }
+  },
+  {
+   "note": "two bare sk- at near.ai",
+   "input": "sk-0123456789abcdef0123456789abcdef\nsk-fedcba9876543210fedcba9876543210",
+   "place": "near.ai",
+   "expect": "several"
+  },
+  {
+   "note": "a bare sk- at a provider that gives them out",
+   "input": "sk-0123456789abcdef0123456789abcdef",
+   "place": "deepseek",
+   "expect": {
+    "key": "sk-0123456789abcdef0123456789abcdef"
+   }
+  },
+  {
+   "note": "a bare sk- at one that doesn't",
+   "input": "sk-0123456789abcdef0123456789abcdef",
+   "place": "anthropic",
+   "expect": "another"
+  },
+  {
+   "note": "words that name another provider beside a bare sk-",
+   "input": "my openai key: sk-0123456789abcdef0123456789abcdef",
+   "place": "near.ai",
+   "expect": "another"
+  },
+  {
+   "note": "words that name this one",
+   "input": "my near.ai key: sk-0123456789abcdef0123456789abcdef",
+   "place": "near.ai",
+   "expect": {
+    "key": "sk-0123456789abcdef0123456789abcdef"
+   }
+  },
+  {
+   "note": "anthropic's key at its own address",
+   "input": "ANTHROPIC_API_KEY=sk-ant-api03-TESTtestTEST_test-0123456789abcdefghij",
+   "place": "anthropic",
+   "expect": {
+    "key": "sk-ant-api03-TESTtestTEST_test-0123456789abcdefghij"
+   }
+  },
+  {
+   "note": "anthropic's key at openai's address",
+   "input": "sk-ant-api03-TESTtestTEST_test-0123456789abcdefghij",
+   "place": "openai",
+   "expect": "another"
+  },
+  {
+   "note": "a brave key for web search",
+   "input": "BSATESTtestTESTtest0123456789a",
+   "place": "brave-search",
+   "expect": {
+    "key": "BSATESTtestTESTtest0123456789a"
+   }
+  },
+  {
+   "note": "a brave key for brave answers",
+   "input": "BRAVE_API_KEY=BSATESTtestTESTtest0123456789a",
+   "place": "brave-answers",
+   "expect": {
+    "key": "BSATESTtestTESTtest0123456789a"
+   }
+  },
+  {
+   "note": "a brave answers key for web search",
+   "input": "BRAVE_ANSWERS_API_KEY=BSATESTtestTESTtest0123456789a",
+   "place": "brave-search",
+   "expect": "another"
+  },
+  {
+   "note": "an admin key",
+   "input": "sk-ant-admin01-TESTtest0123456789abcdef",
+   "place": "anthropic",
+   "expect": "never"
+  },
+  {
+   "note": "a github token",
+   "input": "GITHUB_TOKEN=ghp_EXAMPLEexampleEXAMPLEexample012345",
+   "place": "fireworks",
+   "expect": "never"
+  },
+  {
+   "note": "nothing",
+   "input": " \n\t",
+   "place": "fireworks",
+   "expect": "empty"
+  },
+  {
+   "note": "prose",
+   "input": "the key is in the other app, sorry",
+   "place": "fireworks",
+   "expect": "no key"
+  },
+  {
+   "note": "a name with no value",
+   "input": "FIREWORKS_API_KEY=",
+   "place": "fireworks",
+   "expect": "no key"
+  },
+  {
+   "note": "another service's variable",
+   "input": "DB_PASSWORD=hunter2hunter2",
+   "place": "fireworks",
+   "expect": "no key"
+  },
+  {
+   "note": "a placeholder",
+   "input": "NVIDIA_API_KEY=your-key-here",
+   "place": "nvidia",
+   "expect": "no key"
+  },
+  {
+   "note": "a placeholder with the right start",
+   "input": "sk-or-v1-xxxxxxxxxxxxxxxxxxxxxxxx",
+   "place": "openrouter",
+   "expect": "no key"
+  },
+  {
+   "note": "a placeholder in brackets",
+   "input": "<your-key>",
+   "place": "nvidia",
+   "expect": "no key"
+  },
+  {
+   "note": "a space inside a key",
+   "input": "fw_TESTtestT ESTtest0123456789ab",
+   "place": "fireworks",
+   "expect": "no key"
+  },
+  {
+   "note": "a zero width space at the end",
+   "input": "fw_TESTtestTESTtest0123456789ab\u200b",
+   "place": "fireworks",
+   "expect": {
+    "key": "fw_TESTtestTESTtest0123456789ab"
+   }
+  },
+  {
+   "note": "a server of the user's own: any one word",
+   "input": "hunter2",
+   "place": "custom",
+   "expect": {
+    "key": "hunter2"
+   }
+  },
+  {
+   "note": "the same: signs",
+   "input": "user:pass/word==",
+   "place": "custom",
+   "expect": {
+    "key": "user:pass/word=="
+   }
+  },
+  {
+   "note": "the same: another provider's key",
+   "input": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789",
+   "place": "custom",
+   "expect": {
+    "key": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789"
+   }
+  },
+  {
+   "note": "the same: any variable",
+   "input": "MY_SERVER_TOKEN=hunter2",
+   "place": "custom",
+   "expect": {
+    "key": "hunter2"
+   }
+  },
+  {
+   "note": "the same: two keys",
+   "input": "OPENROUTER_API_KEY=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 XAI_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789",
+   "place": "custom",
+   "expect": "several"
+  },
+  {
+   "note": "the user's own machine: two words, no key among them",
+   "input": "hunter2 hunter3",
+   "place": "home",
+   "expect": {
+    "key": "hunter2 hunter3"
+   }
+  },
+  {
+   "note": "the same: a sentence with one key",
+   "input": "use fw_TESTtestTESTtest0123456789ab for it",
+   "place": "custom",
+   "expect": {
+    "key": "fw_TESTtestTESTtest0123456789ab"
+   }
+  },
+  {
+   "note": "the same: a github token",
+   "input": "GITHUB_TOKEN=ghp_EXAMPLEexampleEXAMPLEexample012345",
+   "place": "custom",
+   "expect": {
+    "key": "ghp_EXAMPLEexampleEXAMPLEexample012345"
+   }
+  },
+  {
+   "note": "a bare sk- among others is nobody's",
+   "input": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789\nsk-0123456789abcdef0123456789abcdef",
+   "place": "near.ai",
+   "expect": "several"
+  },
+  {
+   "note": "the same, at a provider that gives them out",
+   "input": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789 sk-0123456789abcdef0123456789abcdef",
+   "place": "deepseek",
+   "expect": "several"
+  },
+  {
+   "note": "the same, under a variable of another service",
+   "input": "XAI_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789\nMY_LLM_API_KEY=sk-0123456789abcdef0123456789abcdef",
+   "place": "near.ai",
+   "expect": "several"
+  },
+  {
+   "note": "a sk- among others, its variable says whose",
+   "input": "XAI_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789\nNEAR_AI_API_KEY=sk-0123456789abcdef0123456789abcdef",
+   "place": "near.ai",
+   "expect": {
+    "key": "sk-0123456789abcdef0123456789abcdef"
+   }
+  },
+  {
+   "note": "a sk- among others, a word beside it says whose",
+   "input": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789\nmy near.ai key: sk-0123456789abcdef0123456789abcdef",
+   "place": "near.ai",
+   "expect": {
+    "key": "sk-0123456789abcdef0123456789abcdef"
+   }
+  },
+  {
+   "note": "two sk-, words say whose each is",
+   "input": "near.ai key: sk-0123456789abcdef0123456789abcdef\ndeepseek key: sk-fedcba9876543210fedcba9876543210",
+   "place": "near.ai",
+   "expect": {
+    "key": "sk-0123456789abcdef0123456789abcdef"
+   }
+  },
+  {
+   "note": "two sk-, a word names one",
+   "input": "near.ai key: sk-0123456789abcdef0123456789abcdef\nsk-fedcba9876543210fedcba9876543210",
+   "place": "near.ai",
+   "expect": {
+    "key": "sk-0123456789abcdef0123456789abcdef"
+   }
+  },
+  {
+   "note": "a bare brave key among others",
+   "input": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789\nBSATESTtestTESTtest0123456789a",
+   "place": "brave-search",
+   "expect": "several"
+  },
+  {
+   "note": "a brave key among others, its variable says so",
+   "input": "XAI_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789\nBRAVE_API_KEY=BSATESTtestTESTtest0123456789a",
+   "place": "brave-search",
+   "expect": {
+    "key": "BSATESTtestTESTtest0123456789a"
+   }
+  },
+  {
+   "note": "a brave key among others, a word beside it says so",
+   "input": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789\nmy brave key: BSATESTtestTESTtest0123456789a",
+   "place": "brave-answers",
+   "expect": {
+    "key": "BSATESTtestTESTtest0123456789a"
+   }
+  },
+  {
+   "note": "a brave key among others, the words say the other kind",
+   "input": "xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789\nbrave answers key: BSATESTtestTESTtest0123456789a",
+   "place": "brave-search",
+   "expect": "several"
+  },
+  {
+   "note": "words that name a provider whose keys start otherwise, beside a bare sk-",
+   "input": "my groq key: sk-0123456789abcdef0123456789abcdef",
+   "place": "near.ai",
+   "expect": "another"
+  },
+  {
+   "note": "a bare sk- at google, whose keys start otherwise",
+   "input": "sk-0123456789abcdef0123456789abcdef",
+   "place": "google gemini",
+   "expect": "another"
+  },
+  {
+   "note": "the same at groq",
+   "input": "sk-0123456789abcdef0123456789abcdef",
+   "place": "groq",
+   "expect": "another"
+  },
+  {
+   "note": "the same at groq, under its own name",
+   "input": "GROQ_API_KEY=sk-0123456789abcdef0123456789abcdef",
+   "place": "groq",
+   "expect": "another"
+  },
+  {
+   "note": "the same at perplexity",
+   "input": "sk-0123456789abcdef0123456789abcdef",
+   "place": "perplexity",
+   "expect": "another"
+  },
+  {
+   "note": "the same at hugging face",
+   "input": "sk-0123456789abcdef0123456789abcdef",
+   "place": "hugging face",
+   "expect": "another"
+  },
+  {
+   "note": "a key with no known start there: never refused on a guess",
+   "input": "TESTtest01abcdef0123456789",
+   "place": "groq",
+   "expect": {
+    "key": "TESTtest01abcdef0123456789"
+   }
+  },
+  {
+   "note": "a bare sk- at openai",
+   "input": "sk-0123456789abcdef0123456789abcdef",
+   "place": "openai",
+   "expect": {
+    "key": "sk-0123456789abcdef0123456789abcdef"
+   }
+  },
+  {
+   "note": "a bare sk- where no start is certain",
+   "input": "sk-0123456789abcdef0123456789abcdef",
+   "place": "mistral",
+   "expect": {
+    "key": "sk-0123456789abcdef0123456789abcdef"
+   }
+  },
+  {
+   "note": "a bare sk- at together ai, whose older keys have no start of their own",
+   "input": "sk-0123456789abcdef0123456789abcdef",
+   "place": "together ai",
+   "expect": {
+    "key": "sk-0123456789abcdef0123456789abcdef"
+   }
+  },
+  {
+   "note": "a server of the user's own: a name and a password",
+   "input": "user_1:pass",
+   "place": "custom",
+   "expect": {
+    "key": "user_1:pass"
+   }
+  },
+  {
+   "note": "the same: an id and a secret",
+   "input": "ACCESSKEY01:secret",
+   "place": "custom",
+   "expect": {
+    "key": "ACCESSKEY01:secret"
+   }
+  },
+  {
+   "note": "the same: a key with = in it",
+   "input": "tok_live=abc",
+   "place": "custom",
+   "expect": {
+    "key": "tok_live=abc"
+   }
+  },
+  {
+   "note": "the same: in quotes",
+   "input": "\"user_1:pass\"",
+   "place": "custom",
+   "expect": {
+    "key": "user_1:pass"
+   }
+  },
+  {
+   "note": "the same: signs a name would not have",
+   "input": "a,b;c<d>'",
+   "place": "custom",
+   "expect": {
+    "key": "a,b;c<d>'"
+   }
+  },
+  {
+   "note": "the same: a key variable",
+   "input": "MY_SERVER_API_KEY=hunter2",
+   "place": "custom",
+   "expect": {
+    "key": "hunter2"
+   }
+  },
+  {
+   "note": "the same: a key variable in lower case, with a colon",
+   "input": "my_server_key:hunter2",
+   "place": "custom",
+   "expect": {
+    "key": "hunter2"
+   }
+  },
+  {
+   "note": "the same: a key variable with no value",
+   "input": "MY_SERVER_KEY=",
+   "place": "custom",
+   "expect": "no key"
+  },
+  {
+   "note": "the same: a variable of any name with a word before it",
+   "input": "export MY_SERVER_SECRET=hunter2",
+   "place": "custom",
+   "expect": {
+    "key": "hunter2"
+   }
+  },
+  {
+   "note": "the same: a header",
+   "input": "Authorization: Bearer user_1:pass",
+   "place": "custom",
+   "expect": {
+    "key": "user_1:pass"
+   }
+  },
+  {
+   "note": "the user's own machine: a space inside (llama.cpp's --api-key)",
+   "input": " my secret\n",
+   "place": "home",
+   "expect": {
+    "key": "my secret"
+   }
+  },
+  {
+   "note": "the user's own machine: a key variable whose value has a space",
+   "input": "MY_SERVER_KEY=\"my secret\"",
+   "place": "home",
+   "expect": {
+    "key": "my secret"
+   }
+  },
+  {
+   "note": "the same: a space inside, and another provider's key",
+   "input": "my secret fw_TESTtestTESTtest0123456789ab",
+   "place": "custom",
+   "expect": {
+    "key": "fw_TESTtestTESTtest0123456789ab"
+   }
+  },
+  {
+   "note": "the same: a github token among words",
+   "input": "use ghp_EXAMPLEexampleEXAMPLEexample012345 for it",
+   "place": "custom",
+   "expect": "no key"
+  },
+  {
+   "note": "the same: a word a page has where a key goes",
+   "input": "changeme",
+   "place": "custom",
+   "expect": {
+    "key": "changeme"
+   }
+  },
+  {
+   "note": "the same: two lines",
+   "input": "my\nsecret",
+   "place": "custom",
+   "expect": "no key"
+  },
+  {
+   "note": "the same: a tab inside",
+   "input": "my\tsecret",
+   "place": "custom",
+   "expect": "no key"
+  },
+  {
+   "note": "a space inside, at a known provider",
+   "input": "my secret",
+   "place": "fireworks",
+   "expect": "no key"
+  },
+  {
+   "note": "a public server: two words, no key among them",
+   "input": "hunter2 hunter3",
+   "place": "custom",
+   "expect": "no key"
+  },
+  {
+   "note": "a public server: a space inside (llama.cpp's --api-key)",
+   "input": " my secret\n",
+   "place": "custom",
+   "expect": "no key"
+  },
+  {
+   "note": "a public server: a key variable whose value has a space",
+   "input": "MY_SERVER_KEY=\"my secret\"",
+   "place": "custom",
+   "expect": "no key"
+  },
+  {
+   "note": "the user's own machine: one word",
+   "input": "user_1:pass",
+   "place": "home",
+   "expect": {
+    "key": "user_1:pass"
+   }
+  },
+  {
+   "note": "the same: a word a page has where a key goes",
+   "input": "changeme",
+   "place": "home",
+   "expect": {
+    "key": "changeme"
+   }
+  },
+  {
+   "note": "the same: a space inside, and another provider's key",
+   "input": "my secret fw_TESTtestTESTtest0123456789ab",
+   "place": "home",
+   "expect": {
+    "key": "fw_TESTtestTESTtest0123456789ab"
+   }
+  },
+  {
+   "note": "the same: two providers' keys",
+   "input": "fw_TESTtestTESTtest0123456789ab xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789",
+   "place": "home",
+   "expect": "several"
+  },
+  {
+   "note": "the same: a tab inside",
+   "input": "my\tsecret",
+   "place": "home",
+   "expect": "no key"
+  },
+  {
+   "note": "the same: two lines",
+   "input": "my\nsecret",
+   "place": "home",
+   "expect": "no key"
+  },
+  {
+   "note": "the same: KEY is a variable",
+   "input": "KEY=hunter2",
+   "place": "home",
+   "expect": {
+    "key": "hunter2"
+   }
+  },
+  {
+   "note": "a public server: KEY is a variable",
+   "input": "KEY=hunter2",
+   "place": "custom",
+   "expect": {
+    "key": "hunter2"
+   }
+  },
+  {
+   "note": "the same: TOKEN",
+   "input": "TOKEN=hunter2",
+   "place": "custom",
+   "expect": {
+    "key": "hunter2"
+   }
+  },
+  {
+   "note": "the same: in lower case, with a colon",
+   "input": "token:hunter2",
+   "place": "custom",
+   "expect": {
+    "key": "hunter2"
+   }
+  },
+  {
+   "note": "the same: APIKEY",
+   "input": "ApiKey=hunter2",
+   "place": "custom",
+   "expect": {
+    "key": "hunter2"
+   }
+  },
+  {
+   "note": "the same: KEY with no value",
+   "input": "KEY=",
+   "place": "custom",
+   "expect": "no key"
+  },
+  {
+   "note": "the same: a name that only begins so",
+   "input": "tokens=hunter2",
+   "place": "custom",
+   "expect": {
+    "key": "tokens=hunter2"
+   }
+  }
+ ],
+ "stored": [
+  {
+   "stored": "fw_TESTtestTESTtest0123456789ab",
+   "sends": "fw_TESTtestTESTtest0123456789ab"
+  },
+  {
+   "stored": "fw_TESTtestTESTtest0123456789ab\n",
+   "sends": "fw_TESTtestTESTtest0123456789ab"
+  },
+  {
+   "stored": "  fw_TESTtestTESTtest0123456789ab\t",
+   "sends": "fw_TESTtestTESTtest0123456789ab"
+  },
+  {
+   "stored": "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 xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789",
+   "sends": null
+  },
+  {
+   "stored": "OPENROUTER_API_KEY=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\nXAI_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789",
+   "sends": null
+  },
+  {
+   "stored": "fw_TESTte\tstTESTtest0123456789ab",
+   "sends": null
+  },
+  {
+   "stored": "fw_TESTte\u0000stTESTtest0123456789ab",
+   "sends": null
+  },
+  {
+   "stored": "fw_TESTte\u00a0stTESTtest0123456789ab",
+   "sends": null
+  },
+  {
+   "stored": "fw_TESTte\u200bstTESTtest0123456789ab",
+   "sends": null
+  },
+  {
+   "stored": " ",
+   "sends": null
+  },
+  {
+   "stored": "my secret",
+   "at": "custom",
+   "sends": "my secret"
+  },
+  {
+   "stored": "my secret",
+   "at": "fireworks",
+   "sends": null
+  },
+  {
+   "stored": "my secret",
+   "at": "near.ai",
+   "sends": null
+  },
+  {
+   "stored": " my secret \n",
+   "at": "custom",
+   "sends": "my secret"
+  },
+  {
+   "stored": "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 xai-TESTxTESTxTESTxTEST0123456789abcdefABCDEF0123456789",
+   "at": "custom",
+   "sends": null
+  },
+  {
+   "stored": "my\nsecret",
+   "at": "custom",
+   "sends": null
+  },
+  {
+   "stored": "my\tsecret",
+   "at": "custom",
+   "sends": null
+  },
+  {
+   "stored": "my\u00a0secret",
+   "at": "custom",
+   "sends": null
+  },
+  {
+   "stored": "changeme",
+   "at": "custom",
+   "sends": "changeme"
+  },
+  {
+   "stored": "my secret",
+   "at": "home",
+   "sends": "my secret"
+  },
+  {
+   "stored": "my\nsecret",
+   "at": "home",
+   "sends": null
+  },
+  {
+   "stored": "my secret fw_TESTtestTESTtest0123456789ab",
+   "at": "custom",
+   "sends": null
+  },
+  {
+   "stored": "my secret fw_TESTtestTESTtest0123456789ab",
+   "at": "home",
+   "sends": null
+  }
+ ],
+ "storable": [
+  {
+   "key": "my secret",
+   "at": "home",
+   "may": true
+  },
+  {
+   "key": "my secret",
+   "at": "custom",
+   "may": false
+  },
+  {
+   "key": "my secret",
+   "at": "fireworks",
+   "may": false
+  },
+  {
+   "key": "hunter2",
+   "at": "custom",
+   "may": true
+  },
+  {
+   "key": "changeme",
+   "at": "custom",
+   "may": true
+  },
+  {
+   "key": "my\tsecret",
+   "at": "home",
+   "may": false
+  },
+  {
+   "key": "my\nsecret",
+   "at": "home",
+   "may": false
+  },
+  {
+   "key": "my secret fw_TESTtestTESTtest0123456789ab",
+   "at": "home",
+   "may": false
+  }
+ ]
+}

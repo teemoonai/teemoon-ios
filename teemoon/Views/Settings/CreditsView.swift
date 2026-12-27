@@ -9,8 +9,7 @@
 //  and this screen is where it travels to.
 //
 //  It had drifted: `fullmoon-ios` was credited though nothing imports it, while the
-//  three dependencies that DO ship — LiteRT-LM, dcap-qvl-swift, swift-secp256k1 —
-//  were absent. The consequential omission was LiteRT-LM, whose binary framework is
+//  dependencies that DO ship were absent. The consequential omission was LiteRT-LM, whose binary framework is
 //  redistributed inside the app.
 //
 //  Checked against `project.pbxproj`'s package references and the imports in the
@@ -37,12 +36,21 @@ struct CreditsView: View {
         .init(name: "AnyLanguageModel", license: "Apache-2.0",
               role: "the language-model interface",
               url: "https://github.com/huggingface/AnyLanguageModel"),
-        .init(name: "dcap-qvl-swift", license: "MIT",
-              role: "intel tdx quote verification",
-              url: "https://github.com/Phala-Network/dcap-qvl-swift"),
+        .init(name: "near.ai inference sdk", license: "MIT",
+              role: "checks near.ai's enclaves, on this phone",
+              url: "https://github.com/nearai/inference-sdk"),
+        .init(name: "WasmKit", license: "MIT",
+              role: "runs near.ai's verifier modules",
+              url: "https://github.com/swiftwasm/WasmKit"),
         .init(name: "swift-secp256k1", license: "MIT",
               role: "signature checks on attested replies",
               url: "https://github.com/21-DOT-DEV/swift-secp256k1"),
+        .init(name: "Yams", license: "MIT",
+              role: "reads near.ai's compose files",
+              url: "https://github.com/jpsim/Yams"),
+        .init(name: "swift-asn1", license: "Apache-2.0",
+              role: "reads intel's certificates for near.ai's sdk",
+              url: "https://github.com/apple/swift-asn1"),
         .init(name: "Textual", license: "MIT",
               role: "markdown rendering",
               url: "https://github.com/gonzalezreal/textual"),
@@ -68,6 +76,7 @@ struct CreditsView: View {
                                     .font(.footnote)
                                     .foregroundStyle(.tint)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }

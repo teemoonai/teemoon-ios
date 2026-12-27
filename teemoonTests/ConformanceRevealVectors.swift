@@ -2,8 +2,8 @@
 //  ConformanceRevealVectors.swift
 //  teemoonTests
 //
-//  "Whole if quick" (the maintainer, 2026-10-25, picked in the canvas lab; pm settled (a)-(d) with Android). The first
-//  paragraph's hold dropped to 250 ms on 2026-10-26 (the maintainer via pm): on-device first tokens are 0.5-0.8 s, and
+//  "Whole if quick" (the maintainer, 2026-10-25, picked in the canvas lab; review settled (a)-(d) with Android). The first
+//  paragraph's hold dropped to 250 ms on 2026-10-26 (the maintainer via review): on-device first tokens are 0.5-0.8 s, and
 //  a short reply held a further 600 ms read as late; (e) and (f) pin the split. On 2026-10-31 the maintainer dropped the
 //  first hold on the phone after Android's Pixel clip ("drop it on device"); (g)-(i) pin onDevice. Each
 //  expected value is worked by hand from the rule, not computed by StreamReveal, so a change to the model that

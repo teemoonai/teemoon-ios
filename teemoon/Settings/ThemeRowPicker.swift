@@ -2,9 +2,9 @@
 //  ThemeRowPicker.swift
 //  teemoon
 //
-//  The theme row a long press on the jump character opens (the maintainer 2026-12-03, "row", via pm), or a tap at the end of the
-//  chat, sticky (backlog #13, variant A, pm 2026-12-12). Every number is the picked
-//  mock's (pm/evidence/1.2.0-ui/row-picker/row-picker-v3.html). Plain data and pure motion; ThemeRowView draws it.
+//  The theme row a long press on the jump character opens (the maintainer 2026-12-03, "row", via review), or a tap at the end of the
+//  chat, sticky (variant A, 2026-12-12). Every number is the picked
+//  mock's (the maintainer's evidence captures). Plain data and pure motion; ThemeRowView draws it.
 //
 
 import CoreGraphics
@@ -131,7 +131,7 @@ struct ThemeRowLayout: Equatable, Sendable {
     /// The panel's top edge on screen.
     var panelMinY: CGFloat = 0
 
-    /// How far above the row's top the finger may go before it is away (pm 2026-12-06, iMessage's tapback row).
+    /// How far above the row's top the finger may go before it is away (2026-12-06, iMessage's tapback row).
     static let awayAbove: CGFloat = 60
     /// A finger at `p` on screen is away: more than `awayAbove` over the row, or off the panel's sides. Any height below
     /// the row, down to the screen's bottom, follows x.
@@ -208,7 +208,7 @@ struct RowTicks {
 /// The mock's timings (seconds) and distances (points).
 enum ThemeRowMotion {
     static let hold: TimeInterval = 0.2
-    /// the maintainer 2026-12-06 ("It takes a long time to see the row"): the whole row is up ~0.5 s after touch-down.
+    /// The maintainer 2026-12-06 ("It takes a long time to see the row"): the whole row is up ~0.5 s after touch-down.
     static let openStagger: TimeInterval = 0.02
     static let closeStagger: TimeInterval = 0.035
     static let crouch: TimeInterval = 0.06
@@ -363,7 +363,7 @@ struct ThemeRowPicker: Sendable {
     /// The finger at panel x `fingerX`; true when the slot under it changed (one haptic, one live theme).
     mutating func move(toX fingerX: CGFloat, away: Bool = false, at t: TimeInterval) -> Bool {
         lastX = fingerX
-        // the finger is the row's from the hold: the crouch and the wave play while it picks (pm 2026-12-06)
+        // the finger is the row's from the hold: the crouch and the wave play while it picks (2026-12-06)
         guard !closing else { return false }
         // away: the start shows, so the lift keeps the theme
         if away {
@@ -391,7 +391,7 @@ struct ThemeRowPicker: Sendable {
         return hover == start ? nil : hover
     }
 
-    /// A tap on slot `n` in a row a tap opened: it becomes the hover and the row closes on it, as a lift there would.
+    /// A tap on slot `n` in VoiceOver's sticky row: it becomes the hover and the row closes on it, as a lift there would.
     /// The index to save, or nil when it is the start (or the row already took its pick).
     mutating func pick(_ n: Int, at t: TimeInterval) -> Int? {
         guard !released, !closing, (0..<layout.count).contains(n) else { return nil }

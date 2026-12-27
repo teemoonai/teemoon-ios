@@ -2,8 +2,8 @@
 //  ThemeGridView.swift
 //  teemoon
 //
-//  Settings → appearance opens on the theme grid (the maintainer's pick "A", 2026-12-01 in pm, over a carousel and a live page:
-//  pm/evidence/1.2.0-ui/android/appearance-variants/; android ThemeGrid.kt at d36b7a88). Each theme is its chat, drawn
+//  Settings → appearance opens on the theme grid (the maintainer's pick "A", 2026-12-01 in review, over a carousel and a live page:
+//  the maintainer's evidence captures; android ThemeGrid.kt at a dev commit). Each theme is its chat, drawn
 //  with the chat's own parts in that theme and the current mode and scaled down; a tap applies it. ThemeGridGeometry
 //  holds the measures and the columns.
 //
@@ -267,11 +267,7 @@ private struct BarGlyph: View {
     let systemImage: String
     var body: some View {
         let glyph = Image(systemName: systemImage).font(.system(size: 17)).fontWeight(.light).frame(width: 44, height: 44)
-        if #available(iOS 26.0, *) {
-            glyph.glassEffect(.regular, in: Circle())
-        } else {
-            glyph.background(Circle().fill(.regularMaterial))
-        }
+        glyph.glassEffect(.regular, in: Circle())
     }
 }
 

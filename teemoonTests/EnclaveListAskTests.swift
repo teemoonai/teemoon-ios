@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import NearAITrust
 import Testing
 @testable import teemoon
 
@@ -60,10 +61,10 @@ struct EnclaveListAskTests {
         #expect(s.sendPolicy == .block)
         #expect(!s.degradeIsHardFailure, "near.ai's list not loading is not tamper")
         let ask = Self.ask(s)
-        #expect(ask.title == "couldn't load near.ai's list of enclaves")
+        #expect(ask.title == "couldn't load near.ai's enclave list")
         #expect(ask.message == E2EESendChoice.listFailedMessage)
         #expect(ask.choices == [.retryVerification, .dontSend])
-        #expect(ask.choices.map(\.label) == ["retry verification", "don't send"])
+        #expect(ask.choices.map(\.label) == ["retry check", "don't send"])
     }
 
     /// Something else in flight or another couldn't-check beside it: still no sealed send, still the list's ask.
@@ -87,43 +88,38 @@ struct EnclaveListAskTests {
         #expect(!clean.enclaveListFailedAsks)
     }
 
-    /// Re-verify (`refreshAttestation`, what "retry verification" runs) fetches the record again, and the record fetch
+    /// Re-verify (`refreshAttestation`, what "retry check" runs) fetches the record again, and the record fetch
     /// asks near.ai for the list again: counted on the wire.
     @Test func reverifyAsksNearAIForTheListAgain() async throws {
-        let wire = CandidateListFetchTests.Stub { n in n == 1 ? (404, Data()) : (200, CandidateListFetchTests.body(entries: 1)) }
+        let live = try LiveCandidates.load()
+        let asked = LockedBox(0)
         let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
-                                    dcapService: DCAPService(collateral: Offline()),
-                                    nrasService: NRASService(http: Offline()))
+                                    dcapService: DCAPService(services: .offline),
+                                    nrasService: NRASService(services: .offline))
         s.attestationTask?.cancel()
         s.freezeAttestationFixtures = true
         s.directBase = { _ in nil }
         s.fetchRecord = { provider, base, apiKey in
-            var record = AttestationRecord.preview
-            // AttestationService.fetch's list step, through the same calls.
-            if let (body, nonce) = await AttestationService.candidateList(baseURL: base, model: provider.model,
-                                                                          apiKey: apiKey, http: wire) {
-                record.modelCandidates = AttestationService.adoptCandidates(body: body, nonce: nonce,
-                                                                            sealedKey: record.modelEd25519PubKey ?? Data())
-            }
-            record.modelCandidatesListFailed = record.modelCandidates == nil
-            return record
+            asked.value += 1
+            return try await AttestationService.fetch(baseURL: base, apiKey: apiKey, model: provider.model, providerID: provider.id,
+                                                      near: PlantedReports(gateway: Data(), list: asked.value == 1 ? nil : live.list(named: provider.model)))
         }
         s.refreshAttestation()
         #expect(try await Self.until { s.attestation?.modelCandidatesListFailed == true })
-        #expect(wire.requests.count == 1)
+        #expect(asked.value == 1)
 
         s.refreshAttestation()
         #expect(try await Self.until { s.attestation?.modelCandidatesListFailed == false })
-        #expect(wire.requests.count == 2, "re-verify did not ask for the list again")
+        #expect(asked.value == 2, "re-verify did not ask for the list again")
         s.clearDerivedState(resetCounts: true)
     }
 
-    /// "retry verification" tapped while a refetch is already in flight rides that refetch: one fetch, never a second
+    /// "retry check" tapped while a refetch is already in flight rides that refetch: one fetch, never a second
     /// on top of it (each fetch asks near.ai for a fresh record and list).
     @Test func retryWhileARefetchIsInFlightFetchesOnce() async throws {
         let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
-                                    dcapService: DCAPService(collateral: Offline()),
-                                    nrasService: NRASService(http: Offline()))
+                                    dcapService: DCAPService(services: .offline),
+                                    nrasService: NRASService(services: .offline))
         s.attestationTask?.cancel()
         s.freezeAttestationFixtures = true
         s.directBase = { _ in nil }
@@ -145,12 +141,6 @@ struct EnclaveListAskTests {
         #expect(try await Self.until { !s.attestationFetchInFlight && s.attestation != nil })
         #expect(fetches.value == 1, "retry started a second refetch on top of the one in flight: \(fetches.value)")
         s.clearDerivedState(resetCounts: true)
-    }
-
-    /// The verifiers the adopted record starts stay off the network.
-    struct Offline: CollateralProvider, NRASHTTPClient {
-        func collateralJSON(forQuote rawQuote: Data) async throws -> Data { throw URLError(.notConnectedToInternet) }
-        func post(_ url: URL, body: Data) async throws -> Data { throw URLError(.notConnectedToInternet) }
     }
 
     static func until(_ seconds: Double = 5, _ condition: () -> Bool) async throws -> Bool {

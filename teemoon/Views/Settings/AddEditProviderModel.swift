@@ -53,7 +53,7 @@ final class AddEditProviderModel {
         var title: String {
             switch self {
             case .computer: return "connect a computer"
-            case .cloudKey: return "add a cloud key"
+            case .cloudKey: return "custom server"
             }
         }
 
@@ -67,6 +67,14 @@ final class AddEditProviderModel {
             case .cloudKey: return .https
             }
         }
+    }
+
+    /// Which form this is. The three add forms ask one thing each (AddSetupForm); a saved setup's shows every field.
+    enum Layout { case key, computer, custom, edit }
+    var layout: Layout {
+        if isEditing { return .edit }
+        guard startsCustom else { return .key }
+        return customStart == .computer ? .computer : .custom
     }
 
     enum ConnState: Equatable {
@@ -119,7 +127,7 @@ final class AddEditProviderModel {
 
     @ObservationIgnored var probeCatalog: EndpointProbe.Catalog = .live
     /// The save's key check: the app's HTTP client, the same session and ATS rules as chat.
-    @ObservationIgnored var keyCheckHTTP: any HTTPClient = URLSessionHTTP()
+    @ObservationIgnored var keyCheckHTTP: any HTTPClient = KeyCheckHTTP()
     /// Server-side Ollama delete. A seam so `performDelete`'s failure path is
     /// testable offline — see AddEditProviderModelTests.
     @ObservationIgnored var deleteModelFromServer: (String, URL) async throws -> Void = {
@@ -133,14 +141,38 @@ final class AddEditProviderModel {
     /// auto-generated label (safe to refresh when the model changes) from one the
     /// user typed (never overwrite).
     var autoLabel = ""
-    var scheme: EndpointScheme = .https
+    var scheme: EndpointScheme = .https {
+        // The edit form's chip sets it directly: another scheme is another server.
+        didSet { if scheme != oldValue { addressChanged() } }
+    }
     var endpointHost = ""
     var model = ""
     var apiKey = "" {
         // Typing is the fix, so the inline error goes the moment it starts.
-        didSet { if !apiKey.trimmingCharacters(in: .whitespaces).isEmpty { keyFieldError = nil } }
+        didSet {
+            guard apiKey != oldValue else { return }
+            if !apiKey.trimmingCharacters(in: .whitespaces).isEmpty { keyFieldError = nil }
+            keyRejected = false
+            keyUnchecked = false
+            fillAnthropicAddressForKey()
+        }
     }
-    var showAPIKey = false
+
+    /// An Anthropic key in the custom server form while the address is empty brings Anthropic's address.
+    private func fillAnthropicAddressForKey() {
+        guard layout == .custom, endpointHost.trimmingCharacters(in: .whitespaces).isEmpty,
+              KeyPrefix.guess(apiKey) == .server(.anthropic) else { return }
+        fullAddress = Provider.anthropic.endpoint
+        addressEditFinished()
+    }
+    /// A saved key the form filled in, and the one server it is saved for. The user didn't type it, and the computer form
+    /// keeps it under "advanced", closed: an address edited to another server must never be asked with it.
+    @ObservationIgnored private var broughtKey: (key: String, server: String)?
+    /// The edited setup's own key while its address names a server it may not go to: back in the field when the address is back, and
+    /// nothing is saved without a key until then.
+    @ObservationIgnored private var keyLeftBehind: (key: String, server: String)?
+    /// The key the form opened with. Only a user's hand empties it out of the field: that removes it.
+    @ObservationIgnored private var loadedKey = ""
     /// Inline validation under the key field, set by a save attempt on a new
     /// cloud setup with the key blank. Cleared by typing.
     var keyFieldError: String?
@@ -151,36 +183,51 @@ final class AddEditProviderModel {
     // Preset + hidden fields round-tripped through save/edit.
     var selectedPresetName = ""
     var authHeaderName = ""
+    /// The custom server's API as picked under "advanced"; nil is automatic. Saved as `Provider.apiChoice`.
+    var apiChoice: ServerAPI.Choice?
+    /// What the server's model list said it speaks; nil until a probe of this address found out.
+    private(set) var foundWire: Provider.WireFormat?
     var supportsModelBrowsing = false
     var extraParamsList: [(key: String, value: String)] = []
     var maxMessages: Int? = nil
     var hasBuiltInGrounding = false
     var omitSystemPrompt = false
-    /// Keys typed per preset name but not yet saved, so switching preset tiles
-    /// doesn't discard them (see `applyPresetChange`). Session-only — never
-    /// persisted; the keychain is the only store for a key.
-    var typedKeys: [String: String] = [:]
     /// Set when the keychain write fails on save, so the failure is visible
     /// instead of dismissing the screen as though the key were stored.
-    var keySaveError: String?
+    var keySaveError = false
     /// Set when a confirmed server-side model delete fails. The confirmation
     /// promised "this frees disk and can't be undone" — swallowing the failure
     /// left a reappearing row with no explanation. Same surfacing as
     /// `keySaveError`.
     var modelDeleteError: String?
-    /// Set when `saveChecked` saved a key with a caveat: the screen says so once, then dismisses.
+    /// The save's check said no to this key. Cleared by editing it.
+    private(set) var keyRejected = false
+    /// The save's check got no answer about this key: nothing is saved until the user tries again or says to.
+    private(set) var keyUnchecked = false
+    /// "save without checking": the next save asks nobody.
+    @ObservationIgnored var skipsKeyCheck = false
+    /// Set when `saveChecked` saved a key whose account has no credit: the screen says so once, then dismisses.
     var keySaveNotice: KeySaveNotice?
     /// The save's key check is out: the save button waits.
     var checkingKeyForSave = false
-    // Saved "none" state — restored when the user returns to the none preset.
-    var savedNoneName = ""
-    var savedNoneEndpoint = ""
-    var savedNoneModel = ""
-    var savedNoneAPIKey = ""
-
+    /// The save button is its own progress: save → checking → a drawn checkmark, then the screen dismisses.
+    enum SaveButton: Equatable { case save, checking, saved }
+    var saveButton: SaveButton { savedByCheck ? .saved : checkingKeyForSave ? .checking : .save }
+    private(set) var savedByCheck = false
+    /// Bumped once per refused save: one shake, one error haptic.
+    private(set) var keyRejections = 0
+    static let dismissAfterSaved = 0.6
+    /// "cancel", back, or the sheet pulled down: a check still out must not save behind the user's back. A count,
+    /// never a flag: a check belongs to the visit that asked it, and a form still on screen can save again.
+    @ObservationIgnored private(set) var leaves = 0
+    func abandon() { leaves += 1 }
     // MARK: Connection state (verify-first)
 
     var conn: ConnState = .idle
+    /// Whether the latest probe was a tap (felt) or the form's own probe while typing settled (silent).
+    private(set) var lastProbeWasAsked = false
+    /// "what's running on it?" ( 2a). Ollama first: the common case, and its trap is said up front.
+    var engine: ComputerEngine = .ollama
     var fetchedModels: [KnownModel] = []
     /// The where sheet's "show only" filters, carried into this form's model rows and browser (§4e).
     var browseFilters: ModelBrowserQuery.Filter = []
@@ -188,8 +235,7 @@ final class AddEditProviderModel {
     var catalogStore: LiveCatalogStore = .shared
     var showModelBrowser = false
     var showDeleteConfirm = false
-    /// Set by `probe()` when the endpoint is detected as Ollama — enables native
-    /// capability listing and the server-side "download a model" affordance.
+    /// Set by `probe()`: enables native capability listing and the server-side "download a model" affordance.
     var localKind: LocalServerKind = .unknown
     /// Ollama-only affordances: the server-side pull button and swipe-to-delete.
     var isOllama: Bool { localKind == .ollama }
@@ -248,7 +294,35 @@ final class AddEditProviderModel {
     var fullEndpoint: String {
         let trimmed = endpointHost.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return "" }
-        return "\(scheme.prefix)\(trimmed)"
+        return "\(scheme.prefix)\(impliedOrPathPort.map { ComputerEngine.adding(port: $0, to: trimmed) } ?? trimmed)"
+    }
+    /// The engine's port for a computer typed without one. Plain http only: an https address is a proxy's, on its own.
+    private var impliedOrPathPort: Int? {
+        guard layout == .computer, scheme == .http, let port = engine.port,
+              ComputerEngine.port(in: endpointHost) == nil,
+              endpointHost.trimmingCharacters(in: .whitespaces) != savedPortlessAddress else { return nil }
+        return port
+    }
+    /// A saved address picked from the suggestions that has no port: it is asked and saved exactly as it was saved
+    /// (port 80), so it stays the one setup it already is. Edited to anything else, the engine's port applies again.
+    @ObservationIgnored private var savedPortlessAddress: String?
+    /// That port, for the field to show in grey behind what is typed; nil while nothing is typed, or once a path is
+    /// (there is no "behind" then: `connect` writes the port into the address).
+    var impliedPort: Int? {
+        let typed = endpointHost.trimmingCharacters(in: .whitespaces)
+        return typed.isEmpty || typed.contains("/") ? nil : impliedOrPathPort
+    }
+    /// "https://host/path" as one field, for a known provider's address.
+    var fullAddress: String {
+        get { fullEndpoint }
+        set {
+            var host = newValue
+            if newValue.hasPrefix("https://") { scheme = .https; host = String(newValue.dropFirst(8)) }
+            else if newValue.hasPrefix("http://") { scheme = .http; host = String(newValue.dropFirst(7)) }
+            else if newValue.hasPrefix("http") { return }   // mid-edit of the scheme itself: the address stands
+            endpointHost = host
+            endpointEdited(host)
+        }
     }
     var fullEndpointURL: URL? {
         fullEndpoint.isEmpty ? nil : URL(string: fullEndpoint)
@@ -258,7 +332,7 @@ final class AddEditProviderModel {
     /// "/v1" if they gave only a host and port.
     ///
     /// THE BARE HOST:PORT CASE IS THE COMMON ONE and it used to fail silently.
-    /// A user entered `https://ringzero.tailnet-name.ts.net:11434` — the address you
+    /// A user entered `https://my-mac.tailnet-name.ts.net:11434` — the address you
     /// would naturally copy for an Ollama box — and the form sat on "waiting for
     /// the endpoint to answer". Measured against that host:
     ///
@@ -291,12 +365,60 @@ final class AddEditProviderModel {
         guard var s = fullEndpointURL?.absoluteString else { return nil }
         if s.hasSuffix("/chat/completions") { s = String(s.dropLast("/chat/completions".count)) }
         while s.hasSuffix("/") { s = String(s.dropLast()) }
+        // A Messages endpoint's base is its /v1: the probe lists /v1/models, and `savedEndpoint` puts the path back.
+        if Provider.messagesPath(s) { s = String(s.dropLast("/messages".count)) }
         // Only when the path is EMPTY. A typed path is a decision — reverse
         // proxies mount the API anywhere — and second-guessing it would break
         // the case this exists to help.
-        if let u = URL(string: s), u.path.isEmpty { s += "/v1" }
+        // Nor for a provider whose own address has no path (deepseek): an edit would move its key and requests.
+        if let u = URL(string: s), u.path.isEmpty, !KeyServer.isOwnAddress(s) { s += "/v1" }
         return s
     }
+
+    /// What `save()` stores: the base plus the wire's own path. The path is the only record of the Messages format
+    /// (`Provider.wireFormat`), so a typed `/v1/messages`, or Anthropic's host, never saves as `/chat/completions`.
+    var savedEndpoint: String {
+        guard let base = normalisedBase else { return fullEndpoint }
+        return base + (apiWire == .anthropicMessages ? "/messages" : "/chat/completions")
+    }
+
+    /// The one answer the probe, the save check, the save and the send use (`ServerAPI.resolve`).
+    var apiWire: Provider.WireFormat {
+        ServerAPI.resolve(choice: apiChoice, endpoint: fullEndpointURL?.absoluteString ?? "", listShape: foundWire)
+    }
+
+    /// The "api" row: a custom server's only. near.ai and the listed providers keep their own API; a computer
+    /// (`.computer`) speaks chat completions.
+    var showsAPIChoice: Bool {
+        guard layout == .custom || layout == .edit, matchedCloudPreset == nil, !isSelfHosted else { return false }
+        return !Provider.isNearAIHost(fullEndpointURL?.host)
+    }
+
+    /// What "automatic" found, for the row's caption; nil before anything is known.
+    var apiFound: ServerAPI.Choice? {
+        let wire = ServerAPI.fromAddress(fullEndpointURL?.absoluteString ?? "") ?? foundWire
+        return wire.map { $0 == .anthropicMessages ? .messages : .chatCompletions }
+    }
+
+    /// A new pick asks the server again, the new way.
+    func pickAPI(_ choice: ServerAPI.Choice?) {
+        guard choice != apiChoice else { return }
+        apiChoice = choice
+        foundWire = nil
+        authHeaderName = ""
+        let wasConnected = conn == .connected
+        conn = .idle
+        hasProbed = false
+        if wasConnected { Task { await probe(userInitiated: true) } }
+    }
+
+    /// The probe asks a custom cloud server which API it speaks; a listed provider, a computer, or Anthropic's own
+    /// host (its adapter lists it) is never asked that way.
+    private var detectsAPI: Bool {
+        showsAPIChoice && EndpointModelCatalog.Source.resolve(host: fullEndpointURL?.host) == .generic
+    }
+    /// A typed key is also asked about at the send address: a custom server or a home one may list its models to anyone.
+    private var asksSendAddress: Bool { detectsAPI || isSelfHosted }
     /// Self-hosted detection on the *current* input (LAN / Tailscale / .local).
     var isSelfHosted: Bool {
         guard let host = fullEndpointURL?.host?.lowercased() else { return false }
@@ -306,8 +428,15 @@ final class AddEditProviderModel {
         !name.trimmingCharacters(in: .whitespaces).isEmpty &&
         !endpointHost.trimmingCharacters(in: .whitespaces).isEmpty &&
         fullEndpointURL != nil &&
-        !model.trimmingCharacters(in: .whitespaces).isEmpty
+        (!model.trimmingCharacters(in: .whitespaces).isEmpty || resolvesModelOnSave || hadNoModel)
     }
+    /// A setup saved without a model: its key and address can still be changed. The first send asks for the model.
+    private var hadNoModel: Bool { layout == .edit && loadedModel.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// A known provider with no shipped default (anthropic): its rule picks one from the list its key opens.
+    private var resolvesModelOnSave: Bool { layout == .key && (browsablePreset ?? matchedRecognised)?.defaultModelRule != nil }
+
+    /// Save is grey while the form's one question has no answer: a key, or a server with a model.
+    var canSave: Bool { isValid && !(layout == .key && missingRequiredKey) }
 
     /// A setup that claims `requiresAPIKey` cannot be saved without one — new
     /// OR edited. A cloud preset fills name, endpoint and model, so save went
@@ -317,16 +446,7 @@ final class AddEditProviderModel {
     /// nothing — and `save()` refuses with an inline error on the field.
     /// Revoking a key is "delete this setup", on the same screen.
     var missingRequiredKey: Bool {
-        requiresAPIKey && apiKey.trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    /// `isValid` requires a model, and in `.serverAndKey` nothing on screen shows one —
-    /// so a disabled `save` needs a reason here that the model section used to give by
-    /// existing. A preset carries a default and a successful probe resolves one, so
-    /// this only appears while an endpoint has yet to answer.
-    var awaitingFirstModel: Bool {
-        scope == .serverAndKey && !isEditing && fullEndpointURL != nil
-            && model.trimmingCharacters(in: .whitespaces).isEmpty
+        apiKey.trimmingCharacters(in: .whitespaces).isEmpty && (requiresAPIKey || keyLeftBehind != nil)
     }
 
     /// The preset whose endpoint matches what's currently entered, if any.
@@ -340,14 +460,13 @@ final class AddEditProviderModel {
         let hostPath: String
     }
     /// Saved endpoints whose host+path contains the typed text, so typing "ring"
-    /// surfaces "ringzero…ts.net/v1". Excludes an exact match and the provider
-    /// being edited.
+    /// surfaces "my-mac…ts.net/v1". Excludes an exact match. Never for a setup being edited:
+    /// every address there is another setup's, and saving on it writes that setup's key over.
     var endpointSuggestions: [EndpointSuggestion] {
         let typed = endpointHost.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !typed.isEmpty else { return [] }
+        guard !isEditing, !typed.isEmpty else { return [] }
         var seen = Set<String>()
         return (providerStore?.providers ?? []).compactMap { p -> EndpointSuggestion? in
-            guard p.id != editingProviderID else { return nil }
             let (s, hp) = AddEditProviderView.splitEndpoint(p.endpoint)
             let key = hp.lowercased()
             guard key.contains(typed), key != typed, seen.insert(key).inserted else { return nil }
@@ -356,6 +475,11 @@ final class AddEditProviderModel {
     }
 
     /// Matching cloud preset for the current endpoint / selected tile, if any.
+    /// A listed preset or Anthropic's address, for the rules that follow a known server (its default model).
+    private var matchedRecognised: Provider? {
+        Provider.recognised.first { Provider.presetMatchKey($0.endpoint) == Provider.presetMatchKey(savedEndpoint) }
+    }
+
     var matchedCloudPreset: Provider? {
         Provider.presets.first { Provider.presetMatchKey($0.endpoint) == Provider.presetMatchKey(fullEndpoint) }
             ?? Provider.presets.first { $0.name == selectedPresetName }
@@ -373,10 +497,6 @@ final class AddEditProviderModel {
             ?? (name.isEmpty ? "provider" : name)
     }
 
-    var apiKeyPlaceholder: String {
-        authRequirement == .needed || missingRequiredKey ? "api key — required" : "api key"
-    }
-
     /// Whether the SAVED provider should claim it needs a key.
     ///
     /// This used to be hardcoded `true` at the save site, which was wrong for
@@ -391,6 +511,8 @@ final class AddEditProviderModel {
     var requiresAPIKey: Bool {
         if !apiKey.trimmingCharacters(in: .whitespaces).isEmpty { return true }
         if authRequirement == .needed { return true }
+        // A custom server's key is optional: only its own 401 says it needs one.
+        if layout == .custom || layout == .computer { return false }
         return !isSelfHosted
     }
 
@@ -403,15 +525,40 @@ final class AddEditProviderModel {
         // it's a valid CLOUD endpoint. Empty & self-hosted → hidden, so no
         // SecureField sits in the view triggering iOS's password affordance, and
         // a 401 still reveals it. We never hide on a 200 (public /models ≠ keyless).
-        if !apiKey.isEmpty || authRequirement == .needed { return true }
+        if !apiKey.isEmpty || authRequirement == .needed || keyLeftBehind != nil { return true }
         return fullEndpointURL != nil && !isSelfHosted
     }
 
-    /// " — and sent only to api.near.ai", when the endpoint is far enough along to
-    /// name a host. Nothing is promised about a destination we can't print.
-    var keyDestinationClause: String {
-        guard let host = fullEndpointURL?.host?.lowercased(), !host.isEmpty else { return "" }
-        return " — and sent only to \(host)"
+    /// The one host the key goes to, "" until the address names one.
+    var keyDestinationHost: String { fullEndpointURL?.host?.lowercased() ?? "" }
+
+    /// Where the key is kept and the one host it goes to. While a new key is refused or unchecked nothing is stored.
+    var keyFooter: String {
+        guard keyRejected || keyUnchecked, keyDiffersFromStored else { return KeyTrustLine.text(host: keyDestinationHost) }
+        return SetupCopy.nothingSaved(host: keyDestinationHost)
+    }
+
+    /// The words for who the key belongs to: the provider, else the server's host.
+    var providerName: String {
+        if let preset = matchedCloudPreset { return preset.name.lowercased() }
+        if layout == .computer { return "this computer" }
+        return keyDestinationHost.isEmpty ? "this server" : keyDestinationHost
+    }
+
+    /// The model list's title: the provider this form is for, before it is saved. nil while there is no address.
+    var modelListTitle: String? {
+        guard fullEndpointURL?.host != nil else { return nil }
+        return ModelListTitle.name(for: Provider(name: name, endpoint: savedEndpoint, model: ""))
+    }
+
+    var rejectedTips: [String] {
+        matchedCloudPreset == nil ? [SetupCopy.rejectedTipAnyServer] : SetupCopy.rejectedTips(providerName)
+    }
+
+    /// Where no free check can prove a key, the form says so before the save.
+    var notCheckedLine: String? {
+        guard SaveKeyProbe.hasNoFreeCheck(endpoint: fullEndpoint) else { return nil }
+        return matchedCloudPreset?.id == Provider.nvidia.id ? SetupCopy.nvidiaNotChecked : SetupCopy.braveNotChecked
     }
 
     /// The model id this endpoint is pinned to, when it exposes no model list at
@@ -455,8 +602,165 @@ final class AddEditProviderModel {
         return rule.resolve(from: fetchedModels)
     }
 
-    /// near.ai rows carry the confidentiality tier badge, matching the browser.
-    var showsInlineTiers: Bool { Provider.isNearAIHost(fullEndpointURL?.host) }
+    /// near.ai rows carry the confidentiality tier badge by the browser's rule: never over /v1/messages.
+    var showsInlineTiers: Bool {
+        guard let endpoint = fullEndpointURL?.absoluteString else { return false }
+        return WhereProviderPresentation.showsConfidentialityTags(for: Provider(name: "", endpoint: endpoint, model: ""))
+    }
+
+    // MARK: - Connect a computer ( 2a, 2c)
+
+    /// A port typed for one engine gives way to the next one's; a port of the user's own stays.
+    func pickEngine(_ picked: ComputerEngine) {
+        engine = picked
+        if let typed = ComputerEngine.port(in: endpointHost), let port = picked.port, typed != port,
+           ComputerEngine.allCases.contains(where: { $0.port == typed }) {
+            endpointHost = ComputerEngine.adding(port: nil, to: endpointHost)
+        }
+        addressChanged()
+        autofillPlaceLabel()
+    }
+
+    func pickScheme(_ picked: EndpointScheme) {
+        scheme = picked
+        addressChanged()
+    }
+
+    var endpointPlaceholder: String {
+        layout == .computer ? ComputerSetupCopy.hostPlaceholder(port: engine.port ?? 8000) : SetupCopy.customPlaceholder
+    }
+
+    var addressIsInvalid: Bool {
+        !endpointHost.trimmingCharacters(in: .whitespaces).isEmpty && fullEndpointURL?.host == nil
+    }
+    var canConnect: Bool { !endpointHost.trimmingCharacters(in: .whitespaces).isEmpty && !addressIsInvalid }
+
+    /// "connect": the one request the computer and custom forms make before saving, only on a tap or Return.
+    func connect() async {
+        guard canConnect, conn != .testing else { return }
+        // A path hides the grey port, so it is written where it can be read.
+        if layout == .computer, endpointHost.contains("/"), let port = impliedOrPathPort {
+            endpointHost = ComputerEngine.adding(port: port, to: endpointHost.trimmingCharacters(in: .whitespaces))
+            await Task.yield()   // the field's own onChange lands before the ask, not on top of its answer
+        }
+        onDismissEndpointFocus?()
+        await probe(userInitiated: true)
+    }
+
+    /// The computer or server answered 401 to no key.
+    var computerNeedsKey: Bool { authRequirement == .needed }
+
+    /// Why the address didn't connect, when something did answer.
+    var connectionFailure: String? {
+        guard case .failed(let kind) = conn, nothingAnswered == nil else { return nil }
+        if kind == .unauthorized {
+            // A refused key is said under the key.
+            return apiKey.trimmingCharacters(in: .whitespaces).isEmpty ? SetupCopy.needsKey : nil
+        }
+        return failureMessage(kind)
+    }
+
+    /// What the address row, the connect row and their line draw: never "connected" over a key nobody could check. The
+    /// model list keeps reading `conn`, so it stays while the user decides.
+    var shownConn: ConnState { conn == .connected && keyUnchecked ? .idle : conn }
+
+    /// "connected to ollama.", and what is missing when it has no models.
+    var connectedLine: String? {
+        guard shownConn == .connected else { return nil }
+        let line = SetupCopy.connected(localKind)
+        return fetchedModels.isEmpty ? "\(line) \(SetupCopy.noModelsYet)" : line
+    }
+
+    /// A server that answers but lists nothing: the one case where the model's name is typed.
+    var typesModelName: Bool {
+        guard layout != .edit, fetchedModels.isEmpty, case .failed(let kind) = conn else { return false }
+        return kind == .noModelsEndpoint || kind == .badResponse
+    }
+
+    /// What to check when nothing answered at a computer's address; other failures keep their line.
+    var nothingAnswered: NothingAnswered? {
+        guard layout == .computer || isSelfHosted,
+              case .failed(let kind) = conn, kind == .nothingListening || kind == .offline else { return nil }
+        let address = fullEndpointURL.flatMap { url in url.host.map { h in url.port.map { "\(h):\($0)" } ?? h } }
+        return ComputerSetupCopy.nothingAnswered(at: address ?? endpointHost, engine: engine)
+    }
+
+    // MARK: - A server that answers with no models ( 3a)
+
+    /// The pull-onto-the-computer row: ollama only (/api/pull), and only where the model section shows.
+    var offersServerDownload: Bool { scope == .full && conn == .connected && isOllama }
+
+    /// Said under the model section while save is grey for want of a model.
+    var whySaveIsGrey: String? {
+        guard scope == .full, conn == .connected, !hadNoModel, fetchedModels.isEmpty,
+              model.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return SetupCopy.saveNeedsModel
+    }
+
+    /// VoiceOver, on "save" while the server lists several models and none is picked.
+    var saveHint: String? {
+        guard scope == .full, conn == .connected, !hadNoModel, !fetchedModels.isEmpty,
+              model.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return KeyAddCopy.chooseModelFirst([name])
+    }
+
+    // MARK: - The starting model (a known provider)
+
+    var startingModelName: String {
+        let id = model.trimmingCharacters(in: .whitespaces)
+        guard !id.isEmpty else { return SetupCopy.newestModel }
+        if let known = fetchedModels.first(where: { $0.id == id }) { return known.displayName.lowercased() }
+        // The saved list's name before any answer: the row must not change its words while it is read.
+        if let saved = catalogStore.allModels(forEndpoint: savedEndpoint).first(where: { $0.id.lowercased() == id.lowercased() }) {
+            return saved.displayName.lowercased()
+        }
+        return WhereProviderPresentation.modelLabel(for: Provider(name: name, endpoint: savedEndpoint, model: id)).lowercased()
+    }
+
+    /// Why the model list didn't open. A refused key is said under the key, not here.
+    var modelListFailure: String? {
+        guard layout == .key, !keyRejected, case .failed(let kind) = conn, kind != .unauthorized else { return nil }
+        return failureMessage(kind)
+    }
+
+    /// The row's tap: the browser, asking for the list first if it isn't here.
+    func openModelBrowser() async {
+        if fetchedModels.isEmpty {
+            await probe(userInitiated: true)
+            if keyRejected { rejectKey() }
+        }
+        if !fetchedModels.isEmpty { showModelBrowser = true }
+    }
+
+    // MARK: - The form's own probe
+
+    /// What the form's own probe waits on: the address, and whether it is still being typed.
+    struct SettledAddress: Equatable {
+        let endpoint: String
+        let typing: Bool
+    }
+    var settledAddress: SettledAddress { SettledAddress(endpoint: fullEndpoint, typing: addressTyping) }
+    /// The address was changed in its field and the edit is not finished (return, or leaving the field).
+    private(set) var addressTyping = false
+    @ObservationIgnored private var settledEndpoint = ""
+
+    /// Return, or the keyboard leaving the address field.
+    func addressEditFinished() {
+        settledEndpoint = fullEndpoint
+        addressTyping = false
+    }
+
+    /// The probe nobody tapped for, run by the view once the address has been still for a moment: a provider's key form
+    /// and a saved setup's form only (a computer or a custom server is asked on "connect").
+    func probeWhenSettled() async {
+        guard layout == .key || layout == .edit else { return }
+        // No key goes out while an address is being typed: a half-typed name is some other server's.
+        guard !addressTyping else { return }
+        guard probeBaseURL != nil, endpointHost.contains("/") else { return }
+        // Not asked when the answer is known: no key, and this address answers 401 without one.
+        guard !probeBlockedOnMissingKey else { return }
+        await probe()
+    }
 
     // MARK: - Copy
 
@@ -474,21 +778,38 @@ final class AddEditProviderModel {
         guard let next = PlaceLabel.proposed(
             currentName: name,
             lastAuto: autoLabel,
-            presetName: selectedPresetName,
+            presetName: layout == .computer ? computerLabel : selectedPresetName,
             host: fullEndpointURL?.host
         ) else { return }
         name = next
         autoLabel = next
     }
 
+    /// "ollama", until a second one needs its host to tell them apart.
+    private var computerLabel: String {
+        let label = localKind == .lmStudio ? ComputerEngine.lmStudio.label
+            : localKind == .ollama ? ComputerEngine.ollama.label : engine == .other ? "" : engine.label
+        let taken = (providerStore?.providers ?? []).contains { $0.name.lowercased() == label }
+        return taken && fullEndpointURL?.host != nil ? "" : label
+    }
+
     func probe(select preferred: String? = nil, userInitiated: Bool = false) async {
+        // A tap or return finishes the address. Nothing else asks one that is still being typed (a download ending
+        // on that computer, a delete): the key in the field would go with it.
+        if userInitiated { addressEditFinished() } else if addressTyping { return }
         guard let base = probeBaseURL else { return }
-        let endpoint = fullEndpoint
+        // Nor does text that is no key for this address. The form's own probe changes nothing in the field, and says nothing.
+        // A saved key on its way to another machine of the user's waits for the save tap: this address is asked with none.
+        let waits = keyFollows && !checkingKeyForSave
+        if userInitiated { guard settleKey() else { return } }
+        else if !keyIsTheSavedOne, !keyFollows, !apiKey.isEmpty, KeyEntry.take(apiKey, for: keyPlace) != .key(apiKey) { return }
+        lastProbeWasAsked = userInitiated
+        let endpoint = fullEndpoint, askedKey = apiKey, askedChoice = apiChoice
         let preset = Provider.presets.first(where: { Provider.presetMatchKey($0.endpoint) == Provider.presetMatchKey(fullEndpoint) })
         let request = EndpointProbe.Request(
             baseURL: base,
             host: fullEndpointURL?.host,
-            apiKey: apiKey,
+            apiKey: waits ? "" : apiKey,
             authHeaderName: authHeaderName.isEmpty ? nil : authHeaderName,
             isSelfHosted: isSelfHosted,
             stickyKind: localKind,
@@ -496,8 +817,12 @@ final class AddEditProviderModel {
             preferredModel: preferred,
             userInitiated: userInitiated,
             existingModels: fetchedModels,
-            defaultModelRule: preset?.defaultModelRule,
-            keyValidationEndpoint: preset?.keyValidationEndpoint
+            defaultModelRule: preset?.defaultModelRule ?? matchedRecognised?.defaultModelRule,
+            currentIsThePresets: layout == .key && fetchedModels.isEmpty && preset != nil && model == preset?.model,
+            guessesFirst: layout == .computer || (layout == .edit && isSelfHosted),
+            keyValidationEndpoint: preset?.keyValidationEndpoint,
+            detectsAPI: detectsAPI,
+            knownWire: apiChoice?.wire ?? ServerAPI.fromAddress(fullEndpointURL?.absoluteString ?? "")
         )
         if EndpointProbe.needsNetwork(request) {
             onAnimatedChange { self.conn = .testing }
@@ -505,21 +830,46 @@ final class AddEditProviderModel {
         let result = await EndpointProbe.run(request, catalog: probeCatalog)
         // The endpoint is the run token: an answer from a server the field no longer names writes nothing.
         guard fullEndpoint == endpoint else { return }
+        // Nor does an answer about a key the field no longer holds, or asked before another API was picked:
+        // "connected" would stand under a key or an API nobody asked with.
+        guard apiKey == askedKey, apiChoice == askedChoice else {
+            if conn == .testing { conn = .idle }
+            return
+        }
         hasProbed = true
-        onAnimatedChange { self.applyProbe(result) }
+        onAnimatedChange {
+            self.applyProbe(result, askedKey: waits ? "" : askedKey)
+            // It wants a key, and the one in the field was not shown to it: no verdict yet.
+            if waits, result.outcome == .failed(.unauthorized) { self.conn = .idle }
+        }
     }
 
-    private func applyProbe(_ result: EndpointProbe.Result) {
+    private func applyProbe(_ result: EndpointProbe.Result, askedKey: String) {
+        if let found = result.detected {
+            foundWire = found.wire
+            authHeaderName = found.authHeaderName ?? ""
+        }
         localKind = result.kind
         loadedModelIDs = result.loaded
         fetchedModels = result.models
         model = result.selectedModel
         if result.authNeeded { authRequirement = .needed }
+        // The server answered about this key after all: "save without checking" is over.
+        if result.outcome == .failed(.unauthorized), apiKey == askedKey,
+           !askedKey.trimmingCharacters(in: .whitespaces).isEmpty {
+            keyRejected = true
+            keyUnchecked = false
+        }
         if result.dismissEndpointFocus { onDismissEndpointFocus?() }
-        if result.shouldAutofillLabel { autofillPlaceLabel() }
+        if result.shouldAutofillLabel || typesModelName { autofillPlaceLabel() }
         switch result.outcome {
         case .idle: conn = .idle
-        case .connected: conn = .connected
+        case .connected:
+            conn = .connected
+            // The server says what it is. Only with a typed port: an implied one would move with the engine.
+            if layout == .computer, ComputerEngine.port(in: endpointHost) != nil {
+                if localKind == .ollama { engine = .ollama } else if localKind == .lmStudio { engine = .lmStudio }
+            }
         case .failed(let kind): conn = .failed(kind)
         }
     }
@@ -534,11 +884,7 @@ final class AddEditProviderModel {
         } else if newValue.hasPrefix("http://") {
             endpointHost = String(newValue.dropFirst("http://".count)); scheme = .http
         }
-        conn = .idle                  // endpoint changed —
-        authRequirement = .unknown    // invalidate prior probe + auth detection
-        hasProbed = false             // a new endpoint has not been asked yet
-        localKind = .unknown          // re-detect server kind for the new endpoint
-        loadedModelIDs = []
+        addressChanged()
         // Editing the endpoint away from the selected preset makes the tile
         // a lie ("provider: near.ai" with a different url) — move to custom.
         // apply(preset:) sets a matching endpoint, so it never trips this.
@@ -548,19 +894,133 @@ final class AddEditProviderModel {
         }
     }
 
+    /// Another address, scheme or port is another server: nothing learned from the last one stands.
+    private func addressChanged() {
+        leaveBroughtKeyBehind()
+        // Not finished until return or the keyboard leaves the field. The address the form opened on is never "typed".
+        addressTyping = fullEndpoint != settledEndpoint
+        conn = .idle
+        authRequirement = .unknown
+        hasProbed = false
+        localKind = .unknown
+        loadedModelIDs = []
+        keyRejected = false
+        keyUnchecked = false
+        // Another address: the API and header found for the last one are forgotten.
+        if foundWire != nil { foundWire = nil; authHeaderName = "" }
+        guard layout == .computer || layout == .custom else { return }
+        fetchedModels = []
+        model = ""
+    }
+
     /// Picking a saved endpoint brings its saved key with it — the same endpoint
     /// needs the same credential, and typing it again from a password manager is
     /// the annoyance the suggestion list exists to remove. Never overwrites a key
     /// already typed here.
     func applySuggestion(_ sug: EndpointSuggestion) {
+        let saved = sug.scheme.prefix + sug.hostPath
         scheme = sug.scheme
+        // Saved with no port means port 80: the engine's port would make it another server, and a written ":80" a
+        // second setup beside the saved one.
+        let portless = layout == .computer && sug.scheme == .http && ComputerEngine.port(in: sug.hostPath) == nil
+        savedPortlessAddress = portless ? sug.hostPath.trimmingCharacters(in: .whitespaces) : nil
         endpointHost = sug.hostPath
-        conn = .idle
-        if apiKey.trimmingCharacters(in: .whitespaces).isEmpty,
-           let saved = providerStore?.credential(
-            forEndpoint: sug.scheme.prefix + sug.hostPath) {
-            apiKey = saved
+        addressChanged()
+        if apiKey.trimmingCharacters(in: .whitespaces).isEmpty, let key = providerStore?.credential(forEndpoint: saved) {
+            bring(key, savedFor: saved)
         }
+    }
+
+    private func bring(_ key: String, savedFor endpoint: String) {
+        apiKey = key
+        loadedKey = key.trimmingCharacters(in: .whitespaces)
+        broughtKey = Self.server(endpoint).map { (key, $0) }
+    }
+
+    /// Whether a saved key may stay in the field at this address: at its own server, and, for a saved setup, from one of the user's
+    /// own machines to another (a home server that got a new address, 2026-12-27). Never to a public host.
+    private func goesAlong(_ saved: (key: String, server: String)) -> Bool {
+        Self.server(fullEndpoint) == saved.server
+            || (layout == .edit && isSelfHosted && Provider.isPrivateHost(URL(string: saved.server)?.host ?? ""))
+    }
+
+    /// The field holds a saved key for another machine of the user's than the one it is stored for. It is sent there on the save
+    /// tap and not before.
+    private var keyFollows: Bool {
+        guard let broughtKey, !apiKey.isEmpty, apiKey == broughtKey.key else { return false }
+        return Self.server(fullEndpoint) != broughtKey.server && goesAlong(broughtKey)
+    }
+
+    /// The user emptied the field of the key this form opened with ("remove key", or by hand).
+    private var keyWasRemoved: Bool {
+        !loadedKey.isEmpty && keyLeftBehind == nil && apiKey.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// Another scheme, host or port: the key the form filled in stays behind, unless it goes along. One the user typed, or typed
+    /// over it, is theirs to send where they type.
+    private func leaveBroughtKeyBehind() {
+        if let left = keyLeftBehind, apiKey.isEmpty, goesAlong(left) {
+            keyLeftBehind = nil
+            broughtKey = left
+            apiKey = left.key
+            return
+        }
+        guard let brought = broughtKey else { return }
+        if apiKey == brought.key {
+            guard !goesAlong(brought) else { return }
+            if layout == .edit, !brought.key.isEmpty { keyLeftBehind = brought } else { loadedKey = "" }
+            apiKey = ""
+        }
+        broughtKey = nil
+    }
+
+    /// "scheme://host:port", the port always said.
+    private static func server(_ endpoint: String) -> String? {
+        guard let url = URL(string: endpoint), let scheme = url.scheme, let host = url.host?.lowercased() else { return nil }
+        return "\(scheme)://\(host):\(url.port ?? (scheme == "http" ? 80 : 443))"
+    }
+
+    /// The text the system's paste button brought.
+    func paste(_ clipboard: String?) {
+        switch KeyEntry.take(clipboard ?? "", for: keyPlace) {
+        case .empty: return
+        case .key(let key):
+            apiKey = key
+            keyFieldError = nil
+        case .refused(let why): refuse(why)
+        }
+    }
+
+    /// Whose key the field takes: by the address, so an edited one asks again at save.
+    private var keyPlace: KeyEntry.Place {
+        .at(fullEndpoint)
+    }
+
+    /// Never fills, saves or sends what is no key for this address.
+    private func refuse(_ why: KeyEntry.Refusal) {
+        keyFieldError = KeyAddCopy.refused(why, for: keyPlace)
+        keyRejections += 1
+    }
+
+    /// Before the field's text is saved or sent anywhere: only this provider's key stays in it. False: there is none in it, and
+    /// the row says why. A key already saved for this server is not judged again.
+    private func settleKey() -> Bool {
+        guard !keyIsTheSavedOne, !keyFollows else { return true }
+        switch KeyEntry.take(apiKey, for: keyPlace) {
+        case .empty: return true
+        case .key(let key):
+            if apiKey != key { apiKey = key }
+            keyFieldError = nil
+            return true
+        case .refused(let why):
+            refuse(why)
+            return false
+        }
+    }
+
+    private var keyIsTheSavedOne: Bool {
+        if let broughtKey, apiKey == broughtKey.key, Self.server(fullEndpoint) == broughtKey.server { return true }
+        return editingProvider != nil && !apiKey.isEmpty && !keyDiffersFromStored
     }
 
     func copyKey() {
@@ -603,30 +1063,6 @@ final class AddEditProviderModel {
 
     // MARK: - Preset / load / save (soft-gate)
 
-    func applyPresetChange(old oldName: String, new newName: String) {
-        // Hold on to whatever key was typed for the preset being left, so tapping
-        // another tile and coming back doesn't lose it. A typed key belongs to the
-        // preset it was typed under — it must never follow the user to a different
-        // provider, which is why this is keyed, not carried.
-        if !oldName.isEmpty { typedKeys[oldName] = apiKey }
-
-        if newName.isEmpty {
-            name = savedNoneName
-            let (s, h) = AddEditProviderView.splitEndpoint(savedNoneEndpoint)
-            scheme = s; endpointHost = h
-            model = savedNoneModel; apiKey = savedNoneAPIKey
-            authHeaderName = ""; supportsModelBrowsing = false; extraParamsList = []
-            maxMessages = nil; hasBuiltInGrounding = false; omitSystemPrompt = false
-            conn = .idle; fetchedModels = []
-        } else if let preset = Provider.presets.first(where: { $0.name == newName }) {
-            if oldName.isEmpty {
-                savedNoneName = name; savedNoneEndpoint = fullEndpoint
-                savedNoneModel = model; savedNoneAPIKey = apiKey
-            }
-            apply(preset: preset)
-        }
-    }
-
     func apply(preset: Provider) {
         name = preset.name.lowercased()
         autoLabel = name   // treat the preset name as auto-generated so model selection can refresh it
@@ -636,15 +1072,13 @@ final class AddEditProviderModel {
         authHeaderName = preset.authHeaderName ?? ""
         supportsModelBrowsing = preset.supportsModelBrowsing
         extraParamsList = preset.extraParams.map { ($0.key, $0.value) }.sorted { $0.key < $1.key }
-        // Key, in order of authority: what the user typed for this preset in this
-        // session → the key already saved for a provider on this endpoint → the
+        // Key, in order of authority: the key already saved for a provider on this endpoint → the
         // one onboarding stored under the preset's own id. Endpoint-matching is
         // what makes a key added from Settings show up again: `save()` stores it
         // under a fresh provider UUID, not the preset's.
-        apiKey = typedKeys[preset.name]
-            ?? providerStore?.credential(forEndpoint: preset.endpoint)
-            ?? providerStore?.credential(for: preset)
-            ?? ""
+        bring(providerStore?.credential(forEndpoint: preset.endpoint)
+              ?? providerStore?.credential(for: preset)
+              ?? "", savedFor: preset.endpoint)
         maxMessages = preset.maxMessages
         hasBuiltInGrounding = preset.hasBuiltInGrounding
         omitSystemPrompt = preset.omitSystemPrompt
@@ -662,21 +1096,16 @@ final class AddEditProviderModel {
     }
 
     func loadInitialValues() {
+        loadValues()
+        addressEditFinished()   // the address the form opens on was not typed here
+    }
+
+    private func loadValues() {
         guard case .edit(let provider) = mode else {
-            // Fresh add: default to a preset (cloud) rather than custom — that's
-            // what users reach for when they want a big model they can't run
-            // locally. Selecting the preset fills the fields and kicks off the probe.
-            //
-            // Prefer the first preset NOT already configured. Adding a provider is
-            // rare and each add is nearly always a *different* provider, so landing
-            // on one already in the list is the least useful default there is.
-            // Falls back to near.ai once they all exist.
-            // An explicit request wins over the heuristic below: the caller named
-            // a provider, so guessing a different one would override a choice
-            // the user has already made.
             if let initialPreset {
                 selectedPresetName = initialPreset.name
                 apply(preset: initialPreset)
+                if let keyOverride { apiKey = keyOverride }   // the key from "add a key"
                 return
             }
             // Custom mode: leave the preset unselected so the endpoint field is
@@ -686,13 +1115,9 @@ final class AddEditProviderModel {
             // is https, and offering http on a public host suggests a mistake.
             if startsCustom {
                 scheme = customStart.defaultScheme
+                autofillPlaceLabel()
+                if let keyOverride { apiKey = keyOverride }
                 return
-            }
-            if selectedPresetName.isEmpty && endpointHost.isEmpty {
-                let configured = Set((providerStore?.providers ?? []).map { $0.name.lowercased() })
-                selectedPresetName = Provider.presets
-                    .first { !configured.contains($0.name.lowercased()) }?.name
-                    ?? Provider.nearAI.name
             }
             return
         }
@@ -702,6 +1127,7 @@ final class AddEditProviderModel {
         model = provider.model
         loadedModel = provider.model
         authHeaderName = provider.authHeaderName ?? ""
+        apiChoice = ServerAPI.Choice(stored: provider.apiChoice)
         supportsModelBrowsing = provider.supportsModelBrowsing
         extraParamsList = provider.extraParams.map { ($0.key, $0.value) }.sorted { $0.key < $1.key }
         // BOTH lookups, the way `hasKey` and the places-&-keys row already do it.
@@ -714,9 +1140,8 @@ final class AddEditProviderModel {
             apiKey = keyOverride
         } else {
             let byID = providerStore?.credential(for: provider) ?? ""
-            apiKey = byID.isEmpty
-                ? (providerStore?.credential(forEndpoint: provider.endpoint) ?? "")
-                : byID
+            // As a key a suggestion fills in: it never follows the address to another server (2026-12-27: leaving the field sent it).
+            bring(byID.isEmpty ? (providerStore?.credential(forEndpoint: provider.endpoint) ?? "") : byID, savedFor: provider.endpoint)
         }
         maxMessages = provider.maxMessages
         hasBuiltInGrounding = provider.hasBuiltInGrounding
@@ -735,94 +1160,148 @@ final class AddEditProviderModel {
 
     typealias SaveKeyCheck = SaveKeyProbe.Verdict
 
-    /// `save()` behind one check of the key with this provider (1.1.2): a rejected key is not stored.
-    /// Offline, a timeout, a 5xx or a 429 say nothing about the key: it saves, and `keySaveNotice` says so.
-    /// A key or endpoint edited while the check was out saves nothing on the stale answer.
+    /// `save()` behind one check of the key with this provider (1.1.2): a rejected key is not stored. Offline, a
+    /// timeout, a 5xx or a 429 say nothing about the key: nothing is saved, and the form offers "try again" and "save
+    /// without checking" (`skipsKeyCheck`). A key or endpoint edited while the check was out saves nothing on the
+    /// stale answer.
     func saveChecked() async -> Bool {
         keySaveNotice = nil
-        if SaveKeyProbe.hasNoFreeCheck(endpoint: fullEndpoint) {
-            let newKey = keyDiffersFromStored
-            guard save() else { return false }
-            if newKey { keySaveNotice = .unchecked }
-            return true
+        addressEditFinished()   // "save" is the user's word on the address as it stands
+        guard settleKey() else { return false }
+        // A key this server refused is asked about again, or not saved.
+        let refused = keyRejected
+        let skips = skipsKeyCheck || SaveKeyProbe.hasNoFreeCheck(endpoint: fullEndpoint)
+        skipsKeyCheck = false
+        keyUnchecked = false
+        keyRejected = false
+        if skips {
+            guard !refused else { keyRejected = true; return false }
+            let saved = save()
+            savedByCheck = saved
+            return saved
         }
-        guard isValid, !missingRequiredKey, let base = probeBaseURL, fixedModelID == nil, localKind == .unknown,
-              let request = SaveKeyProbe.request(host: fullEndpointURL?.host, base: base, model: model, key: apiKey,
-                                                 authHeaderName: authHeaderName) else { return save() }
-        let askedKey = apiKey, askedEndpoint = fullEndpoint, before = conn
+        let asks = isValid && !missingRequiredKey && fixedModelID == nil
+        // ollama and lm studio list to anyone: only the send address can say anything about a key there.
+        let request = !asks || localKind != .unknown ? nil : probeBaseURL.flatMap {
+            SaveKeyProbe.request(host: fullEndpointURL?.host, base: $0, model: model, key: apiKey,
+                                 authHeaderName: authHeaderName,
+                                 wire: Provider(name: "", endpoint: savedEndpoint, model: "").wireFormat)
+        }
+        //  3b: an open list takes any key; the server's own send address says whether it takes this one.
+        let sendPath = asks && asksSendAddress && keyDiffersFromStored
+            ? SaveKeyProbe.sendPathRequest(endpoint: savedEndpoint, key: apiKey, authHeaderName: authHeaderName) : nil
+        guard request != nil || sendPath != nil else {
+            guard !refused else { keyRejected = true; return false }
+            let saved = save()
+            savedByCheck = saved
+            return saved
+        }
+        let askedKey = apiKey, askedEndpoint = fullEndpoint, askedChoice = apiChoice, askedVisit = leaves, before = conn
+        // The save button's own haptics speak for this check; the connection row's must stay silent.
+        lastProbeWasAsked = false
         checkingKeyForSave = true
-        onAnimatedChange { self.conn = .testing }
-        let verdict: SaveKeyCheck
-        if SaveKeyProbe.acceptsUITestKey(apiKey) {
-            verdict = .accepted
-        } else {
-            verdict = await SaveKeyProbe.check(request, http: keyCheckHTTP)
-        }
+        // A connected computer or server stays connected: its models must not vanish while the save button waits.
+        if layout == .key || layout == .edit { onAnimatedChange { self.conn = .testing } }
+        var verdict = SaveKeyCheck.accepted
+        if let request { verdict = await SaveKeyProbe.check(request, key: apiKey, http: keyCheckHTTP) }
         checkingKeyForSave = false
-        guard apiKey == askedKey, fullEndpoint == askedEndpoint else {
+        guard apiKey == askedKey, fullEndpoint == askedEndpoint, apiChoice == askedChoice, leaves == askedVisit else {
             if conn == .testing { conn = before }
             return false
         }
         switch verdict {
         case .rejected:
-            onAnimatedChange {
-                self.authRequirement = .needed
-                self.conn = .failed(.unauthorized)
-                self.keyFieldError = self.failureMessage(.unauthorized)
-                self.keyFocusRequest += 1
-            }
+            onAnimatedChange { self.rejectKey() }
             return false
         case .unchecked:
             conn = before
+            // A rename with the stored key untouched is not saving a key: offline must not block it.
+            if keyDiffersFromStored {
+                onAnimatedChange { self.keyUnchecked = true }
+                return false
+            }
         case .accepted, .noCredit:
+            if verdict == .accepted, let sendPath {
+                checkingKeyForSave = true
+                let said = await SaveKeyProbe.checkSendPath(sendPath, key: apiKey, http: keyCheckHTTP)
+                checkingKeyForSave = false
+                guard apiKey == askedKey, fullEndpoint == askedEndpoint, apiChoice == askedChoice, leaves == askedVisit else {
+                    if conn == .testing { conn = before }
+                    return false
+                }
+                // A key refused before stays refused until the send address says otherwise.
+                if said == .rejected || (said == nil && refused) {
+                    onAnimatedChange { self.rejectKey() }
+                    return false
+                }
+                if said == .unchecked {
+                    conn = before
+                    onAnimatedChange { self.keyUnchecked = true }
+                    return false
+                }
+            }
+            if model.trimmingCharacters(in: .whitespaces).isEmpty {
+                // Still the save's own wait: the button keeps its spinner while the list is fetched.
+                checkingKeyForSave = true
+                await probe()
+                checkingKeyForSave = false
+                // The answer was about that key at that address: anything typed since is saved by nobody's yes.
+                guard apiKey == askedKey, fullEndpoint == askedEndpoint, apiChoice == askedChoice, leaves == askedVisit else { return false }
+            }
             conn = .connected
         }
         guard save() else { return false }
-        switch verdict {
-        case .unchecked: keySaveNotice = .unchecked
-        case .noCredit: keySaveNotice = .noCredit
-        case .accepted, .rejected: break
-        }
+        savedByCheck = true
+        if verdict == .noCredit { keySaveNotice = .noCredit }
         return true
     }
 
-    /// A non-empty key that is not the one already stored for the setup being edited.
+    private func rejectKey() {
+        keyRejections += 1
+        authRequirement = .needed
+        conn = .failed(.unauthorized)
+        keyRejected = true
+    }
+
+    /// A non-empty key that is not the one already stored for the setup being edited, or is stored for another server
+    /// than the address now names: saving it there is saving a key, and it is checked like one.
     private var keyDiffersFromStored: Bool {
         let key = apiKey.trimmingCharacters(in: .whitespaces)
         guard !key.isEmpty else { return false }
         guard let editingProvider, let providerStore else { return true }
+        if Self.server(fullEndpoint) != Self.server(editingProvider.endpoint) { return true }
         let byID = providerStore.credential(for: editingProvider)
         let stored = byID.isEmpty ? (providerStore.credential(forEndpoint: editingProvider.endpoint) ?? "") : byID
         return key != stored
     }
 
-    /// The save check's words. Final wording (the maintainer, typed in ios 2026-11-26): change only with his go.
+    /// Final wording (the maintainer, 2026-12-16): change only with their go.
     enum KeySaveCopy {
-        static let uncheckedTitle = "key saved, not checked"
-        static let unchecked = "teemoon couldn't check this key with the provider, so it was saved as typed. if a message fails, check the key here."
-        // Final wording (the maintainer 2026-12-16): change only with his go.
         static let noCreditTitle = "key saved, no credit"
         static let noCredit = "this account is out of credit, so messages will fail until you add credit with the provider."
     }
 
     /// The one alert a checked save can raise after the key is stored.
     enum KeySaveNotice: Equatable {
-        case unchecked, noCredit
+        case noCredit
 
-        var title: String { self == .noCredit ? KeySaveCopy.noCreditTitle : KeySaveCopy.uncheckedTitle }
-        var message: String { self == .noCredit ? KeySaveCopy.noCredit : KeySaveCopy.unchecked }
+        var title: String { KeySaveCopy.noCreditTitle }
+        var message: String { KeySaveCopy.noCredit }
     }
 
     /// True when everything saved and the screen should dismiss. False keeps the
     /// screen up — the keychain refused the key and `keySaveError` says why.
     func save() -> Bool {
-        guard let providerStore else { return false }
+        guard let providerStore, settleKey() else { return false }
         if missingRequiredKey {
             keyFieldError = "enter your \(consoleDisplayName) api key to save this setup."
             keyFocusRequest += 1
             return false
         }
         let id = editingProviderID ?? UUID()
+        let key = apiKey.trimmingCharacters(in: .whitespaces), removesKey = keyWasRemoved
+        // A key stored here that the field never showed is kept, and the setup keeps sending it.
+        let keepsKey = key.isEmpty && !removesKey && !(providerStore.credential(forEndpoint: savedEndpoint) ?? "").isEmpty
         let extraParams = Dictionary(uniqueKeysWithValues: extraParamsList.filter { !$0.key.isEmpty })
         let trimmedModel = model.trimmingCharacters(in: .whitespaces)
 
@@ -831,23 +1310,43 @@ final class AddEditProviderModel {
             name: name.trimmingCharacters(in: .whitespaces),
             // The NORMALISED base, not the raw field. Saving what was typed is
             // what made a working "connect a computer" 404 at inference time.
-            endpoint: normalisedBase.map { $0 + "/chat/completions" } ?? fullEndpoint,
+            endpoint: savedEndpoint,
             model: trimmedModel,
             authHeaderName: authHeaderName.trimmingCharacters(in: .whitespaces).isEmpty ? nil : authHeaderName.trimmingCharacters(in: .whitespaces),
-            requiresAPIKey: requiresAPIKey,
+            requiresAPIKey: requiresAPIKey || keepsKey,
             supportsModelBrowsing: supportsModelBrowsing,
             extraParams: extraParams,
             maxMessages: maxMessages,
             hasBuiltInGrounding: hasBuiltInGrounding,
             omitSystemPrompt: omitSystemPrompt,
-            modelCapabilities: capabilitiesToSave(for: trimmedModel)
+            modelCapabilities: capabilitiesToSave(for: trimmedModel),
+            apiChoice: showsAPIChoice ? apiChoice?.rawValue : nil
         )
 
-        // The id the setup ACTUALLY lands on. Adding an endpoint that is already
-        // configured folds into that record rather than minting a second one, so
-        // the key must be written where the store put it — otherwise rotating a
-        // key writes the new secret into a slot nothing reads.
-        let keyChanged = editingProvider.map { providerStore.credential(for: $0) != apiKey.trimmingCharacters(in: .whitespaces) } ?? false
+        // The address a saved setup is leaving, when no other setup stays on it: its key must not stay stored there.
+        let leaving = editingProvider.map(\.endpoint).flatMap { old in
+            ProviderStore.endpointKey(old) == ProviderStore.endpointKey(provider.endpoint)
+                || providerStore.providers.contains { $0.id != id && ProviderStore.endpointKey($0.endpoint) == ProviderStore.endpointKey(old) }
+                ? nil : old
+        }
+        let keyChanged = leaving != nil
+            || (editingProvider.map { providerStore.credential(for: $0) != apiKey.trimmingCharacters(in: .whitespaces) } ?? false)
+        // The key FIRST, as `connectProvider` does it: refused, nothing has changed and the form stays as it is. Its account is the
+        // address, which every record at this place shares, so it is there whichever record the setup lands on.
+        // A stored key is deleted only when the user removed it, and only the one of the address it was shown for; or below, once this
+        // save has stored the setup's key at its new address. An empty field alone says nothing (2026-12-27).
+        let landsOn = editingProviderID ?? providerStore.providers.first {
+            !$0.isLocal && ProviderStore.endpointKey($0.endpoint) == ProviderStore.endpointKey(provider.endpoint)
+        }?.id ?? id
+        let staysPut = editingProvider.map { ProviderStore.endpointKey($0.endpoint) == ProviderStore.endpointKey(provider.endpoint) } ?? true
+        do {
+            if !key.isEmpty || (removesKey && staysPut) {
+                try providerStore.setCredential(key, forEndpoint: provider.endpoint, legacyID: landsOn)
+            }
+        } catch {
+            keySaveError = true
+            return false
+        }
         let savedID: UUID
         if editingProviderID != nil {
             providerStore.updateProvider(provider)
@@ -855,19 +1354,9 @@ final class AddEditProviderModel {
         } else {
             savedID = providerStore.addProvider(provider)
         }
-        // Unconditional: an EMPTIED field must delete the stored key, not leave
-        // the old one in place. Guarding on non-empty made the clear path
-        // unreachable, so a removed key kept being sent. Reached only for a
-        // self-hosted setup now — a keyed one refused above.
-        do {
-            try providerStore.setCredential(apiKey, forProviderID: savedID)
-        } catch {
-            // Everything else is saved; only the secret failed. Stay on screen
-            // with the reason rather than dismissing into a broken provider.
-            keySaveError = error.localizedDescription
-            return false
-        }
-        // updateProvider's re-attest read the old key: the active setup asks again with the one just stored.
+        // Only now: until the setup moved, the old address still needed its key.
+        if let leaving, !key.isEmpty || removesKey { try? providerStore.setCredential("", forEndpoint: leaving, legacyID: nil) }
+        // With the new key stored and the old address's gone, the active setup asks again.
         if keyChanged, savedID.uuidString == providerStore.currentProviderID {
             providerStore.onActiveProviderChanged?(providerStore.activeProvider)
         }

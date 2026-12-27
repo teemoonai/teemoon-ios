@@ -2,7 +2,7 @@
 //  DeviceCheckUITests.swift
 //  teemoonUITests
 //
-//  the maintainer's 1.1.0 device check, driven on his iPhone against the installed "teemoon dev" (ai.teemoon.app.dev). Runs
+//  The maintainer's 1.1.0 device check, driven on his iPhone against the installed "teemoon dev" (ai.teemoon.app.dev). Runs
 //  only when asked (TEEMOON_DEVICE_CHECK=1 in the .xctestrun) and only on a device. Never --uitesting, never
 //  ProductE2E.launch: those stage keys and once wiped the dev app's (2026-10-21). Photos go in through the pasteboard,
 //  never the Photos library. Every chat it makes starts "zz check" and is deleted at the end; the model and developer
@@ -35,7 +35,7 @@ final class DeviceCheckUITests: XCTestCase {
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: Self.bundleID)
         app.launchArguments = extra
-        app.launch()
+        ProductE2E.start(app, liveBecause: "device check: the dev app on a phone, with the person's own providers (TEEMOON_DEVICE_CHECK=1)")
         XCTAssertTrue(composer(app).waitForExistence(timeout: 30), "the dev app did not open on a chat")
         let chip = app.descendants(matching: .any)["chat.whereChip"].firstMatch
         if Self.chipAtStart == nil, chip.waitForExistence(timeout: 10) {
@@ -107,7 +107,7 @@ final class DeviceCheckUITests: XCTestCase {
         guard let expected = DeviceCheckFixtures.sha256[fixture] else { XCTFail("no fixture \(fixture)"); Self.aborted = true; return }
         let helper = XCUIApplication(bundleIdentifier: Self.helperID)
         helper.launchArguments = ["-fixture", fixture] + (Self.helperWriteDisabled ? ["-noWrite"] : [])
-        helper.launch()
+        ProductE2E.start(helper, liveBecause: "the devcheck helper app, not teemoon")
         let status = helper.staticTexts["devcheck.status"]
         let deadline = Date().addingTimeInterval(8)
         while Date() < deadline, !status.exists || status.label == "working" { Thread.sleep(forTimeInterval: 0.2) }

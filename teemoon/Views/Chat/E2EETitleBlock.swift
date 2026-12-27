@@ -31,7 +31,7 @@ extension AttestationState {
 
 // MARK: - VerifyingLock
 
-/// The lock: pulses while verifying and stops when the verdict lands, then swaps glyph in place (motion audit #4).
+/// The lock: pulses while verifying and stops when the verdict lands, then swaps glyph in place (motion audit ).
 /// The system symbol effects own both, so the pulse cannot outlive the state (a `repeatForever` keyed to a value that
 /// never changed again could). Reduce Motion: a still, secondary lock while verifying.
 struct VerifyingLock: View {
@@ -48,16 +48,21 @@ struct VerifyingLock: View {
 
     // degraded shows an OPEN lock — never a closed lock next to
     // "E2EE unavailable" (design review: glyph must match the words)
-    private var glyph: String { (state == .degraded && !sealedDespiteDegrade) ? "lock.open.fill" : "lock.fill" }
+    // A hard block opens it whatever the state (nothing is sealed), a reply mismatch keeps it closed (the session still is).
+    private var glyph: String {
+        chip == .hardBlock || chip != .mismatch && state == .degraded && !sealedDespiteDegrade ? "lock.open.fill" : "lock.fill"
+    }
 
     var body: some View {
         Image(systemName: glyph)
             .scaledFont(size: size, weight: .semibold)
             .foregroundStyle(TitleLockTint.of(chip: chip, state: state, hero: hero).color)
-            .symbolEffect(.pulse, options: .repeating, isActive: state == .verifying && !reduceMotion)
+            .symbolEffect(.pulse, options: .repeating, isActive: state == .verifying && chip != .hardBlock && chip != .mismatch && !reduceMotion)
             .contentTransition(.symbolEffect(.replace))
             .animation(motion.swap.animation, value: glyph)
             .animation(motion.swap.animation, value: state == .verifying)
+            // Its place is the row's to move, never this animation's: a longer caption under the title made the closed lock slide aside (2026-12-24).
+            .geometryGroup()
     }
 }
 
@@ -90,6 +95,8 @@ struct E2EETitleBlock: View {
     /// hard-blocked. Drives the RED header tier the plain `state` (orange at most)
     /// can't express, so a break never reads like a benign "no E2EE" model.
     var isHardFailure: Bool = false
+    /// How that block is worded (`ConfidentialSession.blockFraming`).
+    var blockFraming: BlockFraming? = nil
     /// A hardware check couldn't run, the send is still sealed: "encrypted · hardware not confirmed".
     var hardwareUnconfirmedButSealed: Bool = false
     /// Replies whose signature failed to verify this session. A red header cue:
@@ -114,6 +121,10 @@ struct E2EETitleBlock: View {
 
     /// The room between the bar's two round controls (ChatTitleSlot); nil: unbounded.
     var slotWidth: CGFloat? = nil
+    /// The window's shell: at regular width the trust sheet is page-sized ( A2).
+    var windowLayout: WindowLayout = .stack
+    /// At regular width the trust view opens in the chat's trailing inspector (ChatView); nil: this block's own sheet.
+    var onOpenTrust: (() -> Void)? = nil
 
     private var chipMode: TrustChipMode {
         TitleTrust.chipMode(state: state, provider: provider, isHardFailure: isHardFailure,
@@ -122,7 +133,7 @@ struct E2EETitleBlock: View {
 
     private var displayCaption: String {
         TrustVerdict.chipCaption(mode: chipMode, state: state,
-                                 hardwareUnconfirmedButSealed: hardwareUnconfirmedButSealed)
+                                 hardwareUnconfirmedButSealed: hardwareUnconfirmedButSealed, blockFraming: blockFraming)
     }
 
     private var displayColor: Color {
@@ -236,15 +247,9 @@ struct E2EETitleBlock: View {
 
     /// The lock glyph. A hard block opens the lock in red (no seal); a reply
     /// mismatch keeps it CLOSED (the session is still sealed) but red (a reply
-    /// failed its check); everything else uses the state-driven pulsing lock.
+    /// failed its check); both are the one lock, so its glyph is swapped in place.
     @ViewBuilder private var lockView: some View {
         switch chipMode {
-        case .hardBlock:
-            Image(systemName: "lock.open.fill")
-                .scaledFont(size: 12, weight: .semibold).foregroundStyle(.red)
-        case .mismatch:
-            Image(systemName: "lock.fill")
-                .scaledFont(size: 12, weight: .semibold).foregroundStyle(.red)
         case .none:
             // a plain chat (Kimi K3 on near.ai) draws no lock; do not bring back an incident lock here
             EmptyView()
@@ -273,7 +278,7 @@ struct E2EETitleBlock: View {
             #if TEEMOON_FRAME_LOG
             RowFrameLog.transcript("trust-tap", "")
             #endif
-            showSheet = true
+            if let onOpenTrust { onOpenTrust() } else { showSheet = true }
         } label: {
             // Three lines fill the bar's 44 pt at .large; one step up rides into the SE's clock (TitlePillSEClipUITests).
             plainLabel.dynamicTypeSize(...TitlePill.largestTextSize)
@@ -306,6 +311,7 @@ struct E2EETitleBlock: View {
                 #if os(iOS)
                 .presentationDragIndicator(.hidden)
                 #endif
+                .modifier(TrustSheetSizing(layout: windowLayout))
         }
     }
 
@@ -322,7 +328,7 @@ struct E2EETitleBlock: View {
                     // caption) it is the only hint the title is tappable.
                     // Affordance only: caption-grey, never a status color.
                     HStack(spacing: 4) {
-                        // The theme's display title; word-art is this title's alone (the maintainer, pm
+                        // The theme's display title; word-art is this title's alone (the maintainer, review
                         // 2026-11-29: "Add word-art title"). The default draws the headline it always drew.
                         ThemeTitle(text: title, place: .chat, sticker: false)
                             .lineLimit(1)
@@ -335,7 +341,7 @@ struct E2EETitleBlock: View {
                 }
                 if chipMode != .none || modelLabel != nil {
                     secondaryLine
-                        // Checking → verified: the caption fades from one verdict to the next (motion audit #4).
+                        // Checking → verified: the caption fades from one verdict to the next (motion audit ).
                         .contentTransition(.opacity)
                         .animation(motion.fade.animation, value: state)
                 }
@@ -344,7 +350,7 @@ struct E2EETitleBlock: View {
             .padding(.vertical, TitlePill.verticalPadding)
             .padding(.horizontal, TitlePill.sidePadding)
             .frame(minHeight: TitlePill.minHeight)
-            // Both lines in one frosted pill, the round buttons' glass (pm 2026-12-04, Claude's title).
+            // Both lines in one frosted pill, the round buttons' glass (2026-12-04, Claude's title).
             .background { TitlePillBackground() }
             .contentShape(RoundedRectangle(cornerRadius: TitlePill.cornerRadius, style: .continuous))
             // The bar places its title at the title's own width, even past the gear: the slot caps it here.
@@ -354,14 +360,14 @@ struct E2EETitleBlock: View {
     }
 }
 
-/// The chat title's pill: the bar's round buttons' glass with the chat's ground on top (pm 2026-12-04: variant C, "Just copy
+/// The chat title's pill: the bar's round buttons' glass with the chat's ground on top (2026-12-04: variant C, "Just copy
 /// claude"). The frost keeps both lines at 4.5:1 over the chat in every shown theme (TitlePillTests).
 enum TitlePill {
     static let minHeight: CGFloat = 44
     static let sidePadding: CGFloat = 16
     static let verticalPadding: CGFloat = 3
     static let cornerRadius: CGFloat = 22
-    /// The largest text the bar's pill draws: title plus a two-line caption fit inside the bar on the SE (pm 2026-12-05).
+    /// The largest text the bar's pill draws: title plus a two-line caption fit inside the bar on the SE (2026-12-05).
     static let largestTextSize: DynamicTypeSize = .large
     /// The ground over the glass. Lighter lets the chat through in dark (85% is the lightest passing every theme).
     static let frost: Double = 0.85

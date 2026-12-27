@@ -1,0 +1,41 @@
+This project wraps and redistributes parts of NEAR AI's inference SDK
+(https://github.com/nearai/inference-sdk), which is MIT-licensed. The upstream
+copyright and licence notices are kept in every file and folder taken from it,
+including test-fixtures/ and any third-party notices it carries. Upstream's licence text: licenses/nearai-inference-sdk.LICENSE.
+
+The files in wasm/ are NEAR AI's verifier modules, copied unmodified. They contain third-party
+code: see licenses/snp-tdx-verifier-wasm.THIRD_PARTY_NOTICES for snp-tdx-verifier.wasm, and
+licenses/phala-dcap-qvl.LICENSE for the DCAP library (Phala Network, MIT) in dcap.wasm.
+workbench/UPSTREAM.md lists every file taken from upstream and the commit it came from.
+
+The high-level layer (swift/Sources/NearAIInferenceSDK/{Errors,Environment,Cache,Retry,Attestation,Receipts,E2EE,OHTTP},
+swift/Sources/NearAIInferenceSDKTestSupport, kotlin/sdk, kotlin/testing) is ported from upstream's
+MIT-licensed SDK (Copyright (c) 2026 NEAR AI); each ported file names the upstream file it follows,
+and upstream's copyright notice is kept in licenses/nearai-inference-sdk.LICENSE.
+swift/Packages/SigstoreBundleVerification and kotlin/sigstore follow upstream's go/provenance.go and go/golden_measurements.go in
+what they check; each has a NOTICE of its own. Both, and verifier-fixtures/sigstore-root-signing, hold files of
+https://github.com/sigstore/root-signing (Copyright 2021 The Sigstore Authors, Apache License 2.0: licenses/sigstore-root-signing.LICENSE).
+Their reading of RFC 3161 timestamps follows the structure of @freedomofpress/sigstore-browser (Copyright 2025 Giulio B and Sacha
+Servan-Schreiber, Apache License 2.0: licenses/sigstore-browser.LICENSE), which is based on sigstore-js (Copyright 2023 The Sigstore Authors,
+Apache License 2.0).
+The guides in swift/ and kotlin/ (README.md, docs/) and the root README.md follow upstream's documentation:
+its outline, and much of its text (MIT, Copyright (c) 2026 NEAR AI).
+examples/ follows upstream's examples/: the same programs, with some of upstream's comments and its
+stream output tests.
+workbench/cross-check/high-level/reference/go/ holds test files that run inside upstream's Go package; they are
+not part of upstream. The generated case files under verifier-fixtures/high-level/cases/ include text from
+upstream's test fixtures and tests.
+
+kotlin/sdk depends on kotlinx-coroutines-core (JetBrains, Apache License 2.0).
+kotlin/verifier depends on kotlinx-serialization-json (JetBrains, Apache License 2.0).
+kotlin/android depends on androidx.javascriptengine (The Android Open Source Project, Apache
+License 2.0), which brings Guava (Google, Apache License 2.0).
+kotlin/sdk depends on Bouncy Castle (bcprov-jdk18on; The Legion of the Bouncy Castle Inc., MIT
+licence), on Nimbus JOSE+JWT (nimbus-jose-jwt; Connect2id Ltd., Apache License 2.0, with Gson, Google, Apache License 2.0, and
+jcip-annotations, Stephen Connolly, Apache License 2.0, inside), and on snakeyaml-engine (Andrey Somov and others, Apache License 2.0:
+licenses/snakeyaml-engine.LICENSE).
+The Swift SDK target and the Sigstore package in swift/Packages depend on swift-asn1, and on Linux on swift-crypto (below).
+The Swift SDK target depends on Yams (JP Simard, MIT: licenses/yams.LICENSE), which contains libyaml
+(Ingy döt Net and Kirill Simonov, MIT: licenses/libyaml.LICENSE); on swift-secp256k1 (MIT), whose libsecp256k1 target is
+bitcoin-core's secp256k1 (MIT); on swift-asn1 (the SwiftASN1 project authors, Apache License 2.0:
+licenses/swift-asn1.LICENSE and licenses/swift-asn1.NOTICE), and on Linux on swift-crypto (Apple, Apache License 2.0).

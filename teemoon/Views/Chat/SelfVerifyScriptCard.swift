@@ -131,26 +131,25 @@ struct SelfVerifyScriptCard: View {
     private func source(_ render: ScriptRender, mono: Font) -> some View {
         ScrollView(.vertical) {
             HStack(alignment: .top, spacing: 10) {
-                Text(render.gutter)
-                    .font(mono)
-                    .fontDesign(.monospaced)
-                    .foregroundStyle(Color(red: 0.36, green: 0.40, blue: 0.46))
-                    .lineSpacing(3)
-                    .multilineTextAlignment(.trailing)
-                    .fixedSize()
-                    .textSelection(.disabled)
-                ScrollView(.horizontal) {
-                    Text(render.text)
-                        .font(mono)
-                        .fontDesign(.monospaced)
-                        .lineSpacing(3).textSelection(.enabled)
-                        .fixedSize(horizontal: true, vertical: true)
+                if inPieces {
+                    // The pieces' spacing is the lines' own, and both columns are cut at the same lines, so the numbers stay beside theirs.
+                    VStack(alignment: .trailing, spacing: 3) {
+                        ForEach(render.pieces) { numbers($0.gutter, mono: mono) }
+                    }
+                    ScrollView(.horizontal) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            // Not selectable: a long press would copy one piece as if it were the script. "copy" takes all of it.
+                            ForEach(render.pieces) { code($0.text, mono: mono).textSelection(.disabled) }
+                        }
+                    }
+                } else {
+                    numbers(render.gutter, mono: mono)
+                    ScrollView(.horizontal) { code(render.text, mono: mono).textSelection(.enabled) }
                 }
             }
             .padding(12)
         }
         .frame(maxHeight: 300)
-        // Capped: at AX5 the source, one Text, grew too large to draw and the card showed only line numbers.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .defaultScrollAnchor(.topLeading)
         // Faint right-edge fade: signals the source scrolls sideways without
@@ -163,6 +162,29 @@ struct SelfVerifyScriptCard: View {
         }
     }
 
+    /// One `Text` as large as this script at a grown size isn't drawn at all: only its line numbers showed. A cap on the
+    /// size cured it for the 583 lines the script had then, not for 1,025. In pieces no drawing grows with the script.
+    private var inPieces: Bool { dynamicTypeSize > .large }
+
+    private func numbers(_ text: String, mono: Font) -> some View {
+        Text(text)
+            .font(mono)
+            .fontDesign(.monospaced)
+            .foregroundStyle(Color(red: 0.36, green: 0.40, blue: 0.46))
+            .lineSpacing(3)
+            .multilineTextAlignment(.trailing)
+            .fixedSize()
+            .textSelection(.disabled)
+    }
+
+    private func code(_ text: AttributedString, mono: Font) -> some View {
+        Text(text)
+            .font(mono)
+            .fontDesign(.monospaced)
+            .lineSpacing(3)
+            .fixedSize(horizontal: true, vertical: true)
+    }
+
     // MARK: - render
 
     /// Memoized render of the self-verify script: the syntax-highlighted
@@ -173,17 +195,54 @@ struct SelfVerifyScriptCard: View {
     /// ~22 ms per mutation at the expert rung (measured). Same NSCache
     /// pattern as MessageView's parsed-markdown cache; safe to populate during
     /// body evaluation (unlike @State).
-    final class ScriptRender {
+    @MainActor final class ScriptRender {
         let text: AttributedString
         let gutter: String
-        init(text: AttributedString, gutter: String) { self.text = text; self.gutter = gutter }
+        private let script: String
+        /// The same script and numbers, cut for the grown text sizes.
+        private(set) lazy var pieces: [ScriptPiece] = SelfVerifyScriptCard.pieces(of: script).map {
+            ScriptPiece(id: $0.first, text: SelfVerifyScriptCard.highlighted($0.code),
+                        gutter: ($0.first..<($0.first + $0.count)).map(String.init).joined(separator: "\n"))
+        }
+        init(script: String) {
+            self.script = script
+            text = SelfVerifyScriptCard.highlighted(script)
+            gutter = SelfVerifyScriptCard.lineNumbers(for: script)
+        }
     }
+
+    struct ScriptPiece: Identifiable {
+        /// Its first line's number.
+        let id: Int
+        let text: AttributedString
+        let gutter: String
+    }
+
+    /// `code` cut at line ends into runs of `lines` or a few more: never after an empty line, whose height at the end of a
+    /// `Text` is not a line's. The highlighter carries nothing over a line end, so a piece is coloured as it is in the whole.
+    static func pieces(of code: String, lines: Int = 40) -> [(first: Int, count: Int, code: String)] {
+        var out: [(first: Int, count: Int, code: String)] = []
+        var run: [Substring] = [], first = 1
+        func close() {
+            guard !run.isEmpty else { return }
+            out.append((first, run.count, run.joined(separator: "\n")))
+            first += run.count
+            run = []
+        }
+        for line in code.split(separator: "\n", omittingEmptySubsequences: false) {
+            run.append(line)
+            if run.count >= lines, !line.isEmpty { close() }
+        }
+        close()
+        return out
+    }
+
     static let renderCache = NSCache<NSString, ScriptRender>()
 
     static func render(for script: String) -> ScriptRender {
         let key = script as NSString
         if let hit = renderCache.object(forKey: key) { return hit }
-        let render = ScriptRender(text: highlighted(script), gutter: lineNumbers(for: script))
+        let render = ScriptRender(script: script)
         renderCache.setObject(render, forKey: key)
         return render
     }

@@ -2,7 +2,7 @@
 //  ChatListThemeStillsUITests.swift
 //  teemoonUITests
 //
-//  Not a gate: the proof stills for the themed chats list (the maintainer via pm 2026-12-06, "the chat list looks half themed").
+//  Not a gate: the proof stills for the themed chats list (the maintainer via 2026-12-06, "the chat list looks half themed").
 //  Per theme and mode, the chats list and settings on the simulator with the seeded fixture chats, plus mochi light at
 //  the largest accessibility size. Stills go to CHATLIST_SHOT_DIR (set it with the TEST_RUNNER_ prefix); without it,
 //  every test skips.
@@ -29,7 +29,7 @@ final class ChatListThemeStillsUITests: XCTestCase {
         if let size { args += ["-UIPreferredContentSizeCategoryName", size] }
         app.launchArguments = args
         app.launchEnvironment = ["UITEST_SEED_THREADS": "1", "UITEST_SEED_INCIDENT": "1"]
-        app.launch()
+        ProductE2E.start(app)
         XCTAssertTrue(app.buttons["chat.settings"].waitForExistence(timeout: 20), "the chat did not open")
 
         let chats = app.buttons.matching(

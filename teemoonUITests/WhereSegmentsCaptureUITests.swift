@@ -34,7 +34,7 @@ final class WhereSegmentsCaptureUITests: XCTestCase {
         // before adding its one provider, which would delete the phone, home
         // and cloud tiers this capture exists to show. The device is configured
         // by SimSetupUITests and left that way.
-        app.launch()
+        ProductE2E.start(app)
 
         // Clear the attestation flake FIRST, before the sheet goes up.
         //

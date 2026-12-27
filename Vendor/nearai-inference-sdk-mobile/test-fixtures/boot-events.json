@@ -1,0 +1,76 @@
+[
+  {
+    "name": "conflicting app-id",
+    "duplicate": true,
+    "rtmr3": "3770c57ad306d278d87a28c2ff0535593963facfb4cbdcf3aa1d351534297a1775a8f52baa5ac4d0b062624373f2b08a",
+    "events": [
+      {"imr": 3, "event_type": 134217729, "event": "app-id", "event_payload": "1111111111111111111111111111111111111111", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "mr-kms", "event_payload": "2222222222222222222222222222222222222222222222222222222222222222", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "app-id", "event_payload": "3333333333333333333333333333333333333333", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "system-ready", "event_payload": "", "digest": ""}
+    ]
+  },
+  {
+    "name": "identical mr-kms",
+    "duplicate": true,
+    "rtmr3": "1b9e9e78e296487f89aa9163bdfe6bd24a993f259ca5012ec32fdc25ff1fed5def9030ed7358cb8c344bd5f4e2643bfd",
+    "events": [
+      {"imr": 3, "event_type": 134217729, "event": "mr-kms", "event_payload": "2222222222222222222222222222222222222222222222222222222222222222", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "app-id", "event_payload": "1111111111111111111111111111111111111111", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "mr-kms", "event_payload": "2222222222222222222222222222222222222222222222222222222222222222", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "system-ready", "event_payload": "", "digest": ""}
+    ]
+  },
+  {
+    "name": "empty first mr-kms",
+    "duplicate": true,
+    "rtmr3": "cc20144111869541803c5ffc5a90a2d17474fcaf10168073e4c5ffb57bd3d2750403e29defb14c2841e995dd9e980d5b",
+    "events": [
+      {"imr": 3, "event_type": 134217729, "event": "mr-kms", "event_payload": "", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "mr-kms", "event_payload": "2222222222222222222222222222222222222222222222222222222222222222", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "system-ready", "event_payload": "", "digest": ""}
+    ]
+  },
+  {
+    "name": "post-boot events",
+    "duplicate": false,
+    "rtmr3": "6cb0def939b284c15dffe91e52aec6d179d41785434d15a44ccce7380e98d5394cea305533b669f5a012fa4ee35c9231",
+    "events": [
+      {"imr": 3, "event_type": 134217729, "event": "app-id", "event_payload": "1111111111111111111111111111111111111111", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "mr-kms", "event_payload": "2222222222222222222222222222222222222222222222222222222222222222", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "system-ready", "event_payload": "", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "app-id", "event_payload": "3333333333333333333333333333333333333333", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "mr-kms", "event_payload": "4444444444444444444444444444444444444444444444444444444444444444", "digest": ""}
+    ]
+  },
+  {
+    "name": "conflicting os-image-hash",
+    "duplicate": true,
+    "rtmr3": "135e2561b96e3d97f43f24cd3858fe29900487c6c325886f886b6e2898e8ddbedd0211485bf3506e70d9bec5a3724051",
+    "events": [
+      {"imr": 3, "event_type": 134217729, "event": "os-image-hash", "event_payload": "1111111111111111111111111111111111111111111111111111111111111111", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "os-image-hash", "event_payload": "2222222222222222222222222222222222222222222222222222222222222222", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "system-ready", "event_payload": "", "digest": ""}
+    ]
+  },
+  {
+    "name": "conflicting compose-hash",
+    "duplicate": true,
+    "rtmr3": "5319bdb6ebe478abeb7a52deec888dfc4f54a343eb6364ebfa54ea4b31d0085b54e1c63677e3a5552d08f4c83228d63e",
+    "events": [
+      {"imr": 3, "event_type": 134217729, "event": "compose-hash", "event_payload": "1111111111111111111111111111111111111111111111111111111111111111", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "compose-hash", "event_payload": "2222222222222222222222222222222222222222222222222222222222222222", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "system-ready", "event_payload": "", "digest": ""}
+    ]
+  },
+  {
+    "name": "conflicting instance-id",
+    "duplicate": true,
+    "rtmr3": "695098fb741c6510ec030dbed61bd02c72c238525279d475aaf180900e098a782ba03ec7c47a7c17d1102aa74a58cba8",
+    "events": [
+      {"imr": 3, "event_type": 134217729, "event": "instance-id", "event_payload": "1111111111111111111111111111111111111111", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "instance-id", "event_payload": "2222222222222222222222222222222222222222", "digest": ""},
+      {"imr": 3, "event_type": 134217729, "event": "system-ready", "event_payload": "", "digest": ""}
+    ]
+  }
+]

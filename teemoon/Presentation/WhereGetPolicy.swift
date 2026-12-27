@@ -43,6 +43,12 @@ struct WhereGetPolicy {
         }
     }
 
+    /// The tab's cloud setups with no model: saved before their list could be read, or their last one taken off. No model's
+    /// row speaks for them.
+    var withoutAModel: [Provider] {
+        filteredProviders.filter { WhereLocality.of($0) == .cloud && $0.equipped.isEmpty && !$0.isFixedAnswerService }
+    }
+
     var downloadableModels: [LocalModel] {
         guard show.showsDownload else { return [] }
         let owned = Set(providers.compactMap(\.localModelID))
@@ -70,9 +76,22 @@ struct WhereGetPolicy {
         return filteredProviders.filter { home[$0.id]?.kind == .ollama }
     }
 
+    /// Worked out once per policy, which one draw of the sheet makes and never changes: each answer reads keys and saved lists.
     var browseableProviders: [Provider] {
-        filteredProviders.filter(canBrowse)
+        if let known = browseable.providers { return known }
+        let found = filteredProviders.filter(canBrowse)
+        browseable.providers = found
+        return found
     }
+    /// The "browse" rows of `get` for setups that are no preset. Not for one that stands under "ready now" as "choose a
+    /// model": both rows open the same list. Under a "show only" filter that row is hidden, and this one stays.
+    var customBrowseRows: [Provider] {
+        let listed = show.isFiltering ? [] : Set(withoutAModel.map(\.id))
+        return browseableProviders.filter { isCustom($0) && !listed.contains($0.id) && serverRow(for: $0, keyed: true) != .hidden }
+    }
+
+    private final class Browseable { var providers: [Provider]? }
+    private let browseable = Browseable()
 
     /// The trailing text on a `get` row: "add key" until there is one, then
     /// the model count. Nothing at all when the server has not answered yet —
@@ -88,7 +107,7 @@ struct WhereGetPolicy {
         return show.serverRow(keyed: keyed, claimsEndToEnd: provider.claimsEndToEndEncryption,
                               total: models?.count,
                               matching: models.map { WhereFilterPolicy.matching($0, filters: show.filters,
-                                                                                 tiered: provider.isNearAI) })
+                                                                                 tiered: WhereProviderPresentation.showsConfidentialityTags(for: provider)) })
     }
 
     /// Whether `get` offers a model under the "show only" filters: a download or a server row. Not the
@@ -96,7 +115,7 @@ struct WhereGetPolicy {
     func getOffers(hasKey: (Provider) -> Bool) -> Bool {
         guard networkSatisfied else { return false }
         func serverOffers() -> Bool {
-            let custom = filter == .cloud ? browseableProviders.filter(isCustom) : []
+            let custom = browseableProviders.filter(isCustom)
             let presets = Provider.presets.filter { !$0.isFixedAnswerService }
                 .map { preset in providers.first { $0.sameEndpoint(as: preset) } ?? preset }
             return custom.contains { serverRow(for: $0, keyed: true) != .hidden }
@@ -127,11 +146,16 @@ struct WhereGetPolicy {
         guard WhereLocality.of(provider) != .home else { return false }
         guard !provider.isFixedAnswerService else { return false }
         guard hasKey(provider) else { return false }
-        // A known catalogue is browsable; a custom endpoint only when its
-        // setup says so, since its `/models` may not exist and a 401 there
-        // reads as a bad key.
+        // One with no model has no other row: its list is the way to one, even if it has to be typed.
+        if provider.equipped.isEmpty { return true }
+        // A known catalogue is browsable, and a server that has answered with a
+        // list (`catalogCount`: the saved one). Any other custom endpoint only when
+        // its setup says so, since its `/models` may not exist and a 401 there
+        // reads as a bad key. Never a flag written at the save: setups saved
+        // before would not have it.
         let source = WhereProviderPresentation.liveCatalogSource(for: provider)
         return provider.supportsModelBrowsing || (source != nil && source != .generic)
+            || KeyServer.knows(host: provider.openAIBaseURL?.host) || catalogCount(provider) != nil
     }
 
     var addProviderLabel: String {

@@ -108,7 +108,7 @@ struct KnownModelDumpTests {
     @Test(.enabled(if: KnownModelDumpTests.keys != nil))
     func dumpNearAI() async throws {
         let key = try #require(Self.keys?["near"])
-        let models = try #require(await NearAIModelCatalog.fetchLive(apiKey: key),
+        let models = try #require(await NearAIModelCatalog.fetchLive(),
                                   "near.ai /v1/models did not return 200")
         Self.write(Self.encode(models, provider: "nearai",
                                source: "NearAIModelCatalog.fetchLive → /v1/models"),

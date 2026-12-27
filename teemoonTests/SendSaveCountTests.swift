@@ -2,7 +2,7 @@
 //  SendSaveCountTests.swift
 //  teemoonTests
 //
-//  pm 2026-12-07 (send glide): the tap ran 2–3 synchronous ModelContext saves on the main thread inside the glide's
+//  2026-12-07 (send glide): the tap ran 2–3 synchronous ModelContext saves on the main thread inside the glide's
 //  first frames (new thread, the question, the reply row), each a full SQLite transaction. One save carries all three.
 //
 
@@ -51,7 +51,7 @@ import Testing
         llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
         }
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         let session = ConfidentialSession(providers: store)
         let settings = AppSettings()
         var thread: ChatThread?
@@ -75,7 +75,12 @@ import Testing
         let rows = thread?.sortedMessages.map { "\($0.role.rawValue):\($0.content)" } ?? []
         #expect(rows == ["user:first", "assistant:an answer", "user:second", "assistant:"], "\(rows)")
         #expect(!context.hasChanges, "the tap left unsaved rows")
+        // The turn starts on its own task. A stop before it runs stops nothing, and the parked turn then ends 30 s
+        // later, after this test's store is gone: that took the test process down once the suite outlasted it.
+        for _ in 0..<250 where !llm.running { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(llm.running, "the follow-up turn never started")
         llm.stop()
         for _ in 0..<250 where vm.generatingThreadID != nil { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(vm.generatingThreadID == nil, "the parked turn outlived its test")
     }
 }

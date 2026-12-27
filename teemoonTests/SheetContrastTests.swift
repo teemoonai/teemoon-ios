@@ -2,8 +2,8 @@
 //  SheetContrastTests.swift
 //  teemoonTests
 //
-//  Text contrast on the RENDERED pixels of the sheets (android 29523e0b, RenderedContrast; pm 2026-11-30: the coconut dark
-//  sources sheet read near-invisible on the maintainer's iPhone while every token pair passed). Each sheet is hosted in a window in
+//  Text contrast on the RENDERED pixels of the sheets (android 29523e0b, RenderedContrast; 2026-11-30: the coconut dark
+//  sources sheet read near-invisible on a test phone while every token pair passed). Each sheet is hosted in a window in
 //  the host's scene at every theme × light/dark × the default and an accessibility text size, drawn at 2× with
 //  drawHierarchy, and every accessibility element's text is measured: the ground is the most common colour around a run
 //  of ink, the glyph the pixel furthest from it in contrast (after dropping the top 2%). Text needs 4.5:1, or 3:1 for
@@ -257,8 +257,7 @@ final class ContrastHost {
     }
 
     func container() -> ModelContainer {
-        let c = try! ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                    configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let c = try! TestStore.inMemory()
         Self.keep.append(c)
         return c
     }
@@ -377,9 +376,9 @@ class SheetContrastCase: XCTestCase {
     /// Text a sweep measures and prints (`[contrast-exempt]`) but does not judge, by sheet prefix and label, each with its
     /// decision. Nothing else is skipped.
     static let exempt: [(sheet: String, label: String, why: String)] = [
-        // pm 2026-12-01: keep the system destructive red, platform unsafe-action signal.
+        // 2026-12-01: keep the system destructive red, platform unsafe-action signal.
         ("send-gate", E2EESendChoice.sendAnyway.label,
-         "pm 2026-12-01: keep the system destructive red, platform unsafe-action signal"),
+         "2026-12-01: keep the system destructive red, platform unsafe-action signal"),
     ]
 
     static func exemption(_ sheet: String, _ label: String) -> String? {
@@ -462,7 +461,7 @@ class SheetContrastCase: XCTestCase {
 
     static let gateAsk = E2EEAsk.make(hardFailure: false, pendingAsk: nil, softButSealed: false, cause: nil)
     /// The one send-gate ask with the red "send without encryption" (2026-12-04): the tier downgrade's.
-    static let downgradeAsk = E2EEAsk(title: TierDowngrade.title(model: "GLM 5.3 Flash"), message: TierDowngrade.message,
+    static let downgradeAsk = E2EEAsk(title: TierDowngrade.title(model: "GLM 5.3 Flash"), message: TierDowngrade.message(model: "GLM 5.3 Flash"),
                                       choices: [.sendAnyway, .dontSend], kind: .tierDowngrade)
 }
 
@@ -545,7 +544,7 @@ final class SheetContrastTests: SheetContrastCase {
 
 /// Android 29523e0b's four fixes on iOS: the incident card, the sources sheet's VoiceOver and the send gate's buttons are
 /// judged. The e2ee tag already reads on iOS (its tint is 12%, the ok green darker): its check guards it. The send gate
-/// stays the system's alert (pm 2026-11-30); its destructive red is the system's and only printed (`[contrast-system]`).
+/// stays the system's alert (2026-11-30); its destructive red is the system's and only printed (`[contrast-system]`).
 final class SheetContrastPinnedTests: SheetContrastCase {
     /// Green by `by` levels over red and blue: the tag's tint is a faint green, its glyphs a strong one.
     private static func green(_ c: UInt32, by: Int) -> Bool {
@@ -554,14 +553,34 @@ final class SheetContrastPinnedTests: SheetContrastCase {
     }
 
     /// 1. The where sheet's e2ee tag on its green tint (android: green text on the tint read 3.4-4.4:1).
-    func testWhereSheetsE2EETagReads() {
-        sweep("pinned-e2ee", pick: { $0.label.contains("e2ee") && (Self.green($0.ground, by: 6) || Self.green($0.glyph, by: 30)) }) { h in whereSetUp(h) }
+    /// near.ai's row wears the tag only once its tier list has been seen (`Provider.claimsEndToEndEncryption`), which a
+    /// hosted test with no live net never sees: the run is the recorded `/v1/models` answer the UI tests replay.
+    /// The starting model's row in it was added by hand (2026-12-27): the recording is older than the model.
+    func testWhereSheetsE2EETagReads() throws {
+        let model = Provider.nearAI.model
+        let listed = try Self.recordedNearAIOwners()
+        XCTAssertEqual(NearAIModelCatalog.tierFromOwnedBy(listed[model]), .teeOwn, "\(model): the recorded list does not say own fleet")
+        XCTAssertEqual(NearAIModelCatalog.classify(model), .teeOwn, "\(model): the id would not read own fleet from the recorded list")
+        NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
+            XCTAssertTrue(Provider.nearAI.claimsEndToEndEncryption, "near.ai's row would not wear the tag")
+            sweep("pinned-e2ee", pick: { $0.label.contains("e2ee") && (Self.green($0.ground, by: 6) || Self.green($0.glyph, by: 30)) }) { h in whereSetUp(h) }
+        }
+    }
+
+    /// The live-net fixture's near.ai `/v1/models` (id → owned_by), from the source tree: the UI tests' copy, never a second one.
+    private static func recordedNearAIOwners(file: String = #filePath) throws -> [String: String] {
+        let url = URL(fileURLWithPath: file).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("teemoonUITests/Fixtures/livenet/nearai_models.json")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: url.path), "the source tree is not reachable (a device run)")
+        struct List: Decodable { struct Model: Decodable { let id: String; let owned_by: String? }; let data: [Model] }
+        let list = try JSONDecoder().decode(List.self, from: Data(contentsOf: url))
+        return Dictionary(list.data.map { ($0.id, $0.owned_by ?? "") }, uniquingKeysWith: { a, _ in a })
     }
 
     private static let notice = IncidentNotice.all(previewIncidentAudit(), now: Date()).first!
 
     /// 2. The incident card's title, summary and link on the sheet. The title is the theme's warning (#A84D08 light,
-    /// android's warningText): the system orange read 2.1-2.3:1 in light, fill or not (pm 2026-11-30).
+    /// android's warningText): the system orange read 2.1-2.3:1 in light, fill or not (2026-11-30).
     private func incidentCard(_ sizes: [DynamicTypeSize]) {
         let texts = [IncidentNoticeCopy.title(Self.notice), Self.notice.summary ?? "\u{0}", IncidentExposureCopy.dividerLink]
         sweep("pinned-incident-card", sizes: sizes, pick: { m in texts.contains { m.label.contains($0) } }) { h in
@@ -603,7 +622,7 @@ final class SheetContrastPinnedTests: SheetContrastCase {
     }
 
     /// 3. The send gate's alert is the system's: its buttons take the alert's tint, which was the accent (4.31:1 dark,
-    /// 3.21:1 light on the button). The tint is the ink (pm 2026-11-30). The destructive red is exempt by name
+    /// 3.21:1 light on the button). The tint is the ink (2026-11-30). The destructive red is exempt by name
     /// (`exempt`) and printed, not judged.
     private func sendGateButtons(_ ask: E2EEAsk, _ name: String) {
         let tinted = Set(ask.choices.map(\.label).filter { Self.exemption(name, $0) == nil })
@@ -626,7 +645,7 @@ final class SheetContrastPinnedTests: SheetContrastCase {
 
     /// The exempt red with Increase Contrast on, in every theme's alert. It is not an accessible path: 2026-12-01 it read
     /// 2.85-2.90:1 light and 3.83-4.03:1 dark (2.69-2.77 and 3.38-3.96 without), the button's ground lightening with
-    /// the red. Recorded, not judged; the exemption stands on pm's decision.
+    /// the red. Recorded, not judged; the exemption stands on the maintainer's decision.
     func testSendGateRedWithIncreaseContrast() {
         let red = E2EESendChoice.sendAnyway.label
         XCTAssertNotNil(Self.exemption("send-gate", red), "the red is no longer exempt: judge it in sendGateButtons")
@@ -664,7 +683,7 @@ final class SheetContrastPinnedTests: SheetContrastCase {
     }
 }
 
-/// Our secondary text on its ground, judged at 4.5:1 (pm 2026-11-30): ink2 dimmed a second time by `.secondary` or an
+/// Our secondary text on its ground, judged at 4.5:1 (2026-11-30): ink2 dimmed a second time by `.secondary` or an
 /// opacity read 1.7-3.5:1 in light, the first-run caption's system green 2.3:1, and the picker values took the system's
 /// grey through our tint.
 final class InkContrastPinnedTests: SheetContrastCase {
@@ -720,10 +739,98 @@ final class InkContrastPinnedTests: SheetContrastCase {
         }
     }
 
-    /// 5. Settings' version line (backlog #64): caption in ink2 under the last section, drawn in every theme.
+    /// 5. Settings' version line: caption in ink2 under the last section, drawn in every theme.
     func testSettingsVersionLineReads() {
         pinned("pinned-ink2-version", pick: { $0.label.hasPrefix("teemoon ") }) { h in
             h.host(h.env(ContrastSettingsHost(), h.container()), height: h.size.isAccessibilitySize ? 2600 : 1200)
+        }
+    }
+
+    /// 6. The found keys page: a key that works, one that couldn't be checked, their variable names and the count under the card
+    /// (the grey ones read 3.0-4.0:1 in light, 2026-12-26). Judged without `edge`, which takes a grey near ink3 for a glyph.
+    func testFoundKeysPageTextReads() {
+        let lines = [KeyAddCopy.found, KeyAddCopy.works, KeyAddCopy.couldNotCheck("grok"), KeyAddCopy.ignoredLines(1),
+                     "MISTRAL_API_KEY", "XAI_API_KEY"].map { $0.lowercased() }
+        var missing: [String] = []
+        sweep("pinned-ink2-found-keys", pick: { lines.contains($0.label.lowercased()) && $0.rect.height >= 6 && $0.ratio >= 1.5 }) { h in
+            let model = AddKeysModel(http: OneKeyWorks())
+            model.catalogStore = LiveCatalogStore(directory: nil, list: { _, _, _, _ in .failed(.offline) })
+            let page = NavigationStack {
+                AddKeysView(previewPaste: "LOG_LEVEL=debug\nMISTRAL_API_KEY=TESTtest01abcdef0123456789\nXAI_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdef", model: model)
+            }
+            // A hosted view has no scene and reads .background: its checks would wait for the app.
+            let f = h.host(h.env(page, h.container()).environment(\.scenePhase, .active),
+                           height: h.size.isAccessibilitySize ? 2000 : 900, settle: 20)
+            let drawn = Set(f.nodes.map { $0.label.lowercased() })
+            for line in lines where !drawn.contains(line) { missing.append("\(h.name): \(line)") }
+            return f
+        }
+        XCTAssertTrue(missing.isEmpty, "not drawn, so not judged:\n" + missing.joined(separator: "\n"))
+    }
+
+    /// 7. The model browser: the count, the sort, the note under them, and each row's price, context size and maker, which read
+    /// as pale as the found page's lines did (seen 2026-12-27). Sorted by price: only then does a row name its maker.
+    /// Judged without `edge`, as the found page is.
+    func testModelBrowserTextReads() {
+        var missing: [String] = []
+        sweep("pinned-ink2-model-browser", pick: { m in
+            (m.label.contains("model") || m.label.contains("price")) && m.rect.height >= 6 && m.ratio >= 1.5
+        }) { h in
+            let page = NavigationStack {
+                ModelBrowserView(selectedModel: .constant("a1"), door: KeyPasteNoteRenderTests.starred, initialSort: .priceLowToHigh,
+                                 embedsNavigationStack: false)
+            }
+            let f = h.host(h.env(page, h.container()), height: h.size.isAccessibilitySize ? 1600 : 874)
+            let drawn = f.nodes.map { $0.label.lowercased() }.joined(separator: "\n")
+            for words in ["3 models", "price ↑", KeyAddCopy.starNote, "$1.05/$3.10 · 256k", "model c3", "lab one"] where !drawn.contains(words) {
+                missing.append("\(h.name): \(words)")
+            }
+            return f
+        }
+        XCTAssertTrue(missing.isEmpty, "not drawn, so not judged:\n" + missing.joined(separator: "\n"))
+    }
+
+    private static let quietTags = ["tee · third-party", "proxied", "not yet confirmed"]
+
+    /// 8. The tier tags of a model that is not sealed, on the browser's rows (2026-12-27). Sorted: only then is a tag on its row.
+    func testTierTagsOnModelRowsRead() {
+        let door = ModelBrowserDoor(title: "near.ai", models: [
+            KnownModel(id: "minimax/minimax-m2.5", displayName: "model a1", vendor: "lab one", price: "$0.20/$0.60"),
+            KnownModel(id: "x-ai/model-b2", displayName: "model b2", vendor: "lab one", price: "$1.05/$3.10"),
+            KnownModel(id: "nobody/model-c3", displayName: "model c3", vendor: "lab one", price: "$2.00/$4.00"),
+        ], showsConfidentialityTags: true)
+        var missing: [String] = []
+        sweep("pinned-ink2-tier-tags", pick: { m in
+            Self.quietTags.contains { m.label.lowercased().contains($0) } && m.rect.height >= 6 && m.ratio >= 1.5
+        }) { h in
+            let page = NavigationStack {
+                ModelBrowserView(selectedModel: .constant(""), door: door, initialSort: .priceLowToHigh, embedsNavigationStack: false)
+            }
+            let f = h.host(h.env(page, h.container()), height: h.size.isAccessibilitySize ? 1600 : 874)
+            let drawn = f.nodes.map { $0.label.lowercased() }.joined(separator: "\n")
+            for tag in Self.quietTags where !drawn.contains(tag) { missing.append("\(h.name): \(tag)") }
+            return f
+        }
+        XCTAssertTrue(missing.isEmpty, "not drawn, so not judged:\n" + missing.joined(separator: "\n"))
+    }
+
+    /// Only "e2ee" is the verified green: every other tag is nearer the quiet ink than the green, in every theme.
+    func testOnlyTheSealedTierIsGreen() throws {
+        let green = ThemeTokens.default
+        for theme in Themes.all {
+            for dark in [false, true] {
+                let tokens = theme.tokens(dark: dark), ok = green.tokens(dark: dark).ok.hex, card = dark ? Color.black : Color.white
+                for tier in NearAIModelCatalog.Confidentiality.displayOrder {
+                    let r = ImageRenderer(content: confidentialityTag(tier).fixedSize().padding(8).background(card)
+                        .environment(\.theme, theme).environment(\.colorScheme, dark ? .dark : .light))
+                    r.scale = 3
+                    let px = ContrastPixels(try XCTUnwrap(r.uiImage)), box = PixelBox(x0: 0, y0: 0, x1: px.w, y1: px.h)
+                    let glyph = try XCTUnwrap(RenderedContrast.measure(px, box)).glyph
+                    let toGreen = RenderedContrast.channelDelta(glyph, ok), toQuiet = RenderedContrast.channelDelta(glyph, tokens.ink2.hex)
+                    XCTAssertEqual(toGreen < toQuiet, tier == .teeOwn,
+                                   "\(theme.id.rawValue) \(dark ? "dark" : "light") \(tier): \(RenderedContrast.hex(glyph))")
+                }
+            }
         }
     }
 
@@ -736,6 +843,16 @@ final class InkContrastPinnedTests: SheetContrastCase {
 }
 
 // MARK: - hosts
+
+/// Mistral takes its key; nobody else can be reached.
+private struct OneKeyWorks: HTTPClient {
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        guard let url = request.url, url.host == "api.mistral.ai" else { throw URLError(.notConnectedToInternet) }
+        let keyed = KeyedListWire.keyed(request)
+        return (Data(#"{"object":"list","data":[{"id":"m1","object":"model"}]}"#.utf8),
+                HTTPURLResponse(url: url, statusCode: keyed ? 200 : 401, httpVersion: nil, headerFields: nil)!)
+    }
+}
 
 private struct ContrastListHost: View {
     @FocusState var focused: Bool

@@ -28,8 +28,10 @@ extension ChatGeneration {
 
     /// Every Settings key check goes through here, so a `.valid` answer is recorded whoever awaits it.
     func checkSearchKey(_ key: String) async -> BraveWebSearchTool.KeyCheck {
+        let visit = searchKeyVisit.id
         let result = await searchKeyCheck.check(key)
         if result == .valid { searchKeyRetry.keyAccepted(key) }
+        searchKeyVisit.answered(key, result, inVisit: visit)
         return result
     }
 
@@ -85,9 +87,12 @@ extension ChatGeneration {
         provider: Provider,
         groundingAPIKey: String?,
         searchTurnedOff: Bool = false,
+        noTools: Bool = false,
         threadID: UUID,
         today: String = DisclosurePolicy(tier: .private).toolDay(Date())
     ) -> [any Tool] {
+        // A turn that must carry no tools carries none, on any place: no search tool, no offer.
+        guard !noTools else { return [] }
         let offerDeclined = declinedOfferThreadIDs.contains(threadID)
         let keyless = (groundingAPIKey ?? "").isEmpty
         guard !provider.capabilities.contains(.builtInGrounding),

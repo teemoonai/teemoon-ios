@@ -103,6 +103,7 @@ struct PlaintextExposureTests {
         command: [--model-path, deepseek-ai/DeepSeek-V4-Flash, --served-model-name, deepseek-ai/DeepSeek-V4-Flash]
       gemma:
         <<: *gemma-common
+        entrypoint: ["/bin/bash", "-c"]
         command:
           - >
             exec vllm serve google/gemma-4-31B --served-model-name google/gemma-4-31B-it
@@ -112,9 +113,9 @@ struct PlaintextExposureTests {
         let g = PlaintextExposure.scoped(combined, toModel: "google/gemma-4-31B-it")
         // deepseek's server + its sglang image are gone…
         #expect(!g.contains("deepseek-ai/DeepSeek-V4-Flash"))
-        #expect(!g.contains("lmsysorg/sglang"))
+        #expect(!Self.images(g).contains("lmsysorg/sglang"))
         // …gemma's vLLM image + the shared proxy remain.
-        #expect(g.contains("vllm/vllm-openai"))
+        #expect(Self.images(g).contains("vllm/vllm-openai"))
         #expect(g.contains("vllm-proxy-rs"))
         // Tiers now reflect gemma's vLLM server + the proxy (no deepseek).
         let tiers = PlaintextExposure.analyze(modelComposeYAML: g)
@@ -141,25 +142,28 @@ struct PlaintextExposureTests {
     @Test func realNodeScopedToQwenKeepsSglang() throws {
         let yaml = try realCombinedCompose()
         let q = PlaintextExposure.scoped(yaml, toModel: "Qwen/Qwen3.6-27B-FP8")
-        #expect(q.contains(Self.qwenSglang), "Qwen's own sglang engine was dropped — sheet would show no sglang")
-        #expect(q.contains("lmsysorg/sglang"))
-        #expect(!q.contains(Self.dsSglang), "co-located DeepSeek sglang image should be scoped out")
-        #expect(!q.contains(Self.gemmaVllm), "co-located Gemma vLLM image should be scoped out")
+        #expect(Self.images(q).contains(Self.qwenSglang), "Qwen's own sglang engine was dropped — sheet would show no sglang")
+        #expect(Self.images(q).contains("lmsysorg/sglang"))
+        #expect(!Self.images(q).contains(Self.dsSglang), "co-located DeepSeek sglang image should be scoped out")
+        #expect(!Self.images(q).contains(Self.gemmaVllm), "co-located Gemma vLLM image should be scoped out")
         // The rendered model-server toucher is still sglang.
         let tiers = PlaintextExposure.analyze(modelComposeYAML: q)
         #expect(tiers.touchers.contains { $0.role == .modelServer && $0.image == "sglang" })
         #expect(!tiers.touchers.contains { $0.image == "vllm-openai" })
     }
 
+    /// What the cut file's services run, as the image list has it.
+    private static func images(_ yaml: String) -> String { ProvenanceService.imageRefs(inManifest: yaml).map { "\($0.image)@\($0.digest)" }.joined(separator: " ") }
+
     /// Gemma on the SAME node scopes to vLLM only — no sglang.
     @Test func realNodeScopedToGemmaKeepsVllmDropsSglang() throws {
         let yaml = try realCombinedCompose()
         let g = PlaintextExposure.scoped(yaml, toModel: "google/gemma-4-31B-it")
-        #expect(g.contains(Self.gemmaVllm))
-        #expect(g.contains("vllm/vllm-openai"))
-        #expect(!g.contains("lmsysorg/sglang"), "no sglang server should remain on a Gemma-scoped sheet")
-        #expect(!g.contains(Self.qwenSglang))
-        #expect(!g.contains(Self.dsSglang))
+        #expect(Self.images(g).contains(Self.gemmaVllm))
+        #expect(Self.images(g).contains("vllm/vllm-openai"))
+        #expect(!Self.images(g).contains("lmsysorg/sglang"), "no sglang server should remain on a Gemma-scoped sheet")
+        #expect(!Self.images(g).contains(Self.qwenSglang))
+        #expect(!Self.images(g).contains(Self.dsSglang))
     }
 
     /// DeepSeek scopes to its own sglang image, dropping the co-located Qwen
@@ -167,24 +171,27 @@ struct PlaintextExposureTests {
     @Test func realNodeScopedToDeepSeekIsolatesItsOwnImage() throws {
         let yaml = try realCombinedCompose()
         let d = PlaintextExposure.scoped(yaml, toModel: "deepseek-ai/DeepSeek-V4-Flash")
-        #expect(d.contains(Self.dsSglang))
-        #expect(!d.contains(Self.qwenSglang), "Qwen's sglang image must not leak onto a DeepSeek sheet")
-        #expect(!d.contains(Self.gemmaVllm))
+        #expect(Self.images(d).contains(Self.dsSglang))
+        #expect(!Self.images(d).contains(Self.qwenSglang), "Qwen's sglang image must not leak onto a DeepSeek sheet")
+        #expect(!Self.images(d).contains(Self.gemmaVllm))
     }
 
     @Test func scopingIsNoOpForSingleModelOrNilRequest() {
         // Requesting the deepseek side drops gemma instead.
         let d = PlaintextExposure.scoped(combined, toModel: "deepseek-ai/DeepSeek-V4-Flash")
-        #expect(d.contains("lmsysorg/sglang"))
+        #expect(Self.images(d).contains("lmsysorg/sglang"))
         #expect(!d.contains("google/gemma-4-31B"))
         // nil request → unchanged.
         #expect(PlaintextExposure.scoped(combined, toModel: nil) == combined)
     }
 
     @Test func stripsDigestAndRegistryAndTag() {
-        #expect(PlaintextExposure.shortImageName(inBlock: "image: reg.io/ns/foo@sha256:abcd") == "foo")
-        #expect(PlaintextExposure.shortImageName(inBlock: "image: bar:local") == "bar")
-        #expect(PlaintextExposure.shortImageName(inBlock: "  image: ns/baz:1.2.3") == "baz")
+        for (image, short) in [("reg.io/ns/foo@sha256:abcd", "foo"), ("bar:local", "bar"), ("ns/baz:1.2.3", "baz"), ("localhost:5000/qux", "qux")] {
+            #expect(ImageName(image)?.short == short)
+            #expect(ComposeText.file("services:\n  a:\n    image: \(image)\n")?.service("a")?.shortImage == short)
+        }
+        #expect(ImageName("reg.io:5000/ns/foo:v1@sha256:\(String(repeating: "a", count: 64))") == ImageName("reg.io:5000/ns/foo@sha256:\(String(repeating: "a", count: 64))"))
+        #expect(ImageName("reg.io/ns/foo@sha256:abcd")?.digest == nil)
     }
 
     // MARK: wrong-document regression
@@ -281,7 +288,7 @@ struct PlaintextExposureTests {
     /// must never read as "nothing here sees your message".
     @Test func emptyToucherSetCaptionNeverReadsAsSafe() {
         let caption = PlaintextExposure(touchers: []).groupCaption
-        #expect(caption.contains("couldn't determine which images see your message"))
+        #expect(caption.contains("nothing is tagged, which isn't an all-clear."))
         // And it must NOT carry the positive counterpart claim.
         #expect(!caption.contains("only handle encrypted data"))
     }
@@ -560,6 +567,40 @@ struct PlaintextCapabilityTests {
         #expect(PlaintextExposure.Capability.processAccess.capsule == "can reach enclave processes")
         #expect(PlaintextExposure.Capability.logAccess.capsule == "reads container logs")
         #expect(PlaintextExposure.Capability.devicePrivilege.capsule == "GPU-privileged")
+        #expect(PlaintextExposure.Capability.proofAccess.capsule == "can ask for hardware proofs")
+    }
+
+    /// protects: a proxy's address that isn't read may be any service's (2026-12-24). The program behind it had no tag, under a caption that says
+    /// images without one see nothing.
+    @Test func anAddressThatIsNotReadLeavesTheListOpen() {
+        func of(_ url: String) -> String {
+            "services:\n  proxy:\n    image: nearaidev/vllm-proxy-rs@sha256:b1\n    environment: [OHTTP_ENABLED=true, 'VLLM_BASE_URL=\(url)']\n  filter:\n    image: x/filter:1\n"
+        }
+        for url in ["HTTP://filter:8000", "http://FILTER:8000", "http://filter.:8000"] {
+            let x = PlaintextExposure.analyze(innerComposeYAML: of(url), outerComposeYAML: harness)
+            #expect(x.role(forImage: "x/filter") == .modelServer && x.isWhole && x.groupCaption.hasPrefix("images without a tag"), "\(url)")
+        }
+        for url in ["http://%66ilter:8000", "http://filter:8000 http://filter:8001", "http://10.0.0.7:8000", "http://nobody:8000"] {
+            let x = PlaintextExposure.analyze(innerComposeYAML: of(url), outerComposeYAML: harness)
+            #expect(!x.isWhole && x.groupCaption.hasPrefix("couldn't determine"), "\(url)")
+            #expect(x.role(forImage: "vllm-proxy-rs") == .e2eeTerminator && x.capability(forImage: "compose-manager") == .processAccess, "what is known keeps its tag")
+        }
+    }
+
+    /// protects: a shared machine's file is cut to the requested model, and the other models' proxies in it then name engines that are gone. The list
+    /// of who sees messages stays whole there, and is open for the same text when nothing was cut.
+    @Test func aFileCutToTheModelKeepsItsWholeList() {
+        let at = "@sha256:" + String(repeating: "a", count: 64)
+        func proxy(_ name: String, _ to: String) -> String { "  \(name):\n    image: nearaidev/vllm-proxy-rs\(at)\n    environment: [OHTTP_ENABLED=true, 'VLLM_BASE_URL=http://\(to):8000']\n" }
+        let file = "services:\n" + proxy("proxy-glm", "glm") + proxy("proxy-whisper", "whisper")
+            + "  glm:\n    image: nearaidev/sglang\(at)\n    command: sglang serve --model-path x/y --served-model-name z-ai/glm-5.3-flash\n"
+            + "  whisper:\n    image: nearaidev/vllm\(at)\n    command: vllm serve openai/whisper-large-v3 --served-model-name openai/whisper-large-v3\n"
+        let (cut, isCut) = PlaintextExposure.cut(file, toModel: "z-ai/glm-5.3-flash")
+        #expect(isCut && ActionLogReading.serviceNames(inCompose: cut) == ["proxy-glm", "proxy-whisper", "glm"], "precondition")
+        #expect(PlaintextExposure.analyze(innerComposeYAML: cut, outerComposeYAML: nil, innerIsCut: isCut).isWhole)
+        #expect(!PlaintextExposure.analyze(innerComposeYAML: cut, outerComposeYAML: nil).isWhole, "near.ai's own file with an address of nobody")
+        let own = PlaintextExposure.cut(cut, toModel: "z-ai/glm-5.3-flash")
+        #expect(!own.isCut && own.text == cut, "nothing is taken out beside an address of nobody")
     }
 
     /// The dcgm-exporter shape: SYS_ADMIN + nvidia runtime with GPU device
@@ -613,13 +654,21 @@ struct PlaintextCapabilityTests {
     /// Each device-privilege signal stands alone: privileged: true, SYS_ADMIN
     /// via cap_add, and nvidia runtime + device reservation.
     @Test func eachDevicePrivilegeSignalDetects() {
-        #expect(PlaintextExposure.hasDevicePrivilegeSignal("    privileged: true"))
-        #expect(PlaintextExposure.hasDevicePrivilegeSignal("    cap_add:\n      - SYS_ADMIN"))
-        #expect(PlaintextExposure.hasDevicePrivilegeSignal("    runtime: nvidia\n    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia"))
+        func capability(_ keys: String) -> PlaintextExposure.Capability? { PlaintextExposure.accessors(inComposeYAML: "services:\n  a:\n    image: x\n\(keys)\n").first?.capability }
+        let devices = "    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              capabilities: [gpu]"
+        #expect(capability("    runtime: nvidia\n    cap_add:\n      - SYS_ADMIN") == .devicePrivilege)
+        // Away from a GPU either is control of the machine, and `privileged` beside one too (2026-12-24).
+        #expect(capability("    privileged: true") == .processAccess && capability("    runtime: nvidia\n    privileged: true") == .processAccess)
+        #expect(capability("    cap_add:\n      - SYS_ADMIN") == .processAccess)
+        #expect(capability("    runtime: nvidia\n\(devices)") == .devicePrivilege)
+        #expect(capability("    \"runtime\": \"nvidia\"\n\(devices)") == .devicePrivilege, "in quotes too")
         // runtime alone (no device reservation) is NOT the signal.
-        #expect(!PlaintextExposure.hasDevicePrivilegeSignal("    runtime: nvidia"))
+        #expect(capability("    runtime: nvidia") == nil)
         // an ordinary sidecar carries none of them.
-        #expect(!PlaintextExposure.hasDevicePrivilegeSignal("    image: certbot/dns-cloudflare\n    volumes:\n      - certs:/etc/letsencrypt"))
+        #expect(capability("    volumes:\n      - certs:/etc/letsencrypt") == nil)
+        // nor does a file that says it in a comment, or says no.
+        #expect(capability("    privileged: false # never privileged: true") == nil)
+        #expect(capability("    \"pid\": \"host\"") == .processAccess)
     }
 
     /// Container control SUBSUMES device privilege: compose-manager carries

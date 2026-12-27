@@ -175,7 +175,7 @@ final class JumpToLatestTranscriptTests: XCTestCase {
         XCTAssertTrue(h.transcript.isJumpChevronShown)
     }
 
-    /// the maintainer's pick (pm 2026-11-28, "Right-aligned (Recommended)"; android 2832817a): past one screen the disc floats at
+    /// The maintainer's pick (2026-11-28, "Right-aligned (Recommended)"; android 2832817a): past one screen the disc floats at
     /// the right over the text, 8pt above the panel, its right edge on the send disc's (the panel's 16 + the send
     /// target's 4 + half the 10pt between the 44 target and the 34 disc); no band fades the text under it.
     func testShownPastOneScreenFloatingAtTheRightWithNoBand() throws {
@@ -201,7 +201,7 @@ final class JumpToLatestTranscriptTests: XCTestCase {
         ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { all(type, in: $0) }
     }
 
-    /// the maintainer's phone (pm 2026-11-29): the button sometimes went while he was not at the end. With developer mode on, the
+    /// a test phone (2026-11-29): the button sometimes went while he was not at the end. With developer mode on, the
     /// request card hosts after the last cell, and the distance read only the last cell: the button went once the last
     /// message's bottom came within 50 of the visible end, the card and the true end still below. The end is the card's.
     // MARK: - The card's late growth (the maintainer 2026-12-06 on near.ai: the title request's row joins the card seconds after
@@ -361,9 +361,9 @@ final class JumpToLatestTranscriptTests: XCTestCase {
         XCTAssertFalse(h.transcript.isJumpToLatestShown, "at the card's end it goes")
     }
 
-    /// The smoke tour at a1110195 (2026-12-05) failed 252.9 pt short of the end with the card on screen: a finished
+    /// The smoke tour at a dev commit (2026-12-05) failed 252.9 pt short of the end with the card on screen: a finished
     /// turn's end must still be the card's bottom on the panel, the last line one card above it, as before the card
-    /// counted in `contentSize` (ca6841bf). Measured, not derived from the size.
+    /// counted in `contentSize`. Measured, not derived from the size.
     func testAfterTheTapAFinishedTurnsLastLineSitsOneCardAboveThePanel() {
         let card: CGFloat = 230
         let h = host(transcript(items: rows(40), generating: false, interrupted: false, tailCardHeight: card))
@@ -521,14 +521,14 @@ final class JumpToLatestTranscriptTests: XCTestCase {
             return XCTFail("the tap did not glide (Reduce Motion on in this simulator?)")
         }
         XCTAssertLessThanOrEqual(glide.to - glide.from, h.collection.bounds.height + 1)
-        // The plan's glide (JumpPlan): from rest, within pm's 300 ms.
+        // The plan's glide (JumpPlan): from rest, within the maintainer's 300 ms.
         XCTAssertEqual(glide, JumpPlan.ride(from: glide.from, to: glide.to, start: glide.start))
         rideTheGlide(h)
         outliveTheLanding(h)
         XCTAssertLessThan(abs(h.collection.distanceFromEnd), 1)
     }
 
-    /// the maintainer's phone (pm 2026-11-29): "tap top … then tap chevron, the screen stutters as its scrolling". Rows far
+    /// a test phone (2026-11-29): "tap top … then tap chevron, the screen stutters as its scrolling". Rows far
     /// taller than the layout's 120pt estimate, with the middle of the chat never laid out (the status bar's scroll to
     /// the top passes over it). Once the snap's own rows have measured, what is left of the ride is at most one screen,
     /// and the end does not move again while it flies.
@@ -567,7 +567,30 @@ final class JumpToLatestTranscriptTests: XCTestCase {
         outliveTheLanding(h)
         XCTAssertLessThan(abs(h.collection.distanceFromEnd), 1)
     }
-    /// The 463-row chat (pm 2026-12-03, the maintainer: "Tapping character when chat is at top shows rough scrolling"): rows of
+    /// 2026-12-20 (matching Android): the character's tap always jumps. A little way up, short of the jump's
+    /// threshold (the character not beckoning), the tap glides back to the end; at the end it lands where it is.
+    func testATapALittleWayUpBelowTheThresholdLandsTheEnd() {
+        let h = host(transcript(items: rows(40), generating: false, interrupted: false))
+        let character = JumpCharacterModel()
+        h.transcript.jumpCharacter = character
+        outliveTheLanding(h)
+
+        character.tap(reduceMotion: false)
+        rideTheGlide(h)
+        outliveTheLanding(h)
+        XCTAssertLessThan(abs(h.collection.distanceFromEnd), 1, "a tap at the end moved the transcript")
+
+        scroll(h, to: h.collection.maxContentOffsetY - 200)
+        XCTAssertFalse(character.jumpAvailable, "200 pt up is past the threshold here; the test needs a shorter scroll")
+        XCTAssertGreaterThan(h.collection.distanceFromEnd, 150)
+        character.tap(reduceMotion: false)
+        rideTheGlide(h)
+        outliveTheLanding(h)
+        XCTAssertLessThan(abs(h.collection.distanceFromEnd), 1, "the tap below the threshold did not jump back to the end")
+        XCTAssertFalse(character.jumpAvailable)
+    }
+
+    /// The 463-row chat (2026-12-03, the maintainer: "Tapping character when chat is at top shows rough scrolling"): rows of
     /// 500-1100 pt against the layout's 120 pt estimate, the middle never laid out. From the top, the character's tap
     /// snaps a screen above the end, glides the last screen from rest, and lands exactly on the end with the last
     /// message above the composer.
@@ -591,7 +614,7 @@ final class JumpToLatestTranscriptTests: XCTestCase {
             return XCTFail("the tap did not glide (Reduce Motion on in this simulator?)")
         }
         XCTAssertEqual(glide.velocity(at: glide.start), 0, "the glide does not start from rest")
-        XCTAssertLessThanOrEqual(glide.duration, 0.3, "the glide is longer than pm's 300 ms")
+        XCTAssertLessThanOrEqual(glide.duration, 0.3, "the glide is longer than the review's 300 ms")
         XCTAssertEqual(h.collection.contentOffset.y, glide.from, accuracy: 0.5, "the build's last frame is not the snap")
         XCTAssertEqual(glide.to - glide.from, h.collection.bounds.height, accuracy: 1, "the glide is not the last screen")
         rideTheGlide(h)
@@ -719,7 +742,7 @@ final class JumpToLatestTranscriptTests: XCTestCase {
         XCTAssertLessThan(abs(h.collection.distanceFromEnd), 1)
     }
 
-    /// Review of 2c05ed47: the ride held at its start on every late frame, so a link running at 30 Hz (33 ms frames, all
+    /// Review of an earlier commit: the ride held at its start on every late frame, so a link running at 30 Hz (33 ms frames, all
     /// "late") never moved it. The hold covers the snap's frame and one more, never the whole ride.
     func testARideOnASlowLinkStillMoves() {
         let items = rows(60)
@@ -777,8 +800,6 @@ final class JumpToLatestTranscriptTests: XCTestCase {
     }
 }
 
-#endif
-
 /// A card whose height changes after it mounts, as the title request's row or a late verification makes it.
 @Observable private final class CardHeight {
     var height: CGFloat
@@ -798,3 +819,5 @@ private struct LateCard: View {
         Color.gray.frame(height: shown).onAppear { DispatchQueue.main.async { shown = height } }
     }
 }
+
+#endif

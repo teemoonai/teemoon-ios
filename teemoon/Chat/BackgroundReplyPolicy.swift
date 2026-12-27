@@ -2,7 +2,7 @@
 //  BackgroundReplyPolicy.swift
 //  teemoon
 //
-//  What keeps a reply running once the app leaves the screen (pm/features/ios-background-replies.md).
+//  What keeps a reply running once the app leaves the screen (the maintainer's feature notes).
 //
 
 import Foundation
@@ -17,7 +17,7 @@ enum BackgroundReplyPolicy {
 
     /// When the continued-processing request is submitted. The system takes it only from the foreground app, and
     /// resign-active is still foreground. Never at Send: the system's banner is only for a reply the user leaves
-    /// (the maintainer 2026-11-29, "Only when needed"). One request per turn; a refusal is not retried.
+    /// (The maintainer 2026-11-29, "Only when needed"). One request per turn; a refusal is not retried.
     enum SubmitMoment: Equatable { case resignActive }
 
     /// One step of a turn's background-time ending, in order.

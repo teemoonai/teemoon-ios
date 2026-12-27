@@ -12,6 +12,7 @@ import CryptoKit
 import Foundation
 import os
 import Testing
+@testable import NearAITrust
 @testable import teemoon
 
 @Suite("ImageProvenance")
@@ -27,7 +28,7 @@ struct ImageProvenanceTests {
     @Test func realAttestation_verifies() throws {
         let json = try loadFixture("nearai_cloudapi_attestation.json")
         let result = ProvenanceVerifier().verify(attestationJSON: json, expectedDigest: Self.fixtureDigest)
-        guard case .verified(let repo, let identity, let ref, let commit, let tlog) = result else {
+        guard case .verified(let repo, let identity, let ref, let commit) = result else {
             Issue.record("expected .verified, got \(result)")
             return
         }
@@ -36,8 +37,6 @@ struct ImageProvenanceTests {
         // Source version + commit come from the signed SLSA payload.
         #expect(ref == "refs/heads/main")
         #expect(commit == "84367f0253fa94aa6816d64210e5812215ee2622")
-        // Rekor SET verified against the pinned Rekor key + payloadHash binding.
-        #expect(tlog == true)
     }
 
     @Test func wrongDigest_isDigestMismatch() throws {
@@ -109,17 +108,122 @@ struct ImageProvenanceTests {
         }
     }
 
-    @Test func sanExtraction_returnsWorkflowURI() throws {
-        // Pull the leaf cert DER out of the fixture and check the SAN walk.
-        let json = try loadFixture("nearai_cloudapi_attestation.json")
-        let obj = try JSONSerialization.jsonObject(with: json) as! [String: Any]
-        let att = (obj["attestations"] as! [[String: Any]])[0]
-        let bundle = att["bundle"] as! [String: Any]
-        let vm = bundle["verificationMaterial"] as! [String: Any]
-        let cert = vm["certificate"] as! [String: Any]
-        let der = Data(base64Encoded: cert["rawBytes"] as! String)!
-        let uri = ProvenanceVerifier.subjectAltNameURI(certDER: der)
-        #expect(uri == "https://github.com/nearai/cloud-api/.github/workflows/build.yml@refs/heads/main")
+    // MARK: Proofs made with the SDK's test keys
+
+    private static let madeDigest = "5f6d0f3b4c1e2a9d8b7c6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b"
+
+    /// What the reader is told of a made bundle, under the root of its keys.
+    private static func answer(_ bundle: Data, root: Data) -> String {
+        let verifier = ProvenanceVerifier(policies: [BuildIdentityPolicy(organizationURL: "https://github.com/example")],
+                                          prove: { bundle, digest throws(BuildProof.Refused) in try BuildProof(bundle: bundle, sha256Digest: digest, trustedRootJSON: root) })
+        return ConformanceAttestationVectors.reasonKind(verifier.verify(attestationJSON: Data(#"{"attestations":[{"bundle":"#.utf8) + bundle + Data("}]}".utf8),
+                                                                        expectedDigest: madeDigest))
+    }
+
+    /// protects: what the reader is told of each of the SDK's made bundles. Asked for near.ai's rule: any workflow of any repository of the organization.
+    /// Android's list, but for the two names Java doesn't read as an address (`…/a^b@…`): malformed there, here another signer's as ever.
+    @Test func everyMadeBundleGivesItsReason() throws {
+        guard TestFixture.sourceTreeAvailable() else { return }
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Vendor/nearai-inference-sdk-mobile/verifier-fixtures/derived/provenance")
+        let expected = [
+            "verified": """
+                good good-slsa-v02 good-legacy-extensions good-no-eku wrong-workflow statement-type predicate-unknown
+                predicate-another-workflow predicate-another-repository predicate-another-commit predicate-another-source
+                identity-at-another-ref
+                """,
+            "malformedBundle": """
+                no-subjects no-inclusion-proof duplicate-entry unknown-field media-type-v0.4 unsupported-rfc3161-timestamp
+                unsupported-second-entry-unknown-log unsupported-media-type-v0.3.1 unsupported-intoto-entry unsupported-p384-leaf
+                unsupported-no-promise checkpoint-without-a-tree-id critical-extension-nobody-knows an-extension-twice media-type-twice
+                subject-twice entry-body-is-not-what-the-bundle-says unsupported-entry-kind-is-not-the-bodys
+                """,
+            "signatureInvalid": """
+                changed-subject envelope-signed-by-another-key two-signatures promise-for-another-entry promise-for-another-time
+                proof-for-another-entry checkpoint-by-another-key checkpoint-with-another-root checkpoint-with-a-second-signature unknown-log
+                entry-names-another-signature entry-names-another-certificate entry-names-another-payload unsupported-checkpoint-other-size
+                before-the-logs-time checkpoint-by-another-key-with-the-logs-hint checkpoint-by-the-log-with-another-hint
+                proof-with-a-hash-too-many promise-with-a-byte-after-it
+                """,
+            "certificateChainInvalid": """
+                expired-certificate certificate-not-yet-valid another-authority server-auth-certificate no-certificate-timestamp
+                certificate-timestamp-bad-signature certificate-timestamp-unknown-log certificate-timestamp-for-another-certificate
+                after-the-intermediate-expired authority-past-its-time authority-before-its-time issuer-name-with-another-key
+                issuer-key-under-another-name certificate-timestamp-before-the-logs-time odd-intermediate-is-not-a-ca
+                odd-intermediate-may-not-sign-certificates odd-intermediate-excludes-the-name odd-root-allows-no-intermediate
+                unsupported-odd-intermediate-permits-the-name
+                """,
+            "identityNotTrusted": """
+                wrong-repository wrong-issuer identity-not-first-uri identity-go-rewrites-asked-as-written unsupported-identity-go-rewrites
+                """,
+            // One repository's run of another's workflow, both the organization's: verified until 2026-12-24.
+            "identityNotThisBuild": "good-signer-identity",
+            "digestMismatch": "good-two-subjects another-subject two-subjects-neither",
+        ].flatMap { reason, names in names.split(whereSeparator: \.isWhitespace).map { (String($0), reason) } }
+        let index = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("index.json"))) as? [String: Any])
+        let bundles = try #require(index["bundles"] as? [[String: Any]])
+        #expect(Set(expected.map(\.0)) == Set(bundles.compactMap { $0["name"] as? String }))
+        let reasons = Dictionary(uniqueKeysWithValues: expected)
+        for bundle in bundles {
+            let name = try #require(bundle["name"] as? String), root = try #require(bundle["trusted_root"] as? String)
+            #expect(try Self.answer(Data(contentsOf: folder.appendingPathComponent("\(name).bundle.json")), root: Data(contentsOf: folder.appendingPathComponent(root)))
+                    == reasons[name], "\(name)")
+        }
+    }
+
+    /// protects: a reusable workflow signs under its own name for every repository that calls it, so the caller must be the signer's own repository
+    /// (review, 2026-12-24). The caller's name says which: one of the organization is not this build, any other is a stranger, none named is no caller.
+    @Test func aWorkflowCalledFromAnotherRepositoryIsNotItsBuild() throws {
+        guard TestFixture.sourceTreeAvailable() else { return }
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Vendor/nearai-inference-sdk-mobile/verifier-fixtures/derived/provenance")
+        let bundle = try Data(contentsOf: folder.appendingPathComponent("good.bundle.json")), root = try Data(contentsOf: folder.appendingPathComponent("trusted-root.json"))
+        func verdict(_ caller: String?) -> String {
+            let verifier = ProvenanceVerifier(policies: [BuildIdentityPolicy(organizationURL: "https://github.com/example")]) { bundle, digest throws(BuildProof.Refused) in
+                try BuildProof(bundle: bundle, sha256Digest: digest, trustedRootJSON: root).called(from: caller)
+            }
+            return ConformanceAttestationVectors.reasonKind(verifier.verify(attestationJSON: Data(#"{"attestations":[{"bundle":"#.utf8) + bundle + Data("}]}".utf8),
+                                                                            expectedDigest: Self.madeDigest))
+        }
+        #expect(verdict("https://github.com/example/app") == "verified")
+        #expect(verdict("https://github.com/example/other") == "identityNotThisBuild")
+        #expect(verdict(nil) == "identityNotThisBuild")
+        for stranger in ["https://github.com/example-evil/app", "https://github.com/someone/app", "https://github.com/example/app/x", "https://gitlab.com/example/app", ""] {
+            #expect(verdict(stranger) == "identityNotTrusted", "\(stranger)")
+        }
+    }
+
+    /// protects: a DELIBERATE CHANGE OF VERDICT (2026-12-24, the maintainer): a proof dated by a timestamp authority of the trusted root alone verifies, as
+    /// near.ai's SDKs have it. Until then teemoon wanted the log's own time and refused all three. An authority the root doesn't name, or a timestamp over
+    /// another signature, dates nothing.
+    @Test(arguments: [("good", "verified"), ("good-v1", "verified"), ("good-v1-without-any-time-of-the-entry", "verified"),
+                      ("timestamp-of-a-stranger", "signatureInvalid"), ("timestamp-over-another-signature", "signatureInvalid")])
+    func aTimestampOfATrustedAuthorityDatesAProof(name: String, expected: String) throws {
+        #expect(try Self.answer(loadFixture("sigstore-timestamps_\(name).bundle.json"), root: loadFixture("sigstore-timestamps_trusted-root.json")) == expected)
+    }
+
+    /// protects: a DELIBERATE CHANGE OF VERDICT (2026-12-24, the maintainer): the log entry's two numbers may be written without quotes, which the format
+    /// allows. Until then teemoon read them as text only. The number is still the one the log signed: a fraction, or one no double holds exactly, is refused.
+    @Test(arguments: ["logIndex", "integratedTime"])
+    func theLogEntrysNumbersMayBeWrittenAsNumbers(name: String) throws {
+        let text = String(decoding: try loadFixture("nearai_cloudapi_attestation.json"), as: UTF8.self)
+        let written = try #require(try Regex<(Substring, Substring)>("\"\(name)\"\\s*:\\s*\"([0-9]+)\"").firstMatch(in: text))
+        let number = try #require(Int64(written.1))
+        func verdict(_ value: String) -> ImageProvenance {
+            ProvenanceVerifier().verify(attestationJSON: Data(text.replacingCharacters(in: written.range, with: "\"\(name)\":\(value)").utf8), expectedDigest: Self.fixtureDigest)
+        }
+        #expect(verdict("\(number)").isVerified)
+        for other in ["\(number).5", "9007199254740993", "-\(number)", "\(number + 1)"] { #expect(!verdict(other).isVerified, "\(other)") }
+    }
+
+    /// protects: a name written twice in GitHub's answer is refused, wherever it stands: two readers could take either. Before 2026-12-24 the first counted.
+    @Test func aNameTwiceInTheAnswerIsMalformed() throws {
+        let text = String(decoding: try loadFixture("nearai_cloudapi_attestation.json"), as: UTF8.self)
+        let twice = text.replacingOccurrences(of: "\"payloadType\"", with: "\"payloadType\":\"x\",\"payloadType\"")
+        #expect(twice != text)
+        guard case .unverified(.malformedBundle) = ProvenanceVerifier().verify(attestationJSON: Data(twice.utf8), expectedDigest: Self.fixtureDigest) else {
+            Issue.record("a name twice was read"); return
+        }
     }
 }
 
@@ -261,7 +365,7 @@ struct ProvenanceServiceTests {
 
     @Test func verifyManifest_thirdPartyOnly_failsClosed() async {
         // A manifest with no near.ai images is nothing this check can vouch for.
-        let manifest = "image: alpine@sha256:\(String(repeating: "1", count: 64))"
+        let manifest = "services:\n  a:\n    image: alpine@sha256:\(String(repeating: "1", count: 64))\n"
         let result = await ProvenanceService().verifyManifest(manifest)
         guard case .incomplete(let verified, let failures, let thirdParty) = result else {
             Issue.record("expected .incomplete, got \(result)")
@@ -273,6 +377,17 @@ struct ProvenanceServiceTests {
 
     // MARK: - Verified-digest cache
 
+    /// protects: a verdict an older version kept although the proof's log entry didn't hold is not a verdict now.
+    @Test func aKeptVerdictWithoutItsLogEntryIsAskedAgain() throws {
+        let suite = "provenance-cache-log-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for (entry, held) in [(["r", "i", "true"], true), (["r", "i", "false"], false), (["r", "i", "", "", "true"], true), (["r", "i", "", "", "false"], false),
+                              (["r", "i", "", "", "false", "1000"], false)] {
+            defaults.set(["aa": entry], forKey: "ai.teemoon.provenance.verified")
+            #expect((ProvenanceService.cachedVerification(digest: "aa", defaults: defaults) != nil) == held, "\(entry)")
+        }
+    }
+
     @Test func legacyThreeFieldCacheEntry_decodesWithNilSourceInfo() throws {
         let defaults = try #require(UserDefaults(suiteName: "provenance-cache-legacy-test"))
         defaults.removePersistentDomain(forName: "provenance-cache-legacy-test")
@@ -280,14 +395,32 @@ struct ProvenanceServiceTests {
         defaults.set([digest: ["https://github.com/nearai/cloud-api", "identity", "true"]],
                      forKey: "ai.teemoon.provenance.verified")
         let cached = ProvenanceService.cachedVerification(digest: digest, defaults: defaults)
-        guard case .verified(let repo, _, let ref, let commit, let tlog) = cached else {
+        guard case .verified(let repo, _, let ref, let commit) = cached else {
             Issue.record("expected legacy entry to decode, got \(String(describing: cached))")
             return
         }
         #expect(repo == "https://github.com/nearai/cloud-api")
         #expect(ref == nil)
         #expect(commit == nil)
-        #expect(tlog == true)
+    }
+
+    /// protects: past the bound the newest answers stay. One more used to drop every other, and GitHub was asked for them all again.
+    @Test func pastItsBoundTheCacheKeepsTheNewest() throws {
+        let suite = "provenance-cache-bound-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let outcome = ImageProvenance.verified(repositoryURL: "https://github.com/nearai/cloud-api", workflowIdentity: "w", sourceRef: "r", sourceCommit: "c")
+        func digest(_ i: Int) -> String { String(format: "%064x", i) }
+        // An entry from before the times were kept is the oldest.
+        defaults.set([digest(999): ["https://github.com/nearai/cloud-api", "w", "r", "c", "true"]], forKey: "ai.teemoon.provenance.verified")
+        #expect(ProvenanceService.cachedVerification(digest: digest(999), defaults: defaults) == outcome)
+        let most = ProvenanceService.mostVerified
+        for i in 0..<(most + 10) {
+            ProvenanceService.cacheVerification(digest: digest(i), outcome: outcome, defaults: defaults, now: Date(timeIntervalSince1970: 1_000 + Double(i)))
+        }
+        #expect(ProvenanceService.cachedVerification(digest: digest(999), defaults: defaults) == nil)
+        for i in 0..<(most + 10) {
+            #expect((ProvenanceService.cachedVerification(digest: digest(i), defaults: defaults) == outcome) == (i >= 10), "\(i)")
+        }
     }
 
     @Test func verifiedDigestCache_roundTrips() throws {
@@ -300,8 +433,7 @@ struct ProvenanceServiceTests {
             repositoryURL: "https://github.com/nearai/cloud-api",
             workflowIdentity: "https://github.com/nearai/cloud-api/.github/workflows/build.yml@refs/heads/main",
             sourceRef: "refs/heads/main",
-            sourceCommit: "84367f0253fa94aa6816d64210e5812215ee2622",
-            transparencyLogChecked: true)
+            sourceCommit: "84367f0253fa94aa6816d64210e5812215ee2622")
         ProvenanceService.cacheVerification(digest: digest, outcome: outcome, defaults: defaults)
         #expect(ProvenanceService.cachedVerification(digest: digest, defaults: defaults) == outcome)
         // Unverified outcomes are never cached.
@@ -408,16 +540,16 @@ struct ProvenanceCacheUpgradeTests {
 
         let result = await makeService(defaults: defaults)
             .verify(.init(image: "nearaidev/cloud-api", digest: digest))
-        guard case .verified(_, _, let ref, let commit, _) = result else {
+        guard case .verified(_, _, let ref, let commit) = result else {
             Issue.record("expected .verified, got \(result)")
             return
         }
         #expect(ref == "refs/heads/main")
         #expect(commit == "84367f0253fa94aa6816d64210e5812215ee2622")
-        // and the upgraded entry is persisted in the 5-field format
-        guard case .verified(_, _, .some, .some, _) =
+        // and the upgraded entry is persisted with its source
+        guard case .verified(_, _, .some, .some) =
             ProvenanceService.cachedVerification(digest: digest, defaults: defaults) else {
-            Issue.record("expected upgraded 5-field cache entry")
+            Issue.record("expected the upgraded cache entry")
             return
         }
         defaults.removePersistentDomain(forName: "provenance-upgrade-test")
@@ -429,7 +561,7 @@ struct ProvenanceCacheUpgradeTests {
     @Test func rateLimit_isInconclusive_missingAttestation_isNot() async throws {
         let defaults = try #require(UserDefaults(suiteName: "provenance-transient-test"))
         defaults.removePersistentDomain(forName: "provenance-transient-test")
-        let manifest = "image: nearaidev/cloud-api@sha256:\(String(repeating: "d", count: 64))"
+        let manifest = "services:\n  a:\n    image: nearaidev/cloud-api@sha256:\(String(repeating: "d", count: 64))\n"
 
         StubGitHub.responseData = nil
         StubGitHub.statusCode = 403
@@ -531,7 +663,7 @@ struct ProvenanceCacheUpgradeTests {
 
         let result = await makeService(defaults: defaults)
             .verify(.init(image: "nearaidev/cloud-api", digest: digest))
-        guard case .verified(let repo, _, let ref, let commit, _) = result else {
+        guard case .verified(let repo, _, let ref, let commit) = result else {
             Issue.record("expected legacy verification preserved, got \(result)")
             return
         }
@@ -629,6 +761,43 @@ struct Provenance404ClassificationTests {
         ProvenanceService.forgetMisses()
     }
 
+    /// protects: a refusal for the limit stops every lookup until the time GitHub names, and reads as couldn't-check.
+    @Test func aLimitAnswerStopsTheNextLookupsUntilItsReset() async {
+        let clock = LockedBox(Date(timeIntervalSince1970: 1_800_000_000))
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ScriptedGitHub.self]
+        ScriptedGitHub.script = [(403, ["X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1800001200"])]
+        ScriptedGitHub.requestCount = 0
+        let service = ProvenanceService(session: URLSession(configuration: config), defaults: UserDefaults(suiteName: "limit-\(UUID().uuidString)")!,
+                                        limits: HostLimits { clock.value })
+        let manifest = "services:\n" + (4...7).map { "  s\($0):\n    image: nearaidev/cloud-api\($0)@sha256:\(String(repeating: "\($0)", count: 64))\n" }.joined()
+        #expect(await service.verifyManifest(manifest).isInconclusive, "a limit is no evidence")
+        #expect(ScriptedGitHub.requestCount == 1, "\(ScriptedGitHub.requestCount) lookups after the refusal")
+        clock.value = clock.value.addingTimeInterval(1199)
+        #expect(await service.verifyManifest(manifest).isInconclusive)
+        #expect(ScriptedGitHub.requestCount == 1, "asked before the reset")
+        clock.value = clock.value.addingTimeInterval(1)
+        _ = await service.verifyManifest(manifest)
+        #expect(ScriptedGitHub.requestCount == 2, "not asked after the reset")
+    }
+
+    /// At least a minute, at most the hour the limit lasts, whatever a header says; an ordinary answer stops nothing.
+    @Test(arguments: [(429, ["Retry-After": "90"], 90.0), (429, ["Retry-After": "5"], 60), (403, [:], 60), (403, ["Retry-After": "99999999999"], 3600),
+                      (200, ["X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1800000300"], 300), (403, ["X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "-1"], 60),
+                      (404, ["X-RateLimit-Remaining": "12"], 0), (500, [:], 0)] as [(Int, [String: String], TimeInterval)])
+    func aLimitLastsWhatTheHostNames(_ row: (status: Int, headers: [String: String], wait: TimeInterval)) throws {
+        let clock = LockedBox(Date(timeIntervalSince1970: 1_800_000_000)), url = try #require(URL(string: "https://api.github.com/x"))
+        let limits = HostLimits { clock.value }
+        limits.heard(try #require(HTTPURLResponse(url: url, statusCode: row.status, httpVersion: nil, headerFields: row.headers)), from: url)
+        #expect(limits.mayAsk(url) == (row.wait == 0))
+        #expect(limits.mayAsk(URL(string: "https://raw.githubusercontent.com/x")!), "another host has its own limit")
+        guard row.wait > 0 else { return }
+        clock.value = clock.value.addingTimeInterval(row.wait - 1)
+        #expect(!limits.mayAsk(url))
+        clock.value = clock.value.addingTimeInterval(1)
+        #expect(limits.mayAsk(url))
+    }
+
     @Test func transient404ThenSuccessIsRescuedByTheRetry() async {
         ScriptedGitHub.script = [(404, ["X-RateLimit-Remaining": "37"]),
                                  (200, ["X-RateLimit-Remaining": "36"])]
@@ -707,7 +876,7 @@ struct ProvenanceServiceFetchTests {
                                              digest: ImageProvenanceTests.fixtureDigest)
         let outcome = await service.verify(ref)
 
-        guard case .verified(let repo, _, _, _, _) = outcome else {
+        guard case .verified(let repo, _, _, _) = outcome else {
             Issue.record("expected .verified via the fallback repo, got \(outcome)")
             return
         }
@@ -721,7 +890,7 @@ struct ProvenanceServiceFetchTests {
 }
 
 
-/// T2 (pm's state-machine sweep, 2026-11-06; also in 1.0.6, audit: LOW, display only): a re-verify that
+/// T2 (the maintainer's state-machine sweep, 2026-11-06; also in 1.0.6, audit: LOW, display only): a re-verify that
 /// landed on another node and then hit a GitHub rate limit restored the OLD node's provenance — green, with
 /// the old node's digests. A transient pass now keeps the last verdict only for the same record.
 @Suite("Provenance carry-over is per record", .serialized)
@@ -821,6 +990,32 @@ private final class RateLimitedGitHub: URLProtocol {
 struct ModelLayerParseOffMainTests {
     static let yaml = "services:\n  sglang:\n    image: lmsysorg/sglang@sha256:" + String(repeating: "d", count: 64) + "\n"
 
+    /// One machine with two models, each behind its own proxy.
+    static let combined = {
+        let at = "@sha256:" + String(repeating: "a", count: 64)
+        func proxy(_ name: String, _ to: String) -> String { "  \(name):\n    image: nearaidev/vllm-proxy-rs\(at)\n    environment: [OHTTP_ENABLED=true, 'VLLM_BASE_URL=http://\(to):8000']\n" }
+        return "services:\n" + proxy("proxy-glm", "glm") + proxy("proxy-whisper", "whisper")
+            + "  glm:\n    image: nearaidev/sglang\(at)\n    command: sglang serve --model-path x/y --served-model-name zai-org/GLM-5.1-FP8\n"
+            + "  whisper:\n    image: nearaidev/vllm\(at)\n    command: vllm serve openai/whisper-large-v3 --served-model-name openai/whisper-large-v3\n"
+    }()
+
+    /// protects: a shared machine's file is cut to the requested model, and the session remembers that it was: the other model's proxy names an
+    /// engine that is gone, and without the memory every shared machine would read "couldn't determine" (2026-12-24).
+    @Test func theSessionRemembersThatTheFileWasCut() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ModelLayerStub.self]
+        let s = ConfidentialSession(providers: ProviderStore(inMemory: true),
+                                    provenanceService: ProvenanceService(session: URLSession(configuration: config), defaults: UserDefaults(suiteName: "layer-cut-\(UUID().uuidString)")!))
+        s.attestationTask?.cancel()
+        s.verifyImageProvenance(for: record(commit: String(repeating: "c", count: 40), hash: ComposeDigest.sha256Hex(Self.combined), path: "prod/combined.yaml"))
+        for _ in 0..<200 where s.modelLayerManifest == nil { try? await Task.sleep(for: .milliseconds(25)) }
+        let cut = try #require(s.modelLayerManifest)
+        #expect(ActionLogReading.serviceNames(inCompose: cut) == ["proxy-glm", "proxy-whisper", "glm"], "precondition")
+        #expect(s.modelLayerIsCut && TrustHero.grouping(s, audit: .shared).exposure.isWhole)
+        s.modelLayerManifest = cut
+        #expect(!s.modelLayerIsCut && !TrustHero.grouping(s, audit: .shared).exposure.isWhole, "another text is not a cut one until something says so")
+    }
+
     private func record(commit: String, hash: String?, path: String?) -> AttestationRecord {
         var r = AttestationRecord(
             composeHash: "", mrtd: "", osImageHash: "", intelQuote: "",
@@ -889,7 +1084,7 @@ private final class ModelLayerStub: URLProtocol {
         let response = HTTPURLResponse(url: request.url!, statusCode: raw ? 200 : 429, httpVersion: nil,
                                        headerFields: raw ? [:] : ["Retry-After": "60"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        if raw { client?.urlProtocol(self, didLoad: Data(ModelLayerParseOffMainTests.yaml.utf8)) }
+        if raw { client?.urlProtocol(self, didLoad: Data((request.url!.path.hasSuffix("combined.yaml") ? ModelLayerParseOffMainTests.combined : ModelLayerParseOffMainTests.yaml).utf8)) }
         client?.urlProtocolDidFinishLoading(self)
     }
 }
@@ -953,12 +1148,11 @@ struct ProvenanceRepoAliasTests {
         let outcome = await service.verify(.init(image: "docker.io/nearaidev/\(row.name)", digest: row.digest))
 
         #expect(AliasedRepoStub.asked.first == path, "asked \(AliasedRepoStub.asked)")
-        guard case .verified(let repo, let identity, _, _, let tlog) = outcome else {
+        guard case .verified(let repo, let identity, _, _) = outcome else {
             Issue.record("expected .verified for \(row.name), got \(outcome)")
             return
         }
         #expect(repo == "https://github.com/\(row.repo)")
         #expect(identity.hasPrefix("https://github.com/\(row.repo)/.github/workflows/"))
-        #expect(tlog)
     }
 }

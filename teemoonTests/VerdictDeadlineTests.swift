@@ -4,11 +4,13 @@
 //
 //  Verification always ends in a verdict (the maintainer 2026-11-14). The 1.1.0 regression: with no saved near.ai list and no
 //  key (or under --uitesting) nothing loaded near.ai's tier list, the tier stayed unknown, `verdictsPending` held it,
-//  and the chat read "verifying…" forever with every verifier answered. Shipped 1.0.6 did not have it (ea192326,
-//  ae1430ef, 38647a07 added the unknown-tier hold). formal/ TierTimeout, PendingSettles (TeemoonTrust_tier.cfg).
+//  and the chat read "verifying…" forever with every verifier answered. Shipped 1.0.6 did not have it (an earlier commit,
+//  an earlier commit, an earlier commit added the unknown-tier hold). formal/ TierTimeout, PendingSettles (TeemoonTrust_tier.cfg).
 //
 
+import CryptoKit
 import Foundation
+import NearAITrust
 import Testing
 @testable import teemoon
 
@@ -118,9 +120,8 @@ import Testing
         let model = "zai-org/VD-WHERE-TAG-PROBE"
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vd-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let store = LiveCatalogStore(directory: dir)
         let sentKeys = LockedBox([String]())
-        store.list = { _, _, key, _ in
+        let store = LiveCatalogStore(directory: dir) { _, _, key, _ in
             sentKeys.value = sentKeys.value + [key]
             NearAIModelCatalog.recordTiers([model: .teeOwn])   // what fetchLive records from owned_by "nearai"
             return .connected([KnownModel(id: model, displayName: "probe", vendor: "zai-org", price: "")])
@@ -162,7 +163,7 @@ import Testing
         session.trustScope = TrustScope(binding: .bound, boot: .matches)
     }
 
-    /// the maintainer 2026-11-14, option (i): the 20 s deadline is the near.ai tier's alone. DCAP, NVIDIA (60 s), TLS (20 s),
+    /// The maintainer 2026-11-14, option (i): the 20 s deadline is the near.ai tier's alone. DCAP, NVIDIA (60 s), TLS (20 s),
     /// trust scope and provenance end at their OWN network bound (`eachLegHasItsOwnFiniteBound`), with what that
     /// timeout settles to; past the tier deadline they are still pending, never "couldn't check".
     /// Scaled: tier deadline 200 ms; the leg's own bound is when the test releases it (`HeldAnswer`), never a clock.
@@ -207,7 +208,7 @@ import Testing
         #expect(!session.deadlinePassed, "\(input): only the tier's deadline changes the ask's words")
     }
 
-    /// NVIDIA answering at 30 s (past the tier's 20 s, inside its own 60 s) is a verdict, not "couldn't check".
+    /// NVIDIA answering after the tier's deadline, inside its own limit, is a verdict, not "couldn't check".
     @Test func aSlowNVIDIAAnswerIsStillPendingPastTheTierDeadline() async {
         let model = "zai-org/VD-SLOW-NVIDIA"
         NearAIModelCatalog.recordTiers([model: .teeOwn])
@@ -227,31 +228,29 @@ import Testing
 
     /// Each leg's own bound, the reason "always a verdict" holds without a 20 s give-up for them.
     @Test func eachLegHasItsOwnFiniteBound() {
-        #expect(URLSessionNRASHTTP.requestTimeout == 60, "NVIDIA")
         #expect(TLSAttestationVerifier.makeProbeRequest(url: URL(string: "https://example.com")!).timeoutInterval == 20, "TLS")
-        // DCAP collateral, trust scope's compose-manager quote and provenance ride URLSession.shared.
-        #expect(URLSession.shared.configuration.timeoutIntervalForRequest == 60, "DCAP, trust scope, provenance")
+        // Intel, AMD and NVIDIA are asked with the SDK's own limits; the AMD pass has a budget over them.
+        let limits = NearAI.services.requestLimits
+        #expect(limits.intel == .seconds(15) && limits.amd == .seconds(15) && limits.nvidia == .seconds(20), "\(limits)")
+        #expect(SNPRecordCheck.budget == 45_000_000_000)
     }
 
-    /// 83b8d527 cached the peer per record, so every send within one record (up to 10 min) carried the same
-    /// X-Client-Pub-Key. Each request context gets its own keypair, as before.
-    @Test func eachRequestOnOneRecordGetsAFreshClientKey() {
-        let model = "zai-org/VD-FRESH-KEY-PROBE"
-        NearAIModelCatalog.recordTiers([model: .teeOwn])
-        let session = verifiedSession(model: model, deadline: VerdictDeadline(loadTierList: { _ in false }))
-        let first = session.currentTEEContext()?.e2eePeer?.headers["X-Client-Pub-Key"]
-        let second = session.currentTEEContext()?.e2eePeer?.headers["X-Client-Pub-Key"]
-        #expect(first != nil, "precondition: the record carries a key")
-        #expect(first != second, "two sends on one record shared client key \(first ?? "nil")")
+    /// Every request is sealed under a client key of its own: the peer carries none.
+    @Test func eachRequestOnOneRecordGetsAFreshClientKey() throws {
+        let peer = try E2EEPeer.sealing(to: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
+        let keys = try (0..<3).map { _ in
+            try peer.seal(Data(#"{"model":"m","messages":[]}"#.utf8), to: URL(string: "https://cloud-api.near.ai/v1/chat/completions")!).headers["X-Client-Pub-Key"]
+        }
+        #expect(Set(keys).count == 3 && !keys.contains(nil), "sends on one record shared a client key")
     }
 
-    /// ChatView reads these every body pass; each peer is an X25519 keypair, so a read must make none.
+    /// ChatView reads these every body pass; making one is a trial seal, so a read must make none.
     @Test func verdictReadsMakeNoPeer() {
         let model = "zai-org/VD-NO-PEER-PROBE"
         NearAIModelCatalog.recordTiers([model: .teeOwn])
         let session = verifiedSession(model: model, deadline: VerdictDeadline(loadTierList: { _ in false }))
         var made = 0
-        session.makePeer = { made += 1; return try E2EEPeer(modelEd25519PubKey: $0) }
+        session.makePeer = { made += 1; return E2EEPeer($0) }
         #expect(session.attestation?.modelEd25519PubKey != nil, "precondition: the record carries a key")
         func readVerdicts() {
             for _ in 0..<20 {
@@ -290,7 +289,7 @@ import Testing
             #expect(ask().title == "still checking near.ai's hardware")
             let ended = await settles(within: .seconds(3)) { session.deadlinePassed }
             #expect(ended, "the tier gave up but the session doesn't say the deadline passed")
-            #expect(ask().title == "couldn't confirm near.ai's hardware")
+            #expect(ask().title == "couldn't check near.ai's hardware")
             #expect(ask().choices.map(\.label) == ["send anyway", "don't send"])
         }
     }
@@ -308,7 +307,7 @@ import Testing
             let expected: String
             switch worse {
             case "gpu":
-                session.gpuAttestation = .failed("x"); expected = "nvidia gpu attestation failed verification."
+                session.gpuAttestation = .failed("x"); expected = "NVIDIA GPU attestation failed verification."
             case "tls":
                 session.tlsAttestation = .failed("x"); expected = "the model node's tls certificate doesn't match its attestation."
             default:
@@ -317,12 +316,5 @@ import Testing
             }
             #expect(session.e2eeDegradedReason == expected, "\(worse): read \(session.e2eeDegradedReason ?? "nil")")
         }
-    }
-
-    @Test func aCancelledRaceLoserIsNotANetworkFailure() {
-        #expect(AttestationService.requestWasCancelled(CancellationError(), taskCancelled: false))
-        #expect(AttestationService.requestWasCancelled(URLError(.cancelled), taskCancelled: false))
-        #expect(AttestationService.requestWasCancelled(URLError(.timedOut), taskCancelled: true))
-        #expect(!AttestationService.requestWasCancelled(URLError(.timedOut), taskCancelled: false))
     }
 }

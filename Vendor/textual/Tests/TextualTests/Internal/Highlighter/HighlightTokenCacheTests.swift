@@ -6,7 +6,7 @@ import Testing
 // TEEMOON PATCH (7). Upstream showed one plain token whenever a code block's content changed, until the
 // async tokenizer answered: while a reply streams, every new line blanked the colours for a frame or more,
 // and the hand-off to the saved row (a new view) started plain again. Filmed on the stream rig,
-// pm/evidence/1.1-ui/ios/stream/3-code-block-20tps.mp4.
+// private notes.
 struct HighlightTokenCacheTests {
   let coloured: [CodeToken] = [
     .init(content: "let", type: .keyword),

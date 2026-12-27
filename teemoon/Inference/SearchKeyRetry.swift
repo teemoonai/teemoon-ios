@@ -79,9 +79,40 @@ struct SearchKeyRetry: Equatable {
 /// off stays off.
 struct SearchKeyVisit: Equatable {
     private var keyAtOpen: String?
+    /// Which visit this is; a check records its answer only in the visit that started it.
+    private(set) var id = UUID()
+    /// Brave's answer to the visit's last check; a close reuses it instead of asking again.
+    private var lastAnswer: (key: String, result: BraveWebSearchTool.KeyCheck)?
+    /// The user's last flip of the search switch in this visit was to off.
+    private(set) var switchedOff = false
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.keyAtOpen == b.keyAtOpen && a.id == b.id && a.lastAnswer?.key == b.lastAnswer?.key
+            && a.lastAnswer?.result == b.lastAnswer?.result && a.switchedOff == b.switchedOff
+    }
 
     mutating func opened(savedKey: String?) {
         keyAtOpen = savedKey
+        id = UUID()
+        lastAnswer = nil
+        switchedOff = false
+    }
+
+    /// The search switch, as the user flipped it.
+    mutating func searchSwitched(on: Bool) {
+        switchedOff = !on
+    }
+
+    /// Ignored unless `visit` is this visit's id: an answer from an earlier visit never seeds the next.
+    mutating func answered(_ key: String, _ result: BraveWebSearchTool.KeyCheck, inVisit visit: UUID) {
+        guard visit == id else { return }
+        lastAnswer = (key.trimmingCharacters(in: .whitespaces), result)
+    }
+
+    /// Only within the visit that asked: a key can be revoked between visits.
+    func answer(for key: String) -> BraveWebSearchTool.KeyCheck? {
+        guard let lastAnswer, lastAnswer.key == key.trimmingCharacters(in: .whitespaces) else { return nil }
+        return lastAnswer.result
     }
 
     /// Whether the stored key was added, replaced or removed during the visit. The close's key is the

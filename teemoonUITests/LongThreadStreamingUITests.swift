@@ -57,7 +57,7 @@ final class LongThreadStreamingUITests: XCTestCase {
         app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = endpoint
         app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = "fake-model"
         if developerMode { app.launchEnvironment["UITEST_DEVELOPER_MODE"] = "1" }
-        app.launch()
+        ProductE2E.start(app)
         return app
     }
 
@@ -579,6 +579,15 @@ final class LongThreadStreamingUITests: XCTestCase {
             .environment["TEEMOON_STREAM_SECONDS"] ?? "") ?? 12
         Thread.sleep(forTimeInterval: streamSeconds + 6)
 
+        // Assert after the turn has ENDED: the stream can outrun the sleep (33 s
+        // against 12 on the CI simulator, 2026-12-17), and mid-stream "Paragraph N:"
+        // matches the streaming text, whose centre is off screen. `chat.stop`
+        // exists exactly while a turn runs; the 2 s is the hand-off's re-measure
+        // and settle.
+        XCTAssertTrue(app.buttons["chat.stop"].waitForNonExistence(timeout: 120),
+                      "the turn never finished")
+        Thread.sleep(forTimeInterval: 2)
+
         // If the follow survived the tap, the transcript ends pinned to the
         // reply's final paragraph.
         let finished = transcript.staticTexts
@@ -701,13 +710,38 @@ final class LongThreadStreamingUITests: XCTestCase {
             .environment["TEEMOON_STREAM_SECONDS"] ?? "") ?? 12
         Thread.sleep(forTimeInterval: streamSeconds + 8)
 
+        // After the turn has ENDED, as the tap test: mid-stream "Paragraph N:" matches the streaming text.
+        XCTAssertTrue(app.buttons["chat.stop"].waitForNonExistence(timeout: 120),
+                      "the turn never finished")
+        Thread.sleep(forTimeInterval: 2)
+
         let finished = transcript.staticTexts
             .matching(NSPredicate(format: "label CONTAINS %@", "Paragraph \(lastParagraph):")).firstMatch
         XCTAssertTrue(finished.waitForExistence(timeout: 60),
                       "the finished reply never landed in the transcript")
-        XCTAssertTrue(finished.isHittable,
+        XCTAssertTrue(Self.isShown(finished, in: app, within: 10),
             "a \u{2248}30pt nudge killed the follow: the reply's last paragraph is off "
             + "screen — the interruption rule latched under its own threshold")
+    }
+
+    /// `isHittable` read from frames: the element's centre inside the transcript and above the composer. `isHittable`
+    /// itself fails the run outright on an element whose activation point XCUI cannot resolve yet ("Activation point
+    /// invalid", a cell mid-rebuild, round 4 and 6 of ). Polled: a dead follow never brings the paragraph there.
+    private static func isShown(_ element: XCUIElement, in app: XCUIApplication, within timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if element.exists, app.transcript.exists {
+                let frame = element.frame
+                var shown = app.transcript.frame
+                let composer = app.composer
+                if composer.exists, composer.frame.minY > shown.minY {
+                    shown.size.height = min(shown.maxY, composer.frame.minY) - shown.minY
+                }
+                if !frame.isEmpty, shown.contains(CGPoint(x: frame.midX, y: frame.midY)) { return true }
+            }
+            Thread.sleep(forTimeInterval: 0.25)
+        } while Date() < deadline
+        return false
     }
 
     /// Focusing the composer mid-answer raises the keyboard, which shrinks the

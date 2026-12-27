@@ -70,7 +70,7 @@ import Testing
     /// G1: sources, queries and the tool chip from the stopped turn land after the next turn started.
     @Test func aStoppedTurnsLateCallbacksDoNotTouchTheNextTurn() async throws {
         let h = try harness([Hangs(), Answers(after: .milliseconds(400))])
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         var thread: ChatThread?
         vm.prompt = "first"
         vm.generate(currentThread: &thread, modelContext: h.container.mainContext, settings: AppSettings(),
@@ -102,7 +102,7 @@ import Testing
     /// G2: a retry while a reply streams; the old task's end must not clear the new turn's busy flag.
     @Test func anOverlappingRetryKeepsTheNewTurnBusy() async throws {
         let h = try harness([Hangs(), Answers(after: .milliseconds(800))])
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         var thread: ChatThread?
         vm.prompt = "question"
         vm.generate(currentThread: &thread, modelContext: h.container.mainContext, settings: AppSettings(),

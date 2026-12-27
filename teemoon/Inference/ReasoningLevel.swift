@@ -19,7 +19,9 @@ enum ReasoningLevel {
 
     static func menu(for control: ReasoningControl, offered: [String]) -> [String] {
         switch control {
-        case .effort: return ["low", "medium", "high"]
+        case .effort(_, let plain):
+            let levels = ["low", "medium", "high"]
+            return levels.contains(plain) ? levels : [plain] + levels
         // Low is what goes without a choice, so it stays on the menu even where the model's list omits it.
         case .openRouter: return offered.isEmpty ? ["low", "medium", "high"] : offered.contains("low") ? offered : offered + ["low"]
         case .thinkingSwitch, .onDevice: return ["off", "on"]
@@ -30,7 +32,8 @@ enum ReasoningLevel {
     static func defaultLevel(for control: ReasoningControl) -> String {
         switch control {
         case .thinkingSwitch, .onDevice: return "off"
-        case .effort, .openRouter, .none: return "low"
+        case .effort(_, let plain): return plain
+        case .openRouter, .none: return "low"
         }
     }
 
@@ -57,8 +60,8 @@ enum ReasoningLevel {
     }
 
     /// Think Harder never thinks less than the plain send.
-    static func sent(_ effort: ReasoningEffort, chosen: String?) -> String {
-        guard effort == .thinkHarder else { return chosen ?? "low" }
+    static func sent(_ effort: ReasoningEffort, chosen: String?, plain: String = "low") -> String {
+        guard effort == .thinkHarder else { return chosen ?? plain }
         guard let chosen, let rank = order.firstIndex(of: chosen), rank > order.firstIndex(of: "high")! else { return "high" }
         return chosen
     }

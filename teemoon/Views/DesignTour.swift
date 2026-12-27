@@ -45,6 +45,10 @@ enum DesignTour: String {
     case listedChecking   = "listed-checking"
     case listedUnfinished = "listed-unfinished"
     case listedFailed     = "listed-failed"
+    // A chat whose first send is asked "still checking", then the check ends under the question (SendQuestionUITests).
+    case questionSilent   = "question-nvidia-silent"
+    case questionClock    = "question-clock"
+    case questionGreen    = "question-green"
 
     /// The state requested at launch, or nil for a normal run.
     static let current: DesignTour? = {
@@ -110,6 +114,9 @@ enum DesignTour: String {
             Seed.chat(store: store, session: Seed.cantSeal(store))
         case .askEnclaveList:
             Seed.chat(store: store, session: Seed.enclaveListFailed(store))
+        case .questionSilent: Seed.QuestionTour(end: .inconclusive("no answer"))
+        case .questionClock: Seed.QuestionTour(end: .noSend(NVIDIADraftCopy.clock))
+        case .questionGreen: Seed.QuestionTour(end: .verified)
         case .askTierDowngrade:
             Seed.chat(store: store, session: Seed.tierDowngrade(store))
         case .ladderNone:
@@ -188,14 +195,12 @@ enum DesignTour: String {
         /// A read report whose RTMR3 instance-id event replays to its quote: the read enclave named as dstack names it.
         static func readReport(_ label: String) -> Data {
             let payload = Data(label.utf8), type: UInt32 = 134_217_729
-            let digest = BootLogReplay.digest(of: .init(imr: 3, eventType: type, digest: Data(), event: "instance-id", payload: payload))
+            let events = [("instance-id", payload), ("system-ready", Data())]
             var body = Data(count: 584)
-            body.replaceSubrange(472..<520, with: BootLogReplay.replay([.init(imr: 3, eventType: type, digest: digest,
-                                                                               event: "instance-id", payload: payload)]))
-            let row: [String: Any] = ["imr": 3, "event_type": Int(type), "digest": digest.hexString, "event": "instance-id",
-                                      "event_payload": payload.hexString]
+            body.replaceSubrange(472..<520, with: BootLogReplay.replay(events.map { .init(imr: 3, eventType: type, digest: Data(), event: $0.0, payload: $0.1) }))
+            let rows: [[String: Any]] = events.map { ["imr": 3, "event_type": Int(type), "digest": "", "event": $0.0, "event_payload": $0.1.hexString] }
             let report: [String: Any] = ["intel_quote": (Data(count: 48) + body).hexString,
-                                         "info": ["instance_id": instanceID(label), "tcb_info": ["event_log": [row]]]]
+                                         "info": ["instance_id": instanceID(label), "tcb_info": ["event_log": rows]]]
             return (try? JSONSerialization.data(withJSONObject: report)) ?? Data()
         }
 
@@ -219,7 +224,7 @@ enum DesignTour: String {
             return session
         }
 
-        /// No Ed25519 key: nothing to seal to, soft → "end-to-end encryption unavailable".
+        /// No Ed25519 key: nothing to seal to, soft → "couldn't lock this message".
         static func cantSeal(_ store: ProviderStore) -> ConfidentialSession {
             let session = verified(store)
             session.attestation = .previewDegraded
@@ -262,13 +267,47 @@ enum DesignTour: String {
             return store
         }
 
-        static func chat(store: ProviderStore, session: ConfidentialSession) -> some View {
-            ChatView(currentThread: .constant(nil), isPromptFocused: FocusState<Bool>().projectedValue,
+        /// NVIDIA is still out; it ends as `end` a while after the send's question came up, so its first words can be read. Offline, and nothing is sent.
+        struct QuestionTour: View {
+            let end: NRASVerification
+            @State private var store: ProviderStore
+            @State private var session: ConfidentialSession
+            @State private var thread: Thread?
+            @State private var llm = ChatGeneration()
+            @FocusState private var focused: Bool
+
+            init(end: NRASVerification) {
+                self.end = end
+                let store = previewStore(), session = Seed.verified(store)
+                if var place = store.activeProvider {
+                    place.requiresAPIKey = false   // never a key of this phone's
+                    store.updateProvider(place)
+                }
+                session.gpuAttestation = nil
+                session.nrasTask = Task { try? await Task.sleep(for: .seconds(3600)) }
+                _store = State(initialValue: store)
+                _session = State(initialValue: session)
+            }
+
+            var body: some View {
+                Seed.chat(store: store, session: session, thread: $thread, focused: $focused, llm: llm)
+                    .task {
+                        ConfidentialSession.verifierSettleTimeout = .seconds(1)
+                        while !PresentationProbe.alertIsUp() { try? await Task.sleep(for: .milliseconds(100)); if Task.isCancelled { return } }
+                        try? await Task.sleep(for: .seconds(6))
+                        session.gpuAttestation = end
+                    }
+            }
+        }
+
+        static func chat(store: ProviderStore, session: ConfidentialSession, thread: Binding<Thread?> = .constant(nil),
+                         focused: FocusState<Bool>.Binding = FocusState<Bool>().projectedValue, llm: ChatGeneration? = nil) -> some View {
+            ChatView(currentThread: thread, isPromptFocused: focused,
                      showChats: .constant(false), showSettings: .constant(false),
                      showSettingsProviders: .constant(false), showSettingsSearch: .constant(false))
                 .environment(store)
                 .environment(session)
-                .environment(ChatGeneration())
+                .environment(llm ?? ChatGeneration())
         }
     }
 }

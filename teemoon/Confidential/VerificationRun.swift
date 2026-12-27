@@ -121,6 +121,9 @@ extension AttestationSummary {
             steps.append(RunStep(label: "GPU check", detail: nrasDetail,
                                  status: nras == .done ? .pass : nras == .stuck ? .fail : .running))
         }
+        // The model's own leg came with an AMD SEV-SNP report: its step never says quote, TDX, Intel or dcap-qvl.
+        let amdModel = attestation?.snpModelLeg != nil
+        let amdLine = amdModel ? attestation?.snp.model?.reasonLine : nil
         if let dcap = dcapVerification {
             let modelDcap = dcap.model ?? dcap.gateway
             switch modelDcap {
@@ -131,10 +134,15 @@ extension AttestationSummary {
             // expert "genuine hardware" row; only `revoked` breaks (degraded via
             // dcapVerification.hasHardFailure, a separate path).
             case .verified(let tcb, _, _):   steps.append(RunStep(label: "hardware quote", detail: "dcap-qvl → `\(tcb.rawValue)` (genuine hardware, behind on Intel platform updates)", status: .pass))
-            case .failed(let why):           steps.append(RunStep(label: "hardware quote", detail: why, status: .fail))
-            case .unchecked(let why):        steps.append(RunStep(label: "hardware quote", detail: why, status: .flag))
+            case .verifiedByAMD:             steps.append(RunStep(label: SNPReason.reportTitle, detail: SNPReason.verifiedDetail, status: .pass))
+            case .failed(let why):           steps.append(RunStep(label: amdModel ? SNPReason.reportTitle : "hardware quote", detail: amdLine ?? why, status: .fail))
+            case .unchecked(let why):        steps.append(RunStep(label: amdModel ? SNPReason.reportTitle : "hardware quote", detail: amdLine ?? why, status: .flag))
+            case .notCheckedHere(_, let stuck): steps.append(RunStep(label: "hardware quote", detail: stuck ? NearAIVerifierDraftCopy.restart : DCAPDraftCopy.notCheckedHere, status: .flag))
+            case .held(_, let line):         steps.append(RunStep(label: "hardware quote", detail: line, status: .flag))
             case .none: break
             }
+        } else if amdModel {
+            steps.append(RunStep(label: SNPReason.reportTitle, detail: SNPReason.checking, status: .pending))
         } else {
             steps.append(RunStep(label: "hardware quote", detail: "verifying with Intel dcap-qvl…", status: .pending))
         }
@@ -151,7 +159,8 @@ extension AttestationSummary {
         guard !steps.isEmpty else { return nil }
         return VerificationSection(
             id: "model", command: "verify model", isExtra: false,
-            why: "proves the AI model runs inside sealed hardware — so its operator can’t swap in a version that logs your chats.",
+            why: attestation?.modelStartScript == true ? "proves the AI model runs inside sealed hardware."
+                : RunningCodeDraftCopy.modelProof,
             docURL: "\(Self.docBase)/model", result: rollup(steps), steps: steps)
     }
 
@@ -163,8 +172,11 @@ extension AttestationSummary {
             switch gw {
             case .verified(.upToDate, _, _): steps.append(RunStep(label: "hardware quote", detail: "dcap-qvl → `UpToDate`", status: .pass))
             case .verified(let tcb, _, _):   steps.append(RunStep(label: "hardware quote", detail: "dcap-qvl → `\(tcb.rawValue)` (genuine, behind on patches)", status: .pass))
+            case .verifiedByAMD:             steps.append(RunStep(label: SNPReason.reportTitle, detail: SNPReason.verifiedDetail, status: .pass))
             case .failed(let why):           steps.append(RunStep(label: "hardware quote", detail: why, status: .fail))
             case .unchecked(let why):        steps.append(RunStep(label: "hardware quote", detail: why, status: .flag))
+            case .notCheckedHere(_, let stuck): steps.append(RunStep(label: "hardware quote", detail: stuck ? NearAIVerifierDraftCopy.restart : DCAPDraftCopy.notCheckedHere, status: .flag))
+            case .held(_, let line):         steps.append(RunStep(label: "hardware quote", detail: line, status: .flag))
             }
         } else {
             steps.append(RunStep(label: "hardware quote", detail: "verifying with Intel dcap-qvl…", status: .pending))
@@ -202,7 +214,7 @@ extension AttestationSummary {
             return VerificationSection(id: "tls", command: "verify tls attestation", isExtra: false,
                 why: tlsWhy, docURL: "\(Self.docBase)/tls", result: .failed,
                 steps: [RunStep(label: "model node certificate", detail: why, status: .fail)])
-        case .inconclusive(let why):
+        case .inconclusive(let why), .noSend(let why):
             // Couldn't complete (unreachable/unparseable) — advisory, not a
             // MITM verdict. Fail-closed elsewhere, but shown orange here.
             return VerificationSection(id: "tls", command: "verify tls attestation", isExtra: false,
@@ -226,7 +238,7 @@ extension AttestationSummary {
         case .stuck:
             steps = [RunStep(label: "signature", detail: responseSigDetail, status: .fail)]
         case .live, .pending, .unchecked:
-            steps = [RunStep(label: "signature", detail: "waiting for a signed response…", status: .pending)]
+            steps = [RunStep(label: "signature", detail: KeyCustodyCopy.waitingForSignedReply, status: .pending)]
         }
         return VerificationSection(
             id: "chat", command: "verify chat", isExtra: false,
@@ -258,13 +270,14 @@ extension AttestationSummary {
         case .stuck:
             steps = [RunStep(label: "image provenance", detail: provenanceDetail, status: .fail)]
         case .unchecked:
-            steps = [RunStep(label: "image provenance", detail: ProvenanceUncheckedText.step, status: .flag)]
+            steps = [RunStep(label: "image provenance", detail: provenanceUncheckedLine, status: .flag)]
         case .live, .pending:
             steps = [RunStep(label: "image provenance", detail: "checking Sigstore / Rekor…", status: .pending)]
         }
         return VerificationSection(
             id: "provenance", command: "verify provenance", isExtra: true,
-            why: "proves the running images were built from near.ai’s public source, not modified in secret. (beyond near.ai’s docs — teemoon adds this.)",
+            why: (hasStartScript ? "proves the images near.ai’s launch files name were" : "proves the running images were")
+                + " built from near.ai’s public source, not modified in secret. (beyond near.ai’s docs — teemoon adds this.)",
             docURL: "https://search.sigstore.dev", result: rollup(steps), steps: steps)
     }
 
@@ -285,9 +298,14 @@ extension AttestationSummary {
         let status: RunStepStatus
         let note: String
         switch modelLayerVerification {
+        case _ where recipeWording.known: status = .fail; note = TrustScopeText.recipeKnownMismatch
         case .some(.verified):     status = .pass;    note = "hash verified on this device"
+        case .some(.hashMismatch) where recipeWording.framing == .unconfirmed || recipeWording.framing == .checking
+            || recipeWording.framing == .cannotRecheck:
+            status = .fail; note = TrustScopeText.recipeMismatch(recipeWording)
         case .some(.hashMismatch): status = .fail;    note = "does NOT match the action log’s pinned hash — recipe unverified, do not trust"
         case .some(.fetchFailed):  status = .flag;    note = "source unreachable — could not verify (transient)"
+        case .some(.tooLarge):     status = .flag;    note = TrustScopeText.recipeTooLarge
         case .none:                status = .pending; note = "verifying…"
         }
         let tag = att.modelComposeTag.map { " · \($0)" } ?? ""

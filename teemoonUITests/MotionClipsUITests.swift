@@ -290,7 +290,8 @@ final class MotionClipsUITests: XCTestCase {
     }
 
     /// (3) checking → verified on near.ai (live attestation; reads the host's key, sends nothing).
-    func test04Verify() {
+    func test04Verify() throws {
+        try XCTSkipUnless(ProductE2E.isLiveRun, "near.ai's live attestation: TEEMOON_LIVE=1 (TEST_RUNNER_TEEMOON_LIVE=1) only")
         let app = ProductE2E.launchNearAI()
         _ = ProductE2E.composer(app).waitForExistence(timeout: 20)
         let title = app.descendants(matching: .any)["chat.titleBlock"].firstMatch
@@ -438,12 +439,12 @@ final class MotionClipsUITests: XCTestCase {
         let app = launch(developerMode: true)
         ProductE2E.sendAndWait(app, "hello")
         server.startDelay = 3
-        let lines = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Paragraph"))
+        let lines = app.transcript.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Paragraph"))
         _ = lines.firstMatch.waitForExistence(timeout: 10)
         let screen = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 120)
         let reply = lines.allElementsBoundByIndex.first { screen.contains($0.frame) } ?? lines.firstMatch
         reply.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.0)
-        let item = app.menuItems["think harder"]
+        let item = app.menuItems["chat.thinkHarder"]
         XCTAssertTrue(item.waitForExistence(timeout: 5), "no think harder in the reply's menu")
         mark("9-think-harder", "begin")
         item.tap()

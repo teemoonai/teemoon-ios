@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A cut-down api-versions.xml in the format of the platform-37 SDK, which writes API levels with
+     a minor version ("37.0", "36.1") beside the older whole numbers. Written for the tests. -->
+<api version="4" min="1">
+    <class name="java/lang/Object" since="1">
+        <method name="&lt;init>()V"/>
+    </class>
+    <class name="java/util/Old" since="1">
+        <extends name="java/lang/Object"/>
+        <method name="whole()V"/>
+        <method name="minor()V" since="36.1"/>
+        <method name="major()V" since="37.0"/>
+    </class>
+    <class name="java/util/Fresh" since="37.0">
+        <extends name="java/lang/Object"/>
+        <method name="run()V"/>
+    </class>
+</api>

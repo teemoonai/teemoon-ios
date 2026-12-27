@@ -2,7 +2,7 @@
 //  ThemesPostClipUITests.swift
 //  teemoonUITests
 //
-//  The themes post clip for marketing (pm 2026-12-09): a chat that looks like a real use, a hold on the character above
+//  The themes post clip for marketing (2026-12-09): a chat that looks like a real use, a hold on the character above
 //  the composer, a slow slide that rests ~0.8 s on nap cat, pond, axolotl and shiba so the whole screen restyles on each,
 //  and the lift on shiba, held 1.5 s. Light mode, fake server, a neutral model name (no real model's name, so the reply
 //  need not be one a real model gave). Prints "CLIP themes-post begin|end <epoch>" for the recording made outside the
@@ -39,7 +39,7 @@ final class ThemesPostClipUITests: XCTestCase {
     For baking, the granny smith holds its shape and balances a sweet filling.
     """
     private static let title = "less sweet apple"
-    /// An earlier short turn, so the question's bubble sits in the screen's lower two-thirds (pm's framing C, 2026-12-09:
+    /// An earlier short turn, so the question's bubble sits in the screen's lower two-thirds (the maintainer's framing C, 2026-12-09:
     /// marketing crops a 4:5 frame from the lower screen, and it must hold the question).
     private static let opener = "is a honeycrisp a sweet apple?"
     private static let openerReply = "Yes, very: it's one of the sweetest common apples, crisp and juicy."

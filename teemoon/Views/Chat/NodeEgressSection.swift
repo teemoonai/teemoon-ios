@@ -22,7 +22,7 @@ struct NodeEgressSection: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("plaintext egress · this node")
                     .font(.caption).fontWeight(.semibold)
-                Text("what \(sources == 1 ? "the published review" : "the \(sources) published reviews") found at this attestation's exact identities — live at deployed flags first.")
+                Text("what \(sources == 1 ? "the published fable miniaudit" : "the \(sources) published fable miniaudits") found at this attestation's exact identities — live at deployed flags first.")
                     .font(.caption2).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -90,6 +90,7 @@ struct NodeEgressSection: View {
                 Image(systemName: "arrow.up.right")
                     .font(.caption2).foregroundStyle(.tertiary)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

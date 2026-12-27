@@ -1,7 +1,7 @@
 //
 //  ChatTypingCostTests.swift
 //
-//  the maintainer 2026-11-29 on 43b69da9, iPhone 16 Pro: "near.ai glm 5.3 flash has alot of latency when typing. very laggy
+//  The maintainer 2026-11-29 on an earlier commit, iPhone 16 Pro: "near.ai glm 5.3 flash has alot of latency when typing. very laggy
 //  input". The trace (trace/typing-lag): every keystroke re-ran ChatView.body, because the image-refusal alert's
 //  title read the draft (`viewModel.isPromptEmpty`) in body; and 1.1.2's body evaluates the near.ai incident notices
 //  twice (the sheet rule and the title lock), each one a pass over the audit index with fresh date formatters. Only a
@@ -55,7 +55,7 @@ final class ChatTypingCostTests: XCTestCase {
         Self.keep += [container, host, window]
         for _ in 0..<6 { settle(window, 0.2) }
         // At rest before the first key, by count and not by a fixed wait: a redraw still arriving from the mount is
-        // not a keystroke's. Backlog #102: near.ai's model list, loaded live by the session and by the app host,
+        // not a keystroke's. : near.ai's model list, loaded live by the session and by the app host,
         // landed in LiveCatalogStore.shared mid-typing in a full run (30 reads over 19 keys). No hosted session
         // loads it now (HostedSessionAsksNoLiveHostTests); a screen that never rests still fails, here.
         var quiet = 0, rested = sessionReads, waits = 0

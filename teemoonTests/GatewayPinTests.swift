@@ -3,10 +3,14 @@
 //  teemoonTests
 //
 //  SDK track C1b (docs/NEARAI_SDK_C.md rules 4-5, formal/GatewayPin.tla): the chat connection is pinned to the
-//  gateway's attested TLS key, and a refused pin sends nothing, never wedges, and refetches on the next send.
+//  gateway's attested TLS key, and a refused pin sends nothing, never wedges, and refetches on the next send. The handshake's
+//  own refusal is the SDK's, tested over real TLS there and in Packages/NearAITrust.
 //
 
+import CryptoKit
 import Foundation
+@testable import NearAIInferenceSDK
+@testable import NearAITrust
 import TDXQuoteVerifier
 import Testing
 @testable import teemoon
@@ -20,42 +24,68 @@ struct GatewayPinTests {
                                         onToolExecutionEnded: {}, onSuccess: { _ in })
 
     /// A record whose gateway leg is bound: the live capture, with the record's quote taken from it.
-    static func boundRecord() async throws -> AttestationRecord {
-        let c = try LiveGatewayTLS.load()
-        return try await AttestationService.fetch(
-            baseURL: URL(string: "https://cloud-api.near.ai/v1")!, apiKey: "", model: "", providerID: UUID(),
-            http: PlantedHTTP(body: c.body))
-    }
+    static func boundRecord() async throws -> AttestationRecord { try await LiveGatewayTLS.load().record() }
 
-    // MARK: the delegate's decision
+    // MARK: what a sealed request goes out under
 
-    @Test func aPeerOutsideThePinIsRefusedBeforeAnyByte() {
-        #expect(GatewayPin.decide(trustPassed: true, leafSPKI: String(repeating: "cd", count: 32), pins: [Self.fp])
-                == .refuseOutsidePin)
-        #expect(GatewayPin.decide(trustPassed: true, leafSPKI: nil, pins: [Self.fp]) == .refuseOutsidePin)
-    }
-
-    @Test func aPinnedKeyThatFailsTheSystemTrustIsStillRefused() {
-        #expect(GatewayPin.decide(trustPassed: false, leafSPKI: Self.fp, pins: [Self.fp]) == .refuseUntrusted)
-    }
-
-    @Test func thePinnedKeyWithTheSystemTrustGoes() {
-        #expect(GatewayPin.decide(trustPassed: true, leafSPKI: Self.fp.uppercased(), pins: [Self.fp]) == .accept)
-    }
-
-    // MARK: which session a request rides
-
-    @Test func sealedRequestsUseThePinnedSession() async throws {
+    /// Every request the sealed path makes is pinned to the gateway's attested key: the message, and its reply's signature.
+    @Test func theMessageAndItsSignatureArePinnedToTheAttestedKey() async throws {
         let record = try await Self.boundRecord()
         let fp = try #require(record.gatewayTLS?.fingerprint)
-        let ctx = TEEContext(baseURL: URL(string: "https://cloud-api.near.ai/v1")!, model: "m", apiKey: "",
-                             attestation: record, gpuNodeURL: nil, e2eePeer: nil)
+        let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
+        let ctx = TEEContext(baseURL: URL(string: "https://cloud-api.near.ai/v1")!, model: "m", apiKey: "k",
+                             attestation: record, gpuNodeURL: nil, e2eePeer: try E2EEPeer.sealing(to: key))
         #expect(ctx.pinnedFingerprint == fp.lowercased())
-        let model = ConfidentialLanguageModel(provider: .nearAI, apiKey: "", priorMessages: [], context: ctx, events: Self.events)
-        #expect(model.urlSession === GatewayPin.session(for: fp))
-        #expect(model.urlSession !== URLSession.chat)
-        // One session per pin set, for the app's life.
-        #expect(GatewayPin.session(for: fp.uppercased()) === GatewayPin.session(for: fp))
+        let seen = Pins(), wire = NearWire(seen)
+        let send = HTTPTransport(provider: .nearAI, apiKey: "k", teeContext: ctx, tools: [], urlSession: .chat, wire: wire)
+        _ = try? await send.runTurn(messages: [["role": "user", "content": "hi"]], includeTools: false, onPartialContent: { _ in })
+        let exchange = SignedExchange(requestBodyCandidates: [Data()], responseText: "")
+        _ = await TEESignatureVerifier.verify(chatID: "c", ctx: ctx, exchange: exchange, over: wire)
+        #expect(seen.asked.value.map(\.path) == ["/v1/chat/completions", "/v1/signature/c"], "\(seen.asked.value.map(\.path))")
+        #expect(seen.asked.value.allSatisfy { $0.pin == fp.lowercased() })
+    }
+
+    /// The SDK's door, stood in: the look is taken with the connection ready, before the request is written.
+    private struct Door: NearAIInferenceSDK.HTTPTransport {
+        let look: NearWire.LastLook, out: Pins
+        func send(_ request: TransportRequest) async throws -> TransportResponse { try await look(); return try await out.send(request) }
+        func stream(_ request: TransportRequest) async throws -> TransportStreamingResponse { try await look(); return try await out.stream(request) }
+    }
+
+    /// protects: nothing goes past a gate that changed while the connection was made. The gate was read before connecting
+    /// alone, which can take 15 s (2026-12-24).
+    @Test func aGateThatChangesWhileConnectingSendsNothing() async throws {
+        let ctx = TEEContext(baseURL: URL(string: "https://cloud-api.near.ai/v1")!, model: "m", apiKey: "k", attestation: try await Self.boundRecord(), gpuNodeURL: nil,
+                             e2eePeer: try E2EEPeer.sealing(to: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation))
+        let written = Pins(), asked = LockedBox(0)
+        var send = HTTPTransport(provider: .nearAI, apiKey: "k", teeContext: ctx, tools: [], urlSession: .chat, wire: NearWire(written) { Door(look: $0, out: written) })
+        send.stopsBeforeFirst = { asked.withValue { $0 += 1; return $0 > 1 } }
+        let configured = send
+        await #expect(throws: SendWithdrawn.self) {
+            _ = try await configured.runTurn(messages: [["role": "user", "content": "hi"]], includeTools: false, onPartialContent: { _ in })
+        }
+        #expect(asked.value == 2 && written.asked.value.isEmpty)
+    }
+
+    /// protects: a message is never written sealed to a record the turn has left: it is sealed again to the newer one.
+    @Test func aRecordThatIsReplacedWhileConnectingIsSealedToAnew() async throws {
+        let record = try await Self.boundRecord(), peer = try E2EEPeer.sealing(to: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
+        func context(_ record: AttestationRecord) -> TEEContext {
+            TEEContext(baseURL: URL(string: "https://cloud-api.near.ai/v1")!, model: "m", apiKey: "k", attestation: record, gpuNodeURL: nil, e2eePeer: peer)
+        }
+        var newer = record
+        newer.gatewayNonce = String(repeating: "f", count: 64)
+        let next = context(newer), written = Pins(), connections = LockedBox(0), asked = LockedBox(0)
+        var send = HTTPTransport(provider: .nearAI, apiKey: "k", teeContext: context(record), tools: [], urlSession: .chat,
+                                 wire: NearWire(written) { connections.withValue { $0 += 1 }; return Door(look: $0, out: written) })
+        let seal = send.seal
+        send.stopsBeforeFirst = {
+            if asked.withValue({ $0 += 1; return $0 }) == 2 { seal.move(to: next) }
+            return false
+        }
+        // The stand-in refuses every pin, so the one request that is written ends the turn.
+        _ = try? await send.runTurn(messages: [["role": "user", "content": "hi"]], includeTools: false, onPartialContent: { _ in })
+        #expect(connections.value == 2 && written.asked.value.count == 1)
     }
 
     /// The Fireworks request path is unchanged: no TEE context, the shared chat session.
@@ -85,9 +115,7 @@ struct GatewayPinTests {
         quote[at] = quote[at] == "0" ? "1" : "0"
         leg["intel_quote"] = String(quote)
         report["gateway_attestation"] = leg
-        let record = try await AttestationService.fetch(
-            baseURL: URL(string: "https://cloud-api.near.ai/v1")!, apiKey: "", model: "", providerID: UUID(),
-            http: PlantedHTTP(body: try JSONSerialization.data(withJSONObject: report)))
+        let record = try await LiveGatewayTLS.record(body: try JSONSerialization.data(withJSONObject: report), nonce: c.nonce, peer: c.peerSPKI)
         #expect(record.quoteVerification?.isVerified == false, "the flipped byte must break the quote's signature")
         #expect(record.gatewayTLSBinding == nil)
         let ctx = TEEContext(baseURL: URL(string: "https://cloud-api.near.ai/v1")!, model: "m", apiKey: "",
@@ -97,43 +125,7 @@ struct GatewayPinTests {
 
     // MARK: a refusal at send time
 
-    @Test func aRefusedPinBecomesTheNothingWasSentError() {
-        let session = GatewayPin.session(for: Self.fp)
-        let before = GatewayPin.refusals(of: session)
-        GatewayPin.noteRefusal(on: session)
-        let mapped = GatewayPin.transportError(URLError(.cancelled), session: session, refusalsBefore: before,
-                                               provider: .nearAI, url: URL(string: "https://cloud-api.near.ai/v1"))
-        let llm = try? #require(mapped as? LLMError)
-        #expect(llm?.userMessage == GatewayPinRefused.userMessage)
-        #expect(llm?.underlyingError is GatewayPinRefused)
-        // A cancel with no refusal on the session is the user's stop, and passes through unchanged.
-        let other = GatewayPin.transportError(URLError(.cancelled), session: session, refusalsBefore: GatewayPin.refusals(of: session),
-                                              provider: .nearAI, url: nil)
-        #expect((other as? URLError)?.code == .cancelled)
-    }
-
-    /// Audit INFO (android b378a0a0): the counter is per session, so a refusal on a concurrent request must not relabel
-    /// an unrelated failure of this one. Only the error a cancelled TLS challenge produces counts.
-    @Test func aConcurrentRefusalDoesNotRelabelAnUnrelatedFailure() {
-        let session = GatewayPin.session(for: Self.fp)
-        let before = GatewayPin.refusals(of: session)
-        GatewayPin.noteRefusal(on: session)
-        for code in [URLError.Code.timedOut, .networkConnectionLost, .notConnectedToInternet] {
-            let mapped = GatewayPin.transportError(URLError(code), session: session, refusalsBefore: before,
-                                                   provider: .nearAI, url: nil)
-            #expect((mapped as? URLError)?.code == code)
-        }
-        let decode = GatewayPin.transportError(CocoaError(.coderReadCorrupt), session: session, refusalsBefore: before,
-                                               provider: .nearAI, url: nil)
-        #expect(!(decode is LLMError))
-        for code in [URLError.Code.cancelled, .secureConnectionFailed, .serverCertificateUntrusted] {
-            let mapped = GatewayPin.transportError(URLError(code), session: session, refusalsBefore: before,
-                                                   provider: .nearAI, url: nil)
-            #expect((mapped as? LLMError)?.underlyingError is GatewayPinRefused)
-        }
-    }
-
-    /// pm's case: near.ai renewed its key between the fetch and the send. The send is refused once; the session is
+    /// The maintainer's case: near.ai renewed its key between the fetch and the send. The send is refused once; the session is
     /// not hard and doesn't block; the next send refetches before it goes (formal RotationRecovers).
     @Test func aRenewedCertificateRefusesThenRefetches() {
         let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord())
@@ -167,21 +159,6 @@ struct GatewayPinTests {
         #expect(ctx.pinnedFingerprint == fp.lowercased())
     }
 
-    /// Decision 3: /signature/{id} goes to the gateway host with the API key, so it rides the pinned session too.
-    @Test func theSignatureFetchRidesThePinnedSession() async throws {
-        let record = try await Self.boundRecord()
-        let fp = try #require(record.gatewayTLS?.fingerprint)
-        let ctx = TEEContext(baseURL: URL(string: "https://cloud-api.near.ai/v1")!, model: "m", apiKey: "",
-                             attestation: record, gpuNodeURL: nil, e2eePeer: nil)
-        #expect(TEESignatureVerifier.session(for: ctx) === GatewayPin.session(for: fp))
-        // No pin (no gateway evidence, rule 7): the session it always used.
-        var unbound = AttestationRecord.preview
-        unbound.gatewayTLS = nil
-        let plain = TEEContext(baseURL: URL(string: "https://cloud-api.near.ai/v1")!, model: "m", apiKey: "",
-                               attestation: unbound, gpuNodeURL: nil, e2eePeer: nil)
-        #expect(TEESignatureVerifier.session(for: plain) === URLSession.shared)
-    }
-
     /// Decisions 4 and 5, through the transport: a sealed send whose pin is refused goes to the wire once (no retry, no
     /// unpinned fallback), arms its model before the pin decides (`noteSealedRequest`, android's B1), and the turn ends
     /// not sealed (`lastRequestUsedE2EE` nil) with the record marked for refetch.
@@ -189,25 +166,24 @@ struct GatewayPinTests {
         let arming = SealedArmingTests()
         let sealed = TierDowngradeTests.sealedModels()
         let s = arming.sealedSession(sealed)
+        let modelKey = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
+        s.makePeer = { _ in try? .sealing(to: modelKey) }
         let context = try #require(s.currentTEEContext())
         #expect(context.e2eePeer != nil, "precondition: sealed")
         #expect(context.pinnedFingerprint != nil, "precondition: pinned")
 
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [PinRefusalStub.self]
-        let refusing = URLSession(configuration: config, delegate: GatewayPin.Delegate(pins: [Self.fp]), delegateQueue: nil)
-        PinRefusalStub.seen.value = 0
-        PinRefusalStub.onStart = { GatewayPin.noteRefusal(on: refusing) }
+        let refusing = Pins()
         let llm = ChatGeneration()
         llm.makeLanguageModel = { provider, key, prior, ctx, events, _ in
             ConfidentialLanguageModel(provider: provider, apiKey: key, priorMessages: prior, context: ctx,
-                                      events: events, urlSession: refusing)
+                                      events: events, wire: NearWire(refusing))
         }
         s.beginRequest(expectingE2EE: true)
         _ = await llm.generate(provider: s.activeProvider!, thread: arming.thread(), systemPrompt: "",
                                groundingAPIKey: nil, apiKey: "k", teeContext: context)
-        #expect(PinRefusalStub.seen.value == 1, "one attempt, never retried")
+        #expect(refusing.asked.value.count == 1, "one attempt, never retried")
         #expect(llm.lastError?.underlyingError is GatewayPinRefused)
+        #expect(llm.lastError?.userMessage == GatewayPinRefused.userMessage)
         #expect(sealed.ids == [arming.model.lowercased()], "the sealed promise stays armed")
 
         s.finishTurn(debugInfo: llm.lastRequestDebugInfo, error: llm.lastError)
@@ -217,16 +193,13 @@ struct GatewayPinTests {
     }
 }
 
-/// Stands in for a pin refusal: the delegate notes it, then the load fails the way a cancelled challenge does.
-final class PinRefusalStub: URLProtocol, @unchecked Sendable {
-    nonisolated(unsafe) static var onStart: (@Sendable () -> Void)?
-    static let seen = LockedBox(0)
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        Self.seen.value += 1
-        Self.onStart?()
-        client?.urlProtocol(self, didFailWithError: URLError(.cancelled))
+/// Refuses every pin, as the SDK's transport does in the handshake, and remembers what was asked under which.
+final class Pins: NearAIInferenceSDK.HTTPTransport {
+    let asked = LockedBox<[(path: String, pin: String?)]>([])
+    func send(_ request: TransportRequest) async throws -> TransportResponse { throw refuse(request) }
+    func stream(_ request: TransportRequest) async throws -> TransportStreamingResponse { throw refuse(request) }
+    private func refuse(_ request: TransportRequest) -> any Error {
+        asked.withValue { $0.append((request.url.path, request.pinnedSPKISHA256?.hexString)) }
+        return NearAIError(.bindingSPKIFingerprintMismatch)
     }
-    override func stopLoading() {}
 }

@@ -2,7 +2,7 @@
 //  ReplyMachineVectorsTests.swift
 //  teemoonTests
 //
-//  conformance/reply-machine.json is the reply lifecycle Android ports from (pm ios-state-machines Tier 2, G1–G8).
+//  conformance/reply-machine.json is the reply lifecycle Android ports from (review ios-state-machines Tier 2, G1–G8).
 //  These tests hold the kit to itself: every name it uses is declared, every state is reachable, terminal states
 //  persist a statusRaw and restart only through the restart events, and every vector replays through the kit's own
 //  table to the outcome it states. No app type is involved yet.
@@ -34,7 +34,7 @@ struct ReplyMachineVectorsTests {
     @Test func header() throws {
         guard let kit = try Self.kit() else { return }
         #expect(kit["fixtureClass"] as? String == "reply-machine")
-        #expect(kit["kitVersion"] as? String == "0.6.6")
+        #expect(kit["kitVersion"] as? String == "0.6.8")
         #expect(kit["sourceOfTruth"] as? String == "teemoon-ios")
         #expect(!((kit["rule"] as? String) ?? "").isEmpty)
     }
@@ -149,7 +149,7 @@ struct ReplyMachineVectorsTests {
     @Test func vectorsUseOnlyDeclaredNames() throws {
         guard let kit = try Self.kit() else { return }
         let events = Self.events(kit), states = Self.states(kit), values = Self.statusValues(kit)
-        let recordKey = try Regex(#"^(pending|failed)\|\d+\|.+$"#)
+        let recordKey = try Regex(#"^(pending|unconfirmed)\|\d+\|.+$"#)
         for vector in Self.vectors(kit) {
             let name = vector["name"] as? String ?? "?"
             for event in vector["events"] as? [Object] ?? [] {

@@ -46,13 +46,14 @@ struct TrustScopeLineView: View {
 /// (c): what the action log names as running, one row per service, its file's check on the right.
 struct RunningNowSection: View {
     let rows: [TrustScope.RunningRow]
+    var proof = CardProof()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(TrustScopeText.runningHeader)
                 .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                let text = TrustScopeText.runningRow(row)
+                let text = TrustScopeText.runningRow(row, proof: proof)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(text.title).font(.system(.caption, design: .monospaced))
                         .fixedSize(horizontal: false, vertical: true)

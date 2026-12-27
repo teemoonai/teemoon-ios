@@ -8,8 +8,8 @@
 
 import CryptoKit
 import Foundation
-import os
-import Security
+import NearAITrust
+import TDXQuoteVerifier
 
 /// What the gateway leg said about its TLS key, and the key of the connection that answered.
 struct GatewayTLSEvidence: Equatable, Sendable {
@@ -53,7 +53,8 @@ enum GatewayBootLog {
     static let reasonLine = "the boot event log doesn't match the gateway's hardware quote."
 
     /// Reads only `info.tcb_info.event_log`, the list the quote proves; the leg's top-level `event_log` string differs.
-    static func check(leg: [String: Any]) -> BootLogReplay.Result {
+    /// `sdk`: near.ai's SDK's check of the same report, whose reading counts when it verified it.
+    static func check(leg: [String: Any], sdk: NearReportCheck? = nil) -> BootLogReplay.Result {
         guard let quoteHex = leg["intel_quote"] as? String, let quote = try? Data(hexString: quoteHex),
               let node = TDReport(quote: quote) else { return .absent }
         let info = leg["info"] as? [String: Any]
@@ -62,120 +63,37 @@ enum GatewayBootLog {
             tcb = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
         }
         let osImage = (info?["os_image_hash"] as? String).flatMap { try? Data(hexString: $0) }
-        return BootLogReplay.check(entries: BootLogReplay.entries(from: tcb?["event_log"]), nodeRTMR3: node.rtmr3,
-                                   appCompose: tcb?["app_compose"] as? String, osImageHash: osImage)
+        return BootLogReplay.result(sdk, list: tcb?["event_log"], nodeRTMR3: node.rtmr3, osImageHash: osImage) ?? BootLogReplay.check(
+            entries: BootLogReplay.entries(from: tcb?["event_log"]), nodeRTMR3: node.rtmr3, appCompose: tcb?["app_compose"] as? String, osImageHash: osImage)
     }
 }
 
-/// Records the leaf SPKI hash of the connection and leaves trust to the system: CA and hostname checks stay on.
-final class PeerSPKICapture: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private let lock = NSLock()
-    private var captured: String?
-    var spki: String? { lock.withLock { captured } }
-
-    /// The evidence belongs to the host that answered: never follow a redirect.
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest) async -> URLRequest? { nil }
-
-    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge) async
-        -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-           let trust = challenge.protectionSpace.serverTrust,
-           let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first {
-            let hash = TLSAttestationVerifier.spkiSHA256(certDER: SecCertificateCopyData(leaf) as Data)
-            lock.withLock { captured = hash }
-        }
-        return (.performDefaultHandling, nil)
+/// teemoon's own reading of a gateway's report that near.ai's SDK passed, before the API key may go to that gateway: on a
+/// check, on the list, and when a key is saved (`NearReports.gateway`). What `AttestationRecord.gatewayEvidenceBroken` says of
+/// the record, and nothing missing.
+enum GatewayOwnCheck {
+    static func takes(report: Data, peerSPKI: String) -> Bool {
+        guard let leg = LegJSON(gatewayReport: report), let quote = leg.text("intel_quote").flatMap({ try? TDXQuoteVerifier.verify(quoteHex: $0) }), quote.isVerified,
+              GatewayTLSBinding.check(reportData: quote.measurements.reportData, signingAddress: leg.text("signing_address"),
+                                      fingerprintHex: leg.text("tls_cert_fingerprint"), peerSPKIHex: peerSPKI) == .bound else { return false }
+        if case .mismatch = GatewayBootLog.check(leg: leg.object) { return false }
+        return true
     }
 }
 
-/// A chat request's pin failed: nothing was sent (formal/GatewayPin.tla Send's refused branch). Never a hard verdict.
+/// A chat request's pin failed in the TLS handshake (formal/GatewayPin.tla Send's refused branch): that request sent nothing.
+/// Never a hard verdict.
 struct GatewayPinRefused: Error {
+    /// A later request of the turn was refused: an earlier one left, so the turn keeps its sealed mark. The record is
+    /// refetched either way.
+    var afterBytes = false
+
     /// Approved 2026-11-18 (review card gateway-pin-mismatch).
     static let userMessage = "near.ai's gateway presented a certificate its attestation doesn't cover, so nothing was sent. send again to recheck."
 }
 
-/// The chat connection pinned to the gateway's attested key (C1b). CA and hostname checks stay on; the pin is on top.
-enum GatewayPin {
-    enum Decision: Equatable, Sendable { case accept, refuseUntrusted, refuseOutsidePin }
-
-    /// The system's trust first, the pin second: a pinned key never excuses a chain the system refuses.
-    static func decide(trustPassed: Bool, leafSPKI: String?, pins: Set<String>) -> Decision {
-        guard trustPassed else { return .refuseUntrusted }
-        guard let leafSPKI, pins.contains(leafSPKI.lowercased()) else { return .refuseOutsidePin }
-        return .accept
-    }
-
-    private static let registry = OSAllocatedUnfairLock(initialState: [String: (URLSession, Delegate)]())
-
-    /// One session per pin, for the app's life: a renewed key gets a new session, never a re-pinned old one.
-    static func session(for fingerprint: String) -> URLSession {
-        let key = fingerprint.lowercased()
-        return registry.withLock { map in
-            if let (session, _) = map[key] { return session }
-            let delegate = Delegate(pins: [key])
-            let session = URLSession(configuration: .chatLike, delegate: delegate, delegateQueue: nil)
-            map[key] = (session, delegate)
-            return session
-        }
-    }
-
-    private static func delegate(of session: URLSession) -> Delegate? {
-        session.delegate as? Delegate
-    }
-
-    /// Refusals this session's pin has made; a caller snapshots it before a request.
-    static func refusals(of session: URLSession) -> Int { delegate(of: session)?.refusals ?? 0 }
-
-    /// What URLSession reports for a server-trust challenge the delegate cancelled.
-    static let refusedChallengeCodes: Set<URLError.Code> = [
-        .cancelled, .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
-        .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .clientCertificateRejected,
-    ]
-
-    /// Test seam and the delegate's own bookkeeping.
-    static func noteRefusal(on session: URLSession) { delegate(of: session)?.noteRefusal() }
-
-    /// The refusal needs both: this session's pin refused a connection, and the error is what a cancelled TLS
-    /// challenge reports. The counter is per session, so a concurrent refusal never relabels an unrelated failure.
-    static func transportError(_ error: Error, session: URLSession, refusalsBefore: Int, provider: Provider, url: URL?) -> Error {
-        guard refusals(of: session) > refusalsBefore, let code = (error as? URLError)?.code,
-              refusedChallengeCodes.contains(code) else { return error }
-        return LLMError(source: .provider(name: provider.name), userMessage: GatewayPinRefused.userMessage,
-                        httpStatus: nil, url: url, requestHeaders: nil, requestBodyJSON: nil, messageHistory: nil,
-                        responseBody: nil, underlyingError: GatewayPinRefused())
-    }
-
-    final class Delegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-        let pins: Set<String>
-        private let count = OSAllocatedUnfairLock(initialState: 0)
-        var refusals: Int { count.withLock { $0 } }
-        func noteRefusal() { count.withLock { $0 += 1 } }
-
-        init(pins: Set<String>) { self.pins = pins }
-
-        /// The pin is about one host: a redirect could only lead off it.
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest) async -> URLRequest? { nil }
-
-        func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge) async
-            -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-            guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-                  let trust = challenge.protectionSpace.serverTrust else { return (.performDefaultHandling, nil) }
-            let trusted = SecTrustEvaluateWithError(trust, nil)
-            let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first
-                .flatMap { TLSAttestationVerifier.spkiSHA256(certDER: SecCertificateCopyData($0) as Data) }
-            switch GatewayPin.decide(trustPassed: trusted, leafSPKI: leaf, pins: pins) {
-            case .accept: return (.useCredential, URLCredential(trust: trust))
-            case .refuseOutsidePin: noteRefusal(); return (.cancelAuthenticationChallenge, nil)
-            case .refuseUntrusted: return (.cancelAuthenticationChallenge, nil)
-            }
-        }
-    }
-}
-
 extension TEEContext {
-    /// The attested gateway key a sealed request is pinned to; nil when the gateway's binding didn't hold (the gate
+    /// The attested gateway key a sealed request, and the fetch of its reply's signature, is pinned to; nil when the gateway's binding didn't hold (the gate
     /// blocks that record) or there was no gateway leg (NEARAI_SDK_C.md rule 7).
     var pinnedFingerprint: String? {
         guard attestation.gatewayTLSBinding == .bound, let fp = attestation.gatewayTLS?.fingerprint else { return nil }
@@ -183,7 +101,7 @@ extension TEEContext {
     }
 }
 
-/// Rule 7 (the maintainer 2026-11-18: b): no gateway evidence, so no pin. A soft ask before a sealed send.
+/// Rule 7 (the maintainer's call, 2026-11-18: b): no gateway evidence, so no pin. A soft ask before a sealed send.
 enum GatewayNoEvidence {
     /// Approved 2026-11-18 (card gateway-no-evidence-ask, v2).
     static let reasonLine = "teemoon couldn't check near.ai's gateway."

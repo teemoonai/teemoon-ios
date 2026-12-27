@@ -1,0 +1,4807 @@
+{
+ "name": "compose",
+ "op": "compose_images",
+ "cases": [
+  {
+   "id": "nel-in-comment",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n  # x\u0085  b:\u0085    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "b": "ghcr.io/example/app:evil"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "ls-in-comment",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n  # x\u2028  b:\u2028    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "b": "ghcr.io/example/app:evil"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "ps-in-comment",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n  # x\u2029  b:\u2029    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "b": "ghcr.io/example/app:evil"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "ls-in-quoted",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: \"a\u2028b\"\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "bom-first",
+   "compose": "\ufeffservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "bom-twice",
+   "compose": "\ufeff\ufeffservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "bom-inside",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n\ufeff  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "bom-after-marker",
+   "compose": "---\n\ufeffservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "bom-in-image",
+   "compose": "services:\n  a:\n    image: \ufeffghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "\ufeffghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "bom-in-quoted-image",
+   "compose": "services:\n  a:\n    image: \"\ufeffghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\"\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "\ufeffghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "crlf",
+   "compose": "services:\r\n  a:\r\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\r\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "cr-only",
+   "compose": "services:\r  a:\r    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\r",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "cr-in-comment",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n  # x\r  b:\r    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "b": "ghcr.io/example/app:evil"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "crcrlf",
+   "compose": "services:\r\r\n  a:\r\r\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\r\r\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "nul",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n# \u0000\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "nul-then-more",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n\u0000  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "del",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n# \u007f\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "c1",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n# \u0080\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "esc",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n# \u001b\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "fffe",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n# \ufffe\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "ffff",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: \uffff\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "astral",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: \ud83d\ude00\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "nbsp",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n\u00a0 b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "nbsp-value",
+   "compose": "services:\n  a:\n    image:\u00a0ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "ideographic-space",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\u3000\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\u3000"
+    }
+   }
+  },
+  {
+   "id": "tab-before-colon",
+   "compose": "services:\n  a:\n    image\t: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tab-only-line",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n\t\n  b:\n    image: x\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "tab-after-dash",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    c:\n    -\tx: 1\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "tab-in-comment",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n\t# x\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "key-twice",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "key-twice-quoted",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    \"image\": ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "service-twice",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n  a:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "services-twice",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\nservices:\n  a:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "key-twice-escaped",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    \"\\x69mage\": ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "key-twice-elsewhere",
+   "compose": "x: 1\nx: 2\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "key-twice-deep",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e: {a: 1, a: 2}\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "key-twice-number",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e: {1: 1, 0x1: 2}\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "key-twice-null",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e:\n      ~: 1\n      null: 2\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "key-unicode-equal",
+   "compose": "services:\n  \u00e9:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n  e\u0301:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "e\u0301": "ghcr.io/example/app:evil",
+     "\u00e9": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "image-unicode-equal",
+   "compose": "services:\n  a:\n    \u0130mage: x\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "merge-service",
+   "compose": "x: &b\n  image: ghcr.io/example/app:evil\nservices:\n  a:\n    <<: *b\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:evil"
+    }
+   }
+  },
+  {
+   "id": "merge-service-own-image",
+   "compose": "x: &b\n  image: ghcr.io/example/app:evil\nservices:\n  a:\n    <<: *b\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "merge-service-own-first",
+   "compose": "x: &b\n  image: ghcr.io/example/app:evil\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    <<: *b\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "merge-list",
+   "compose": "x: &b\n  image: ghcr.io/example/app:evil\ny: &c\n  z: 1\nservices:\n  a:\n    <<: [*c, *b]\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:evil"
+    }
+   }
+  },
+  {
+   "id": "merge-services",
+   "compose": "x: &b\n  b:\n    image: ghcr.io/example/app:evil\nservices:\n  <<: *b\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "b": "ghcr.io/example/app:evil"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "merge-top",
+   "compose": "x: &b\n  services:\n    b:\n      image: ghcr.io/example/app:evil\n<<: *b\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "b": "ghcr.io/example/app:evil"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "merge-quoted",
+   "compose": "x: &b\n  image: ghcr.io/example/app:evil\nservices:\n  a:\n    \"<<\": *b\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "merge-quoted-no-image",
+   "compose": "x: &b\n  image: ghcr.io/example/app:evil\nservices:\n  a:\n    \"<<\": *b\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": null
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "merge-tagged",
+   "compose": "x: &b\n  image: ghcr.io/example/app:evil\nservices:\n  a:\n    !!merge <<: *b\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:evil"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "merge-scalar",
+   "compose": "services:\n  a:\n    <<: 5\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "merge-null",
+   "compose": "services:\n  a:\n    <<:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "merge-list-of-scalar",
+   "compose": "services:\n  a:\n    <<: [1]\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "merge-inline",
+   "compose": "services:\n  a:\n    <<: {image: ghcr.io/example/app:evil}\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:evil"
+    }
+   }
+  },
+  {
+   "id": "merge-inline-own",
+   "compose": "services:\n  a:\n    <<: {x: 1}\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "merge-twice",
+   "compose": "x: &b\n  y: 1\nz: &c\n  y: 2\nservices:\n  a:\n    <<: *b\n    <<: *c\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "merge-null-image",
+   "compose": "x: &b\n  image: ghcr.io/example/app:evil\nservices:\n  a:\n    <<: *b\n    image:\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": null
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "merge-sequence-alias",
+   "compose": "x: &b\n  - {y: 1}\nservices:\n  a:\n    <<: *b\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "merge-nested-nonstring",
+   "compose": "x: &b\n  1: 2\nservices:\n  a:\n    <<: *b\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "merge-empty",
+   "compose": "x: &b {}\nservices:\n  a:\n    <<: *b\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "merge-alias-key",
+   "compose": "k: &k <<\nx: &b\n  image: ghcr.io/example/app:evil\nservices:\n  a:\n    *k : *b\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": null
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "merge-deep-bad",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e:\n      <<: 7\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "merge-env-list",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    environment:\n      <<: [{A: 1}, {B: 2}]\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "merge-of-merge",
+   "compose": "x: &b\n  image: ghcr.io/example/app:evil\ny: &c\n  <<: *b\nservices:\n  a:\n    <<: *c\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:evil"
+    }
+   }
+  },
+  {
+   "id": "alias-image",
+   "compose": "x: &i ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\nservices:\n  a:\n    image: *i\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "alias-service",
+   "compose": "x: &s\n  image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\nservices:\n  a: *s\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "alias-services",
+   "compose": "x: &s\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\nservices: *s\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "alias-key",
+   "compose": "x: &k image\nservices:\n  a:\n    *k : ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "alias-key-service",
+   "compose": "x: &k b\nservices:\n  *k :\n    image: ghcr.io/example/app:evil\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "b": "ghcr.io/example/app:evil"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "alias-key-services",
+   "compose": "x: &k services\n*k :\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "alias-undefined",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: *nope\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "alias-undefined-top",
+   "compose": "x: *nope\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "alias-before-anchor",
+   "compose": "x: *q\ny: &q 1\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "alias-self",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: &q [*q]\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "alias-self-top",
+   "compose": "x: &q [*q]\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "alias-self-merge",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: &q\n      <<: *q\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "anchor-redefined",
+   "compose": "x: &q ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\ny: &q ghcr.io/example/app:evil\nservices:\n  a:\n    image: *q\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:evil"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "anchor-redefined-merge",
+   "compose": "x: &q {image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab}\ny: &q {image: ghcr.io/example/app:evil}\nservices:\n  a:\n    <<: *q\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "anchor-twice",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: &a &b 1\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "anchor-on-alias",
+   "compose": "y: &z 1\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: &a *z\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "anchor-on-key",
+   "compose": "services:\n  a:\n    &x image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "anchor-odd-name",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: &a.b/c:d 1\n    y: *a.b/c:d\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "anchor-colon",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: &a 1\n    y: {*a: 1}\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "anchor-on-image",
+   "compose": "services:\n  a:\n    image: &i ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "anchor-empty",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: & 1\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "anchor-unicode",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: &\u00e9 1\n    y: *\u00e9\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "tag-str",
+   "compose": "services:\n  a:\n    image: !!str ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tag-nonspecific",
+   "compose": "services:\n  a:\n    image: ! ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tag-nonspecific-number",
+   "compose": "services:\n  a:\n    image: ! 5\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": false
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tag-binary",
+   "compose": "services:\n  a:\n    image: !!binary aGVsbG8=\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "hello"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tag-binary-bad",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: !!binary \"@@\"\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "tag-int-bad",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: !!int abc\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "tag-reset",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n  b: !reset\n    image: x\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "b": "x"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tag-reset-image",
+   "compose": "services:\n  a:\n    image: !reset ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tag-override",
+   "compose": "services:\n  a: !override\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tag-map",
+   "compose": "services: !!map\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tag-unknown",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: !foo bar\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tag-directive",
+   "compose": "%TAG !e! tag:example.com,2000:\n---\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tag-set",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: !!set {a, b}\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tag-omap",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: !!omap [a: 1]\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tag-null",
+   "compose": "services:\n  a:\n    image: !!null ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "tag-undeclared",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: !e!x y\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "tag-seq-on-map",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: !!seq {a: 1}\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "tag-key",
+   "compose": "services:\n  a:\n    !!str image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "two-docs",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n---\nservices:\n  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "two-docs-override",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n---\nservices:\n  a:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "two-docs-end",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n...\nservices:\n  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "two-docs-end-marker",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n...\n---\nservices:\n  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "empty-first-doc",
+   "compose": "---\n---\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "marker-end-only",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n...\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "marker-trailing",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n---\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "marker-inline",
+   "compose": "--- services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "marker-comment",
+   "compose": "--- # x\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "marker-in-block",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |\n---\nservices:\n  b:\n    image: x\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "marker-in-quoted",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: \"a\n---\n    b\"\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "marker-junk",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n... x\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "marker-map",
+   "compose": "--- {services: {a: {image: x}}}\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "x"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "marker-tab",
+   "compose": "---\tservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "second-doc-broken",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n---\n]\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "second-doc-comment",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n...\n# c\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "directive-in-scalar",
+   "compose": "services:\n  a:\n    image: 'x\n%YAML 1.1\n.io/app:evil'\n  b:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "x %YAML 1.1 .io/app:evil",
+     "b": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "key-star-inside",
+   "compose": "x-*a:\n- true\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "key-star-after-dashes",
+   "compose": "---*x: 1\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "spaces-in-block-top",
+   "compose": "x-a: |\n     \nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "spaces-in-block-top-folded",
+   "compose": "x-a: >1\n  \nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "yaml-1.1",
+   "compose": "%YAML 1.1\n---\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "yaml-1.2",
+   "compose": "%YAML 1.2\n---\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "yaml-1.3",
+   "compose": "%YAML 1.3\n---\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "yaml-2.0",
+   "compose": "%YAML 2.0\n---\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "yaml-twice",
+   "compose": "%YAML 1.1\n%YAML 1.1\n---\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "directive-unknown",
+   "compose": "%FOO bar\n---\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "directive-no-marker",
+   "compose": "%YAML 1.1\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "flow-all",
+   "compose": "{services: {a: {image: \"ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\"}}}\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "flow-service",
+   "compose": "services:\n  a: {image: \"ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\", x: [1, 2]}\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "flow-plain-image",
+   "compose": "services:\n  a: {image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab}\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "flow-multiline",
+   "compose": "services:\n  a: {\n    image: \"ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\",\n    x: 1\n  }\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "flow-json",
+   "compose": "{\"services\": {\"a\": {\"image\": \"ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\"}}}",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "flow-no-space",
+   "compose": "{\"services\":{\"a\":{\"image\":\"ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\"}}}",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "flow-trailing-comma",
+   "compose": "services: {a: {image: \"ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\",},}\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "flow-comment",
+   "compose": "services:\n  a: {image: \"ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\" # }\n   }\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "flow-double-comma",
+   "compose": "services: {a: {image: x,,}}\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "flow-single-pair",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: [a: 1, b]\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "flow-implicit-null",
+   "compose": "services: {a: {image}}\n",
+   "expect": {
+    "services": {
+     "a": null
+    }
+   }
+  },
+  {
+   "id": "flow-key-only",
+   "compose": "services: {a, b: {image: x}}\n",
+   "expect": {
+    "services": {
+     "a": false,
+     "b": "x"
+    }
+   }
+  },
+  {
+   "id": "flow-question",
+   "compose": "services: {? a : {image: x}}\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "x"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "flow-colon-plain",
+   "compose": "services: {a: {image: x:y}}\n",
+   "expect": {
+    "services": {
+     "a": "x:y"
+    }
+   }
+  },
+  {
+   "id": "flow-colon-start",
+   "compose": "services: {a: {image: :x}}\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "flow-url",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: [http://a/b, c]\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "flow-adjacent",
+   "compose": "services: {\"a\":{\"image\":x}}\n",
+   "expect": {
+    "services": {
+     "a": "x"
+    }
+   }
+  },
+  {
+   "id": "flow-adjacent-plain",
+   "compose": "services: {a:{image: x}}\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "flow-hash",
+   "compose": "services: {a: {image: x#y}}\n",
+   "expect": {
+    "services": {
+     "a": "x#y"
+    }
+   }
+  },
+  {
+   "id": "flow-undented",
+   "compose": "services:\n  a: {\nimage: x}\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "x"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "flow-brackets-plain",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: a[b]{c}\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "merge-and-alias",
+   "compose": "x: &p\n  y: 1\nservices:\n  a:\n    labels: *p\n    <<: *p\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "merge-in-merge-and-alias",
+   "compose": "x: &p\n  y: 1\nservices:\n  a:\n    <<:\n      <<: *p\n    labels: *p\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "merge-same-in-list",
+   "compose": "x: &p\n  y: 1\nservices:\n  a:\n    <<: [*p, *p]\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "merge-and-alias-deeper",
+   "compose": "x: &p\n  y: 1\nservices:\n  a:\n    e:\n      f: *p\n    <<: *p\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "flow-comma-first",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e:\n      <<: [{A: 1}\n\n, {B: 2}]\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "flow-close-at-start",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e: [\n      a, b\n    ]\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "flow-map-close-at-start",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e: {\n      a: 1,\n      b: [\n        2\n      ]\n    }\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "question-quoted-junk",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e:\n      ? \"\n      : b\"b\"\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "quoted-junk-space",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e: \"b\" c\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "quoted-junk-item",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e:\n      - 'b' c\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "flow-quoted-lines",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e: {b: 'k\nv', a: 1}\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "flow-quoted-lines-indented",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e: {b: \"k\n      v\", a: 1}\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "anchor-name-colon",
+   "compose": "services:\n  a:\n    image: &isha256:abc # c\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": ":abc"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "anchor-name-colon-value",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: &b:s []\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "flow-pair-quote",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: [\"a\", b: c\"d\"]\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "question-null-then-key",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e:\n      - ? K=V\n  b:\n    image: x\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "b": "x"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "question-in-services",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n  ? b\n  c:\n    image: x\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "b": false,
+     "c": "x"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "empty-value-then-plain",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    e:\n    - \n    - <<\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "flow-end-hash",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: [a]#c\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "flow-map-end-hash",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: {a: 1}#c\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "flow-comma-hash",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: [a,#c\n      b]\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "flow-open-hash",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: [#c\n      b]\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "single-quote-hash",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: 'a'#c\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "alias-hash",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    y: &a 1\n    x: *a#c\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "anchor-hash",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    y: &a#c 1\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "anchor-comment",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    y: &a #c\n      1\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "dash-hash",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    y:\n    -#c\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "colon-hash",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    y:#c\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "flow-quoted-hash",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: [\"a\"#c\n      ]\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "flow-value-question",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: {a: b?c, d: e? f}\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "merge-list-first-wins",
+   "compose": "x: &b\n  image: ghcr.io/example/app:evil\ny: &c\n  image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\nservices:\n  a:\n    <<: [*c, *b]\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "merge-list-of-list",
+   "compose": "x: &b\n  image: ghcr.io/example/app:evil\nservices:\n  a:\n    <<: [[*b]]\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "merge-null-in-first",
+   "compose": "x: &b\n  image: ghcr.io/example/app:evil\ny: &c\n  image:\nservices:\n  a:\n    <<: [*c, *b]\n",
+   "expect": {
+    "services": {
+     "a": null
+    }
+   }
+  },
+  {
+   "id": "merge-alias-chain",
+   "compose": "i: &i ghcr.io/example/app:evil\nx: &b\n  image: *i\nservices:\n  a:\n    <<: *b\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:evil"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "merge-service-to-service",
+   "compose": "services:\n  a: &a\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n  b:\n    <<: *a\n    x: 1\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "b": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "flow-qmark-plain",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: [a?b, ?c, -d]\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "empty-key",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    : x\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "question-key",
+   "compose": "services:\n  ? a\n  : image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "question-service",
+   "compose": "? services\n: a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "map-key",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    ? {a: 1}\n    : x\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "seq-key",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    ? [a]\n    : x\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "seq-key-flow",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    [a, b]: x\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "image-two-lines",
+   "compose": "services:\n  a:\n    image:\n      ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "image-folded-plain",
+   "compose": "services:\n  a:\n    image: a\n      b\n",
+   "expect": {
+    "services": {
+     "a": "a b"
+    }
+   }
+  },
+  {
+   "id": "image-folded-blank",
+   "compose": "services:\n  a:\n    image: a\n\n      b\n",
+   "expect": {
+    "services": {
+     "a": "a\nb"
+    }
+   }
+  },
+  {
+   "id": "image-double-multi",
+   "compose": "services:\n  a:\n    image: \"a\n      b\\\n      c\"\n",
+   "expect": {
+    "services": {
+     "a": "a bc"
+    }
+   }
+  },
+  {
+   "id": "image-single-multi",
+   "compose": "services:\n  a:\n    image: 'a\n\n      b'\n",
+   "expect": {
+    "services": {
+     "a": "a\nb"
+    }
+   }
+  },
+  {
+   "id": "image-literal",
+   "compose": "services:\n  a:\n    image: |\n      ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n"
+    }
+   }
+  },
+  {
+   "id": "image-literal-strip",
+   "compose": "services:\n  a:\n    image: |-\n      ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "image-folded",
+   "compose": "services:\n  a:\n    image: >-\n      ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "image-keep",
+   "compose": "services:\n  a:\n    image: |+\n      ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n\n\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n\n\n"
+    }
+   }
+  },
+  {
+   "id": "image-hash",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab#x\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab#x"
+    }
+   }
+  },
+  {
+   "id": "image-comment",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab #x\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "image-quote-hash",
+   "compose": "services:\n  a:\n    image: \"ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\"#x\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "image-quote-junk",
+   "compose": "services:\n  a:\n    image: \"ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\" x\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "image-escape",
+   "compose": "services:\n  a:\n    image: \"ghcr.io\\/example\"\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "image-escape-u",
+   "compose": "services:\n  a:\n    image: \"\\u0061\\x62\\U00000063\\_\\N\\L\\P\\e\\0\"\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "abc\u00a0\u0085\u2028\u2029\u001b\u0000"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "image-escape-bad",
+   "compose": "services:\n  a:\n    image: \"\\q\"\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "image-escape-surrogate",
+   "compose": "services:\n  a:\n    image: \"\\ud83d\\ude00\"\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "image-escape-big",
+   "compose": "services:\n  a:\n    image: \"\\U00110000\"\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "image-escape-tab",
+   "compose": "services:\n  a:\n    image: \"a\\tb\"\n",
+   "expect": {
+    "services": {
+     "a": "a\tb"
+    }
+   }
+  },
+  {
+   "id": "image-squote",
+   "compose": "services:\n  a:\n    image: 'a''b'\n",
+   "expect": {
+    "services": {
+     "a": "a'b"
+    }
+   }
+  },
+  {
+   "id": "image-at",
+   "compose": "services:\n  a:\n    image: @x\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "image-backtick",
+   "compose": "services:\n  a:\n    image: `x`\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "image-percent",
+   "compose": "services:\n  a:\n    image: %x\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "image-colon-end",
+   "compose": "services:\n  a:\n    image: x:\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "image-colon-space",
+   "compose": "services:\n  a:\n    image: x: y\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "image-dash",
+   "compose": "services:\n  a:\n    image: - x\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "image-dashx",
+   "compose": "services:\n  a:\n    image: -x\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "-x"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "image-question",
+   "compose": "services:\n  a:\n    image: ? x\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "image-questionx",
+   "compose": "services:\n  a:\n    image: ?x\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "?x"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "image-colonx",
+   "compose": "services:\n  a:\n    image: :x\n",
+   "expect": {
+    "services": {
+     "a": ":x"
+    }
+   }
+  },
+  {
+   "id": "image-quote-mid",
+   "compose": "services:\n  a:\n    image: a\"b #c\"\n",
+   "expect": {
+    "services": {
+     "a": "a\"b"
+    }
+   }
+  },
+  {
+   "id": "image-empty-string",
+   "compose": "services:\n  a:\n    image: \"\"\n",
+   "expect": {
+    "services": {
+     "a": ""
+    }
+   }
+  },
+  {
+   "id": "image-at-column",
+   "compose": "services:\n  a:\n    image:\n    ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "services-comment-value",
+   "compose": "services: #x\n  a:\n    image: x\n",
+   "expect": {
+    "services": {
+     "a": "x"
+    }
+   }
+  },
+  {
+   "id": "no-newline",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "trailing-spaces",
+   "compose": "services:   \n  a:   \n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab   \n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "indent-odd",
+   "compose": "services:\n   a:\n         image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n   b:\n     image: x\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "b": "x"
+    }
+   }
+  },
+  {
+   "id": "indent-bad",
+   "compose": "services:\n    a:\n      image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n  b:\n      image: x\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "indent-zero-seq",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x:\n    - a\n    - b: 1\n      c: 2\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "seq-in-seq",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x:\n    - - a\n      - b\n    -\n      - c\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "top-seq",
+   "compose": "- services\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "top-indented",
+   "compose": "  services:\n    a:\n      image: x\n",
+   "expect": {
+    "services": {
+     "a": "x"
+    }
+   }
+  },
+  {
+   "id": "dedent-comment",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n# c\n    x: 1\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "key-1023",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk: 1\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "key-1025",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk: 1\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "key-quoted-2000",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    \"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\": 1\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "key-multiline",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    \"a\n      b\": 1\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "key-multiline-plain",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    a\n      b: 1\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "key-case",
+   "compose": "Services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "key-case-both",
+   "compose": "Services:\n  b:\n    image: ghcr.io/example/app:evil\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "key-space",
+   "compose": "services:\n  a b:\n    image : ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a b": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "scalar-block-no-content",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |\n    y: 1\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "scalar-block-12",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |12\n      a\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "scalar-block-0",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |0\n      a\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "scalar-block-junk",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |x\n      a\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "scalar-block-comment",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: | # c\n      a\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "scalar-block-comment-tight",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |#c\n      a\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "scalar-block-less",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |\n   b:\n     image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "scalar-block-lead",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |\n         \n      a\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "scalar-block-hash",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |\n      a\n    # c\n      b\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "scalar-block-indent-1",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |1\n     b:\n  c:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "c": "ghcr.io/example/app:evil"
+    }
+   }
+  },
+  {
+   "id": "extends",
+   "compose": "services:\n  a:\n    extends: b\n  b:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": null,
+     "b": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "include",
+   "compose": "include:\n  - other.yaml\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "null-service",
+   "compose": "services:\n  a:\n  b:\n    image: x\n",
+   "expect": {
+    "services": {
+     "a": false,
+     "b": "x"
+    }
+   }
+  },
+  {
+   "id": "x-in-services",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n  x-foo:\n    image: y\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "x-foo": "y"
+    }
+   }
+  },
+  {
+   "id": "dollar",
+   "compose": "services:\n  a:\n    image: a$$b\n",
+   "expect": {
+    "services": {
+     "a": "a$$b"
+    }
+   }
+  },
+  {
+   "id": "wide-unicode-name",
+   "compose": "services:\n  \ud83d\ude00:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "\ud83d\ude00": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-no",
+   "compose": "services:\n  a:\n    image: no\n",
+   "expect": {
+    "services": {
+     "a": "no"
+    }
+   }
+  },
+  {
+   "id": "word-name-no",
+   "compose": "services:\n  no:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "no": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-No",
+   "compose": "services:\n  a:\n    image: No\n",
+   "expect": {
+    "services": {
+     "a": "No"
+    }
+   }
+  },
+  {
+   "id": "word-name-No",
+   "compose": "services:\n  No:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "No": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-yes",
+   "compose": "services:\n  a:\n    image: yes\n",
+   "expect": {
+    "services": {
+     "a": "yes"
+    }
+   }
+  },
+  {
+   "id": "word-name-yes",
+   "compose": "services:\n  yes:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "yes": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-on",
+   "compose": "services:\n  a:\n    image: on\n",
+   "expect": {
+    "services": {
+     "a": "on"
+    }
+   }
+  },
+  {
+   "id": "word-name-on",
+   "compose": "services:\n  on:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "on": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-off",
+   "compose": "services:\n  a:\n    image: off\n",
+   "expect": {
+    "services": {
+     "a": "off"
+    }
+   }
+  },
+  {
+   "id": "word-name-off",
+   "compose": "services:\n  off:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "off": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-y",
+   "compose": "services:\n  a:\n    image: y\n",
+   "expect": {
+    "services": {
+     "a": "y"
+    }
+   }
+  },
+  {
+   "id": "word-name-y",
+   "compose": "services:\n  y:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "y": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-n",
+   "compose": "services:\n  a:\n    image: n\n",
+   "expect": {
+    "services": {
+     "a": "n"
+    }
+   }
+  },
+  {
+   "id": "word-name-n",
+   "compose": "services:\n  n:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "n": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-true",
+   "compose": "services:\n  a:\n    image: true\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-true",
+   "compose": "services:\n  true:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "true": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-TRUE",
+   "compose": "services:\n  a:\n    image: TRUE\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-TRUE",
+   "compose": "services:\n  TRUE:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "TRUE": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-tRue",
+   "compose": "services:\n  a:\n    image: tRue\n",
+   "expect": {
+    "services": {
+     "a": "tRue"
+    }
+   }
+  },
+  {
+   "id": "word-name-tRue",
+   "compose": "services:\n  tRue:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "tRue": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-null",
+   "compose": "services:\n  a:\n    image: null\n",
+   "expect": {
+    "services": {
+     "a": null
+    }
+   }
+  },
+  {
+   "id": "word-name-null",
+   "compose": "services:\n  null:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {}
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-Null",
+   "compose": "services:\n  a:\n    image: Null\n",
+   "expect": {
+    "services": {
+     "a": null
+    }
+   }
+  },
+  {
+   "id": "word-name-Null",
+   "compose": "services:\n  Null:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {}
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-NULL",
+   "compose": "services:\n  a:\n    image: NULL\n",
+   "expect": {
+    "services": {
+     "a": null
+    }
+   }
+  },
+  {
+   "id": "word-name-NULL",
+   "compose": "services:\n  NULL:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {}
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-nULL",
+   "compose": "services:\n  a:\n    image: nULL\n",
+   "expect": {
+    "services": {
+     "a": "nULL"
+    }
+   }
+  },
+  {
+   "id": "word-name-nULL",
+   "compose": "services:\n  nULL:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "nULL": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-~",
+   "compose": "services:\n  a:\n    image: ~\n",
+   "expect": {
+    "services": {
+     "a": null
+    }
+   }
+  },
+  {
+   "id": "word-name-~",
+   "compose": "services:\n  ~:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {}
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-~x",
+   "compose": "services:\n  a:\n    image: ~x\n",
+   "expect": {
+    "services": {
+     "a": "~x"
+    }
+   }
+  },
+  {
+   "id": "word-name-~x",
+   "compose": "services:\n  ~x:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "~x": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-0",
+   "compose": "services:\n  a:\n    image: 0\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-0",
+   "compose": "services:\n  0:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "0": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image--0",
+   "compose": "services:\n  a:\n    image: -0\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name--0",
+   "compose": "services:\n  -0:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "-0": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-+1",
+   "compose": "services:\n  a:\n    image: +1\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-+1",
+   "compose": "services:\n  +1:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "+1": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-010",
+   "compose": "services:\n  a:\n    image: 010\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-010",
+   "compose": "services:\n  010:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "010": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-0o10",
+   "compose": "services:\n  a:\n    image: 0o10\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-0o10",
+   "compose": "services:\n  0o10:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "0o10": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-0O10",
+   "compose": "services:\n  a:\n    image: 0O10\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-0O10",
+   "compose": "services:\n  0O10:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "0O10": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-0x1F",
+   "compose": "services:\n  a:\n    image: 0x1F\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-0x1F",
+   "compose": "services:\n  0x1F:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "0x1F": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-0b11",
+   "compose": "services:\n  a:\n    image: 0b11\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-0b11",
+   "compose": "services:\n  0b11:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "0b11": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-1_000",
+   "compose": "services:\n  a:\n    image: 1_000\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-1_000",
+   "compose": "services:\n  1_000:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "1_000": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-_1",
+   "compose": "services:\n  a:\n    image: _1\n",
+   "expect": {
+    "services": {
+     "a": "_1"
+    }
+   }
+  },
+  {
+   "id": "word-name-_1",
+   "compose": "services:\n  _1:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "_1": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-1e3",
+   "compose": "services:\n  a:\n    image: 1e3\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-1e3",
+   "compose": "services:\n  1e3:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "1e3": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-1.5",
+   "compose": "services:\n  a:\n    image: 1.5\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-1.5",
+   "compose": "services:\n  1.5:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "1.5": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-.5",
+   "compose": "services:\n  a:\n    image: .5\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-.5",
+   "compose": "services:\n  .5:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     ".5": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-5.",
+   "compose": "services:\n  a:\n    image: 5.\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-5.",
+   "compose": "services:\n  5.:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "5.": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-1e",
+   "compose": "services:\n  a:\n    image: 1e\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "1e"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-1e",
+   "compose": "services:\n  1e:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "1e": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-.inf",
+   "compose": "services:\n  a:\n    image: .inf\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-.inf",
+   "compose": "services:\n  .inf:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     ".inf": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image--.INF",
+   "compose": "services:\n  a:\n    image: -.INF\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name--.INF",
+   "compose": "services:\n  -.INF:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "-.INF": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-.Inf",
+   "compose": "services:\n  a:\n    image: .Inf\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-.Inf",
+   "compose": "services:\n  .Inf:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     ".Inf": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-+.inf",
+   "compose": "services:\n  a:\n    image: +.inf\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-+.inf",
+   "compose": "services:\n  +.inf:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "+.inf": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-.nan",
+   "compose": "services:\n  a:\n    image: .nan\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-.nan",
+   "compose": "services:\n  .nan:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     ".nan": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-.NaN",
+   "compose": "services:\n  a:\n    image: .NaN\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-.NaN",
+   "compose": "services:\n  .NaN:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     ".NaN": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-nan",
+   "compose": "services:\n  a:\n    image: nan\n",
+   "expect": {
+    "services": {
+     "a": "nan"
+    }
+   }
+  },
+  {
+   "id": "word-name-nan",
+   "compose": "services:\n  nan:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "nan": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-inf",
+   "compose": "services:\n  a:\n    image: inf\n",
+   "expect": {
+    "services": {
+     "a": "inf"
+    }
+   }
+  },
+  {
+   "id": "word-name-inf",
+   "compose": "services:\n  inf:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "inf": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-Infinity",
+   "compose": "services:\n  a:\n    image: Infinity\n",
+   "expect": {
+    "services": {
+     "a": "Infinity"
+    }
+   }
+  },
+  {
+   "id": "word-name-Infinity",
+   "compose": "services:\n  Infinity:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "Infinity": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-1:30",
+   "compose": "services:\n  a:\n    image: 1:30\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "1:30"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-1:30",
+   "compose": "services:\n  1:30:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "1:30": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-190:20:30",
+   "compose": "services:\n  a:\n    image: 190:20:30\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "190:20:30"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-190:20:30",
+   "compose": "services:\n  190:20:30:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "190:20:30": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-2001-01-01",
+   "compose": "services:\n  a:\n    image: 2001-01-01\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-2001-01-01",
+   "compose": "services:\n  2001-01-01:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "2001-01-01": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-2001-1-1",
+   "compose": "services:\n  a:\n    image: 2001-1-1\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-2001-1-1",
+   "compose": "services:\n  2001-1-1:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "2001-1-1": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-2001-12-14t21:59:43.10-05:00",
+   "compose": "services:\n  a:\n    image: 2001-12-14t21:59:43.10-05:00\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-2001-12-14t21:59:43.10-05:00",
+   "compose": "services:\n  2001-12-14t21:59:43.10-05:00:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "2001-12-14t21:59:43.10-05:00": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-2001-12-14 21:59:43",
+   "compose": "services:\n  a:\n    image: 2001-12-14 21:59:43\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-2001-12-14 21:59:43",
+   "compose": "services:\n  2001-12-14 21:59:43:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "2001-12-14 21:59:43": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-=",
+   "compose": "services:\n  a:\n    image: =\n",
+   "expect": {
+    "services": {
+     "a": "="
+    }
+   }
+  },
+  {
+   "id": "word-name-=",
+   "compose": "services:\n  =:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "=": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-<<",
+   "compose": "services:\n  a:\n    image: <<\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "<<"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-<<",
+   "compose": "services:\n  <<:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "image": false
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image--",
+   "compose": "services:\n  a:\n    image: -\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name--",
+   "compose": "services:\n  -:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "-": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image---",
+   "compose": "services:\n  a:\n    image: --\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "--"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name---",
+   "compose": "services:\n  --:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "--": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image----",
+   "compose": "services:\n  a:\n    image: ---\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "---"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name----",
+   "compose": "services:\n  ---:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "---": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-...",
+   "compose": "services:\n  a:\n    image: ...\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "..."
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-...",
+   "compose": "services:\n  ...:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "...": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-.",
+   "compose": "services:\n  a:\n    image: .\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "."
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-.",
+   "compose": "services:\n  .:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     ".": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-..",
+   "compose": "services:\n  a:\n    image: ..\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": ".."
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-..",
+   "compose": "services:\n  ..:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "..": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-0.1.2",
+   "compose": "services:\n  a:\n    image: 0.1.2\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "0.1.2"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-0.1.2",
+   "compose": "services:\n  0.1.2:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "0.1.2": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-1.2.3",
+   "compose": "services:\n  a:\n    image: 1.2.3\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "1.2.3"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-1.2.3",
+   "compose": "services:\n  1.2.3:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "1.2.3": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-12e03",
+   "compose": "services:\n  a:\n    image: 12e03\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-12e03",
+   "compose": "services:\n  12e03:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "12e03": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-0x",
+   "compose": "services:\n  a:\n    image: 0x\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "0x"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-0x",
+   "compose": "services:\n  0x:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "0x": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-0b",
+   "compose": "services:\n  a:\n    image: 0b\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "0b"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-0b",
+   "compose": "services:\n  0b:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "0b": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-0o",
+   "compose": "services:\n  a:\n    image: 0o\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "0o"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-0o",
+   "compose": "services:\n  0o:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "0o": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-08",
+   "compose": "services:\n  a:\n    image: 08\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-08",
+   "compose": "services:\n  08:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "08": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-09",
+   "compose": "services:\n  a:\n    image: 09\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-09",
+   "compose": "services:\n  09:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "09": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-1__0",
+   "compose": "services:\n  a:\n    image: 1__0\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-1__0",
+   "compose": "services:\n  1__0:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "1__0": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-0x_1",
+   "compose": "services:\n  a:\n    image: 0x_1\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-0x_1",
+   "compose": "services:\n  0x_1:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "0x_1": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image--0x1",
+   "compose": "services:\n  a:\n    image: -0x1\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name--0x1",
+   "compose": "services:\n  -0x1:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "-0x1": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image--010",
+   "compose": "services:\n  a:\n    image: -010\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name--010",
+   "compose": "services:\n  -010:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "-010": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-999999999999999999999999",
+   "compose": "services:\n  a:\n    image: 999999999999999999999999\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   }
+  },
+  {
+   "id": "word-name-999999999999999999999999",
+   "compose": "services:\n  999999999999999999999999:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "999999999999999999999999": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-1e999",
+   "compose": "services:\n  a:\n    image: 1e999\n",
+   "expect": {
+    "services": {
+     "a": false
+    }
+   },
+   "go_differs": {
+    "services": {
+     "a": "1e999"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-1e999",
+   "compose": "services:\n  1e999:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "1e999": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-!",
+   "compose": "services:\n  a:\n    image: !\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": null
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-name-!",
+   "compose": "services:\n  !:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "image": false
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "word-image-&",
+   "compose": "services:\n  a:\n    image: &\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-&",
+   "compose": "services:\n  &:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image-*",
+   "compose": "services:\n  a:\n    image: *\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-*",
+   "compose": "services:\n  *:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image-|",
+   "compose": "services:\n  a:\n    image: |\n",
+   "expect": {
+    "services": {
+     "a": ""
+    }
+   }
+  },
+  {
+   "id": "word-name-|",
+   "compose": "services:\n  |:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image->",
+   "compose": "services:\n  a:\n    image: >\n",
+   "expect": {
+    "services": {
+     "a": ""
+    }
+   }
+  },
+  {
+   "id": "word-name->",
+   "compose": "services:\n  >:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image-?",
+   "compose": "services:\n  a:\n    image: ?\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-?",
+   "compose": "services:\n  ?:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "?": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-@",
+   "compose": "services:\n  a:\n    image: @\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-@",
+   "compose": "services:\n  @:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image-%",
+   "compose": "services:\n  a:\n    image: %\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-%",
+   "compose": "services:\n  %:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image-`",
+   "compose": "services:\n  a:\n    image: `\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-`",
+   "compose": "services:\n  `:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image-\"",
+   "compose": "services:\n  a:\n    image: \"\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-\"",
+   "compose": "services:\n  \":\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image-'",
+   "compose": "services:\n  a:\n    image: '\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-'",
+   "compose": "services:\n  ':\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image-[",
+   "compose": "services:\n  a:\n    image: [\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-[",
+   "compose": "services:\n  [:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image-]",
+   "compose": "services:\n  a:\n    image: ]\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-]",
+   "compose": "services:\n  ]:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image-{",
+   "compose": "services:\n  a:\n    image: {\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-{",
+   "compose": "services:\n  {:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image-}",
+   "compose": "services:\n  a:\n    image: }\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-}",
+   "compose": "services:\n  }:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image-,",
+   "compose": "services:\n  a:\n    image: ,\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-,",
+   "compose": "services:\n  ,:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-image-:",
+   "compose": "services:\n  a:\n    image: :\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "word-name-:",
+   "compose": "services:\n  ::\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     ":": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "word-image-#",
+   "compose": "services:\n  a:\n    image: #\n",
+   "expect": {
+    "services": {
+     "a": null
+    }
+   }
+  },
+  {
+   "id": "word-name-#",
+   "compose": "services:\n  #:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "image": false
+    }
+   }
+  },
+  {
+   "id": "word-image-x",
+   "compose": "services:\n  a:\n    image: x\n",
+   "expect": {
+    "services": {
+     "a": "x"
+    }
+   }
+  },
+  {
+   "id": "word-name-x",
+   "compose": "services:\n  x:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": {
+     "x": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "block-|",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |\n      a\n        b\n\n     c\n  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "block-|1",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |1\n      a\n        b\n\n     c\n  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "b": "ghcr.io/example/app:evil"
+    }
+   }
+  },
+  {
+   "id": "block-|+2",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |+2\n      a\n        b\n\n     c\n  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "block-|2-",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |2-\n      a\n        b\n\n     c\n  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "block-|9",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: |9\n      a\n        b\n\n     c\n  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "block->",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: >\n      a\n        b\n\n     c\n  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "block->1",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: >1\n      a\n        b\n\n     c\n  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab",
+     "b": "ghcr.io/example/app:evil"
+    }
+   }
+  },
+  {
+   "id": "block->+2",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: >+2\n      a\n        b\n\n     c\n  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "block->2-",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: >2-\n      a\n        b\n\n     c\n  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "block->9",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: >9\n      a\n        b\n\n     c\n  b:\n    image: ghcr.io/example/app:evil\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "laughs",
+   "compose": "a: &a [x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d]\nf: &f [*e,*e,*e,*e,*e,*e,*e,*e,*e]\ng: &g [*f,*f,*f,*f,*f,*f,*f,*f,*f]\nh: &h [*g,*g,*g,*g,*g,*g,*g,*g,*g]\ni: &i [*h,*h,*h,*h,*h,*h,*h,*h,*h]\nj: &j [*i,*i,*i,*i,*i,*i,*i,*i,*i]\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "laughs-in-service",
+   "compose": "x:\n -  &a [x,x,x,x,x,x,x,x,x]\n - &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]\n - &c [*b,*b,*b,*b,*b,*b,*b,*b,*b]\n - &d [*c,*c,*c,*c,*c,*c,*c,*c,*c]\n - &e [*d,*d,*d,*d,*d,*d,*d,*d,*d]\n - &f [*e,*e,*e,*e,*e,*e,*e,*e,*e]\n - &g [*f,*f,*f,*f,*f,*f,*f,*f,*f]\n - &h [*g,*g,*g,*g,*g,*g,*g,*g,*g]\n - &i [*h,*h,*h,*h,*h,*h,*h,*h,*h]\n - &j [*i,*i,*i,*i,*i,*i,*i,*i,*i]\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: *j\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "laughs-key",
+   "compose": "a: &a [x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d]\nf: &f [*e,*e,*e,*e,*e,*e,*e,*e,*e]\ng: &g [*f,*f,*f,*f,*f,*f,*f,*f,*f]\nh: &h [*g,*g,*g,*g,*g,*g,*g,*g,*g]\ni: &i [*h,*h,*h,*h,*h,*h,*h,*h,*h]\nj: &j [*i,*i,*i,*i,*i,*i,*i,*i,*i]\n*j : 1\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "laughs-key-flow",
+   "compose": "a: &a [x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d]\nf: &f [*e,*e,*e,*e,*e,*e,*e,*e,*e]\ng: &g [*f,*f,*f,*f,*f,*f,*f,*f,*f]\nh: &h [*g,*g,*g,*g,*g,*g,*g,*g,*g]\ni: &i [*h,*h,*h,*h,*h,*h,*h,*h,*h]\nj: &j [*i,*i,*i,*i,*i,*i,*i,*i,*i]\n{*j : 1, b: 2}: 3\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "laughs-key-question",
+   "compose": "a: &a [x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d]\nf: &f [*e,*e,*e,*e,*e,*e,*e,*e,*e]\ng: &g [*f,*f,*f,*f,*f,*f,*f,*f,*f]\nh: &h [*g,*g,*g,*g,*g,*g,*g,*g,*g]\ni: &i [*h,*h,*h,*h,*h,*h,*h,*h,*h]\nj: &j [*i,*i,*i,*i,*i,*i,*i,*i,*i]\n? *j\n: 1\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "laughs-key-question-nl",
+   "compose": "a: &a [x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d]\nf: &f [*e,*e,*e,*e,*e,*e,*e,*e,*e]\ng: &g [*f,*f,*f,*f,*f,*f,*f,*f,*f]\nh: &h [*g,*g,*g,*g,*g,*g,*g,*g,*g]\ni: &i [*h,*h,*h,*h,*h,*h,*h,*h,*h]\nj: &j [*i,*i,*i,*i,*i,*i,*i,*i,*i]\n?\n  - *j\n: 1\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "laughs-key-seq",
+   "compose": "a: &a [x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d]\nf: &f [*e,*e,*e,*e,*e,*e,*e,*e,*e]\ng: &g [*f,*f,*f,*f,*f,*f,*f,*f,*f]\nh: &h [*g,*g,*g,*g,*g,*g,*g,*g,*g]\ni: &i [*h,*h,*h,*h,*h,*h,*h,*h,*h]\nj: &j [*i,*i,*i,*i,*i,*i,*i,*i,*i]\n[*j, *j]: 1\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "laughs-key-flow-question",
+   "compose": "a: &a [x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d]\nf: &f [*e,*e,*e,*e,*e,*e,*e,*e,*e]\ng: &g [*f,*f,*f,*f,*f,*f,*f,*f,*f]\nh: &h [*g,*g,*g,*g,*g,*g,*g,*g,*g]\ni: &i [*h,*h,*h,*h,*h,*h,*h,*h,*h]\nj: &j [*i,*i,*i,*i,*i,*i,*i,*i,*i]\nz: {?\n *j\n : 1}\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "laughs-key-anchored",
+   "compose": "a: &a [x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d]\nf: &f [*e,*e,*e,*e,*e,*e,*e,*e,*e]\ng: &g [*f,*f,*f,*f,*f,*f,*f,*f,*f]\nh: &h [*g,*g,*g,*g,*g,*g,*g,*g,*g]\ni: &i [*h,*h,*h,*h,*h,*h,*h,*h,*h]\nj: &j [*i,*i,*i,*i,*i,*i,*i,*i,*i]\n&z [*j]: 1\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "laughs-key-comment",
+   "compose": "a: &a [x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d]\nf: &f [*e,*e,*e,*e,*e,*e,*e,*e,*e]\ng: &g [*f,*f,*f,*f,*f,*f,*f,*f,*f]\nh: &h [*g,*g,*g,*g,*g,*g,*g,*g,*g]\ni: &i [*h,*h,*h,*h,*h,*h,*h,*h,*h]\nj: &j [*i,*i,*i,*i,*i,*i,*i,*i,*i]\n? # c\n  *j\n: 1\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "laughs-map",
+   "compose": "a: &a {x: 1}\nb: &b {k0: *a,k1: *a,k2: *a,k3: *a,k4: *a,k5: *a,k6: *a,k7: *a,k8: *a}\nc: &c {k0: *b,k1: *b,k2: *b,k3: *b,k4: *b,k5: *b,k6: *b,k7: *b,k8: *b}\nd: &d {k0: *c,k1: *c,k2: *c,k3: *c,k4: *c,k5: *c,k6: *c,k7: *c,k8: *c}\ne: &e {k0: *d,k1: *d,k2: *d,k3: *d,k4: *d,k5: *d,k6: *d,k7: *d,k8: *d}\nf: &f {k0: *e,k1: *e,k2: *e,k3: *e,k4: *e,k5: *e,k6: *e,k7: *e,k8: *e}\ng: &g {k0: *f,k1: *f,k2: *f,k3: *f,k4: *f,k5: *f,k6: *f,k7: *f,k8: *f}\nh: &h {k0: *g,k1: *g,k2: *g,k3: *g,k4: *g,k5: *g,k6: *g,k7: *g,k8: *g}\ni: &i {k0: *h,k1: *h,k2: *h,k3: *h,k4: *h,k5: *h,k6: *h,k7: *h,k8: *h}\nj: &j {k0: *i,k1: *i,k2: *i,k3: *i,k4: *i,k5: *i,k6: *i,k7: *i,k8: *i}\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "laughs-merge",
+   "compose": "a: &a {x: 1}\nb: &b\n  <<: [*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c\n  <<: [*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d\n  <<: [*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: &e\n  <<: [*d,*d,*d,*d,*d,*d,*d,*d,*d]\nf: &f\n  <<: [*e,*e,*e,*e,*e,*e,*e,*e,*e]\ng: &g\n  <<: [*f,*f,*f,*f,*f,*f,*f,*f,*f]\nh: &h\n  <<: [*g,*g,*g,*g,*g,*g,*g,*g,*g]\ni: &i\n  <<: [*h,*h,*h,*h,*h,*h,*h,*h,*h]\nj: &j\n  <<: [*i,*i,*i,*i,*i,*i,*i,*i,*i]\nservices:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "deep-flow-seq-60",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "deep-flow-map-60",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: 1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "deep-flow-open-60",
+   "compose": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "deep-dash-60",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x:\n    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - a\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  },
+  {
+   "id": "deep-question-60",
+   "compose": "? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? a\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "deep-flow-seq-64",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "deep-flow-map-64",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: 1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "deep-flow-open-64",
+   "compose": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "deep-dash-64",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x:\n    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - a\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "deep-question-64",
+   "compose": "? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? a\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "deep-flow-seq-65",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "deep-flow-map-65",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: 1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "deep-flow-open-65",
+   "compose": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "deep-dash-65",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x:\n    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - a\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "deep-question-65",
+   "compose": "? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? a\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "deep-flow-seq-100",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "deep-flow-map-100",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: {a: 1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "deep-flow-open-100",
+   "compose": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "deep-dash-100",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x:\n    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - a\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "deep-question-100",
+   "compose": "? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? a\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "deep-flow-seq-1000",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "deep-flow-open-1000",
+   "compose": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "deep-dash-1000",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x:\n    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - a\n",
+   "expect": {
+    "services": null
+   },
+   "go_differs": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   },
+   "why": "a Compose file near.ai's library reads and the bindings refuse (workbench/docs/engineering-notes.md, \"A YAML library reads the Compose files\")"
+  },
+  {
+   "id": "deep-question-1000",
+   "compose": "? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? a\n",
+   "expect": {
+    "services": null
+   }
+  },
+  {
+   "id": "deep-block-60",
+   "compose": "services:\n  a:\n    image: ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab\n    x:\n      a:\n       a:\n        a:\n         a:\n          a:\n           a:\n            a:\n             a:\n              a:\n               a:\n                a:\n                 a:\n                  a:\n                   a:\n                    a:\n                     a:\n                      a:\n                       a:\n                        a:\n                         a:\n                          a:\n                           a:\n                            a:\n                             a:\n                              a:\n                               a:\n                                a:\n                                 a:\n                                  a:\n                                   a:\n                                    a:\n                                     a:\n                                      a:\n                                       a:\n                                        a:\n                                         a:\n                                          a:\n                                           a:\n                                            a:\n                                             a:\n                                              a:\n                                               a:\n                                                a:\n                                                 a:\n                                                  a:\n                                                   a:\n                                                    a:\n                                                     a:\n                                                      a:\n                                                       a:\n                                                        a:\n                                                         a:\n                                                          a:\n                                                           a:\n                                                            a:\n                                                             a:\n                                                              a:\n                                                               a:\n                                                                a:\n                                                                 a:\n",
+   "expect": {
+    "services": {
+     "a": "ghcr.io/example/app:v1@sha256:abababababababababababababababababababababababababababababababab"
+    }
+   }
+  }
+ ]
+}

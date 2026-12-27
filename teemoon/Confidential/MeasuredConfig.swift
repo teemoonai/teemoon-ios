@@ -72,31 +72,49 @@ struct MeasuredConfig: Equatable, Sendable {
     /// flags themselves. nil when the compose has no block matching the role
     /// — the panel simply doesn't render rather than claiming anything.
     static func forRole(_ role: PlaintextExposure.Role,
-                        innerComposeYAML yaml: String,
+                        innerComposeYAML yaml: String, model: String? = nil,
                         yamlLink: RunLink? = nil) -> MeasuredConfig? {
         switch role {
-        case .modelServer:    return engineConfig(innerComposeYAML: yaml, yamlLink: yamlLink)
-        case .e2eeTerminator: return proxyConfig(innerComposeYAML: yaml)
+        case .modelServer:    return engineConfig(innerComposeYAML: yaml, model: model, yamlLink: yamlLink)
+        case .e2eeTerminator: return proxyConfig(innerComposeYAML: yaml, model: model)
         }
     }
 
+    /// Those of `services` that may answer for `model`: all but the ones that name another. When none names it, all of them:
+    /// near.ai may spell an id in another way. Never the first one: a service that only mentions an engine may stand before it.
+    private static func asked(_ services: [ComposeFile.Service], _ model: String?, name: (ComposeFile.Service) -> String?) -> [ComposeFile.Service] {
+        func isAsked(_ s: ComposeFile.Service) -> Bool? { s.start.isRead ? name(s).map { $0.caseInsensitiveCompare(model ?? "") == .orderedSame } : nil }
+        return services.contains { isAsked($0) == true } ? services.filter { isAsked($0) ?? true } : services
+    }
+
+    /// One panel for several services: a property holds when it holds in each.
+    private static func together(_ panels: [[Line]]) -> MeasuredConfig? {
+        guard let first = panels.first else { return nil }
+        return MeasuredConfig(lines: first.indices.map { i in panels.first { $0[i].state == .attention }?[i] ?? first[i] })
+    }
+
     /// sglang: request logging off, no crash/disk-dump flags, weights pinned.
-    static func engineConfig(innerComposeYAML yaml: String, yamlLink: RunLink? = nil) -> MeasuredConfig? {
-        // Anchor expansion first: in production the engine's launch flags live
-        // in an `x-…-cmd: &cmd` anchor referenced via `command: *cmd` (see
-        // PlaintextExposure.analyze) — the raw block carries no signal.
-        let anchors = PlaintextExposure.anchorBlocks(in: yaml)
-        guard let block = PlaintextExposure.serviceBlocks(in: yaml)
-            .map({ PlaintextExposure.expand($0, anchors: anchors) })
-            .first(where: { PlaintextExposure.hasModelServerSignal($0) }) else { return nil }
-        let tokens = flagTokens(inBlock: block)
+    static func engineConfig(innerComposeYAML inner: String, model: String? = nil, yamlLink: RunLink? = nil) -> MeasuredConfig? {
+        let engines = ComposeText.file(inner)?.services.filter(\.isModelServer) ?? []
+        return together(asked(engines, model, name: \.servedModel).map { engineLines($0.start, yamlLink) })
+    }
+
+    private static func engineLines(_ start: ComposeFile.Service.Start, _ yamlLink: RunLink?) -> [Line] {
+        let flags = start.flags
+        /// Never "holds" of a command that isn't known whole.
+        func open(_ id: String, _ title: String, _ what: String) -> Line {
+            Line(id: id, state: .attention, title: title, detail: "part of the launch command comes from a value this compose doesn't show — teemoon can't say \(what).", links: id == "logging" ? yamlLink.map { [$0] } ?? [] : [])
+        }
+        func value(of flag: String) -> String? { ComposeFile.Service.value(of: flag, in: flags) }
         var lines: [Line] = []
 
         // Request logging. `--log-requests` must be matched as an exact flag —
         // `--log-requests-level` shares the prefix and means something else.
-        let logRequestsOn = tokens.contains { $0 == "--log-requests" || $0.hasPrefix("--log-requests=") }
-        let level = value(of: "--log-requests-level", in: tokens)
-        if !logRequestsOn && (level == nil || level == "0") {
+        let logRequestsOn = flags.contains { $0 == "--log-requests" || $0.hasPrefix("--log-requests=") }
+        let level = value(of: "--log-requests-level")
+        if !start.isRead && !logRequestsOn && (level == nil || level == "0") {
+            lines.append(open("logging", "request logging not known", "whether requests are logged"))
+        } else if !logRequestsOn && (level == nil || level == "0") {
             let evidence = level == "0"
                 ? "`--log-requests` absent, `--log-requests-level 0` (the minimum)"
                 : "`--log-requests` absent"
@@ -117,12 +135,14 @@ struct MeasuredConfig: Equatable, Sendable {
         }
 
         // Crash / disk dump flags — named literally when present.
-        let dumpFlags = tokens.filter { t in
+        let dumpFlags = flags.filter { t in
             guard t.hasPrefix("--") else { return false }
             let l = t.lowercased()
             return l.contains("dump") || l.contains("crash")
         }
-        if dumpFlags.isEmpty {
+        if !start.isRead && dumpFlags.isEmpty {
+            lines.append(open("dumps", "dump flags not known", "whether requests or crash state are written to disk"))
+        } else if dumpFlags.isEmpty {
             lines.append(Line(
                 id: "dumps", state: .holds,
                 title: "no crash or disk-dump flags",
@@ -135,7 +155,9 @@ struct MeasuredConfig: Equatable, Sendable {
         }
 
         // Weights pinned to an immutable revision.
-        if let rev = value(of: "--revision", in: tokens) {
+        if !start.isRead {
+            lines.append(open("revision", "weights pin not known", "which weights are loaded"))
+        } else if let rev = value(of: "--revision") {
             lines.append(Line(
                 id: "revision", state: .holds,
                 title: "weights pinned to an immutable revision",
@@ -147,16 +169,18 @@ struct MeasuredConfig: Equatable, Sendable {
                 detail: "the launch command carries no `--revision` — the model path could serve moving weights."))
         }
 
-        return MeasuredConfig(lines: lines)
+        return lines
     }
 
     /// vllm-proxy-rs: OHTTP on — E2EE terminates here, by literal env.
-    static func proxyConfig(innerComposeYAML yaml: String) -> MeasuredConfig? {
-        let anchors = PlaintextExposure.anchorBlocks(in: yaml)
-        guard let block = PlaintextExposure.serviceBlocks(in: yaml)
-            .map({ PlaintextExposure.expand($0, anchors: anchors) })
-            .first(where: { PlaintextExposure.hasTerminatorSignal($0) }) else { return nil }
-        let ohttp = envValue("OHTTP_ENABLED", inBlock: block)
+    static func proxyConfig(innerComposeYAML inner: String, model: String? = nil) -> MeasuredConfig? {
+        let proxies = ComposeText.file(inner)?.services.filter(\.isTerminator) ?? []
+        return together(asked(proxies, model, name: \.modelName).map(proxyLines))
+    }
+
+    private static func proxyLines(_ service: ComposeFile.Service) -> [Line] {
+        // As written: a default the operator can override is no literal.
+        let ohttp = service.variable("OHTTP_ENABLED").flatMap { $0 }?.raw
         var lines: [Line] = []
         if ohttp?.lowercased() == "true" {
             lines.append(Line(
@@ -175,45 +199,19 @@ struct MeasuredConfig: Equatable, Sendable {
                 title: "OHTTP flag not found",
                 detail: "this block terminates TLS but sets no `OHTTP_ENABLED` — the E2EE claim rests on the key-binding check above, not this compose."))
         }
-        return MeasuredConfig(lines: lines)
+        return lines
     }
 
     // MARK: Group-level invariant — allowed_envs (outer measured compose)
 
-    /// Env names the operator can set without a new measurement, parsed from
-    /// the outer app_compose's `allowed_envs` (JSON array or YAML list form).
-    /// nil when no `allowed_envs` section is present — no claim then.
+    /// Env names the operator can set without a new measurement: the outer app_compose's own `allowed_envs`, read as dstack reads it.
+    /// Never taken from the text: another key can hold the first "allowed_envs", and a name can be written with an escape.
+    /// nil when it names none, or when its Compose file isn't read — no claim then.
     static func allowedEnvs(inOuterManifest text: String) -> [String]? {
-        guard let keyRange = text.range(of: "allowed_envs") else { return nil }
-        let after = text[keyRange.upperBound...]
-        // JSON form: "allowed_envs": ["A", "B", …] — only when the bracket
-        // directly follows the key (just quote/colon/whitespace between).
-        if let open = after.firstIndex(of: "["),
-           after[after.startIndex..<open].allSatisfy({ "\": \n\t".contains($0) }),
-           let close = after[open...].firstIndex(of: "]") {
-            let inner = after[after.index(after: open)..<close]
-            let names = inner.split(separator: ",")
-                .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"'\n\t")) }
-                .filter { !$0.isEmpty }
-            return names
-        }
-        // YAML list form:
-        //   allowed_envs:
-        //     - NAME
-        var names: [String] = []
-        var seenList = false
-        for rawLine in after.split(separator: "\n", omittingEmptySubsequences: false).dropFirst() {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("- ") {
-                seenList = true
-                names.append(String(line.dropFirst(2)).trimmingCharacters(in: CharacterSet(charactersIn: " \"'")))
-            } else if line.isEmpty || line.hasPrefix("#") {
-                continue
-            } else {
-                break // next key ends the list
-            }
-        }
-        return seenList ? names : nil
+        guard let manifest = try? StrictJSON.manifest(text), manifest["docker_compose_file"] == nil || ComposeText.refusal(text) == nil,
+              case .array(let names)? = manifest["allowed_envs"] else { return nil }
+        let texts = names.compactMap(\.text)
+        return texts.count == names.count ? texts : nil
     }
 
     /// The allowed envs that look like logging/debug switches — the invariant
@@ -234,6 +232,7 @@ struct MeasuredConfig: Equatable, Sendable {
         let suspects = loggingSuspects(inAllowedEnvs: envs)
         if suspects.isEmpty {
             return "none of the \(envs.count) operator-settable env vars (`allowed_envs`, outer measured compose) is a logging or debug switch — every log knob in the launch config is a literal the operator can't reach without a new measurement or a signed action-log trace."
+                + (StartScript.runs(in: outerManifest) ? " \(StartScriptCopy.notCovered)" : "")
         }
         return "operator-settable env vars include \(suspects.map { "`\($0)`" }.joined(separator: ", ")) — a logging/debug-shaped switch reachable without a measurement change."
     }
@@ -246,57 +245,6 @@ struct MeasuredConfig: Equatable, Sendable {
     /// This derives a *disclosed limit*, not a finding — confinement of the
     /// plaintext-handling containers rests on their audited code behavior.
     static func lacksEgressConfinement(composeYAML yaml: String) -> Bool {
-        for rawLine in yaml.split(separator: "\n") {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line == "internal: true" || line.hasPrefix("internal: true") { return false }
-        }
-        return true
-    }
-
-    // MARK: Token helpers (launch-command parsing, list or inline form)
-
-    /// Flattens a service block into whitespace tokens with YAML list markers
-    /// and quotes stripped — same normalization ModelArtifact uses, local so
-    /// the two parsers stay independently testable.
-    private static func flagTokens(inBlock block: String) -> [String] {
-        var tokens: [String] = []
-        for rawLine in block.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {
-            var line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("- ") { line = String(line.dropFirst(2)) }
-            else if line == "-" { continue }
-            for part in line.split(separator: " ") {
-                let t = String(part).trimmingCharacters(in: CharacterSet(charactersIn: "\"',[]"))
-                if !t.isEmpty { tokens.append(t) }
-            }
-        }
-        return tokens
-    }
-
-    /// The value following `flag`, supporting `--flag value` and `--flag=value`.
-    private static func value(of flag: String, in tokens: [String]) -> String? {
-        for (i, t) in tokens.enumerated() {
-            if t == flag, i + 1 < tokens.count { return tokens[i + 1] }
-            if t.hasPrefix("\(flag)=") { return String(t.dropFirst(flag.count + 1)) }
-        }
-        return nil
-    }
-
-    /// The literal value of `NAME=` in the block's environment entries.
-    private static func envValue(_ name: String, inBlock block: String) -> String? {
-        for rawLine in block.components(separatedBy: "\n") {
-            var line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("- ") { line = String(line.dropFirst(2)) }
-            line = line.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-            if line.hasPrefix("\(name)=") {
-                return String(line.dropFirst(name.count + 1))
-                    .trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
-            }
-            // mapping form: `NAME: value`
-            if line.hasPrefix("\(name):") {
-                return String(line.dropFirst(name.count + 1))
-                    .trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
-            }
-        }
-        return nil
+        ComposeText.file(yaml)?.internalNetworks.isEmpty ?? true
     }
 }

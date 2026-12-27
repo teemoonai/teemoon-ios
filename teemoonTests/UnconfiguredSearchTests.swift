@@ -263,7 +263,7 @@ struct GroundingToolAttachmentTests {
         ).count == 1)
     }
 
-    /// Backlog #15 (2026-12-11): offline Gemma called web_search and the Brave setup card ("$5 of free
+    /// (2026-12-11): offline Gemma called web_search and the Brave setup card ("$5 of free
     /// credit") appeared mid-answer. Keyless, the tool exists only to raise that card; offline it must not.
     @Test("offline and keyless on device: no tool, so no setup card")
     func offlineKeylessOnDeviceRaisesNoCard() async throws {
@@ -435,9 +435,9 @@ struct ModelListAuthTableTests {
 /// Measured against a real box, which answered fine while the app said
 /// "waiting for the endpoint to answer":
 ///
-///     https://ringzero.tailnet-name.ts.net:11434/api/tags   200
-///     https://ringzero.tailnet-name.ts.net:11434/v1/models  200
-///     https://ringzero.tailnet-name.ts.net:11434/models     404
+///     https://my-mac.tailnet-name.ts.net:11434/api/tags   200
+///     https://my-mac.tailnet-name.ts.net:11434/v1/models  200
+///     https://my-mac.tailnet-name.ts.net:11434/models     404
 ///
 /// The server was right and the app was asking one path up.
 @Suite("Probe URL normalisation")
@@ -454,8 +454,8 @@ struct ProbeURLNormalisationTests {
 
     @Test("a bare host and port gets /v1")
     func bareHostPort() {
-        #expect(probeBase("https://ringzero.tailnet-name.ts.net:11434")
-                == "https://ringzero.tailnet-name.ts.net:11434/v1")
+        #expect(probeBase("https://my-mac.tailnet-name.ts.net:11434")
+                == "https://my-mac.tailnet-name.ts.net:11434/v1")
     }
 
     @Test("a trailing slash is not a path")
@@ -526,7 +526,7 @@ struct PlaceLabelAutofillTests {
 
     @Test("a tailscale host names the machine, not the tailnet")
     func tailscaleHost() {
-        #expect(label("ringzero.tailnet-name.ts.net") == "ringzero")
+        #expect(label("my-mac.tailnet-name.ts.net") == "my-mac")
     }
 
     /// An IPv4 literal has no name to take — every label is a number, and
@@ -560,7 +560,7 @@ struct HomeMachineNamingTests {
     /// its four labels name the network, not the computer.
     @Test("a tailnet fqdn reduces to the machine")
     func tailnetReduces() {
-        #expect(friendly("ringzero.tailnet-name.ts.net") == "ringzero")
+        #expect(friendly("my-mac.tailnet-name.ts.net") == "my-mac")
     }
 
     @Test("both label paths agree for the same host")

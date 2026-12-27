@@ -83,17 +83,12 @@ import SwiftUI
     let inner = "services:\n  proxy:\n    image: p\nnetworks:\n  default:\n"
     return ScrollView {
         EvidenceCard(
-            title: "disclosed limits",
-            subtitle: "what this build does not do — named, not hidden.") {
-            limitRow("gateway — pinned only once attested",
-                     "your chats to near.ai's gateway are pinned to the key the gateway's attestation binds. near.ai's attestation requests, model and enclave lists, the key check, and a send after \"send anyway\" use standard WebPKI.")
-            limitRow("no oblivious-HTTP relay",
-                     "requests are not routed through a third-party OHTTP relay, so near.ai's gateway can correlate requests to your source address.")
-            limitRow("metadata visible",
-                     "near.ai still sees that you chat, when, and how much — just not what you say.")
+            title: "disclosed limits") {
+            limitRow(LimitsCopy.pinTitle, LimitsCopy.pin)
+            limitRow(LimitsCopy.relayTitle, LimitsCopy.relay(provider: "near.ai"))
+            limitRow(LimitsCopy.metadataTitle, LimitsCopy.metadata(provider: "near.ai"))
             if MeasuredConfig.lacksEgressConfinement(composeYAML: inner) {
-                limitRow("no network egress restriction",
-                         "nothing at the network layer prevents these containers from connecting out — the attested compose declares no internal-only network and no egress allowlist. confinement rests on their audited code behavior.")
+                limitRow(LimitsCopy.egressTitle, LimitsCopy.egress)
             }
         }
         .padding()
@@ -151,7 +146,7 @@ import SwiftUI
                            url: "https://github.com/nearai/cvm-compose-files/blob/c545c95545dba47d8bea293aaae317089ea52f4d/prod/GLM-5.1-SGL-AWQ-TP4.yaml")
     let group = EnclaveGroup(
         id: "model enclave", role: "model enclave", primary: true,
-        binding: "the hardware seals a fingerprint (mr_config) of this enclave's compose file into its quote — proof it booted exactly the images below, and the operator can't swap in anything else without changing that fingerprint.",
+        binding: RunningCodeDraftCopy.binding,
         mrConfig: "242a62724303cc32f364da0fc92738706b0078e758",
         quoteVerified: true,
         images: [
@@ -189,10 +184,10 @@ import SwiftUI
         ],
         plaintextCaption: PlaintextExposure.analyze(modelComposeYAML: inner).groupCaption,
         measurementCaption: MeasuredConfig.allowedEnvsCaption(
-            outerManifest: "{\"allowed_envs\": [\"BEARER_TOKEN\", \"DD_API_KEY\", \"HOST_IP\", \"PROXY_TOKEN\", \"CVM_NAME\"]}"),
+            outerManifest: "{\"allowed_envs\": [\"BEARER_TOKEN\", \"DD_API_KEY\", \"HOST_IP\", \"PROXY_TOKEN\", \"CVM_NAME\"], \"docker_compose_file\": \"services:\\n  a:\\n    image: a\\n\"}"),
         configAuditURL: URL(string: "https://github.com/teemoonai/audits/blob/main/manifests/measured/sha256-242a627.md"))
     return ScrollView {
-        EnclaveGroupView(group: group, rung: .expert).padding()
+        EnclaveGroupView(group: group, rung: .expert, mark: .passed).padding()
     }
 }
 
@@ -225,14 +220,14 @@ import SwiftUI
 #Preview("guest OS · first in model enclave") {
     let group = EnclaveGroup(
         id: "model enclave", role: "model enclave", primary: true,
-        binding: "the hardware seals a fingerprint (mr_config) of this enclave's compose file into its quote — proof it booted exactly the images below.",
+        binding: RunningCodeDraftCopy.binding,
         mrConfig: "0fccab4eb7ff2a19d7c6b0e5f3a18c92",
         quoteVerified: true,
         images: [
             ImageEntry(id: "os", name: "nearai/private-ml-sdk", kind: .guestOS,
                        digest: "os_image sha256:9b69bb1698ba…",
                        digestFull: "sha256:9b69bb1698bacbb6985409a2c272bcb892e09cdcea63d5399c6768b67d3ff677",
-                       note: "the confidential-VM guest image (kernel + rootfs) this enclave boots on — near.ai\u{2019}s private-ml-sdk build, measured into the quote as os_image_hash.",
+                       note: GuestOSDraftCopy.nearAINote,
                        // Set here to show the gated fable block; in production
                        // this URL comes from AuditIndex.osAuditURL and is nil
                        // (invisible) until teemoonai/audits publishes it.
@@ -247,10 +242,10 @@ import SwiftUI
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("known code").font(.subheadline).fontWeight(.semibold)
-                Text("running GLM-5.1's pinned, published build — its operator can't swap in a version that logs your chats.")
+                Text(RunningCodeDraftCopy.caption(model: "GLM-5.1"))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            EnclaveGroupView(group: group, rung: .expert)
+            EnclaveGroupView(group: group, rung: .expert, mark: .passed)
         }
         .padding()
     }
@@ -263,20 +258,20 @@ import SwiftUI
 #Preview("guest OS · unrecognized build (warning)") {
     let group = EnclaveGroup(
         id: "model enclave", role: "model enclave", primary: true,
-        binding: "the hardware seals a fingerprint (mr_config) of this enclave's compose file into its quote — proof it booted exactly the images below.",
+        binding: RunningCodeDraftCopy.binding,
         mrConfig: "0fccab4eb7ff2a19d7c6b0e5f3a18c92",
         quoteVerified: true,
         images: [
-            ImageEntry(id: "os", name: "nearai/private-ml-sdk", kind: .guestOS,
+            ImageEntry(id: "os", name: GuestOSDraftCopy.unmatchedName, kind: .guestOS,
                        digest: "os_image sha256:ff00ba9911cc…",
                        digestFull: "sha256:ff00ba9911cc00000000000000000000000000000000000000000000000000ff",
-                       note: "the confidential-VM guest image (kernel + rootfs) this enclave boots on — near.ai\u{2019}s private-ml-sdk build, measured into the quote as os_image_hash."),
+                       note: GuestOSDraftCopy.unmatchedNote),
             ImageEntry(id: "proxy", name: "nearaidev/vllm-proxy-rs", kind: .registry,
                        digest: "sha256:b183677a5d32…", plaintextRole: .e2eeTerminator),
         ],
         plaintextCaption: "images without a tag only handle encrypted data or content-free telemetry.")
     return ScrollView {
-        EnclaveGroupView(group: group, rung: .expert).padding()
+        EnclaveGroupView(group: group, rung: .expert, mark: .passed).padding()
     }
 }
 
@@ -285,7 +280,7 @@ import SwiftUI
     // determine which images see your message" — untagged never reads safe.
     let group = EnclaveGroup(
         id: "model enclave", role: "model enclave", primary: true,
-        binding: "the hardware seals a fingerprint (mr_config) of this enclave's compose file into its quote — proof it booted exactly the images below, and the operator can't swap in anything else without changing that fingerprint.",
+        binding: RunningCodeDraftCopy.binding,
         mrConfig: "242a62724303cc32f364da0fc92738706b0078e758",
         quoteVerified: true,
         images: [
@@ -298,7 +293,7 @@ import SwiftUI
         ],
         plaintextCaption: PlaintextExposure(touchers: []).groupCaption)
     return ScrollView {
-        EnclaveGroupView(group: group, rung: .expert).padding()
+        EnclaveGroupView(group: group, rung: .expert, mark: .passed).padding()
     }
 }
 
@@ -392,7 +387,7 @@ private func previewRecipeGroup(_ verification: ModelLayerVerification?,
         id: "os", name: "nearai/private-ml-sdk", kind: .guestOS,
         digest: "os_image sha256:9b69bb1698ba…",
         digestFull: "sha256:9b69bb1698bacbb6985409a2c272bcb892e09cdcea63d5399c6768b67d3ff677",
-        note: "the confidential-VM guest image this enclave boots on — measured into the quote as os_image_hash.")
+        note: GuestOSDraftCopy.nearAINote)
     guestOS.isRecipe = false
     var composeManager = ImageEntry(
         id: "cm", name: "nearaidev/compose-manager", kind: .registry,
@@ -443,7 +438,7 @@ private func previewRecipeGroup(_ verification: ModelLayerVerification?,
     dcgm.auditURL = allDigest ? nil : URL(string: "https://github.com/teemoonai/audits/blob/main/images/nvcr.io/nvidia/k8s/dcgm-exporter/tag-4.5.2-4.8.1-distroless.md")
     return EnclaveGroup(
         id: "model enclave", role: "model enclave", primary: true,
-        binding: "the hardware seals a fingerprint (mr_config) of this enclave's compose file into its quote — proof it booted exactly the images below.",
+        binding: RunningCodeDraftCopy.binding,
         mrConfig: "242a62724303cc32f364da0fc92738706b0078e7",
         quoteVerified: true,
         images: [guestOS, composeManager, proxy, engine, dcgm, otel],
@@ -463,10 +458,10 @@ private func previewRecipeGroup(_ verification: ModelLayerVerification?,
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("known code").font(.subheadline).fontWeight(.semibold)
-                Text("running GLM-5.1's pinned, published build — its operator can't swap in a version that logs your chats.")
+                Text(RunningCodeDraftCopy.caption(model: "GLM-5.1"))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            EnclaveGroupView(group: previewRecipeGroup(.verified), rung: .expert)
+            EnclaveGroupView(group: previewRecipeGroup(.verified), rung: .expert, mark: .passed)
         }
         .padding()
     }
@@ -477,7 +472,7 @@ private func previewRecipeGroup(_ verification: ModelLayerVerification?,
 // do not trust." The measured items above the seam are unaffected.
 #Preview("recipe card · tamper (F1)") {
     ScrollView {
-        EnclaveGroupView(group: previewRecipeGroup(.hashMismatch), rung: .expert).padding()
+        EnclaveGroupView(group: previewRecipeGroup(.hashMismatch), rung: .expert, mark: .passed).padding()
     }
 }
 
@@ -486,8 +481,8 @@ private func previewRecipeGroup(_ verification: ModelLayerVerification?,
 #Preview("recipe card · pending + unreachable") {
     ScrollView {
         VStack(alignment: .leading, spacing: 18) {
-            EnclaveGroupView(group: previewRecipeGroup(nil), rung: .expert)
-            EnclaveGroupView(group: previewRecipeGroup(.fetchFailed), rung: .expert)
+            EnclaveGroupView(group: previewRecipeGroup(nil), rung: .expert, mark: .passed)
+            EnclaveGroupView(group: previewRecipeGroup(.fetchFailed), rung: .expert, mark: .passed)
         }
         .padding()
     }
@@ -551,7 +546,7 @@ private func previewRecipeGroup(_ verification: ModelLayerVerification?,
     otel.isRecipe = true
     let group = EnclaveGroup(
         id: "model enclave", role: "model enclave", primary: true,
-        binding: "the hardware seals a fingerprint (mr_config) of this enclave's compose file into its quote — proof it booted exactly the images below.",
+        binding: RunningCodeDraftCopy.binding,
         mrConfig: "242a62724303cc32f364da0fc92738706b0078e7",
         quoteVerified: true,
         images: [proxy, otel],
@@ -561,7 +556,7 @@ private func previewRecipeGroup(_ verification: ModelLayerVerification?,
             yamlLink: nil,
             verification: .verified))
     return ScrollView {
-        EnclaveGroupView(group: group, rung: .expert).padding()
+        EnclaveGroupView(group: group, rung: .expert, mark: .passed).padding()
     }
 }
 
@@ -613,3 +608,36 @@ private func previewRecipeGroup(_ verification: ModelLayerVerification?,
             .environment(store)
     }
 }
+
+#if os(iOS)
+/// A2: trust as a page sheet at regular width on the Duo unfolded (951 × 669 pt), full height, scrolling inside.
+#Preview("ladder · page sheet (A2) · light", traits: .fixedLayout(width: 951, height: 669)) {
+    let store = previewStore()
+    return Color.clear
+        .sheet(isPresented: .constant(true)) {
+            NavigationStack {
+                TrustLadderView()
+                    .environment(previewSession(store: store))
+                    .environment(store)
+            }
+            .modifier(TrustSheetSizing(layout: .split))
+        }
+        .environment(\.horizontalSizeClass, .regular)
+        .preferredColorScheme(.light)
+}
+
+#Preview("ladder · page sheet (A2) · dark", traits: .fixedLayout(width: 951, height: 669)) {
+    let store = previewStore()
+    return Color.clear
+        .sheet(isPresented: .constant(true)) {
+            NavigationStack {
+                TrustLadderView()
+                    .environment(previewSession(store: store))
+                    .environment(store)
+            }
+            .modifier(TrustSheetSizing(layout: .split))
+        }
+        .environment(\.horizontalSizeClass, .regular)
+        .preferredColorScheme(.dark)
+}
+#endif

@@ -165,7 +165,7 @@ struct E2EEV4ConformanceTests {
         guard let s = try Self.suite("ed25519") else { return }
         let client = try Curve25519.Signing.PrivateKey(rawRepresentation: try Self.hex(s["client_private_key_hex"]))
         #expect(client.publicKey.rawRepresentation == (try Self.hex(s["client_public_key_header_hex"])))
-        let peer = try E2EEPeer(modelEd25519PubKey: try Self.hex(s["model_public_key_hex"]), clientSigningKey: client)
+        let peer = try ReferencePeer(modelEd25519PubKey: try Self.hex(s["model_public_key_hex"]), clientSigningKey: client)
         let req = try #require(s[key] as? [String: Any])
         let inner = try #require(req["inner_json"] as? [String: Any])
         let secs = try #require(s["unix_secs"] as? Int)
@@ -197,7 +197,7 @@ struct E2EEV4ConformanceTests {
 
     @Test func aFreshSealDrawsAFreshNonceEachTime() throws {
         guard let s = try Self.suite("ed25519") else { return }
-        let peer = try E2EEPeer(modelEd25519PubKey: try Self.hex(s["model_public_key_hex"]))
+        let peer = try ReferencePeer(modelEd25519PubKey: try Self.hex(s["model_public_key_hex"]))
         let inner: [String: Any] = ["model": "m", "messages": [["role": "user", "content": "x"]]]
         let a = try E2EEV4.sealChat(inner, peer: peer), b = try E2EEV4.sealChat(inner, peer: peer)
         #expect(a.session.requestNonce.count == 16)
@@ -210,7 +210,7 @@ struct E2EEV4ConformanceTests {
     @Test func aNonContributoryModelKeyNeverSeals() throws {
         guard let f = try Self.fixture() else { return }
         let zero = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: try Self.hex(f["non_contributory_x25519_pub_hex"]))
-        let peer = try E2EEPeer(bypassingConversionWith: zero, modelPubKeyHex: String(repeating: "0", count: 64))
+        let peer = try ReferencePeer(bypassingConversionWith: zero, modelPubKeyHex: String(repeating: "0", count: 64))
         #expect(throws: (any Error).self) {
             try E2EEV4.sealChat(["model": "m", "messages": []], peer: peer)
         }
@@ -218,10 +218,10 @@ struct E2EEV4ConformanceTests {
 
     @Test func aBodyWithoutAModelOrWithANonBoolStreamIsNotSealed() throws {
         guard let s = try Self.suite("ed25519") else { return }
-        let peer = try E2EEPeer(modelEd25519PubKey: try Self.hex(s["model_public_key_hex"]))
-        #expect(throws: E2EEError.encryptionFailed) { try E2EEV4.sealChat(["messages": []], peer: peer) }
-        #expect(throws: E2EEError.encryptionFailed) { try E2EEV4.sealChat(["model": "m", "stream": "yes"], peer: peer) }
-        #expect(throws: E2EEError.encryptionFailed) { try E2EEV4.sealChat(["model": "m", "stream": 1], peer: peer) }
+        let peer = try ReferencePeer(modelEd25519PubKey: try Self.hex(s["model_public_key_hex"]))
+        #expect(throws: ReferenceE2EEError.encryptionFailed) { try E2EEV4.sealChat(["messages": []], peer: peer) }
+        #expect(throws: ReferenceE2EEError.encryptionFailed) { try E2EEV4.sealChat(["model": "m", "stream": "yes"], peer: peer) }
+        #expect(throws: ReferenceE2EEError.encryptionFailed) { try E2EEV4.sealChat(["model": "m", "stream": 1], peer: peer) }
     }
 
     // MARK: - Replies

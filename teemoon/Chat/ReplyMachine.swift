@@ -177,6 +177,8 @@ struct ReplyMachine: Sendable {
     private(set) var highest: ReplyGeneration
     private(set) var resumeArmed = false
     private var current: Live?
+    /// The mark the gate gave this turn (`gatePassed`, `confirm`), for a row made after it; nil for any other turn's.
+    func sentMark(of g: ReplyGeneration) -> String? { current?.id == g ? current?.sentBeforeConfirmed : nil }
 
     var live: ReplyGeneration? { current?.id }
 

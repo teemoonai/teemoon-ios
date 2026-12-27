@@ -179,7 +179,7 @@ struct ModelCatalogTests {
         #expect(EndpointModelCatalog.Source.resolve(host: "cloud-api.near.ai") == .nearAI)
         #expect(EndpointModelCatalog.Source.resolve(host: "api.x.ai") == .xAI)
         #expect(EndpointModelCatalog.Source.resolve(host: "api.fireworks.ai") == .fireworks)
-        #expect(EndpointModelCatalog.Source.resolve(host: "ringzero.tailnet-name.ts.net") == .generic)
+        #expect(EndpointModelCatalog.Source.resolve(host: "my-mac.tailnet-name.ts.net") == .generic)
         #expect(EndpointModelCatalog.Source.resolve(host: nil) == .generic)
         // Not a suffix match on a lookalike domain.
         #expect(EndpointModelCatalog.Source.resolve(host: "api.x.ai.evil.com") == .generic)
@@ -291,7 +291,7 @@ struct BraveAnswersFormatTests {
                 == "Paris is the capital.")
         #expect(BraveAnswersFormat.split("Paris is the capital.<").visible
                 == "Paris is the capital.")
-        #expect(BraveAnswersFormat.split(#"Paris.<citation>{"url": "https://ex"#).visible
+        #expect(BraveAnswersFormat.split(#"Paris.<citation>{"start_index": 6, "url": "https://ex"#).visible
                 == "Paris.")
         #expect(BraveAnswersFormat.split("Paris.<usage>{\"X-Request").visible == "Paris.")
         // A "<" that can't begin a block is ordinary text and must survive.
@@ -300,7 +300,7 @@ struct BraveAnswersFormatTests {
     }
 
     @Test func textBetweenBlocksIsJoinedAndUsageIsNotASource() {
-        let raw = #"One.<citation>{"url": "https://a.example/x", "snippet": "s"}</citation> Two."#
+        let raw = #"One.<citation>{"start_index": 4, "url": "https://a.example/x", "snippet": "s"}</citation> Two."#
             + #"<usage>{"X-Request-Total-Cost": 0.05}</usage>"#
         let (visible, sources) = BraveAnswersFormat.split(raw)
         #expect(visible == "One. Two.")
@@ -315,5 +315,59 @@ struct BraveAnswersFormatTests {
         let (visible, sources) = BraveAnswersFormat.split(plain)
         #expect(visible == plain)
         #expect(sources.isEmpty)
+    }
+
+    private static let citation = #"<citation>{"start_index": 5, "end_index": 5, "number": 1, "url": "https://a.example/x", "snippet": "a \"q\" } <usage> </citation> é"}</citation>"#
+    private static let usage = #"<usage>{"X-Request-Requests": 1, "X-Request-Total-Cost": 5.48e-2}</usage>"#
+
+    /// protects: wherever a chunk ends, no byte of a block is shown, no word is held back but a tail that can still become one,
+    /// and what was shown stays shown.
+    @Test func aBlockIsWithheldFromEveryChunkBoundary() {
+        let raw = "Paris." + Self.citation + " Yes, 2 < 3." + Self.usage + " Done."
+        let whole = "Paris. Yes, 2 < 3. Done."
+        #expect(BraveAnswersFormat.split(raw).visible == whole)
+        #expect(BraveAnswersFormat.split(raw, isFinal: true).visible == whole)
+        #expect(BraveAnswersFormat.split(raw, isFinal: true).sources.map(\.url) == ["https://a.example/x"])
+        var shown = ""
+        for end in raw.indices {
+            let now = BraveAnswersFormat.split(String(raw[..<end])).visible
+            #expect(whole.hasPrefix(now) && now.hasPrefix(shown), "cut before \(raw[end...].prefix(12))")
+            shown = now
+        }
+    }
+
+    /// protects: a block cut off at the end of the reply is dropped; the words before it, and a tag with no body, are not.
+    @Test func aBlockCutOffAtTheEndIsDropped() {
+        for block in [Self.citation, Self.usage] {
+            let tag = block.prefix { $0 != "{" }
+            for end in block.indices {
+                let cut = String(block[..<end])
+                #expect(BraveAnswersFormat.split("Paris." + cut, isFinal: true).visible == (cut.count > tag.count ? "Paris." : "Paris." + cut), "\(cut)")
+            }
+        }
+    }
+
+    private struct Shared: Decodable {
+        struct Case: Decodable { let name: String; let text: String; let split: String; let sources: [String] }
+        let cases: [Case]
+    }
+
+    /// protects: only Brave's own blocks go, an answer that speaks of the tags keeps every word, and Android reads the same
+    /// (conformance/bravesplit.json; its `saved` parts are Android's alone).
+    @Test(.enabled(if: TestFixture.sourceTreeAvailable()))
+    func theSharedCasesSplitAsWritten() throws {
+        let cases = try JSONDecoder().decode(Shared.self, from: TestFixture.conformance("bravesplit.json")).cases
+        #expect(!cases.isEmpty)
+        for c in cases {
+            let (visible, sources) = BraveAnswersFormat.split(c.text, isFinal: true)
+            #expect(visible == c.split, "\(c.name)")
+            #expect(sources.map(\.url) == c.sources, "\(c.name)")
+            var shown = ""
+            for end in c.text.indices {
+                let now = BraveAnswersFormat.split(String(c.text[..<end])).visible
+                #expect(c.split.hasPrefix(now) && now.hasPrefix(shown), "\(c.name)")
+                shown = now
+            }
+        }
     }
 }

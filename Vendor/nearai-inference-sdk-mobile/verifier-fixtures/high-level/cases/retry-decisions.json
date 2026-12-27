@@ -1,0 +1,1289 @@
+{
+ "name": "retry-decisions",
+ "op": "response_retry_delay",
+ "about": "Upstream go/retry.go responseRetryDelay on one response each. 'expect' is the bindings' answer; 'go_differs', when present, is upstream's answer where the bindings' digits-and-one-dot number grammar (the maintainer's brief, 2026-12-20) differs from Go's strconv.ParseFloat. Dates are far in the past or future so that upstream, which reads the real clock, gives a time-independent answer.",
+ "cases": [
+  {
+   "id": "status-200",
+   "status": 200,
+   "headers": {},
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "status-299-hint-true",
+   "status": 299,
+   "headers": {
+    "x-should-retry": "true"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "status-300-hint-true",
+   "status": 300,
+   "headers": {
+    "x-should-retry": "true"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "status-301",
+   "status": 301,
+   "headers": {},
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "status-408",
+   "status": 408,
+   "headers": {},
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "status-409",
+   "status": 409,
+   "headers": {},
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "status-429",
+   "status": 429,
+   "headers": {},
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "status-500",
+   "status": 500,
+   "headers": {},
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "status-503",
+   "status": 503,
+   "headers": {},
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "status-599",
+   "status": 599,
+   "headers": {},
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "status-425",
+   "status": 425,
+   "headers": {},
+   "expect": {
+    "decision": "no"
+   },
+   "note": "425 is retryable as an error code (api.http_status) but not resent"
+  },
+  {
+   "id": "status-600",
+   "status": 600,
+   "headers": {},
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "status-400-hint-true",
+   "status": 400,
+   "headers": {
+    "x-should-retry": "true"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "status-503-hint-false",
+   "status": 503,
+   "headers": {
+    "x-should-retry": "false"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "status-503-hint-TRUE",
+   "status": 503,
+   "headers": {
+    "x-should-retry": "TRUE"
+   },
+   "expect": {
+    "decision": "backoff"
+   },
+   "note": "hint compared case-sensitively; 503 retries anyway"
+  },
+  {
+   "id": "status-400-hint-TRUE",
+   "status": 400,
+   "headers": {
+    "x-should-retry": "TRUE"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "status-429-hint-false-with-delay",
+   "status": 429,
+   "headers": {
+    "x-should-retry": "false",
+    "retry-after": "1"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "retry-after-0",
+   "status": 429,
+   "headers": {
+    "retry-after": "0"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "retry-after-5",
+   "status": 429,
+   "headers": {
+    "retry-after": "5"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 5000000000
+   }
+  },
+  {
+   "id": "retry-after-120",
+   "status": 429,
+   "headers": {
+    "retry-after": "120"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 120000000000
+   }
+  },
+  {
+   "id": "retry-after-0.5",
+   "status": 429,
+   "headers": {
+    "retry-after": "0.5"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 500000000
+   }
+  },
+  {
+   "id": "retry-after-.5",
+   "status": 429,
+   "headers": {
+    "retry-after": ".5"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 500000000
+   }
+  },
+  {
+   "id": "retry-after-5.",
+   "status": 429,
+   "headers": {
+    "retry-after": "5."
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 5000000000
+   }
+  },
+  {
+   "id": "retry-after-00005",
+   "status": 429,
+   "headers": {
+    "retry-after": "00005"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 5000000000
+   }
+  },
+  {
+   "id": "retry-after-120.000000000000001",
+   "status": 429,
+   "headers": {
+    "retry-after": "120.000000000000001"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 120000000000
+   }
+  },
+  {
+   "id": "retry-after-0.000000001",
+   "status": 429,
+   "headers": {
+    "retry-after": "0.000000001"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 1
+   }
+  },
+  {
+   "id": "retry-after-0.0000000001",
+   "status": 429,
+   "headers": {
+    "retry-after": "0.0000000001"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "retry-after-121-too-long",
+   "status": 429,
+   "headers": {
+    "retry-after": "121"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "retry-after-120.5-too-long",
+   "status": 429,
+   "headers": {
+    "retry-after": "120.5"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "retry-after-99999999999999999999-too-long",
+   "status": 429,
+   "headers": {
+    "retry-after": "99999999999999999999"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "retry-after-9223372036854775808-too-long",
+   "status": 429,
+   "headers": {
+    "retry-after": "9223372036854775808"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "retry-after-100000000000000000000000-too-long",
+   "status": 429,
+   "headers": {
+    "retry-after": "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "retry-after-unparseable-''",
+   "status": 429,
+   "headers": {
+    "retry-after": ""
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-unparseable-'.'",
+   "status": 429,
+   "headers": {
+    "retry-after": "."
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-unparseable-'1.2.3'",
+   "status": 429,
+   "headers": {
+    "retry-after": "1.2.3"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-unparseable-'-1'",
+   "status": 429,
+   "headers": {
+    "retry-after": "-1"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-unparseable-'NaN'",
+   "status": 429,
+   "headers": {
+    "retry-after": "NaN"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-unparseable-'nan'",
+   "status": 429,
+   "headers": {
+    "retry-after": "nan"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-unparseable-'-Inf'",
+   "status": 429,
+   "headers": {
+    "retry-after": "-Inf"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-unparseable-'5d'",
+   "status": 429,
+   "headers": {
+    "retry-after": "5d"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-unparseable-'5s'",
+   "status": 429,
+   "headers": {
+    "retry-after": "5s"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-unparseable-' 5'",
+   "status": 429,
+   "headers": {
+    "retry-after": " 5"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-unparseable-'5 '",
+   "status": 429,
+   "headers": {
+    "retry-after": "5 "
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-unparseable-'0x10'",
+   "status": 429,
+   "headers": {
+    "retry-after": "0x10"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-underscore-1_000",
+   "status": 429,
+   "headers": {
+    "retry-after": "1_000"
+   },
+   "expect": {
+    "decision": "backoff"
+   },
+   "go_differs": {
+    "decision": "no"
+   },
+   "note": "Go's ParseFloat accepts underscores between digits"
+  },
+  {
+   "id": "retry-after-unparseable-'1,5'",
+   "status": 429,
+   "headers": {
+    "retry-after": "1,5"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-unparseable-'５'",
+   "status": 429,
+   "headers": {
+    "retry-after": "５"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-minus-zero",
+   "status": 429,
+   "headers": {
+    "retry-after": "-0"
+   },
+   "expect": {
+    "decision": "backoff"
+   },
+   "go_differs": {
+    "decision": "after",
+    "delay_ns": 0
+   },
+   "note": "Go's ParseFloat accepts a sign"
+  },
+  {
+   "id": "retry-after-plus-5",
+   "status": 429,
+   "headers": {
+    "retry-after": "+5"
+   },
+   "expect": {
+    "decision": "backoff"
+   },
+   "go_differs": {
+    "decision": "after",
+    "delay_ns": 5000000000
+   },
+   "note": "Go's ParseFloat accepts a sign"
+  },
+  {
+   "id": "retry-after-exponent-1e1",
+   "status": 429,
+   "headers": {
+    "retry-after": "1e1"
+   },
+   "expect": {
+    "decision": "backoff"
+   },
+   "go_differs": {
+    "decision": "after",
+    "delay_ns": 10000000000
+   },
+   "note": "Go's ParseFloat accepts exponents"
+  },
+  {
+   "id": "retry-after-exponent-1e3",
+   "status": 429,
+   "headers": {
+    "retry-after": "1e3"
+   },
+   "expect": {
+    "decision": "backoff"
+   },
+   "go_differs": {
+    "decision": "no"
+   },
+   "note": "Go's ParseFloat accepts exponents"
+  },
+  {
+   "id": "retry-after-Inf",
+   "status": 429,
+   "headers": {
+    "retry-after": "Inf"
+   },
+   "expect": {
+    "decision": "backoff"
+   },
+   "go_differs": {
+    "decision": "no"
+   },
+   "note": "Go's ParseFloat accepts Inf"
+  },
+  {
+   "id": "retry-after-plus-Inf",
+   "status": 429,
+   "headers": {
+    "retry-after": "+Inf"
+   },
+   "expect": {
+    "decision": "backoff"
+   },
+   "go_differs": {
+    "decision": "no"
+   },
+   "note": "Go's ParseFloat accepts Inf"
+  },
+  {
+   "id": "retry-after-Infinity",
+   "status": 429,
+   "headers": {
+    "retry-after": "Infinity"
+   },
+   "expect": {
+    "decision": "backoff"
+   },
+   "go_differs": {
+    "decision": "no"
+   },
+   "note": "Go's ParseFloat accepts infinity in any case"
+  },
+  {
+   "id": "retry-after-hex-float",
+   "status": 429,
+   "headers": {
+    "retry-after": "0x1p3"
+   },
+   "expect": {
+    "decision": "backoff"
+   },
+   "go_differs": {
+    "decision": "after",
+    "delay_ns": 8000000000
+   },
+   "note": "Go's ParseFloat accepts hexadecimal floats"
+  },
+  {
+   "id": "retry-after-ms-25",
+   "status": 503,
+   "headers": {
+    "retry-after-ms": "25"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 25000000
+   }
+  },
+  {
+   "id": "retry-after-ms-0",
+   "status": 503,
+   "headers": {
+    "retry-after-ms": "0"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "retry-after-ms-0.5",
+   "status": 503,
+   "headers": {
+    "retry-after-ms": "0.5"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 500000
+   }
+  },
+  {
+   "id": "retry-after-ms-120000",
+   "status": 503,
+   "headers": {
+    "retry-after-ms": "120000"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 120000000000
+   }
+  },
+  {
+   "id": "retry-after-ms-1.5",
+   "status": 503,
+   "headers": {
+    "retry-after-ms": "1.5"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 1500000
+   }
+  },
+  {
+   "id": "retry-after-ms-120001",
+   "status": 503,
+   "headers": {
+    "retry-after-ms": "120001"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "retry-after-ms-unparseable-then-seconds",
+   "status": 503,
+   "headers": {
+    "retry-after-ms": "abc",
+    "retry-after": "3"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 3000000000
+   }
+  },
+  {
+   "id": "retry-after-ms-date-is-not-allowed",
+   "status": 503,
+   "headers": {
+    "retry-after-ms": "Mon, 02 Jan 2006 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "retry-after-ms-wins-over-seconds",
+   "status": 429,
+   "headers": {
+    "retry-after": "121",
+    "retry-after-ms": "0"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   },
+   "note": "upstream fixture inference-retry.json"
+  },
+  {
+   "id": "retry-after-ms-too-long-stops",
+   "status": 429,
+   "headers": {
+    "retry-after-ms": "130000",
+    "retry-after": "1"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "retry-after-ms-exponent-then-seconds",
+   "status": 503,
+   "headers": {
+    "retry-after-ms": "1e3",
+    "retry-after": "3"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 3000000000
+   },
+   "go_differs": {
+    "decision": "after",
+    "delay_ns": 1000000000
+   },
+   "note": "Go reads 1e3 ms"
+  },
+  {
+   "id": "retry-after-ms-empty-then-seconds",
+   "status": 503,
+   "headers": {
+    "retry-after-ms": "",
+    "retry-after": "2"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 2000000000
+   }
+  },
+  {
+   "id": "retry-after-ms-negative-then-seconds",
+   "status": 503,
+   "headers": {
+    "retry-after-ms": "-5",
+    "retry-after": "2"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 2000000000
+   }
+  },
+  {
+   "id": "date-past Mon, 02 Jan 2006 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Sun, 06 Nov 1994 08:49:37 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Sun, 06 Nov 1994 08:49:37 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Thu, 01 Jan 1970 00:00:00 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Thu, 01 Jan 1970 00:00:00 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Sat, 01 Jan 0000 00:00:00 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Sat, 01 Jan 0000 00:00:00 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Monday, 02-Jan-06 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Monday, 02-Jan-06 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Monday, 02-Jan-06 15:04:05 EST",
+   "status": 429,
+   "headers": {
+    "retry-after": "Monday, 02-Jan-06 15:04:05 EST"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Monday, 02-Jan-06 15:04:05 UTC",
+   "status": 429,
+   "headers": {
+    "retry-after": "Monday, 02-Jan-06 15:04:05 UTC"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Monday, 02-Jan-06 15:04:05 GMT+5",
+   "status": 429,
+   "headers": {
+    "retry-after": "Monday, 02-Jan-06 15:04:05 GMT+5"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Monday, 02-Jan-06 15:04:05 +05",
+   "status": 429,
+   "headers": {
+    "retry-after": "Monday, 02-Jan-06 15:04:05 +05"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Friday, 31-Dec-69 23:59:59 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Friday, 31-Dec-69 23:59:59 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Mon Jan  2 15:04:05 2006",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon Jan  2 15:04:05 2006"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Mon Jan 2 15:04:05 2006",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon Jan 2 15:04:05 2006"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Mon Jan 02 15:04:05 2006",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon Jan 02 15:04:05 2006"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past mon, 02 jan 2006 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "mon, 02 jan 2006 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past MON, 02 JAN 2006 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "MON, 02 JAN 2006 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Tue, 02 Jan 2006 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Tue, 02 Jan 2006 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Mon, 29 Feb 2004 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 29 Feb 2004 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Mon, 29 Feb 2000 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 29 Feb 2000 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Mon, 02 Jan 2006 15:04:05.123 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 15:04:05.123 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Mon, 02 Jan 2006 15:04:05,5 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 15:04:05,5 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Mon,  02 Jan 2006 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon,  02 Jan 2006 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Mon, 02   Jan 2006 15:04:05   GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02   Jan 2006 15:04:05   GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Mon, 02 Jan 2006 5:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 5:04:05 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Sunday, 06-Nov-94 08:49:37 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Sunday, 06-Nov-94 08:49:37 GMT"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-past Sun Nov  6 08:49:37 1994",
+   "status": 429,
+   "headers": {
+    "retry-after": "Sun Nov  6 08:49:37 1994"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 0
+   }
+  },
+  {
+   "id": "date-future Fri, 31 Dec 9999 23:59:59 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Fri, 31 Dec 9999 23:59:59 GMT"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "date-future Friday, 31-Dec-68 23:59:59 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Friday, 31-Dec-68 23:59:59 GMT"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "date-future Fri Dec 31 23:59:59 9999",
+   "status": 429,
+   "headers": {
+    "retry-after": "Fri Dec 31 23:59:59 9999"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "date-future Wed, 01 Jan 3000 00:00:00 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Wed, 01 Jan 3000 00:00:00 GMT"
+   },
+   "expect": {
+    "decision": "no"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 02 Jan 2006 15:04:05 gmt",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 15:04:05 gmt"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 30 Feb 2006 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 30 Feb 2006 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 29 Feb 1900 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 29 Feb 1900 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 31 Apr 2006 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 31 Apr 2006 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 02 Jan 2006 24:00:00 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 24:00:00 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 02 Jan 2006 15:60:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 15:60:05 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 02 Jan 2006 15:04:60 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 15:04:60 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 2 Jan 2006 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 2 Jan 2006 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 02 Jan 2006 15:04:05 GMT trailing",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 15:04:05 GMT trailing"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 02 Jan 06 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 06 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 00 Jan 2006 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 00 Jan 2006 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Xyz, 02 Jan 2006 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Xyz, 02 Jan 2006 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 02 Foo 2006 15:04:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Foo 2006 15:04:05 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 02 Jan 2006 15:4:05 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 15:4:05 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 02 Jan 2006 15:04:5 GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 15:04:5 GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 02 Jan 2006 15:04:05",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 15:04:05"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid 2006-01-02T15:04:05Z",
+   "status": 429,
+   "headers": {
+    "retry-after": "2006-01-02T15:04:05Z"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Monday, 02-Jan-06 15:04:05 Gmt",
+   "status": 429,
+   "headers": {
+    "retry-after": "Monday, 02-Jan-06 15:04:05 Gmt"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Monday, 02-Jan-06 15:04:05 GMT+24",
+   "status": 429,
+   "headers": {
+    "retry-after": "Monday, 02-Jan-06 15:04:05 GMT+24"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon Jan  2 15:04:05 06",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon Jan  2 15:04:05 06"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 02 Jan 2006 15:04:05 GMT ",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 15:04:05 GMT "
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-invalid Mon, 02 Jan 2006 15:04:05.GMT",
+   "status": 429,
+   "headers": {
+    "retry-after": "Mon, 02 Jan 2006 15:04:05.GMT"
+   },
+   "expect": {
+    "decision": "backoff"
+   }
+  },
+  {
+   "id": "date-future-but-ms-wins",
+   "status": 429,
+   "headers": {
+    "retry-after": "Fri, 31 Dec 9999 23:59:59 GMT",
+    "retry-after-ms": "5"
+   },
+   "expect": {
+    "decision": "after",
+    "delay_ns": 5000000
+   }
+  }
+ ]
+}

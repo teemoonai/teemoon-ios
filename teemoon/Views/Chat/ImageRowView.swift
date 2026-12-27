@@ -12,13 +12,15 @@ struct ImageRowView: View {
     var valueSuffix: String = ""
     /// Trust scope's lines for this image, e.g. the compose manager's running digest.
     var scopeLines: [TrustScopeLine] = []
+    /// What rests on a quote that doesn't stand is grey, with no tick.
+    var proof = CardProof()
 
     /// Tier, capsule and note are ImageRowPresentation's; "who can read your message" reads the same three.
     private var tier: Int? { ImageRowPresentation.tier(image) }
     private var capsuleLabel: String? { ImageRowPresentation.capsuleLabel(image) }
     private var capsuleGlyph: String {
         switch tier {
-        case 2:  return "cpu"
+        case 2, 5: return "cpu"
         case 3:  return "memorychip"
         case 4:  return "doc.text"
         default: return "eye"
@@ -41,18 +43,14 @@ struct ImageRowView: View {
                 // no bytes), never red (red = positive evidence of tamper, and
                 // a tag-pinned image gave none).
                 let unverified = image.kind == .unverified
-                let tagPinned = image.kind == .tagPinned
-                if unverified || tagPinned {
+                let cannotCheck = image.kind == .tagPinned || image.kind == .unreadFile
+                if unverified || cannotCheck {
                     CapsuleTag(text: image.kind.label, tone: unverified ? .danger : .warning, weight: .regular)
                 } else if image.kind != .local {
-                    Text(image.kind.label)
-                        .font(.caption2)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(Color(.tertiarySystemFill), in: Capsule())
-                        .foregroundStyle(.secondary)
+                    QuietTag(text: image.kind.label)
                 }
             }
-            // The exposure, a plain ink2 caption with its glyph (q14 "B", pm 2026-11-29): what the image can see is a
+            // The exposure, a plain ink2 caption with its glyph (q14 "B", 2026-11-29): what the image can see is a
             // fact, not a good sign, so not a green capsule.
             if let capsuleLabel {
                 HStack(spacing: 5) {
@@ -96,8 +94,12 @@ struct ImageRowView: View {
                 // drift), secondary = plain fact.
                 Text(note).font(.caption)
                     .foregroundStyle(image.kind == .unverified ? AnyShapeStyle(Color.red)
-                                     : image.kind == .tagPinned ? AnyShapeStyle(Color.orange)
+                                     : image.kind == .tagPinned || image.kind == .unreadFile ? AnyShapeStyle(Color.orange)
                                                                 : AnyShapeStyle(.secondary))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let keysNote = ImageRowPresentation.keysNote(image, rung: rung) {
+                Text(keysNote).font(.caption2).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if rung.showsValues, let digest = image.digest {
@@ -122,7 +124,7 @@ struct ImageRowView: View {
             //     no live notion of "latest", so an unrecorded hash may simply be
             //     a release newer than its records.
             if image.kind == .guestOS {
-                if let src = GuestOSProvenance.source(forOSImageHash: image.digestFull ?? ""),
+                if let src = GuestOSProvenance.source(forOSImageHash: image.digestFull ?? "", measured: image.osMeasured),
                    let url = URL(string: src.releaseURL) {
                     VStack(alignment: .leading, spacing: 3) {
                         if rung.showsLinks {
@@ -136,7 +138,7 @@ struct ImageRowView: View {
                             }
                             .foregroundStyle(.secondary)
                         }
-                        Text("recorded match, not a live check: this measured hash equals the image digest that release publishes — reproducible by anyone (download it, compare digest.txt), unlike the per-image provenance links which the app re-derives each session.")
+                        Text(GuestOSDraftCopy.recordedMatch)
                             .font(.caption2).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -144,7 +146,7 @@ struct ImageRowView: View {
                 } else {
                     HStack(alignment: .top, spacing: 5) {
                         Image(systemName: "exclamationmark.triangle.fill").font(.caption2)
-                        Text("teemoon hasn\u{2019}t matched this guest-OS build to a published near.ai release — it may be newer than this app\u{2019}s records, or a build outside the public releases. it can\u{2019}t confirm this is a known-good image.")
+                        Text(GuestOSDraftCopy.unmatchedCaution)
                             .font(.caption2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -166,9 +168,9 @@ struct ImageRowView: View {
                         .textCase(.uppercase)
                     ForEach(image.configLines) { line in
                         HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: line.state == .holds ? "checkmark.circle" : "exclamationmark.circle")
+                            Image(systemName: line.state != .holds ? "exclamationmark.circle" : proof.actionLog ? "checkmark.circle" : "minus.circle")
                                 .font(.caption)
-                                .foregroundStyle(line.state == .holds ? teeVerified : .orange)
+                                .foregroundStyle(line.state != .holds ? .orange : proof.actionLog ? teeVerified : .secondary)
                                 .glyphColumn(16, relativeTo: .caption)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(line.title).font(.caption).fontWeight(.medium)
@@ -197,7 +199,7 @@ struct ImageRowView: View {
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(teeVerified.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                .background((proof.actionLog ? teeVerified : Color.secondary).opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
                 .padding(.top, 2)
             }
             // Caveated upstream-project pointer (third-party sidecar). A MUTED

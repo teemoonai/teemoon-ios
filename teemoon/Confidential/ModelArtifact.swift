@@ -15,7 +15,7 @@
 //  understates the quantization — honest disclosure the user would otherwise
 //  have to read the compose to discover.
 //
-//  Pure and testable: `parse(fromComposeYAML:)` takes text, returns a value.
+//  Pure and testable: `parse(fromComposeYAML:servingModel:)` takes text, returns a value.
 //
 
 import Foundation
@@ -76,56 +76,13 @@ struct ModelArtifact: Equatable, Sendable {
 
     // MARK: Parsing
 
-    /// Extracts the model artifact from a compose YAML by reading the inference
-    /// server's launch flags — `--model-path`, `--revision`,
-    /// `--served-model-name` — wherever they appear (inline command string or
-    /// YAML list form, with or without `=`). Returns nil if no `--model-path`
-    /// is present (nothing to pin to).
-    static func parse(fromComposeYAML yaml: String) -> ModelArtifact? {
-        let tokens = flatten(yaml)
-        guard let declared = value(of: "--model-path", in: tokens) else { return nil }
-        let (modelPath, snapshot) = canonicalRepo(declared)
-        return ModelArtifact(
-            modelPath: modelPath,
-            revision: value(of: "--revision", in: tokens) ?? snapshot,
-            servedName: value(of: "--served-model-name", in: tokens),
-            quant: quantTag(in: modelPath))
-    }
-
-    /// Every model server declared in the compose — one `ModelArtifact` per
-    /// `--model-path`. near.ai runs several models through one reused node via
-    /// COMBINED composes (e.g. `dsv4-qwen36-gemma4.yaml` runs DeepSeek + Qwen +
-    /// Gemma), so a `parse` that took the first `--model-path` mis-identified the
-    /// model. Each `--model-path` is paired with the `--served-model-name` /
-    /// `--revision` that follow it, up to the next `--model-path`.
+    /// Every model server declared in the compose, each from its own service's command: `--model-path`, `--revision` and
+    /// `--served-model-name`, or `vllm serve <repo>`. near.ai runs several models through one reused node via COMBINED composes
+    /// (e.g. `dsv4-qwen36-gemma4.yaml`). Never pair a flag with another service's: a download job's `--revision` named the weights.
     static func parseAll(fromComposeYAML yaml: String) -> [ModelArtifact] {
-        let tokens = flatten(yaml)
-        // A model server declares its weights in one of two forms:
-        //   • `--model-path <repo>`            (sglang / older vLLM), or
-        //   • `vllm serve <repo>` (positional)  (newer vLLM — e.g. gemma-4).
-        // Collect each declaration's (token index, repo path); a compose that
-        // mixes forms (combined multi-model nodes do) yields one per server.
-        var decls: [(start: Int, path: String)] = []
-        for i in tokens.indices {
-            let t = tokens[i]
-            if t == "--model-path", i + 1 < tokens.count {
-                decls.append((i, tokens[i + 1]))
-            } else if t.hasPrefix("--model-path=") {
-                decls.append((i, String(t.dropFirst("--model-path=".count))))
-            } else if t == "serve", i > 0, tokens[i - 1] == "vllm",
-                      i + 1 < tokens.count, !tokens[i + 1].hasPrefix("-") {
-                decls.append((i, tokens[i + 1]))
-            }
-        }
-        return decls.enumerated().map { k, decl in
-            let end = k + 1 < decls.count ? decls[k + 1].start : tokens.count
-            let slice = Array(tokens[decl.start..<end])
-            let (modelPath, snapshot) = canonicalRepo(decl.path)
-            return ModelArtifact(
-                modelPath: modelPath,
-                revision: value(of: "--revision", in: slice) ?? snapshot,
-                servedName: value(of: "--served-model-name", in: slice),
-                quant: quantTag(in: modelPath))
+        (ComposeText.file(yaml)?.services ?? []).flatMap(\.launches).map { launch in
+            let (modelPath, snapshot) = canonicalRepo(launch.path)
+            return ModelArtifact(modelPath: modelPath, revision: launch.revision ?? snapshot, servedName: launch.servedName, quant: quantTag(in: modelPath))
         }
     }
 
@@ -133,8 +90,8 @@ struct ModelArtifact: Equatable, Sendable {
     /// the server whose `--served-model-name` is `requested` — exact first, then
     /// same-vendor to tolerate alias spellings (`z-ai` vs `zai-org`). Falls back
     /// to the first server when nothing matches or `requested` is nil, so it is
-    /// never worse than `parse`.
-    static func parse(fromComposeYAML yaml: String, servingModel requested: String?) -> ModelArtifact? {
+    /// never worse than the first.
+    static func parse(fromComposeYAML yaml: String, servingModel requested: String? = nil) -> ModelArtifact? {
         let all = parseAll(fromComposeYAML: yaml)
         guard !all.isEmpty else { return nil }
         guard let requested else { return all.first }
@@ -147,10 +104,6 @@ struct ModelArtifact: Equatable, Sendable {
         return all.first
     }
 
-    /// Flattens compose YAML into an ordered token stream: strips the leading
-    /// list marker (`- `) from each line, then splits on whitespace and trims
-    /// surrounding quotes/commas. Handles both the list form (flag and value on
-    /// separate items) and an inline command string.
     /// A model server may be pointed at a local Hugging Face cache instead of
     /// a repo id: `…/hub/models--zai-org--GLM-5.3-Flash/snapshots/84c6a6aa…`.
     /// The repo is the `models--<org>--<name>` component and the snapshot is
@@ -167,30 +120,6 @@ struct ModelArtifact: Equatable, Sendable {
         return (repo, snapshot)
     }
 
-    private static func flatten(_ yaml: String) -> [String] {
-        var tokens: [String] = []
-        for rawLine in yaml.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {
-            var line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("- ") { line = String(line.dropFirst(2)) }
-            else if line == "-" { continue }
-            for part in line.split(separator: " ") {
-                let t = String(part).trimmingCharacters(in: CharacterSet(charactersIn: "\"',[]"))
-                if !t.isEmpty { tokens.append(t) }
-            }
-        }
-        return tokens
-    }
-
-    /// The value following `flag` in the token stream, supporting both
-    /// `--flag value` (separate tokens) and `--flag=value`.
-    private static func value(of flag: String, in tokens: [String]) -> String? {
-        for (i, t) in tokens.enumerated() {
-            if t == flag, i + 1 < tokens.count { return tokens[i + 1] }
-            if t.hasPrefix("\(flag)=") { return String(t.dropFirst(flag.count + 1)) }
-        }
-        return nil
-    }
-
     /// The recognized quantization tag inside a repo/alias string, matched on
     /// non-alphanumeric boundaries so "FP8" won't match inside "FP16".
     static func quantTag(in s: String) -> String? {
@@ -200,5 +129,24 @@ struct ModelArtifact: Equatable, Sendable {
                 .map(String.init))
         // Prefer a deterministic order so multi-tag strings resolve stably.
         return quantTokens.sorted().first { parts.contains($0) }
+    }
+}
+
+extension ComposeFile.Service {
+    /// The model servers its command starts: more than one only in a command that starts several.
+    fileprivate var launches: [(path: String, revision: String?, servedName: String?)] {
+        let flags = flags
+        // A model server declares its weights in one of two forms: `--model-path <repo>` (sglang, older vLLM), or `vllm serve <repo>`.
+        var found: [(at: Int, path: String)] = []
+        for (i, flag) in flags.enumerated() {
+            let next = i + 1 < flags.count ? flags[i + 1] : nil
+            if flag == "--model-path", let next { found.append((i, next)) }
+            else if flag.hasPrefix("--model-path=") { found.append((i, String(flag.dropFirst("--model-path=".count)))) }
+            else if flag == "serve", i > 0, flags[i - 1] == "vllm", let next, !next.hasPrefix("-") { found.append((i, next)) }
+        }
+        return found.enumerated().map { n, one in
+            let own = flags[one.at..<(n + 1 < found.count ? found[n + 1].at : flags.count)]
+            return (one.path, Self.value(of: "--revision", in: own), Self.value(of: "--served-model-name", in: own))
+        }
     }
 }

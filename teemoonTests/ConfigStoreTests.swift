@@ -284,6 +284,42 @@ struct ConfigStoreTests {
         #expect(snapshot.equipped[0].id == first.id)
     }
 
+    /// protects: a key saved before its model was picked, the app closed and opened: that provider is still the chosen one
+    /// (2026-12-27: the send said "pick where models run"). A file with a model chosen is written as before.
+    @Test("a chosen setup without a model is still chosen after a restart")
+    @MainActor func aChosenSetupWithNoModelSurvivesARestart() throws {
+        let directory = tempDirectory()
+        func open() -> ProviderStore { ProviderStore(config: ConfigStore(directory: directory, legacy: Legacy())) }
+        func file() throws -> String {
+            String(decoding: try Data(contentsOf: directory.appendingPathComponent(ConfigStore.fileName)), as: UTF8.self)
+        }
+        let store = open()
+        store.addProvider(.grok)
+        var bare = Provider.fireworks
+        bare.id = UUID()
+        bare.model = ""
+        store.addProvider(bare)
+        store.currentProviderID = bare.id.uuidString
+
+        let again = open()
+        #expect(again.activeProvider?.id == bare.id && again.activeProvider?.model == "")
+        #expect(again.providers.map(\.id) == [Provider.grok.id, bare.id])
+        // An older version reads the same file, with nothing chosen.
+        struct Old: Decodable { let version: Int; let servers: [Server]; let equipped: [EquippedModel]; let currentEquippedID: UUID? }
+        let old = try JSONDecoder().decode(Old.self, from: Data(try file().utf8))
+        #expect(old.version == 2 && old.servers.count == 2 && old.currentEquippedID == nil)
+
+        // Its model picked, the row stands for it again and the file has nothing new in it.
+        again.updateProvider(bare.equipping("m"))
+        #expect(!(try file().contains("currentServerID")))
+        #expect(open().activeProvider?.model == "m")
+        // Deleted: nothing points at it.
+        again.updateProvider(bare)
+        again.currentProviderID = bare.id.uuidString
+        again.removeProvider(try #require(again.providers.first { $0.id == bare.id }))
+        #expect(open().activeProvider?.id == Provider.grok.id)
+    }
+
     @Test("the live pair cannot disagree with itself")
     func theCurrentServerRunsTheCurrentModel() {
         var server = Server(id: UUID(), name: "box", endpoint: "https://box.ts.net/v1",

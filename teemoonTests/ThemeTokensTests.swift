@@ -2,7 +2,7 @@
 //  ThemeTokensTests.swift
 //  teemoonTests
 //
-//  The 1.2.0 default theme (the maintainer's picks in pm 2026-11-29): android PaletteContrastTest and TintFillContrastTest at
+//  The 1.2.0 default theme (the maintainer's picks in 2026-11-29): android PaletteContrastTest and TintFillContrastTest at
 //  d8088fe4, the same pairs and floors — text 4.5:1, glyphs and controls 3:1 — and the values each pick named.
 //
 
@@ -24,7 +24,7 @@ struct ThemeTokensTests {
     // MARK: - the picks' values
 
     /// The warm light pair (android 1a3328d0): ground #F5F4F2, ink #17140F; the bubble a flat #ECEAE6.
-    /// pm 2026-11-30 (android's ThemeColors): dark's stop disc is the theme's own `fill`, tinted per theme, never one grey.
+    /// 2026-11-30 (android's ThemeColors): dark's stop disc is the theme's own `fill`, tinted per theme, never one grey.
     @Test(arguments: Themes.all.map(\.id.rawValue))
     func darkStopFillIsTheThemesFill(_ id: String) throws {
         let t = try #require(Themes.all.first { $0.id.rawValue == id })
@@ -122,7 +122,7 @@ struct ThemeTokensTests {
         }
     }
 
-    /// The ready send is the user's tint fill under its ink in light as in dark (pm 2026-11-29 pick 3, android a304ec7e;
+    /// The ready send is the user's tint fill under its ink in light as in dark (2026-11-29 pick 3, android a304ec7e;
     /// b6b91d59 split orange only); dark's idle disc is that fill at 30 % under the same ink (android a72975c9).
     @Test func theSendFollowsTheThemeInBothModes() {
         var wrong: [String] = []
@@ -138,14 +138,14 @@ struct ThemeTokensTests {
         #expect(wrong.isEmpty, "\(wrong)")
     }
 
-    /// The verified green is one value, the token's ok: #147A3A light, #5CC78C dark (pm 2026-11-29 pick 8, android
+    /// The verified green is one value, the token's ok: #147A3A light, #5CC78C dark (2026-11-29 pick 8, android
     /// 13282cae; light was #388F61, 4.02:1 on the ground).
     @Test func theVerifiedGreenIsTheOkToken() {
         #expect(Self.rgb(teeVerified, .light) == l.ok, "light \(String(Self.rgb(teeVerified, .light).hex, radix: 16))")
         #expect(Self.rgb(teeVerified, .dark) == d.ok)
     }
 
-    /// Non-trust warnings have their own role (pm 2026-11-29 pick 5, android 1b9fbd72), at AA as text in light.
+    /// Non-trust warnings have their own role (2026-11-29 pick 5, android 1b9fbd72), at AA as text in light.
     @Test func theWarningRoleResolvesToTheTokens() {
         #expect(Self.rgb(WarningTone.color, .light) == l.warning && Self.rgb(WarningTone.color, .dark) == d.warning)
         #expect(c(l.warning, l.surface) >= 4.5 && c(l.warning, l.ground) >= 4.5)

@@ -71,6 +71,10 @@ struct TurnOutput: Sendable {
     /// How the stream ended (reply-machine.json G4); nil when the transport can't tell.
     var finish: TurnEnd? = nil
 
+    /// The Messages wire's response content (thinking with signatures, tool_use), as JSON. The engine puts it on the
+    /// assistant message so the next request of the turn echoes it unchanged. nil on every other transport.
+    var assistantBlocks: Data? = nil
+
     /// Transport-specific reporting and verification for this turn.
     var report: TurnReport = .init()
 }
@@ -196,6 +200,10 @@ struct TurnReport: Sendable {
     /// OpenAI-compatible endpoints — absence means "not applicable", which is
     /// distinct from a verification that ran and failed.
     var verify: (@Sendable () async -> ResponseVerification?)?
+
+    /// How many of the earlier (non-system) messages it was handed the transport actually sent, the newest ones; nil:
+    /// unknown, read as none (held-send bookkeeping keeps nothing on it). The on-device transport sets it.
+    var historyKept: Int? = nil
 }
 
 /// Produces one model turn from a conversation.

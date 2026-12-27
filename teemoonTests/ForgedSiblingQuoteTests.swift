@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import Synchronization
 import Testing
 import TDXQuoteVerifier
 @testable import teemoon
@@ -49,27 +50,15 @@ struct ForgedSiblingQuoteTests {
         #expect(ModelCandidates.check(f.entry, sealedKey: f.sealedKey, nonceHex: f.nonce) == .mismatch(.quoteInvalid))
     }
 
-    /// Records every quote DCAP was asked about; Intel unreachable, so each reads "couldn't check".
-    final class RecordingCollateral: CollateralProvider, @unchecked Sendable {
-        private let lock = NSLock()
-        private var seen: [Data] = []
-        var quotes: [Data] { lock.withLock { seen } }
-        func collateralJSON(forQuote rawQuote: Data) async throws -> Data {
-            lock.withLock { seen.append(rawQuote) }
-            throw URLError(.timedOut)
-        }
-    }
-
     /// Each listed enclave's quote goes through the model leg's DCAP path, not only the local parse.
     @Test func everyListedQuoteGoesThroughDCAP() async throws {
         let c = try LiveCandidates.load()
         var record = AttestationRecord.preview
         record.modelCandidates = ModelCandidates.enclaves(body: c.body, nonce: c.nonce, sealedKey: c.key)
-        let collateral = RecordingCollateral()
-        let result = await DCAPService(collateral: collateral).verify(record: record)
+        let asked = Mutex<[String]>([])
+        let result = await DCAPService(check: { quote in asked.withLock { $0.append(quote.lowercased()) }; return .unchecked("intel is out of reach") }).verify(record: record)
         for listed in c.list {
-            let quote = try Data(hexString: listed["intel_quote"] as! String)
-            #expect(collateral.quotes.contains(quote), "a listed quote never reached DCAP")
+            #expect(asked.withLock { $0 }.contains((listed["intel_quote"] as! String).lowercased()), "a listed quote never reached DCAP")
         }
         #expect(result.hasUnchecked)
     }

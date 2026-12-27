@@ -4,7 +4,7 @@
 //
 //  A long press on the chat title right after the jump character's glide must open the title's menu (rename), never
 //  the trust sheet. Seeded long thread, mochi light, `--uitesting`, simulator only.
-//  Written for the smoke tour's one-off (11dbf588, test11_mochi_light: the press, 4 s after the jump tap, opened the trust
+//  Written for the smoke tour's one-off (an earlier commit, test11_mochi_light: the press, 4 s after the jump tap, opened the trust
 //  sheet). 2026-12-05 on teemoon-ci27: 0 of 34 presses failed (13 at the earliest XCUITest allows, about 1.1 s after the
 //  tap; 13 with the end held 1 s; 8 at 3 s). The ride is about 0.43 s (JumpPlan.duration + JumpBuildAhead), so the
 //  earliest press already falls after it.
@@ -34,7 +34,7 @@ final class TitleLongPressUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting", "-appTheme", "mochi", "-appColorScheme", "light"]
         app.launchEnvironment["UITEST_SEED_LONG_THREAD"] = String(Self.turns)
-        app.launch()
+        ProductE2E.start(app)
 
         let chats = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chats.waitForExistence(timeout: 20), "chats-list button never appeared")

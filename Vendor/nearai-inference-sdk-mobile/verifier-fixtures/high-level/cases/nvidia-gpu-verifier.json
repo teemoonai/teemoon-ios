@@ -1,0 +1,3814 @@
+{
+ "name": "nvidia-gpu-verifier",
+ "op": "nvidia_gpu_verifier",
+ "about": "Upstream go/gpu.go CreateDefaultNVIDIAGPUVerifier against a scripted NRAS and key service: replies in order per method and URL (a body is a fixture file; the files under verifier-fixtures/derived/nvidia-nras are written by workbench/tools/make-nvidia-fixtures.py with the claims of upstream's test and its variants, under public test keys). One verifier per case, with a key cache of its own, as upstream's has with a custom HTTP client; each step is one verification at the Unix time `now` of the payload `payload` (default: {\"nonce\":\"5a…5a\",\"evidence\":\"a\"}). A step's result is ok, or the error's code and retryable flag (details are the bindings' own and not compared), and the requests that left during the step, sorted, because the two leave at the same time. `count_requests: false` leaves the requests out where one request's failure cancels the other and whether that one had left is a race in upstream too.",
+ "cases": [
+  {
+   "id": "signed-verdict-and-nonce",
+   "note": "upstream's `ok`: an ES384 verdict for this nonce, signed by the key the key service publishes under its kid.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "nvidias-real-verdict",
+   "note": "NVIDIA's own service's token of 2026-12-24 under its own key, in the forms NVIDIA uses (verifier-fixtures/recorded/nvidia-nras).",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/recorded/nvidia-nras/verdict.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/recorded/nvidia-nras/jwks.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1798112031,
+     "payload": "{\"nonce\": \"1379ac9253311358bad8b613fb92051d78b6f015ff949ccf47267c470823dc70\", \"arch\": \"HOPPER\"}"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "nvidias-own-urls",
+   "note": "No URL configured: NVIDIA's attestation and key endpoints.",
+   "http": {
+    "POST https://nras.attestation.nvidia.com/v3/attest/gpu": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.attestation.nvidia.com/.well-known/jwks.json": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.attestation.nvidia.com/.well-known/jwks.json",
+       "POST https://nras.attestation.nvidia.com/v3/attest/gpu"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "keys-are-remembered-for-thirty-seconds",
+   "note": "upstream's `expiry`, in steps: the second call, 29 s on, asks for no keys; the third, 31 s on, finds them too old and asks again. Each call posts its evidence: a verdict is never kept.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.expired.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    },
+    {
+     "now": 1797724829
+    },
+    {
+     "now": 1797724831
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     },
+     {
+      "ok": true,
+      "requests": [
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     },
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "wrong-nonce",
+   "note": "upstream's `wrong nonce`: the verdict is for another nonce.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.wrong-nonce.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "nonce-in-upper-case",
+   "note": "The nonces are compared as bytes, not as text.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.nonce-in-upper-case.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "another-payload-nonce",
+   "note": "upstream's second call in `ok`: the payload's nonce is not the verdict's.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800,
+     "payload": "{\"nonce\": \"2222222222222222222222222222222222222222222222222222222222222222\"}"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "rejected",
+   "note": "upstream's `rejected`: NVIDIA's overall result is false.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.rejected.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.attestation_rejected",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "no-result",
+   "note": "No overall result at all is a rejection too.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.no-result.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.attestation_rejected",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "result-as-text",
+   "note": "The overall result must be the boolean true.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.result-as-text.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.attestation_rejected",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "expired",
+   "note": "upstream's `expired`.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.expired.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "expires-this-second",
+   "note": "At exp exactly the verdict is no longer valid; one second earlier it is.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724859
+    },
+    {
+     "now": 1797724860
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     },
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "not-valid-yet",
+   "note": "nbf is 30 s in the future: a verdict out of order in time.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.not-valid-yet.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "issued-in-the-future",
+   "note": "iat is 30 s in the future.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.issued-in-the-future.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "before-it-was-issued",
+   "note": "One second before iat and nbf, then at them. Upstream, with no leeway, refuses the first; the bindings always allow the two start times five seconds (design A2, the review of 2026-12-23), never exp. The bindings' second step therefore finds the keys remembered and asks only for the verdict.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724798
+    },
+    {
+     "now": 1797724799
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     },
+     {
+      "ok": true,
+      "requests": [
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   },
+   "go_differs": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     },
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "wrong-issuer",
+   "note": "upstream's `wrong issuer`.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.wrong-issuer.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "no-issuer",
+   "note": "The issuer is required.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.no-issuer.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "no-nbf",
+   "note": "upstream's `missing nbf`: the three times are all required.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.no-nbf.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "no-iat",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.no-iat.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "no-exp",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.no-exp.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "exp-with-a-fraction",
+   "note": "The times must be whole numbers.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.exp-with-a-fraction.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "exp-as-text",
+   "note": "The times must be numbers.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.exp-as-text.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "wrong-signature",
+   "note": "upstream's `wrong signature`: signed by a key the service does not publish under this kid.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.wrong-signature.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "tampered-claims",
+   "note": "A rejected verdict whose claims were changed to accepted after signing.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.tampered-claims.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "short-signature",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.short-signature.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "hs384-keyed-with-the-public-key",
+   "note": "A MAC under the public key, in place of a signature.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.hs384-keyed-with-the-public-key.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "alg-none",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.alg-none.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "alg-unknown",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.alg-unknown.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "four-segments",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.four-segments.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "padded-segments",
+   "note": "Padding is not part of a token.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.padded-segments.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "stray-character-in-the-header",
+   "note": "A character that is not base64url's, in a header signed with it: a JWT library may drop it.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.stray-character-in-the-header.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "stray-character-in-the-claims",
+   "note": "The same in the claims.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.stray-character-in-the-claims.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "stray-character-in-the-signature",
+   "note": "The same in the signature.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.stray-character-in-the-signature.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "bytes-after-the-claims",
+   "note": "Signed claims with bytes after the end of the object.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.bytes-after-the-claims.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "claims-that-are-a-list",
+   "note": "Signed claims that are no object.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.claims-that-are-a-list.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "claims-that-are-null",
+   "note": "Signed claims that are null: no claims, so exp is missing.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.claims-that-are-null.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "claims-named-twice",
+   "note": "Another issuer and an old exp first, the right ones after them: the last of two with one name counts, as in Go.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.claims-named-twice.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "kid-named-twice",
+   "note": "The header names its kid twice, the right one last. Upstream takes the last; a JWT library takes the first or refuses. Refused here in both languages (design D68).",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.kid-named-twice.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   },
+   "go_differs": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "typ-that-is-not-text",
+   "note": "Upstream does not read typ; Kotlin's library refuses a number there. Refused here in both languages (design D68).",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.typ-that-is-not-text.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   },
+   "go_differs": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "header-with-b64",
+   "note": "Upstream does not read b64 (RFC 7797), which says how the claims are signed. Refused here in both languages (design D68).",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.header-with-b64.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   },
+   "go_differs": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "header-with-crit",
+   "note": "Upstream does not read crit (RFC 7515), which names members a reader must understand. Refused here in both languages (design D68).",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.header-with-crit.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   },
+   "go_differs": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "header-with-a-key",
+   "note": "A key inside the header. Upstream does not read it. Refused here in both languages (design D68).",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.header-with-a-key.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   },
+   "go_differs": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "no-kid",
+   "note": "Without a kid no key is looked up.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.no-kid.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "unknown-kid",
+   "note": "upstream's `unknown kid`: the key set is loaded once more, and still has no such key.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.unknown-kid.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "cold-rotation",
+   "note": "upstream's `cold rotation`: the first verdict names a kid the first key set lacks; the set is loaded once more and has it.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.rotated-kid.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.rotated.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "rotated",
+   "note": "upstream's `rotated`: the remembered key set lacks the second verdict's kid, is dropped and loaded again.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.rotated-kid.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.rotated.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    },
+    {
+     "now": 1797724805
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     },
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "still-missing",
+   "note": "upstream's `still missing`: the reload does not have the kid either.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.rotated-kid.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    },
+    {
+     "now": 1797724805
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     },
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "a-failed-verdict-does-not-remember-the-keys",
+   "note": "Keys are remembered only after a verdict verified with them: after a refused verdict the next call asks for them again.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.wrong-nonce.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    },
+    {
+     "now": 1797724805
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     },
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "two-keys",
+   "note": "The key with the verdict's kid is used, wherever it is in the set.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.signed-by-the-second-key.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.two-keys.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    },
+    {
+     "now": 1797724805
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     },
+     {
+      "ok": true,
+      "requests": [
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-without-alg",
+   "note": "A key with no alg and no use is usable.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.no-alg-no-use.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-for-signing",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.use-sig.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-for-encryption",
+   "note": "A key whose use is not sig is not a signing key.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.use-enc.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.use-enc.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-for-es256",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.alg-es256.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.alg-es256.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-on-another-curve",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.wrong-curve-name.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.wrong-curve-name.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "same-kid-twice",
+   "note": "Two usable keys under one kid: refused, whichever would verify.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.same-kid-twice.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "same-kid-twice-one-unreadable",
+   "note": "Two keys under the kid, one with a coordinate that is not base64url. Upstream refuses the token rather than take the other.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.same-kid-twice-one-unreadable.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "same-kid-twice-signer-last",
+   "note": "Two usable keys under the token's kid, the signer's second. Not one key, so no key: a reader that kept the first, or the last, would verify one of the two orders.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.same-kid-twice-signer-last.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-off-the-curve",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.off-curve.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-with-a-short-coordinate",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.short-coordinate.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "another-key-under-the-kid",
+   "note": "The published key under this kid is not the one that signed.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.other-key-under-the-kid.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "empty-key-set",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.empty.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.empty.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-names-in-upper-case",
+   "note": "Go matches a struct's JSON names without regard to case, and so do the bindings.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.upper-case-names.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "kid-that-is-not-text",
+   "note": "A key set whose kid is a number is not a key set.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.kid-as-number.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "count_requests": false,
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.nras_response_invalid",
+      "ok": false,
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-set-that-is-not-json",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.not-json.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "count_requests": false,
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.nras_response_invalid",
+      "ok": false,
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "empty-kid-and-a-key-without-one",
+   "note": "A key without a kid reads as a key whose kid is empty. A token whose kid is empty must not select it: an empty kid is no kid.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.empty-kid.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.no-kid.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "kid-that-is-a-number-in-the-token",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.kid-as-number.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-without-a-kid",
+   "note": "The set has no key with the token's kid, so it is loaded once more, and still has none.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.no-kid.json"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.no-kid.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-of-another-type",
+   "note": "The key has the kid and a P-384 point, and says it is an RSA key: not usable.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.kty-rsa.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-without-a-type",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.kty-missing.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "exp-past-2-to-the-53",
+   "note": "A whole number of seconds past 2^53. Upstream's library converts it and finds the token valid; the bindings refuse a time that a 64-bit float no longer counts one by one (design D36).",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.exp-past-2-to-the-53.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   },
+   "go_differs": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "signature-with-the-other-s",
+   "note": "(r, n - s) is the same signature's other form. ES384 does not ask for the low one, and every implementation here accepts it.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.signature-with-the-other-s.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "signature-with-leading-zeros",
+   "note": "r and s each with a zero byte in front: the same numbers in 98 bytes. A signature is 96 bytes.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.signature-with-leading-zeros.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "signature-with-a-trailing-byte",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.signature-with-a-trailing-byte.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "signature-with-r-zero",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.signature-r-zero.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "signature-with-s-zero",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.signature-s-zero.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "signature-with-r-the-order",
+   "note": "r equal to the group's order is zero modulo it, and outside [1, n-1].",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.signature-r-is-the-order.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "signature-with-s-the-order",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.signature-s-is-the-order.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "signature-of-all-ones",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.signature-all-ones.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-with-a-leading-zero",
+   "note": "A key whose x begins with a zero byte, written in full: 48 bytes.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.signed-by-the-key-with-a-leading-zero.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.leading-zero.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-with-its-leading-zero-left-out",
+   "note": "The same point with x in 47 bytes. Upstream takes 48-byte coordinates only, though the number is the same.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.signed-by-the-key-with-a-leading-zero.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.leading-zero-left-out.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-with-a-zero-added",
+   "note": "x in 49 bytes, a zero in front.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.leading-zero-added.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.jwt_verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "key-service-error",
+   "note": "500 from the key service: retryable.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 500
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "count_requests": false,
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.nras_request_failed",
+      "ok": false,
+      "retryable": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "reply-that-is-not-an-array",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.not-an-array.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "count_requests": false,
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.nras_response_invalid",
+      "ok": false,
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "reply-with-an-empty-token",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.empty-token.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "count_requests": false,
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.nras_response_invalid",
+      "ok": false,
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "reply-with-another-label",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.other-label.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "count_requests": false,
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.nras_response_invalid",
+      "ok": false,
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "reply-that-is-not-json",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.not-json.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "count_requests": false,
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.nras_response_invalid",
+      "ok": false,
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "verdict-timeout",
+   "note": "upstream's `verdict timeout`: 408 from NRAS is retryable.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 408,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "count_requests": false,
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.nras_request_failed",
+      "ok": false,
+      "retryable": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "verdict-bad-request",
+   "note": "400 from NRAS is not retryable.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 400,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "count_requests": false,
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.nras_request_failed",
+      "ok": false,
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "verdict-redirect",
+   "note": "A redirect is an answer that is not 2xx, not a place to go.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 307,
+      "headers": {
+       "Location": "https://elsewhere.example/attest"
+      }
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "count_requests": false,
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.nras_request_failed",
+      "ok": false,
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "verdict-429-then-a-second-call",
+   "note": "429 from NRAS with Retry-After: 30. Upstream forgets it: its second call, a second later, posts again. The bindings hold the URL (design difference D20) and send nothing until the 30 s are over.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     },
+     {
+      "status": 429,
+      "headers": {
+       "Retry-After": "30"
+      }
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800
+    },
+    {
+     "now": 1797724801
+    },
+    {
+     "now": 1797724802
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     },
+     {
+      "code": "gpu.nras_request_failed",
+      "ok": false,
+      "requests": [
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": true
+     },
+     {
+      "ok": false,
+      "code": "gpu.nras_request_failed",
+      "retryable": true,
+      "requests": []
+     }
+    ]
+   },
+   "go_differs": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     },
+     {
+      "code": "gpu.nras_request_failed",
+      "ok": false,
+      "requests": [
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ],
+      "retryable": true
+     },
+     {
+      "ok": true,
+      "requests": [
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "payload-that-is-not-json",
+   "note": "Refused before any request, with upstream's code for it.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {},
+   "steps": [
+    {
+     "now": 1797724800,
+     "payload": "not json"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.nras_response_invalid",
+      "ok": false,
+      "requests": [],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "payload-without-a-nonce",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {},
+   "steps": [
+    {
+     "now": 1797724800,
+     "payload": "{}"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "input.invalid",
+      "ok": false,
+      "requests": [],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "payload-with-a-short-nonce",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {},
+   "steps": [
+    {
+     "now": 1797724800,
+     "payload": "{\"nonce\": \"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a\"}"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "input.invalid",
+      "ok": false,
+      "requests": [],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "payload-with-a-nonce-that-is-not-text",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {},
+   "steps": [
+    {
+     "now": 1797724800,
+     "payload": "{\"nonce\": 5}"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "gpu.nras_response_invalid",
+      "ok": false,
+      "requests": [],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "payload-with-a-0x-nonce",
+   "note": "upstream's hex reader accepts 0x.",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {
+    "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/verdict.ok.json"
+     }
+    ],
+    "GET https://nras.example/keys?route=keys": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/nvidia-nras/jwks.test.json"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1797724800,
+     "payload": "{\"Nonce\": \"0x5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A\"}"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "ok": true,
+      "requests": [
+       "GET https://nras.example/keys?route=keys",
+       "POST https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "nras-url-with-a-fragment",
+   "note": "upstream's validateVerifierURL: a query is allowed, a fragment is not.",
+   "nras_url": "https://nras.example/attest#section",
+   "jwks_url": "https://nras.example/keys?route=keys",
+   "http": {},
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "input.invalid",
+      "ok": false,
+      "requests": [],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "jwks-url-with-a-fragment",
+   "nras_url": "https://nras.example/proxy/nras/v3/attest/gpu?route=gpu%2Fv3",
+   "jwks_url": "https://nras.example/keys#section",
+   "http": {},
+   "steps": [
+    {
+     "now": 1797724800
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "input.invalid",
+      "ok": false,
+      "requests": [],
+      "retryable": false
+     }
+    ]
+   }
+  }
+ ]
+}

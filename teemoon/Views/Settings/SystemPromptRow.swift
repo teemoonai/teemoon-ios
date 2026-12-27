@@ -3,7 +3,7 @@
 //  teemoon
 //
 
-//  The system prompt as a Settings row and its own screen (UI audit #10). SystemPromptRowTests pins the value.
+//  The system prompt as a Settings row and its own screen (UI audit ). SystemPromptRowTests pins the value.
 //
 
 import SwiftUI

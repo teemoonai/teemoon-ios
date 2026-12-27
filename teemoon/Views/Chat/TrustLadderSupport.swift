@@ -6,6 +6,7 @@
 //  Types are internal so the ladder can render them from another file.
 //
 
+import NearAITrust
 import SwiftUI
 
 // MARK: - Evidence card + row
@@ -67,7 +68,7 @@ struct EvidenceCard<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(PlatformTone.secondaryGroupedBackground, in: RoundedRectangle(cornerRadius: 12))
+        .background(PaneCardFill(), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -76,25 +77,113 @@ struct EvidenceRow: View {
     let state: StepState?
     let detail: String
     var value: String? = nil
+    var errors: [NearFailureEntry] = []
+    var notices: [IntelNotice] = []
+    /// The check's own line, under `detail`.
+    var line: String? = nil
+    /// The section whose check this row waits for, or that failed first.
+    var jump: NearHome? = nil
+    var onJump: (String) -> Void = { _ in }
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            icon.glyphColumn(18, relativeTo: .body)
+            EvidenceMark(state: state).glyphColumn(18, relativeTo: .body)
             VStack(alignment: .leading, spacing: 4) {
                 Text(label).font(.callout).fontWeight(.medium)
                 proofText(detail).font(.footnote).fixedSize(horizontal: false, vertical: true)
                 if let value { ValuePill(value: value) }
+                if let line { Text(verbatim: NearFailureText.clean(line)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                if !errors.isEmpty { NearFailureRows(errors: errors, said: detail) }
+                if let link = jump.map(NearFailureCopy.link) {
+                    Button { onJump(link.target) } label: {
+                        HStack(spacing: 3) {
+                            Text(link.title)
+                            Image(systemName: "arrow.up")
+                        }
+                        .font(.caption2.weight(.medium))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                }
+                if !notices.isEmpty { IntelNoticeLinks(notices: notices) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    @ViewBuilder private var icon: some View {
+/// A check's mark: a row's, and the failed check's card.
+struct EvidenceMark: View {
+    let state: StepState?
+    @ViewBuilder var body: some View {
         switch state {
         case .some(.done):  Image(systemName: "checkmark.circle.fill").foregroundStyle(teeVerified)
         case .some(.stuck): Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
         case .some(.unchecked): Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.warningMark)
         case .some(.live), .some(.pending), .none: ProgressView().controlSize(.small)
         }
+    }
+}
+
+/// Each error's code in the value pill, whose copy button yields the whole error, over its details. `Text(verbatim:)` only: the words
+/// may be a server's.
+struct NearFailureRows: View {
+    let errors: [NearFailureEntry]
+    /// What stands above them, never said twice.
+    var said = ""
+    var body: some View {
+        ForEach(Array(errors.enumerated()), id: \.offset) { _, error in
+            VStack(alignment: .leading, spacing: 4) {
+                ValuePill(value: error.pill, fullValue: error.copied)
+                if !error.detail.isEmpty, error.detail != NearFailureText.clean(said) {
+                    Text(verbatim: error.detail).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.top, 2)
+        }
+    }
+}
+
+/// Intel's notices on a quote that passed: a link to Intel's own page, or plain text for an id that isn't shaped like Intel's.
+struct IntelNoticeLinks: View {
+    let notices: [IntelNotice]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(NearFailureCopy.notices).font(.footnote).foregroundStyle(.secondary)
+            FlowLayout(spacing: 14) {
+                ForEach(notices, id: \.id) { notice in
+                    if let url = notice.url.flatMap(URL.init(string:)) {
+                        Link(destination: url) {
+                            HStack(spacing: 3) {
+                                Text(verbatim: notice.id).underline()
+                                Image(systemName: "arrow.up.right")
+                            }
+                            .font(.caption2.weight(.medium))
+                        }
+                    } else {
+                        Text(verbatim: notice.id).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+}
+
+/// A section's error in place of its general text: the mark, the sentence, the check's own line, and each error.
+struct SectionErrorView: View {
+    let error: SectionError
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            EvidenceMark(state: error.state).glyphColumn(18, relativeTo: .body)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: NearFailureText.clean(error.sentence)).font(.caption).fixedSize(horizontal: false, vertical: true)
+                if let line = error.line {
+                    Text(verbatim: NearFailureText.clean(line)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                NearFailureRows(errors: error.entries, said: error.sentence)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -117,6 +206,9 @@ struct EnclaveGroup: Identifiable {
     /// isn't (the absence-of-badge-never-reads-as-safe invariant). Only the
     /// model-enclave group carries it.
     var plaintextCaption: String? = nil
+    /// False when a service that sees messages may be missing from the tags (`PlaintextExposure.isWhole`): the reviews of the tagged ones then don't
+    /// cover the enclave.
+    var seesAll = true
     /// The allowed_envs invariant from the OUTER measured compose: whether any
     /// operator-settable env is a logging/debug switch. nil = not derivable.
     var measurementCaption: String? = nil
@@ -137,6 +229,8 @@ struct EnclaveGroup: Identifiable {
     /// guest OS), each deep-linked to its evidence anchor. Model enclave only;
     /// empty = no machine-readable findings indexed (NOT "nothing found").
     var egressFindings: [NodeFinding] = []
+    /// The machine's manifest runs a script before Compose (`StartScript`): the plain row under the images it names. nil = it has none.
+    var startScript: String? = nil
 
     /// Header evidence for the recipe card — the exact inner compose the signed
     /// action log pinned, and whether it checked out on this device.
@@ -147,6 +241,8 @@ struct EnclaveGroup: Identifiable {
         let yamlLink: RunLink?
         /// On-device verdict of the inner-compose hash check (nil = still pending).
         let verification: ModelLayerVerification?
+        /// How a mismatch is worded (`ConfidentialSession.recipeWording`).
+        var wording = RecipeWording()
         /// The published review of this exact inner-compose version, keyed by
         /// the attested path + file_sha256 (`manifestAuditURL`). nil = no
         /// published assessment → nothing shown.
@@ -188,7 +284,7 @@ func isRecipeImage(digestFull: String?, tagRef: String? = nil,
         // (e.g. the otel collector) into the recipe card while its sibling (datadog)
         // stays out — a real trust-model misrepresentation observed live on Qwen-3.6.
         let bare = digestFull.hasPrefix("sha256:") ? String(digestFull.dropFirst("sha256:".count)) : digestFull
-        return ProvenanceService.imageRefs(inManifest: yaml).contains { $0.digest.caseInsensitiveCompare(bare) == .orderedSame }
+        return ProvenanceService.imageRefs(inManifest: yaml).contains { !$0.isScriptOnly && $0.digest.caseInsensitiveCompare(bare) == .orderedSame }
     }
     if let tagRef, !tagRef.isEmpty {
         return ProvenanceService.tagPinnedImageRefs(inManifest: yaml).contains(tagRef)
@@ -269,13 +365,15 @@ func splitNodeFindings(_ findings: [NodeFinding])
 /// image (has provenance) from one built in-enclave (`:local`) or a third-party
 /// sidecar (digest-pinned only) — each honestly shows only what it can prove.
 struct ImageEntry: Identifiable {
-    enum Kind { case registry, local, thirdParty, unverified, guestOS, tagPinned
+    enum Kind { case registry, local, thirdParty, unverified, unreadFile, guestOS, tagPinned
         var label: String {
             switch self {
             case .registry:   return "registry image"
             case .local:      return "built in-enclave"
             case .thirdParty: return "third-party · digest-pinned"
             case .unverified: return "unverified"
+            // ORANGE too: a launch file teemoon doesn't read, no evidence against any image.
+            case .unreadFile: return "couldn't check"
             case .guestOS:    return "guest OS"
             // ORANGE (cannot-check), never red (positive evidence of tamper):
             // a tag names a build but pins no bytes — structurally uncheckable
@@ -299,6 +397,8 @@ struct ImageEntry: Identifiable {
     var tag: String? = nil
     var note: String? = nil
     var links: [RunLink] = []
+    /// Its build proof was checked with Sigstore keys that are known to be behind (`SigstoreKeysDraftCopy`).
+    var usedOlderKeys = false
     /// Non-nil when this image sees the user's message decrypted (per the
     /// attested compose) — rendered as a soft role capsule. Working as
     /// intended, not a warning. (tier 1)
@@ -313,6 +413,9 @@ struct ImageEntry: Identifiable {
     /// miniaudit block; nil = no published assessment → nothing shown (never
     /// a fabricated URL).
     var auditURL: URL? = nil
+    /// Guest-OS rows: false when the hash is only what an AMD report says about itself (`osImageIsMeasured`), so the row
+    /// names no recorded release.
+    var osMeasured = true
     /// A CAVEATED upstream-project pointer for a third-party sidecar (otel /
     /// datadog / dcgm) — resolved live from `AuditIndex.projectPointer`. NOT a
     /// peer of the engine's verified source link: it carries the audit's honest

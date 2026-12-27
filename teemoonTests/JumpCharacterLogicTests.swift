@@ -2,9 +2,11 @@
 //  JumpCharacterLogicTests.swift
 //  teemoonTests
 //
-//  The jump character as data and pure motion (android JumpCharacterLogicTest at 87be0217): a mascot theme's character
-//  is its mascot; it idles at all times and beckons (motion only) while the jump is available (the maintainer 2026-12-02 via pm,
-//  "Original idle everywhere", "Keep the original face"); every tap reacts and jumps only while scrolled up; Reduce Motion holds a still cue; VoiceOver offers "jump to latest" only while scrolled up; no reaction
+//  The jump character as data and pure motion (android JumpCharacterLogicTest at a dev commit): a mascot theme's character
+//  is its mascot; it idles at all times and beckons (motion only) while the jump is available (the maintainer 2026-12-02 via review,
+//  "Original idle everywhere", "Keep the original face"); every tap reacts and jumps to the latest message (2026-12-20,
+//  matching Android), a hold opens the theme row; Reduce Motion holds a still cue; VoiceOver offers "jump to latest" only
+//  while scrolled up and at the end its activation opens and closes the row; no reaction
 //  goes below the edge it stands on; the switch saves as the appearance page does (the long press's row: ThemeRowPickerTests).
 //  The screen is JumpCharacterChatTests's.
 //
@@ -147,8 +149,8 @@ struct JumpCharacterLogicTests {
         }
     }
 
-    /// the maintainer 2026-12-02 via pm, "Original idle everywhere" (superseding 2026-12-01's "still at the bottom"): at the bottom
-    /// the first version's idle runs, the ±3 pt bob over 2.4 s (ThemeMascotView before 2f60da32), lifted to 0…−6 pt so the
+    /// The maintainer 2026-12-02 via review, "Original idle everywhere" (superseding 2026-12-01's "still at the bottom"): at the bottom
+    /// the first version's idle runs, the ±3 pt bob over 2.4 s (ThemeMascotView before an earlier commit), lifted to 0…−6 pt so the
     /// foot never goes below the edge; its first frame is the seat itself. Nothing else moves: the pose is rest.
     @Test func atTheBottomTheOriginalIdleRuns() {
         let m = JumpCharacterModel()
@@ -221,24 +223,124 @@ struct JumpCharacterLogicTests {
 
     // MARK: - the tap
 
-    /// Every tap reacts; at the bottom it does nothing else, scrolled up it also takes the jump.
-    @Test func everyTapReactsAndJumpsOnlyWhenScrolledUp() {
+    /// Every tap reacts and jumps (2026-12-20, the maintainer's "the click char to scroll down to last message"): at
+    /// the end the transcript's jump lands where it is and resumes the follow; scrolled up, it brings the end back.
+    @Test func everyTapReactsAndJumps() {
         let m = JumpCharacterModel()
         var jumps = 0
         m.performJump = { jumps += 1 }
         let t0 = Date()
         m.tap(reduceMotion: false, now: t0)
-        #expect(jumps == 0, "at the bottom a tap does not scroll")
+        #expect(jumps == 1, "at the end a tap still jumps (and resumes the follow)")
         #expect(m.isReacting(at: t0.addingTimeInterval(0.3)))
         #expect(m.pose(.squishHop, at: t0.addingTimeInterval(0.3), since: t0, reduceMotion: false).moves)
         #expect(!m.isReacting(at: t0.addingTimeInterval(0.61)))
         m.jumpAvailable = true
         m.tap(reduceMotion: false, now: t0)
-        #expect(jumps == 1)
+        #expect(jumps == 2)
+    }
+
+    /// A 402 pt screen with the row's layout, the panel's top edge at 700.
+    private let rowLayout = ThemeRowLayout(width: 370, panelMinX: 16, screenWidth: 402,
+                                           characters: Themes.shown.compactMap(\.jumpCharacter),
+                                           homeSizes: Themes.shown.compactMap { $0.jumpCharacter?.peek }, panelMinY: 700)
+
+    /// A model with the row's layout (a row could open), `jumpAvailable` as given, and the jumps it took.
+    private func rowModel(jumpAvailable: Bool) -> (JumpCharacterModel, () -> Int) {
+        let m = JumpCharacterModel()
+        m.rowLayout = rowLayout
+        m.jumpAvailable = jumpAvailable
+        var jumps = 0
+        m.performJump = { jumps += 1 }
+        return (m, { jumps })
+    }
+
+    private func rowSettings(_ suite: String) -> AppSettings {
+        UserDefaults().removePersistentDomain(forName: suite)
+        let s = AppSettings(defaults: UserDefaults(suiteName: suite)!)
+        s.appTheme = .teemoon
+        return s
+    }
+
+    /// At the end (the jump not available) a tap jumps and plays the reaction; it opens no row (it did up to an earlier commit).
+    @Test func aTapAtTheEndJumpsAndOpensNoRow() {
+        let (m, jumps) = rowModel(jumpAvailable: false)
+        let s = rowSettings("jump-logic-tap-end")
+        let t0 = Date()
+        let r = m.tapCharacter(current: .teemoon, character: rowLayout.characters[0], reduceMotion: false, now: t0,
+                               switcher: ThemeSwitcher(settings: s))
+        #expect(r == .jumped)
+        #expect(jumps() == 1, "the tap at the end did not take the jump")
+        #expect(m.row == nil && !m.stickyRowOpen, "the tap opened the theme row")
+        #expect(m.isReacting(at: t0.addingTimeInterval(0.3)), "the character's reaction")
+    }
+
+    /// A little way up, short of the jump's threshold, `jumpAvailable` is still false: the tap jumps back to the end
+    /// (the landing: JumpToLatestTranscriptTests.testATapALittleWayUpBelowTheThresholdLandsTheEnd).
+    @Test func aTapALittleWayUpBelowTheThresholdJumpsBack() {
+        let (m, jumps) = rowModel(jumpAvailable: false)
+        let s = rowSettings("jump-logic-tap-little")
+        let r = m.tapCharacter(current: .teemoon, character: rowLayout.characters[0], reduceMotion: false, now: Date(),
+                               switcher: ThemeSwitcher(settings: s))
+        #expect(r == .jumped && jumps() == 1, "below the threshold the tap did not jump back")
+        #expect(m.row == nil)
+    }
+
+    @Test func aTapFarUpJumps() {
+        let (m, jumps) = rowModel(jumpAvailable: true)
+        let s = rowSettings("jump-logic-tap-far")
+        let r = m.tapCharacter(current: .teemoon, character: rowLayout.characters[0], reduceMotion: false, now: Date(),
+                               switcher: ThemeSwitcher(settings: s))
+        #expect(r == .jumped && jumps() == 1)
+        #expect(m.row == nil)
+    }
+
+    /// The hold is the row's only touch: it opens under the finger, at the end or scrolled up, and takes no jump.
+    @Test func aHoldOpensTheRow() throws {
+        for available in [false, true] {
+            let (m, jumps) = rowModel(jumpAvailable: available)
+            let s = rowSettings("jump-logic-hold")
+            let t0 = Date(timeIntervalSinceReferenceDate: 0)
+            let o = CGPoint(x: 16 + rowLayout.homeX(0), y: 680)
+            var tracker = JumpTouchTracker()
+            _ = tracker.began(at: o, time: t0)
+            let due = tracker.holdDue(at: t0.addingTimeInterval(JumpPress.hold))
+            let e = try #require(due, "the hold came no event")
+            _ = m.touch(e, current: .teemoon, character: rowLayout.characters[0], reduceMotion: false, edgeY: 700,
+                        composerTakesBelow: true, switcher: ThemeSwitcher(settings: s), now: t0.addingTimeInterval(JumpPress.hold))
+            #expect(m.row != nil, "the hold did not open the row (jump available: \(available))")
+            #expect(!m.stickyRowOpen, "a held row is the finger's, not sticky")
+            #expect(jumps() == 0)
+        }
+    }
+
+    /// VoiceOver (as Android's TalkBack): at the end the activation opens the row, sticky, and a second activation closes
+    /// it, so the row stays reachable without a hold; scrolled up the activation jumps.
+    @Test func voiceOverAtTheEndOpensTheRowAndAgainClosesIt() {
+        let (m, jumps) = rowModel(jumpAvailable: false)
+        let s = rowSettings("jump-logic-voiceover-end")
+        let t0 = Date()
+        let r = m.activateForVoiceOver(current: .teemoon, character: rowLayout.characters[0], reduceMotion: false, now: t0,
+                                       switcher: ThemeSwitcher(settings: s))
+        #expect(r == .openedRow)
+        #expect(m.row != nil && m.stickyRowOpen)
+        #expect(jumps() == 0)
+        let r2 = m.activateForVoiceOver(current: .teemoon, character: rowLayout.characters[0], reduceMotion: false,
+                                        now: t0.addingTimeInterval(2), switcher: ThemeSwitcher(settings: s))
+        #expect(r2 == .closedRow && !m.stickyRowOpen)
+        #expect(s.appTheme == .teemoon && jumps() == 0)
+    }
+
+    @Test func voiceOverScrolledUpJumps() {
+        let (m, jumps) = rowModel(jumpAvailable: true)
+        let s = rowSettings("jump-logic-voiceover-up")
+        let r = m.activateForVoiceOver(current: .teemoon, character: rowLayout.characters[0], reduceMotion: false,
+                                       now: Date(), switcher: ThemeSwitcher(settings: s))
+        #expect(r == .jumped && jumps() == 1 && m.row == nil)
     }
 
     /// A far jump holds the screen ~130–180 ms while it builds (JumpBuildAhead); the reaction must already be running
-    /// when the jump starts, so the hold reads as the character answering, not as lag (pm 2026-12-04).
+    /// when the jump starts, so the hold reads as the character answering, not as lag (2026-12-04).
     @Test func theReactionStartsBeforeTheJump() {
         let m = JumpCharacterModel()
         let t0 = Date()
@@ -262,9 +364,9 @@ struct JumpCharacterLogicTests {
 
     // MARK: - VoiceOver
 
-    /// "jump to latest" is the jump button's approved label (JumpToLatestCopy, pm 2026-11-27), reused; offered only while
+    /// "jump to latest" is the jump button's approved label (JumpToLatestCopy, 2026-11-27), reused; offered only while
     /// scrolled up. At the bottom the element reads the theme's approved name and activation opens the theme row
-    /// (backlog #13, ThemeRowStickyTests).
+    /// (ThemeRowStickyTests).
     @Test func voiceOverOffersTheJumpOnlyWhenNotAtTheBottom() {
         #expect(JumpCharacterAccess.label(jumpAvailable: true, theme: .mochi) == JumpToLatestCopy.label)
         #expect(JumpCharacterAccess.activates(jumpAvailable: true))
@@ -302,8 +404,8 @@ struct JumpCharacterLogicTests {
 
     // MARK: - geometry
 
-    /// the maintainer via pm 2026-12-02: "animals peek, objects whole" ("It used to be half hidden by the composer which was nice").
-    /// Every shipping character is a creature and peeks; the B3 moon rises (pm 2026-12-03): it peeks too.
+    /// The maintainer via 2026-12-02: "animals peek, objects whole" ("It used to be half hidden by the composer which was nice").
+    /// Every shipping character is a creature and peeks; the B3 moon rises (2026-12-03): it peeks too.
     @Test func eachCharacterHasItsSeat() throws {
         for t in Themes.all {
             let c = try #require(t.jumpCharacter)
@@ -343,7 +445,7 @@ struct JumpCharacterLogicTests {
         }
     }
 
-    /// The B3 moon (pm 2026-12-03): a 76 pt box, a peeker; 76 on the empty chat too (pm 2026-12-05: one size, no 118).
+    /// The B3 moon (2026-12-03): a 76 pt box, a peeker; 76 on the empty chat too (2026-12-05: one size, no 118).
     @Test func theMoonIsAPeekerAt76() throws {
         let m = try #require(Themes.teemoon.jumpCharacter)
         #expect(m.seat == .peek)
@@ -351,9 +453,9 @@ struct JumpCharacterLogicTests {
         #expect(MascotPlacement.shown(m, trustPresented: false, chat: 762, composer: 52) == 76)
     }
 
-    /// pm 2026-12-03 (the maintainer: "Character shrinks when keyboard showing"; supersedes "the keyboard shrinks the mascot to
-    /// 44 pt", e03c5852): the keyboard never resizes a character. The chat's height at rest stays the band while the
-    /// keyboard is up (read to the window's safe bottom), so every theme keeps its one size (pm 2026-12-05: the empty
+    /// 2026-12-03 (the maintainer: "Character shrinks when keyboard showing"; supersedes "the keyboard shrinks the mascot to
+    /// 44 pt", an earlier commit): the keyboard never resizes a character. The chat's height at rest stays the band while the
+    /// keyboard is up (read to the window's safe bottom), so every theme keeps its one size (2026-12-05: the empty
     /// chat's too), at default type and AX3 (a taller composer), on a 17 Pro and an SE-sized window. Its tap target stays
     /// at least 44.
     @Test func theKeyboardNeverResizesACharacter() {
@@ -384,7 +486,7 @@ struct JumpCharacterLogicTests {
         #expect(rest.height == 341, "a rotation with the keyboard up: the new window's")
     }
 
-    /// pm 2026-12-03 (the maintainer: "Is there too much vertical padding at the end?"): the transcript's end sits the character's
+    /// 2026-12-03 (the maintainer: "Is there too much vertical padding at the end?"): the transcript's end sits the character's
     /// drawing above the edge plus 12 over the panel (16 with none). The inset holds its 16 pt top, the strip (the box
     /// over the edge) and the last row's 16 pt padding; the trim takes back what is over that.
     @Test func theEndTrimLeavesTheDrawingPlus12() {
@@ -436,7 +538,7 @@ struct JumpCharacterLogicTests {
         #expect(sw.step(by: -1) == Themes.shown.last!.id && s.appTheme == Themes.shown.last!.id)
     }
 
-    /// pm 2026-12-03: the Debug smoke sheet showed hidden themes in the picker. Every list a person sees offers only the
+    /// 2026-12-03: the Debug smoke sheet showed hidden themes in the picker. Every list a person sees offers only the
     /// shown ones, in every build.
     @Test func everyThemeListOffersOnlyTheShownThemes() {
         #expect(Themes.shown.map(\.id) == ThemeID.shown)

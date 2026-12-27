@@ -7,7 +7,7 @@
 //  prefix) and nearai_gateway_signed_response.json (2026-10-19: a plaintext
 //  request, answered with signature_kind=gateway in both ecdsa and ed25519).
 //
-//  Before 1.0.6 the verifier returned .verified for any non-ecdsa signature on
+//  The signature is checked by near.ai's shared SDK; the kinds and the words are teemoon's. Before 1.0.6 the verifier returned .verified for any non-ecdsa signature on
 //  the server-asserted address, counted the gateway's key as a model signer,
 //  and accepted a "key rotation" address read from an unverified report. Each
 //  of those has a negative test here.
@@ -16,6 +16,8 @@
 import CryptoKit
 import Foundation
 import Testing
+@testable import NearAIInferenceSDK
+@testable import NearAITrust
 import TDXQuoteVerifier
 @testable import teemoon
 
@@ -98,7 +100,7 @@ struct SignatureVerdictTests {
     static func record(gateway: String? = nil, gatewayBound: Bool = true,
                        gpu: String? = nil, gpuBound: Bool = true, gpuQuoteVerified: Bool = true,
                        modelKey: Data? = nil, modelKeyBound: Bool = true) -> AttestationRecord {
-        AttestationRecord(
+        var record = AttestationRecord(
             composeHash: "", mrtd: "", osImageHash: "", intelQuote: "",
             composeManifest: nil, gpuArch: nil, gpuNodeComposeHash: nil, modelFileHash: nil,
             signingAddress: gateway, gpuSigningAddress: gpu, modelEd25519PubKey: modelKey,
@@ -107,6 +109,16 @@ struct SignatureVerdictTests {
                                                   verified: gpuQuoteVerified) },
             modelQuoteVerification: modelKey.map { quote(reportData: reportData(modelKeyBound ? $0 : Data(count: 32))) },
             fetchedAt: Date(), providerID: UUID())
+        // A report that did not verify, or does not name the key, is no signer.
+        if let gateway, gatewayBound { record.gatewayCheck = .signing(gateway, .ecdsa, gateway: true) }
+        if let modelKey, modelKeyBound { record.modelCheck = .signing(modelKey.hexString, .ed25519) }
+        return record
+    }
+
+    /// The production verdict, with the listed enclaves' ECDSA reports standing for the record's node.
+    static func evaluate(_ sig: TEEMessageSignature, attestation att: AttestationRecord, exchange: SignedExchange) -> ResponseVerification {
+        let node = att.gpuSigningKeyBoundToHardware == true ? att.gpuSigningAddress.map { NearReportCheck.signing($0, .ecdsa) } : nil
+        return TEESignatureVerifier.evaluate(sig, attestation: att, exchange: exchange, ecdsa: .init([node]))
     }
 
     // MARK: provider_tee (model node)
@@ -114,14 +126,31 @@ struct SignatureVerdictTests {
     @Test func modelSignatureByBoundKeyIsVerified() throws {
         let m = try Self.model()
         let sig = try Self.signature(m.sig)
-        let v = TEESignatureVerifier.evaluate(sig, attestation: Self.record(gpu: m.sig["signing_address"]), exchange: m.exchange)
+        let v = Self.evaluate(sig, attestation: Self.record(gpu: m.sig["signing_address"]), exchange: m.exchange)
         guard case .verified(let r) = v else { Issue.record("expected verified, got \(v)"); return }
         #expect(r.signingAddress == m.sig["signing_address"]?.lowercased())
     }
 
+    /// protects: with the caller's GPU check nothing in the SDK waits for NVIDIA (its security review, 2026-12-23). A machine near.ai lists
+    /// only now, whose GPU evidence was never sent to NVIDIA, is no verified signer; nor is its signature a mismatch.
+    @Test func anEnclaveWhoseGPUNobodyAskedAboutIsNoVerifiedSigner() throws {
+        let m = try Self.model(), address = try #require(m.sig["signing_address"])
+        let signer = NearReportCheck.signing(address, .ecdsa).verified, another = NearReportCheck.signing("0x" + String(repeating: "11", count: 20), .ecdsa).verified
+        let att = Self.record(gpu: "0x" + String(repeating: "22", count: 20))
+        func verdict(_ asked: VerifiedAttestation?, _ unasked: VerifiedAttestation?) throws -> ResponseVerification {
+            TEESignatureVerifier.evaluate(try Self.signature(m.sig), attestation: att, exchange: m.exchange,
+                                          ecdsa: .init([asked].compactMap { $0 }, unasked: [unasked].compactMap { $0 }))
+        }
+        guard case .verified = try verdict(signer, another) else { Issue.record("control: the machine NVIDIA was asked about signs"); return }
+        guard case .unverified(.signerUnattested(let named)) = try verdict(another, signer) else { Issue.record("\(try verdict(another, signer))"); return }
+        #expect(named == address.lowercased())
+        guard case .unverified(.signerUnattested) = try verdict(nil, signer) else { Issue.record("only unasked machines verified"); return }
+        guard case .unverified(.signatureMismatch) = try verdict(another, nil) else { Issue.record("a signer in no list is a mismatch"); return }
+    }
+
     @Test func modelSignatureByUnboundKeyIsNotVerified() throws {
         let m = try Self.model()
-        let v = TEESignatureVerifier.evaluate(try Self.signature(m.sig),
+        let v = Self.evaluate(try Self.signature(m.sig),
                                               attestation: Self.record(gpu: m.sig["signing_address"], gpuBound: false),
                                               exchange: m.exchange)
         guard case .unverified(.signerUnattested) = v else { Issue.record("expected signerUnattested, got \(v)"); return }
@@ -132,7 +161,7 @@ struct SignatureVerdictTests {
         let m = try Self.model()
         let att = Self.record(gpu: m.sig["signing_address"], gpuQuoteVerified: false)
         #expect(att.gpuSigningKeyBoundToHardware == false)
-        let v = TEESignatureVerifier.evaluate(try Self.signature(m.sig), attestation: att, exchange: m.exchange)
+        let v = Self.evaluate(try Self.signature(m.sig), attestation: att, exchange: m.exchange)
         guard case .unverified(.signerUnattested) = v else { Issue.record("expected signerUnattested, got \(v)"); return }
     }
 
@@ -140,7 +169,7 @@ struct SignatureVerdictTests {
         let m = try Self.model()
         var s = Array(m.sig["signature"]!)
         s[10] = s[10] == "a" ? "b" : "a"
-        let v = TEESignatureVerifier.evaluate(try Self.signature(m.sig, ["signature": String(s)]),
+        let v = Self.evaluate(try Self.signature(m.sig, ["signature": String(s)]),
                                               attestation: Self.record(gpu: m.sig["signing_address"]), exchange: m.exchange)
         if case .verified = v { Issue.record("a tampered signature verified") }
     }
@@ -148,7 +177,7 @@ struct SignatureVerdictTests {
     @Test func modelSignatureWithoutPrefixIsRejected() throws {
         let m = try Self.model()
         let unprefixed = m.sig["text"]!.split(separator: ":").suffix(2).joined(separator: ":")
-        let v = TEESignatureVerifier.evaluate(try Self.signature(m.sig, ["text": unprefixed]),
+        let v = Self.evaluate(try Self.signature(m.sig, ["text": unprefixed]),
                                               attestation: Self.record(gpu: m.sig["signing_address"]), exchange: m.exchange)
         guard case .unverified(.contentMismatch(let detail)) = v else { Issue.record("expected contentMismatch, got \(v)"); return }
         #expect(detail.contains("prefix"))
@@ -156,7 +185,7 @@ struct SignatureVerdictTests {
 
     @Test func gatewayKindOverModelTextIsRejected() throws {
         let m = try Self.model()
-        let v = TEESignatureVerifier.evaluate(try Self.signature(m.sig, ["signature_kind": "gateway"]),
+        let v = Self.evaluate(try Self.signature(m.sig, ["signature_kind": "gateway"]),
                                               attestation: Self.record(gateway: m.sig["signing_address"]), exchange: m.exchange)
         guard case .unverified(.contentMismatch) = v else { Issue.record("expected contentMismatch, got \(v)"); return }
     }
@@ -166,7 +195,7 @@ struct SignatureVerdictTests {
     @Test func signerOutsideTheAttestationIsAMismatch() throws {
         let m = try Self.model()
         let other = "0x" + String(repeating: "11", count: 20)
-        let v = TEESignatureVerifier.evaluate(try Self.signature(m.sig),
+        let v = Self.evaluate(try Self.signature(m.sig),
                                               attestation: Self.record(gateway: other, gpu: other), exchange: m.exchange)
         guard case .unverified(.signatureMismatch) = v else { Issue.record("expected signatureMismatch, got \(v)"); return }
     }
@@ -174,7 +203,7 @@ struct SignatureVerdictTests {
     @Test func unknownAlgorithmOnATrustedAddressIsRejected() throws {
         let m = try Self.model()
         for algo in ["rsa", "", "none"] {
-            let v = TEESignatureVerifier.evaluate(try Self.signature(m.sig, ["signing_algo": algo]),
+            let v = Self.evaluate(try Self.signature(m.sig, ["signing_algo": algo]),
                                                   attestation: Self.record(gpu: m.sig["signing_address"]), exchange: m.exchange)
             guard case .unverified(.signatureMismatch) = v else { Issue.record("\(algo): expected signatureMismatch, got \(v)"); continue }
         }
@@ -182,7 +211,7 @@ struct SignatureVerdictTests {
 
     @Test func unknownSignatureKindIsRejected() throws {
         let m = try Self.model()
-        let v = TEESignatureVerifier.evaluate(try Self.signature(m.sig, ["signature_kind": "proxy"]),
+        let v = Self.evaluate(try Self.signature(m.sig, ["signature_kind": "proxy"]),
                                               attestation: Self.record(gpu: m.sig["signing_address"]), exchange: m.exchange)
         guard case .unverified(.signatureMismatch) = v else { Issue.record("expected signatureMismatch, got \(v)"); return }
     }
@@ -191,7 +220,7 @@ struct SignatureVerdictTests {
 
     @Test func gatewaySignatureIsGatewayTrustOnly() throws {
         let g = try Self.gateway()
-        let v = TEESignatureVerifier.evaluate(try Self.signature(g.sigEcdsa),
+        let v = Self.evaluate(try Self.signature(g.sigEcdsa),
                                               attestation: Self.record(gateway: g.gatewayEcdsaAddress), exchange: g.exchange)
         guard case .unverified(.gatewayTrustOnly(let addr)) = v else { Issue.record("expected gatewayTrustOnly, got \(v)"); return }
         #expect(addr == g.gatewayEcdsaAddress.lowercased())
@@ -200,7 +229,7 @@ struct SignatureVerdictTests {
     /// Pre-1.0.6 this was `.verified`: the gateway address sat in the trusted set.
     @Test func gatewaySignerIsNeverVerifiedEvenAsAModelKey() throws {
         let g = try Self.gateway()
-        let v = TEESignatureVerifier.evaluate(try Self.signature(g.sigEcdsa),
+        let v = Self.evaluate(try Self.signature(g.sigEcdsa),
                                               attestation: Self.record(gateway: g.gatewayEcdsaAddress, gpu: g.gatewayEcdsaAddress),
                                               exchange: g.exchange)
         if case .verified = v { Issue.record("a gateway-kind signature verified") }
@@ -208,7 +237,7 @@ struct SignatureVerdictTests {
 
     @Test func gatewaySignatureByUnboundKeyIsAMismatch() throws {
         let g = try Self.gateway()
-        let v = TEESignatureVerifier.evaluate(try Self.signature(g.sigEcdsa),
+        let v = Self.evaluate(try Self.signature(g.sigEcdsa),
                                               attestation: Self.record(gateway: g.gatewayEcdsaAddress, gatewayBound: false),
                                               exchange: g.exchange)
         guard case .unverified(.signatureMismatch) = v else { Issue.record("expected signatureMismatch, got \(v)"); return }
@@ -216,24 +245,17 @@ struct SignatureVerdictTests {
 
     @Test func gatewaySignatureWithModelPrefixIsRejected() throws {
         let g = try Self.gateway()
-        let v = TEESignatureVerifier.evaluate(try Self.signature(g.sigEcdsa, ["text": "z-ai/glm-5.3-flash:" + g.sigEcdsa["text"]!]),
+        let v = Self.evaluate(try Self.signature(g.sigEcdsa, ["text": "z-ai/glm-5.3-flash:" + g.sigEcdsa["text"]!]),
                                               attestation: Self.record(gateway: g.gatewayEcdsaAddress), exchange: g.exchange)
         guard case .unverified(.contentMismatch) = v else { Issue.record("expected contentMismatch, got \(v)"); return }
     }
 
     // MARK: ed25519
 
-    @Test func realEd25519SignatureChecksAgainstItsKey() throws {
-        let g = try Self.gateway()
-        let key = Self.hex(g.gatewayEd25519Key)
-        #expect(Ed25519Signature.isValid(text: g.sigEd25519["text"]!, signatureHex: g.sigEd25519["signature"]!, publicKey: key))
-        #expect(!Ed25519Signature.isValid(text: g.sigEd25519["text"]! + "x", signatureHex: g.sigEd25519["signature"]!, publicKey: key))
-    }
-
     /// The gateway's Ed25519 key is not attested, so a valid one is still rejected.
     @Test func gatewayEd25519IsRejected() throws {
         let g = try Self.gateway()
-        let v = TEESignatureVerifier.evaluate(try Self.signature(g.sigEd25519),
+        let v = Self.evaluate(try Self.signature(g.sigEd25519),
                                               attestation: Self.record(gateway: g.gatewayEcdsaAddress,
                                                                        modelKey: Self.hex(g.gatewayEd25519Key)),
                                               exchange: g.exchange)
@@ -250,11 +272,11 @@ struct SignatureVerdictTests {
             "signing_address": pub.hexString,
             "signature": try key.signature(for: Data(text.utf8)).hexString,
         ])
-        let bound = TEESignatureVerifier.evaluate(sig, attestation: Self.record(modelKey: pub), exchange: m.exchange)
+        let bound = Self.evaluate(sig, attestation: Self.record(modelKey: pub), exchange: m.exchange)
         guard case .verified = bound else { Issue.record("expected verified, got \(bound)"); return }
-        let unbound = TEESignatureVerifier.evaluate(sig, attestation: Self.record(modelKey: pub, modelKeyBound: false), exchange: m.exchange)
+        let unbound = Self.evaluate(sig, attestation: Self.record(modelKey: pub, modelKeyBound: false), exchange: m.exchange)
         if case .verified = unbound { Issue.record("an unbound model key verified") }
-        let forged = TEESignatureVerifier.evaluate(
+        let forged = Self.evaluate(
             try Self.signature(m.sig, ["signing_algo": "ed25519", "signing_address": pub.hexString,
                                        "signature": String(repeating: "00", count: 64)]),
             attestation: Self.record(modelKey: pub), exchange: m.exchange)

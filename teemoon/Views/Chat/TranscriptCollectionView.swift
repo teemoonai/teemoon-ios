@@ -120,6 +120,42 @@ enum TranscriptItem: Hashable {
     }
 }
 
+/// The room a failure card leaves under its question on a retry.
+struct CardRoomLeft: Equatable {
+    /// How long it waits for the turn: a tap may have to ask first.
+    static let grace: CFTimeInterval = 1.0
+    /// How much of the question stays under the title, however tall the card was.
+    static let questionShown: CGFloat = 44
+
+    let question: TranscriptItem?
+    /// From the question's foot down: what is drawn there and the room, together.
+    var below: CGFloat
+    let since: CFTimeInterval
+    /// It was cut to what the reader's own offset needs, on the first pass without the card.
+    var isPlaced = false
+    /// The pass already asked for, that gives back what no reply filled.
+    var looksAgain: CFTimeInterval = 0
+}
+
+/// The card, at the top of whatever room its view has. A section opens or closes in SwiftUI's pass, and the view's frame
+/// follows in another; `UIHostingController` centres a root of any other height than its view, so the card would move by half
+/// the difference (filmed 2026-12-26). Taking the room it is offered, the root is never of another height.
+struct CardAtTheTop: Layout {
+    /// The height the transcript asks the card's own height with: more than any view has.
+    static let measuring: CGFloat = 1_000_000
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let card = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+        guard let room = proposal.height, room < Self.measuring / 2 else { return card }
+        return CGSize(width: card.width, height: room)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+}
+
 // MARK: - The pinning collection view
 
 /// A collection view that can hold itself at the end of its content, or at
@@ -136,21 +172,73 @@ enum TranscriptItem: Hashable {
 /// calls idle — the suite stops being able to see the app at all. The floor
 /// only decides how OFTEN the pin runs, so it does not weaken the rule above.
 final class PinningCollectionView: UICollectionView {
+    /// Every row wraps anew at another width. Told before the change, with the rows still where the reader sees them:
+    /// UIKit may set either property, so both say it.
+    var willChangeWidth: ((_ from: CGFloat, _ to: CGFloat) -> Void)?
+    override var bounds: CGRect {
+        willSet { if abs(newValue.width - bounds.width) > 0.5 { willChangeWidth?(bounds.width, newValue.width) } }
+    }
+    override var frame: CGRect {
+        willSet { if abs(newValue.width - bounds.width) > 0.5 { willChangeWidth?(bounds.width, newValue.width) } }
+    }
+
     /// UICollectionView validates the offset against the cells-only size it cached (the card's ink is added by hand,
     /// with no layout pass) and animates the reader back to the end without the card: that one call is refused, every
     /// other animated scroll passes (docs/LATE_CARD_FOLLOW.md, LateCardFollowUITests). Never answer it with a layout pass.
+    /// The same copy, animated or not, clamping to the end it gives (ink streamed since the layout's last report): refused
+    /// too (testUIKitsCopyOfTheContentSizeNeverClampsTheFollow). Nothing of ours calls this: every call is UIKit's.
     override func setContentOffset(_ offset: CGPoint, animated: Bool) {
-        if animated, !isTracking, !isDragging, !isDecelerating,
-           let ink = (collectionViewLayout as? TranscriptLayout)?.trailingInk, ink > 0.5,
-           abs(offset.y - (maxContentOffsetY - ink)) < 1, offset.y < contentOffset.y,
-           contentOffset.y <= maxContentOffsetY + 0.5 {
-            #if TEEMOON_FRAME_LOG
-            RowFrameLog.transcript("clamp-refused", "to=\(Int(offset.y)) off=\(Int(contentOffset.y)) "
-                + "end=\(Int(maxContentOffsetY)) ink=\(Int(ink))")
-            #endif
-            return
+        TranscriptSignposts.event(animated ? "offset request: uikit animated" : "offset request: uikit",
+                                  contentOffset.y, offset.y)
+        // UIKit's clamp of a reader the closing section's ride is bringing back there itself.
+        if !isTracking, !isDragging, let glide, glide.curve == .disclosure, glide.to < glide.from,
+           abs(offset.y - maxContentOffsetY) < 1 { return }
+        if !isTracking, !isDragging, !isDecelerating, offset.y < contentOffset.y,
+           contentOffset.y <= maxContentOffsetY + 0.5,
+           let layout = collectionViewLayout as? TranscriptLayout {
+            let ink = layout.trailingInk
+            let cellsOnly = animated && ink > 0.5 && abs(offset.y - (maxContentOffsetY - ink)) < 1
+            let truth = contentSize.height, below = adjustedContentInset.bottom - bounds.height
+            let copy = layout.cachedInk.shortCopies(ink: ink).contains {
+                $0 < truth - 0.5 && abs(offset.y - max(-adjustedContentInset.top, $0 + below)) < 1
+            }
+            if cellsOnly || copy {
+                TranscriptSignposts.event("offset refused: uikit's copy", contentOffset.y, offset.y)
+                #if TEEMOON_FRAME_LOG
+                RowFrameLog.transcript("clamp-refused", "to=\(Int(offset.y)) off=\(Int(contentOffset.y)) "
+                    + "end=\(Int(maxContentOffsetY)) ink=\(Int(ink)) told=\(Int(layout.cachedInk.ink(in: offset.y - below)))")
+                #endif
+                return
+            }
         }
         super.setContentOffset(offset, animated: animated)
+    }
+
+    /// UIKit re-applies the size it read at the layout's last invalidation, short of the ink set by hand since: keep the
+    /// ink now, never invalidate to fix it (testUIKitsCopyOfTheContentSizeNeverClampsTheFollow).
+    override var contentSize: CGSize {
+        get { super.contentSize }
+        set {
+            guard !ownSizeWrite, let layout = collectionViewLayout as? TranscriptLayout else {
+                super.contentSize = newValue
+                return
+            }
+            var size = newValue
+            size.height = layout.cachedInk.height(uikit: newValue.height, ink: layout.trailingInk)
+            if abs(size.height - newValue.height) > 0.25 {
+                TranscriptSignposts.event("content size: uikit's copy", newValue.height, size.height)
+            }
+            super.contentSize = size
+        }
+    }
+
+    private var ownSizeWrite = false
+
+    /// The cells plus the stream and the card, written by the trailing pass. Never through UIKit's copy.
+    func setInkedContentHeight(_ height: CGFloat) {
+        ownSizeWrite = true
+        contentSize = CGSize(width: contentSize.width, height: height)
+        ownSizeWrite = false
     }
 
 
@@ -174,6 +262,15 @@ final class PinningCollectionView: UICollectionView {
     /// Asked once per layout pass. Hold outranks pin; see TranscriptViewport.
     var viewport: (() -> TranscriptViewport)?
 
+    /// The settle after a turn rides an end that moved on (0.12 s, 0.40 s past 80 pt, as on Android) and meets one
+    /// that came in within the pass. Off for a thread opening: that still snaps. TranscriptHandoffTests.
+    var settleGlides = false
+    /// The settle's aim when it is not the end: the end still caps it. Asked once per `.immediate` pass.
+    var settleTarget: (() -> CGFloat?)?
+    /// While the hand-off's re-measure is still coming: the settle never pins above this, not even to the end. That end
+    /// is the reply's first measure (testTheSwapsFirstMeasureNeverPullsAFollowingReaderUp).
+    var settleFloor: (() -> CGFloat?)?
+
     /// Called after a pin actually moved the offset, so the trace can record
     /// the geometry the user is looking at rather than the one before it.
     var didPin: (() -> Void)?
@@ -187,6 +284,8 @@ final class PinningCollectionView: UICollectionView {
     /// A linear follow-glide is in flight. layoutSubviews must not snap
     /// over it — that would turn every wrap back into a 22pt teleport.
     private var isGliding = false
+    /// The glide in flight rides down (every ride but the keyboard's going away): its steps never go up.
+    private var glideRidesDown = true
     private(set) var glide: FollowGlide?
     private var glideLink: CADisplayLink?
     /// The jump's ride holds at its start until two frames arrive on time, at most two frames (JumpToLatestTranscriptTests):
@@ -263,6 +362,8 @@ final class PinningCollectionView: UICollectionView {
     /// flag calls those "unpinned" and the instrument answers its own
     /// question wrong.
     private var wroteOffsetSinceReport = false
+    /// Every offset write with its reason (ours by call site, UIKit's as "other"): tests that must name a writer.
+    var onOffsetWrite: ((_ why: String, _ from: CGFloat, _ to: CGFloat) -> Void)?
     #endif
 
     override func layoutSubviews() {
@@ -283,8 +384,20 @@ final class PinningCollectionView: UICollectionView {
             wroteOffsetSinceReport = false
         }
         #endif
-        super.layoutSubviews()
-        layoutTrailingView?()
+        // Points of Interest: the pass, with the offset it started and ended at.
+        let passStart = contentOffset.y, heightStart = contentSize.height
+        let pass = TranscriptSignposts.begin("layout pass")
+        defer {
+            TranscriptSignposts.end("layout pass", pass, offset: (passStart, contentOffset.y),
+                                    height: (heightStart, contentSize.height))
+        }
+        // The slide's own animation would carry each row from its old frame to the new one, wrapped anew (PaneSlide).
+        if PaneSlide.isOn() {
+            UIView.performWithoutAnimation { super.layoutSubviews(); layoutTrailingView?() }
+        } else {
+            super.layoutSubviews()
+            layoutTrailingView?()
+        }
 
         guard !isPinning else { return }
         switch viewport?() ?? .free {
@@ -299,7 +412,10 @@ final class PinningCollectionView: UICollectionView {
             let target = min(max(held, -adjustedContentInset.top), maxContentOffsetY)
             if abs(contentOffset.y - target) > 0.5 {
                 isPinning = true
-                UIView.performWithoutAnimation { writeOffset(target) }
+                let adjust = TranscriptSignposts.begin("hold adjust")
+                let from = contentOffset.y
+                UIView.performWithoutAnimation { writeOffset(target, "offset write: hold") }
+                TranscriptSignposts.end("hold adjust", adjust, from, target)
                 isPinning = false
                 didPin?()
             }
@@ -317,11 +433,34 @@ final class PinningCollectionView: UICollectionView {
         // scroll-away, and the user would never be able to leave the bottom.
         guard !isTracking, !isDragging, !isDecelerating else { return }
 
-        let target = maxContentOffsetY
+        // The settle after a turn may aim short of the end: a following reader's answer stays where it is, and only
+        // what grew below it is ridden to (TranscriptViewController.handoffFollow).
+        let end = maxContentOffsetY
+        var target = mode == .immediate ? min(end, settleTarget?() ?? end) : end
+        if mode == .immediate, let floor = settleFloor?(), target < floor { target = floor }
         // Half a point is below anything that can be seen or that a subsequent
         // layout pass would preserve; without an epsilon the pin would rewrite
         // the offset forever on sub-pixel rounding.
         guard abs(contentOffset.y - target) > 0.5 else { return }
+
+        // A GLIDE IN FLIGHT FOLLOWS ITS TARGET ON THIS PASS, before the 40 ms floor: the floor limits writes, and a
+        // re-aim writes nothing. Behind the floor a frame on an end that had come in wrote the stale aim, and the next
+        // pass pulled the offset back (testAGlideNeverWritesPastTheEnd).
+        // A glide past its clock lands here too, before the floor: behind it, the link's next frame wrote the old aim.
+        if isGliding, let finished = glide, finished.isFinished(at: CACurrentMediaTime()) {
+            writeOffset(min(finished.to, target), "offset write: glide landing")
+            stopGlideLink()
+            guard abs(contentOffset.y - target) > 0.5 else { return }
+        }
+        if isGliding, let inFlight = glide, !inFlight.isFinished(at: CACurrentMediaTime()), abs(inFlight.to - target) > 1 {
+            if glideClockPending {
+                glide = inFlight.retargeted(to: target, at: inFlight.start)
+                glide?.start = CACurrentMediaTime()
+            } else {
+                glide = inFlight.retargeted(to: target, at: CACurrentMediaTime())
+            }
+            return
+        }
 
         if mode == .throttled {
             let waited = CACurrentMediaTime() - lastPinTime
@@ -338,11 +477,11 @@ final class PinningCollectionView: UICollectionView {
         }
 
         lastPinTime = CACurrentMediaTime()
-        let delta = target - contentOffset.y
+        var delta = target - contentOffset.y
 
         // A wrap grows height ~22pt. Snapping there is the "one line at a
-        // time" generation scroll. Glide only on `.throttled` (a live
-        // stream); settle / thread-open still snaps.
+        // time" generation scroll. Glide on `.throttled` (a live stream) and
+        // on the turn's settle onto an end that moved on; a thread-open snaps.
         if isGliding {
             // A GLIDE PAST ITS OWN DURATION IS NOT A GLIDE. The link owns the
             // offset while one runs, and this branch returns — so a glide that
@@ -351,7 +490,13 @@ final class PinningCollectionView: UICollectionView {
             // reachable case (`TranscriptHandoffTests` wedged at 129pt against
             // an expected 4,082), and it is latent for any off-window view.
             // The glide knows when it is over; ask it rather than the link.
-            if glide?.isFinished(at: CACurrentMediaTime()) != false {
+            if let finished = glide, finished.isFinished(at: CACurrentMediaTime()) {
+                // Where the link would have left it: its aim, never past the end.
+                writeOffset(min(finished.to, maxContentOffsetY), "offset write: glide landing")
+                stopGlideLink()
+                delta = target - contentOffset.y
+                guard abs(delta) > 0.5 else { return }
+            } else if glide == nil {
                 stopGlideLink()
             }
         }
@@ -408,6 +553,10 @@ final class PinningCollectionView: UICollectionView {
                                    duration: Self.resizeGlideDuration))
             return
         }
+        if glides, settleGlides, mode == .immediate, delta > FollowGlide.startThreshold {
+            startGlide(kind: "settle", .settle(from: contentOffset.y, to: target, start: CACurrentMediaTime()))
+            return
+        }
         if glides, FollowGlide.shouldStart(delta: delta, mode: mode) {
             startGlide(kind: "follow", .pin(from: contentOffset.y, to: target, start: CACurrentMediaTime()))
             return
@@ -425,15 +574,24 @@ final class PinningCollectionView: UICollectionView {
         // 0.3s spring. That is the pre-anchor chase all over again: interrupted
         // springs restarting on every token are exactly what made the follow
         // ride unevenly.
+        let adjust = TranscriptSignposts.begin("follow adjust")
+        let from = contentOffset.y
         UIView.performWithoutAnimation {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             #if DEBUG
             wroteOffsetSinceReport = true
             #endif
+            TranscriptSignposts.event("offset write: pin", contentOffset.y, target)
+            #if DEBUG
+            onOffsetWrite?("pin", contentOffset.y, target)
+            #endif
+            ownWrite = true
             contentOffset.y = target
+            ownWrite = false
             CATransaction.commit()
         }
+        TranscriptSignposts.end("follow adjust", adjust, from, target)
         isPinning = false
         didPin?()
     }
@@ -450,11 +608,12 @@ final class PinningCollectionView: UICollectionView {
         guard plan.snapTo != nil || plan.glideFrom != nil else { return 0 }
         stopGlideLink()
         guard plan.glideFrom != nil else {
-            writeOffset(plan.end)
+            writeOffset(plan.end, "offset write: jump snap")
             setNeedsLayout()
             return 0
         }
-        jumpInterval = Self.signposter.beginInterval("jump", "from \(Int(from)) to \(Int(plan.end))")
+        let jump = "from \(TranscriptSignposts.number(from)) to \(TranscriptSignposts.number(plan.end))"
+        jumpInterval = Self.signposter.beginInterval("jump", "\(jump, privacy: .public)")
         // The ride is in flight first, or the follow's pin in these layouts puts the offset back on the end.
         startGlide(kind: "jump", JumpPlan.ride(from: from, to: plan.end, start: CACurrentMediaTime()))
         glideClockPending = true; glideHeldFrames = 0; lastGlideStep = 0
@@ -463,12 +622,23 @@ final class PinningCollectionView: UICollectionView {
             return JumpPlan.duration + Double(JumpBuildAhead.frameCount) / 60
         }
         // Near: build the ride's rows here, not under the moving glide: the last screen, then the start's.
-        writeOffset(plan.end)
+        writeOffset(plan.end, "offset write: jump lay out end")
         layoutIfNeeded()
         let start = layOutRideStart(from: from, far: plan.snapTo != nil)
         let ride = JumpPlan.ride(from: start, to: maxContentOffsetY, start: CACurrentMediaTime())
         glide = ride
         return ride.duration
+    }
+
+    /// The ride with a card section the reader opened, or back from past the end with one they closed, on the section's
+    /// clock and curve; Reduce Motion: one step. `y` is worked out once, from the card's final height. No pin runs
+    /// meanwhile; a drag cancels it as any glide.
+    func rideWithTheSection(to y: CGFloat) {
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            moveOffset(to: y, "offset write: card section")
+            return
+        }
+        startGlide(kind: "section", .disclosure(from: contentOffset.y, to: y, start: CACurrentMediaTime()))
     }
 
     /// Writes the ride's start (far: a screen above the end; near: `from`) and lays it out, re-aimed until the end holds.
@@ -477,7 +647,7 @@ final class PinningCollectionView: UICollectionView {
         for _ in 0..<4 {
             let end = maxContentOffsetY
             start = far ? end - bounds.height * JumpToLatestGeometry.glideScreens : min(from, end)
-            writeOffset(start)
+            writeOffset(start, "offset write: jump ride start")
             layoutIfNeeded()
             if abs(maxContentOffsetY - end) < 0.5 { break }
         }
@@ -506,7 +676,7 @@ final class PinningCollectionView: UICollectionView {
         guard var build = buildAhead else { return }
         let step = build.next(end: maxContentOffsetY)
         buildAhead = build
-        writeOffset(step.offset)
+        writeOffset(step.offset, "offset write: jump build ahead")
         layoutIfNeeded()
         guard step.landed else { return }
         let start = layOutRideStart(from: contentOffset.y, far: true)
@@ -524,7 +694,7 @@ final class PinningCollectionView: UICollectionView {
         buildCover = nil
     }
 
-    static let signposter = OSSignposter(subsystem: "ai.teemoon.app", category: .pointsOfInterest)
+    static let signposter = TranscriptSignposts.poster
     private var jumpInterval: OSSignpostIntervalState?
 
     /// Stops a glide WITHOUT writing its position.
@@ -544,7 +714,7 @@ final class PinningCollectionView: UICollectionView {
     func cancelGlide() {
         guard isGliding else { return }
         if let y = glide?.offset(at: CACurrentMediaTime()) {
-            writeOffset(y)
+            writeOffset(y, "offset write: glide cancelled")
         }
         stopGlideLink()
     }
@@ -557,6 +727,7 @@ final class PinningCollectionView: UICollectionView {
             + "off=\(Int(contentOffset.y)) size=\(Int(contentSize.height)) inset=\(Int(contentInset.bottom)) h=\(Int(bounds.height))")
         #endif
         glide = next
+        glideRidesDown = next.to >= next.from
         #if DEBUG
         StreamTrace.event("[glide] from=\(Int(next.from)) to=\(Int(next.to)) "
             + "dur=\(Int(next.duration * 1000)) eased=\(next.eased ? 1 : 0) "
@@ -609,7 +780,24 @@ final class PinningCollectionView: UICollectionView {
             }
             lastGlideStep = now
         }
-        writeOffset(glide.offset(at: now))
+        let adjust = TranscriptSignposts.begin("glide step")
+        let from = contentOffset.y
+        // THE AIM NEVER OUTRUNS THE END. An end that came in since the last pass re-aims the glide here, from where it
+        // is (a re-aim, never a plateau: a clamp under a stale aim stopped the send's ride short, 0324801), and no
+        // frame lands past it (testAGlideNeverWritesPastTheEnd). An end that moves on is re-aimed by the pass.
+        let end = maxContentOffsetY
+        if glide.to > end + 0.5 {
+            glide = glide.retargeted(to: end, at: now)
+            self.glide = glide
+        }
+        // A RIDE DOWN NEVER STEPS UP: an offset written ahead of the curve (the hand-off anchor, UIKit's compensation)
+        // is held until the curve passes it (testAGlideDownNeverStepsUp). An end that came in above it still wins.
+        // The ride back from past the end, with a section that closes, starts beyond it.
+        let backWithTheSection = glide.curve == .disclosure && glide.to < glide.from
+        var y = backWithTheSection ? glide.offset(at: now) : min(glide.offset(at: now), end)
+        if glideRidesDown, y < from, from <= end { y = from }
+        writeOffset(y, "offset write: glide step")
+        TranscriptSignposts.end("glide step", adjust, from, contentOffset.y)
         didPin?()
         if glide.isFinished(at: now) {
             stopGlideLink()
@@ -617,21 +805,67 @@ final class PinningCollectionView: UICollectionView {
         }
     }
 
-    private func writeOffset(_ y: CGFloat) {
+    /// Every write of ours, named on the trace (Points of Interest event, from/to).
+    private func writeOffset(_ y: CGFloat, _ why: StaticString = "offset write: transcript") {
         #if DEBUG
         wroteOffsetSinceReport = true
         #endif
+        TranscriptSignposts.event(why, contentOffset.y, y)
+        #if DEBUG
+        onOffsetWrite?("\(why)", contentOffset.y, y)
+        #endif
+        ownWrite = true
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         contentOffset.y = y
         CATransaction.commit()
+        ownWrite = false
+    }
+
+    /// An offset write the controller makes for a reason of its own: signposted under that reason.
+    func moveOffset(to y: CGFloat, _ why: StaticString) {
+        UIView.performWithoutAnimation { writeOffset(y, why) }
+    }
+
+    /// Set while this class writes the offset; every other write is signposted by the observer below.
+    private var ownWrite = false
+
+    /// EVERY OFFSET WRITE IS ON THE TRACE: ours are intervals at their call sites; this names the rest —
+    /// UIKit's own (self-sizing compensation, clamping, the deep link's set) and the finger's.
+    override var contentOffset: CGPoint {
+        didSet {
+            guard !ownWrite, abs(contentOffset.y - oldValue.y) > 0.25 else { return }
+            if isTracking || isDragging || isDecelerating {
+                TranscriptSignposts.event("offset write: scroll", oldValue.y, contentOffset.y)
+            } else {
+                TranscriptSignposts.event("offset write: other", oldValue.y, contentOffset.y)
+                #if DEBUG
+                onOffsetWrite?("other (uikit)", oldValue.y, contentOffset.y)
+                #endif
+                uncommandedShift += contentOffset.y - oldValue.y
+            }
+        }
+    }
+
+    /// What UIKit moved the offset by on its own since the last take: chiefly its compensation when a row above the
+    /// viewport changes height (the fold, the prompt re-measured), which keeps the content still by itself.
+    private var uncommandedShift: CGFloat = 0
+
+    func takeUncommandedShift() -> CGFloat {
+        defer { uncommandedShift = 0 }
+        return uncommandedShift
+    }
+
+    /// An up-move of UIKit's that the controller has already undone: never answer it twice. Only what is still recorded.
+    func forgiveUncommandedShift(_ dy: CGFloat) {
+        uncommandedShift -= max(dy, min(0, uncommandedShift))
     }
 
     private func stopGlideLink() {
         // A build cut short (a resize, a second tap) lands where the tap asked: the end, shown.
         if buildAhead != nil {
             endBuildAhead()
-            writeOffset(maxContentOffsetY)
+            writeOffset(maxContentOffsetY, "offset write: build cut short")
             setNeedsLayout()
         }
         if let jumpInterval { Self.signposter.endInterval("jump", jumpInterval) }
@@ -674,11 +908,23 @@ final class PinningCollectionView: UICollectionView {
 final class TranscriptLayout: UICollectionViewCompositionalLayout {
     /// The streaming view and the card below the cells (pt): set by `layoutStreamingView`, nothing else.
     var trailingInk: CGFloat = 0
+    /// Every height UIKit was told, with its ink (PinningCollectionView.contentSize). Only UIKit reads
+    /// `collectionViewContentSize`; ours is `cellsHeight`.
+    private(set) var cachedInk = TranscriptCachedInk()
     /// Where the cells end: the stream and the card start here.
     var cellsHeight: CGFloat { super.collectionViewContentSize.height }
+    /// Asked before a full invalidation (a forced one, a trait or size change): it re-estimates every off-screen row,
+    /// so the controller holds the reader's row through it. Never on a data-source apply.
+    var willInvalidateEverything: (() -> Void)?
+
+    override func invalidateLayout(with context: UICollectionViewLayoutInvalidationContext) {
+        if context.invalidateEverything, !context.invalidateDataSourceCounts { willInvalidateEverything?() }
+        super.invalidateLayout(with: context)
+    }
     override var collectionViewContentSize: CGSize {
         var size = super.collectionViewContentSize
         size.height += trailingInk
+        cachedInk.read(height: size.height, ink: trailingInk)
         return size
     }
 }
@@ -703,15 +949,11 @@ final class TranscriptViewController: UIViewController {
     /// `llm.scrollInterrupted`; the mirror exists so the scroll callbacks can
     /// read it without a SwiftUI round trip.
     private var interrupted = false
-    /// Where the current drag started. The interruption rule measures DRAG
-    /// DISPLACEMENT from here, not distance from the bottom, and the
-    /// difference is the entire lesson of `1f415ca`: while a finger is down
-    /// the pin is off, so content growth alone drags the end away from the
-    /// viewport at whatever rate the model is writing. A distance rule reads
-    /// that as "the user scrolled away" — the false interruption that killed
-    /// the follow mid-answer. Displacement from the anchor can only be caused
-    /// by the finger.
+    /// Where the drag began: a fling's travel is measured from here. Never a distance from the end (the pin is off under
+    /// a finger, so the stream alone moves the end away), and never the offset under a finger (TranscriptScrollAway).
     private var dragAnchorY: CGFloat = 0
+    /// The last drag's release moved toward the history (`TranscriptScrollAway.momentum`).
+    private var flungTowardHistory = false
     private var isUserDriving = false
     /// A drag has to travel this far before it counts as leaving the end.
     /// Pinned from both sides: `testASmallDragUnderTheThresholdDoesNotStop-
@@ -735,6 +977,28 @@ final class TranscriptViewController: UIViewController {
     /// — constraint 9, and `TranscriptHandoffTests`.
     private var hold: CGFloat?
     private var holdDeadline: CFTimeInterval = 0
+    /// The row under the reader's eye when the hold was armed; outranks `hold` while it resolves.
+    private var holdAnchor: TranscriptHandoffAnchor?
+    /// The live reply's counted height, and the hand-off's reserve after it (TranscriptStreamInk).
+    private var streamInk = TranscriptStreamInk()
+    /// The reply the last hand-off put in `.latest`; the reserve is its alone.
+    private var handoffReply: TranscriptItem?
+    /// Where a following reader's follow was headed when the turn ended (a glide's aim, else the offset).
+    private var followAimAtTurnEnd: CGFloat?
+    /// A following reader through the hand-off: `aim` is their offset against the stream that started at `streamTop`;
+    /// `applied` is the anchored offset already written. Ends on a drag, a send, a thread change, or after `until`.
+    private struct HandoffFollow {
+        let aim: CGFloat
+        let streamTop: CGFloat
+        var applied: CGFloat
+        let until: CFTimeInterval
+    }
+    private var handoffFollow: HandoffFollow?
+    /// The hand-off's re-measure (`handoffReconfigure`) has run. Until it has, and until the layout has taken the reply's
+    /// measured height, the end is the reply's first measure: never pin a following reader to it.
+    private var handoffRemeasured = true
+    /// "frame commit" / "frame" signposts from the swap through the re-measure and the settle (Points of Interest only).
+    private let frameCommits = TranscriptFrameCommits()
     /// A theme change's reflow keeps the bottom still (TranscriptReflowHold) until the layout settles; a drag ends it.
     private var reflowHold: TranscriptReflowHold?
     /// The bottom inset when the hold began: kept while it or the theme row lasts, so a hovered font that eats the
@@ -792,13 +1056,11 @@ final class TranscriptViewController: UIViewController {
         // collection view is not a ScrollView to XCUI at all), which is how
         // the latent bug surfaced. See `XCUIApplication.transcript`.
         view.accessibilityIdentifier = "chat.transcript"
-        // iOS 26: the top is the system's soft effect, sized by the bar's items (Claude's top); never our band over it.
+        // The top is the system's soft effect, sized by the bar's items (Claude's top); never our band over it.
         // The bottom stays the composer band (`ChatChrome`).
-        if #available(iOS 26.0, *) {
-            view.topEdgeEffect.style = .soft
-            view.topEdgeEffect.isHidden = false
-            view.bottomEdgeEffect.isHidden = true
-        }
+        view.topEdgeEffect.style = .soft
+        view.topEdgeEffect.isHidden = false
+        view.bottomEdgeEffect.isHidden = true
         // The composer is a `safeAreaInset` and the keyboard raises it. Letting
         // the scroll view adjust for the safe area is what makes constraint 7
         // free: the inset change is a bounds change, a bounds change is a
@@ -808,10 +1070,13 @@ final class TranscriptViewController: UIViewController {
         view.keyboardDismissMode = .interactive
         view.delegate = self
         view.viewport = { [weak self] in self?.layoutPassIntent() ?? .free }
+        view.settleTarget = { [weak self] in self?.followSettleTarget() }
+        view.settleFloor = { [weak self] in self?.followSettleFloor() }
         view.layoutTrailingView = { [weak self] in
             self?.layoutStreamingView()
             self?.updateJumpToLatest()
         }
+        view.willChangeWidth = { [weak self] in self?.widthWillChange(from: $0, to: $1) }
         #if DEBUG
         view.didPin = { [weak self] in self?.recordGeometry() }
         view.didLayoutPass = { [weak self] offset, pinned in
@@ -884,7 +1149,7 @@ final class TranscriptViewController: UIViewController {
     /// still contributes its height. History stays `.estimated(120)` and
     /// self-sizes; cache-absolute frames froze every cell at 120pt.
     private func makeLayout() -> TranscriptLayout {
-        TranscriptLayout { [weak self] sectionIndex, _ in
+        let layout = TranscriptLayout { [weak self] sectionIndex, _ in
             let height: NSCollectionLayoutDimension
             if sectionIndex == TranscriptSection.latest.rawValue {
                 let estimate = max(self?.latestEstimate ?? 120, 1)
@@ -892,7 +1157,9 @@ final class TranscriptViewController: UIViewController {
                 // was replaced by an unfitted ~400pt self-size (device:
                 // 14674→8524 with latestEst already 6483). History and a
                 // default last row stay estimated so they can shrink.
-                height = estimate > 120 ? .absolute(estimate) : .estimated(120)
+                // A retried question's height is one the row reported itself: it stays free to change (a rotation).
+                height = self?.latestIsRetriedQuestion == true ? .estimated(estimate)
+                    : estimate > 120 ? .absolute(estimate) : .estimated(120)
             } else {
                 height = .estimated(120)
             }
@@ -902,6 +1169,19 @@ final class TranscriptViewController: UIViewController {
             let group = NSCollectionLayoutGroup.vertical(layoutSize: size, subitems: [item])
             return NSCollectionLayoutSection(group: group)
         }
+        layout.willInvalidateEverything = { [weak self] in self?.holdReaderThroughFullInvalidation() }
+        return layout
+    }
+
+    /// viewDidLoad has run: the collection view and its data source exist. UIKit invalidates while making them.
+    private var isLoaded = false
+
+    /// A full invalidation re-estimates the rows off screen (120 pt): the reflow hold keeps the reader's row where it
+    /// was. Not while the open's settle, a hand-off hold or the follow own the offset, and not before rows exist.
+    private func holdReaderThroughFullInvalidation() {
+        guard isLoaded, collectionView.window != nil, !collectionView.visibleCells.isEmpty, !isFollowingStream,
+              settleDeadline <= CACurrentMediaTime(), hold == nil, handoffFollow == nil else { return }
+        holdBottomThroughReflow()
     }
 
     // MARK: Lifecycle
@@ -929,6 +1209,7 @@ final class TranscriptViewController: UIViewController {
             // the next row, then jumping when Textual reports its real height.
             var hosting = UIHostingConfiguration {
                 self.rowBuilder(item)
+                    .modifier(StillWhilePanesSlide())
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                         if height > 1 { TranscriptRowHeightCache.store(height, for: item) }
                         let isLatest = self.dataSource.snapshot()
@@ -984,6 +1265,7 @@ final class TranscriptViewController: UIViewController {
 
         installTextSelectionDismissal()
         installFadeOverlays()
+        isLoaded = true
     }
 
     override func viewDidLayoutSubviews() {
@@ -1031,11 +1313,9 @@ final class TranscriptViewController: UIViewController {
 
     private func updateFadeOverlays() {
         // SwiftUI re-applies its own edge settings to a representable's scroll view: re-assert ours every pass.
-        if #available(iOS 26.0, *) {
-            collectionView.topEdgeEffect.style = .soft
-            collectionView.topEdgeEffect.isHidden = false
-            collectionView.bottomEdgeEffect.isHidden = true
-        }
+        collectionView.topEdgeEffect.style = .soft
+        collectionView.topEdgeEffect.isHidden = false
+        collectionView.bottomEdgeEffect.isHidden = true
         let bounds = view.bounds
         guard bounds.width > 1, bounds.height > 1 else { return }
         let typeSize = DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large
@@ -1062,8 +1342,8 @@ final class TranscriptViewController: UIViewController {
         let titleH = rt ? chrome.topChromeHeight(titleMaxYInCanvas: measuredTitle) : inputs.controlsMaxY
         let topH = rt ? chrome.topOverlayHeight(titleMaxYInCanvas: measuredTitle)
                       : ChatGlassFade.topOverlayHeight(controlsBottom: inputs.controlsMaxY, fontScale: inputs.fontScale)
-        // iOS 26 draws the top with the system effect; this band is the fallback below 26 and Reduce Transparency's ground.
-        if #available(iOS 26.0, *), !rt {
+        // The system effect draws the top; this band is Reduce Transparency's ground only.
+        if !rt {
             topFadeView.isHidden = true
         } else if topH > 1 {
             topFadeView.isHidden = false
@@ -1084,6 +1364,8 @@ final class TranscriptViewController: UIViewController {
 
     // MARK: Snapshot
 
+    /// Rows of the last apply that fade in when their cell shows.
+    private var arriving: Set<TranscriptItem> = []
     private var lastApplied: (transcript: [TranscriptItem], tail: [TranscriptItem])?
 
     /// Applies the transcript. Unanimated except for the debug-card reveal
@@ -1115,8 +1397,26 @@ final class TranscriptViewController: UIViewController {
                 tail: tail)
         } ?? false)
 
+        // The offer that just came fades in. A row's first frame can't fade itself: SwiftUI plays no transition on a cell's
+        // root, and `onAppear` plays again each time the row scrolls back.
+        if !threadChanged, let last = lastApplied {
+            arriving = Set(tail).subtracting(last.tail).subtracting(last.transcript).filter {
+                if case .offer = $0 { true } else { false }
+            }
+            if !arriving.isEmpty {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.arriving = [] }
+            }
+        }
+
         let previousLatest = lastApplied?.transcript.last
         lastApplied = (transcript, tail)
+
+        // The newest row is the question: the turn before failed without a reply, so there is nothing to hand off. Left set,
+        // the retry's first apply held the reader to where the failed turn ended.
+        if needsHandoffReconfigure, let anchorItem, transcript.last == anchorItem {
+            needsHandoffReconfigure = false
+            pendingHandoffSeed = 0
+        }
 
         var snapshot = NSDiffableDataSourceSnapshot<TranscriptSection, TranscriptItem>()
         snapshot.appendSections([.transcript, .latest, .tail])
@@ -1160,16 +1460,43 @@ final class TranscriptViewController: UIViewController {
             var floor = seed
             let width = collectionView.bounds.width
             if width > 1 {
-                let fitted = UIHostingController(rootView: rowBuilder(last))
-                    .sizeThatFits(in: CGSize(width: width,
-                                             height: UIView.layoutFittingExpandedSize.height)).height
-                floor = TranscriptHandoffSizing.floor(seed: seed, fitted: fitted)
+                let measure = TranscriptSignposts.begin("handoff fold measure")
+                let fit = { [rowBuilder] in
+                    UIHostingController(rootView: rowBuilder(last))
+                        .sizeThatFits(in: CGSize(width: width, height: UIView.layoutFittingExpandedSize.height)).height
+                }
+                let fitted = fit()
+                // THE REASONING FOLDS WHEN THE ANSWER LANDS (as on Android): measured open as well, the difference is
+                // the fold. It comes off the scroll in this same pass, above the reader (TranscriptHandoffAnchor), and
+                // the stream's seed is compared without it (a long reasoning's fold is not an unfitted measure).
+                var fold: CGFloat = 0
+                if case .message(let id) = last {
+                    fold = max(0, ReplyDisclosure.whileOpen(id) { fit() } - fitted)
+                }
+                streamInk.fold = fold
+                floor = TranscriptHandoffSizing.floor(seed: max(seed - fold, 0), fitted: fitted)
+                TranscriptSignposts.end("handoff fold measure", measure, fitted, fold)
             }
             if floor > 1 {
                 TranscriptRowHeightCache.store(floor, for: last)
                 latestEstimate = floor
             }
             handoffItemToRelax = last
+            handoffReply = last
+            handoffRemeasured = false
+            frameCommits.watch(seconds: 0.5) { [weak self] in
+                guard let cv = self?.collectionView else { return (0, 0) }
+                return (cv.contentOffset.y, cv.maxContentOffsetY)
+            }
+            if !interrupted {
+                _ = collectionView.takeUncommandedShift()
+                // A following reader: what happens ABOVE the answer's last line (the fold, the prompt re-estimated
+                // as it leaves `.latest`) moves the offset with it in the same pass; only what grows below is
+                // ridden to (`followHandoff`, `settleTarget`). The base is where the follow was headed.
+                let aim = followAimAtTurnEnd ?? collectionView.contentOffset.y
+                handoffFollow = HandoffFollow(aim: aim, streamTop: cellsHeight, applied: aim,
+                                              until: CACurrentMediaTime() + 2.0)
+            }
             pendingHandoffSeed = 0
             #if DEBUG
             StreamTrace.event("[handoff-seed] seed=\(Int(seed)) floor=\(Int(floor)) "
@@ -1210,6 +1537,14 @@ final class TranscriptViewController: UIViewController {
             snapshot.reconfigureItems([previous])
         }
 
+        // A reader who scrolled up in a long question: its new row keeps the height it had (`keepMeasuredHeight`).
+        var questionLeft: (item: TranscriptItem, height: CGFloat)?
+        if needsHandoffReconfigure, interrupted, !threadChanged, let previous = previousLatest, previous != transcript.last,
+           let path = dataSource.indexPath(for: previous), path.section == TranscriptSection.latest.rawValue,
+           let height = collectionView.layoutAttributesForItem(at: path)?.frame.height {
+            questionLeft = (previous, height)
+        }
+
         // Think Harder's swap: the old reply left and the question moved INTO `.latest`.
         // Same estimate trap as above, from the other side; crossfade it, unless Reduce Motion.
         let replyReplaced = !threadChanged
@@ -1224,8 +1559,12 @@ final class TranscriptViewController: UIViewController {
                 self.dataSource.apply(snapshot, animatingDifferences: false)
             }
         } else {
+            let before = collectionView.contentOffset.y
             dataSource.apply(snapshot, animatingDifferences: false)
+            // The waiting chip's row went, and the pass that gives its height back to the room is still to come.
+            if let anchorItem, transcript.last == anchorItem { undoRetryClamp(from: before) }
         }
+        if let questionLeft { keepMeasuredHeight(questionLeft.height, of: questionLeft.item) }
 
         if needsHandoffReconfigure {
             needsHandoffReconfigure = false
@@ -1233,11 +1572,27 @@ final class TranscriptViewController: UIViewController {
         }
 
         if threadChanged {
+            collectionView.settleGlides = false
+            handoffFollow = nil
             // A DIFFERENT THREAD IS A DIFFERENT SCROLL POSITION. Land on the
             // end and hold it while the cells that were only estimates resolve
             // into real heights.
             armSettle(seconds: 1.5)
         }
+    }
+
+    /// The question's new row in `.transcript` is a 120 pt estimate, and with a reader far down in a long one it is off screen, so
+    /// no cell ever measures it: the chat was short by the rest, and the reader lost their place (measured 2026-12-26: 1,080 pt).
+    /// Told here as its cell would tell it: a scoped invalidation, never a full one (constraint 11).
+    private func keepMeasuredHeight(_ height: CGFloat, of item: TranscriptItem) {
+        let layout = collectionView.collectionViewLayout
+        guard let path = dataSource.indexPath(for: item), let estimated = layout.layoutAttributesForItem(at: path),
+              abs(estimated.frame.height - height) > 0.5,
+              let measured = estimated.copy() as? UICollectionViewLayoutAttributes else { return }
+        measured.frame.size.height = height
+        guard layout.shouldInvalidateLayout(forPreferredLayoutAttributes: measured, withOriginalAttributes: estimated) else { return }
+        layout.invalidateLayout(with: layout.invalidationContext(forPreferredLayoutAttributes: measured,
+                                                                 withOriginalAttributes: estimated))
     }
 
     var allItems: [TranscriptItem] { dataSource.snapshot().itemIdentifiers }
@@ -1268,6 +1623,25 @@ final class TranscriptViewController: UIViewController {
         if reflowHold != nil, reflowInsetFloor == nil { reflowInsetFloor = cv.contentInset.bottom }
         cv.setNeedsLayout()
     }
+
+    /// The chats list came or went, or the window turned: the reader's row stays where it is through the new wrap, and a
+    /// height remembered at a narrower width is no floor at a wider one (it would leave a gap under the row).
+    func widthWillChange(from old: CGFloat, to new: CGFloat) {
+        guard old > 1, new > 1, isLoaded else { return }
+        holdReaderThroughFullInvalidation()
+        guard new > old else { return }
+        TranscriptRowHeightCache.dropAll()
+        guard !rewrapScheduled else { return }
+        rewrapScheduled = true
+        // Not here: this is inside UIKit's own layout.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            rewrapScheduled = false
+            holdReaderThroughFullInvalidation()
+            reconfigure(allItems)
+        }
+    }
+    private var rewrapScheduled = false
 
     /// Rebuilds a row that is already on screen without diffing the list —
     /// used when a row's INPUTS change but its identity does not (the last
@@ -1305,7 +1679,20 @@ final class TranscriptViewController: UIViewController {
             }
         }
         snapshot.reconfigureItems(present)
+        let before = collectionView.contentOffset.y
         dataSource.apply(snapshot, animatingDifferences: false)
+        undoApplyClamp(from: before)
+    }
+
+    /// UIKit clamps a following reader who sits past the swap's short end inside the apply, outside any pass: put them
+    /// back in this call, before Core Animation commits (testTheSwapsFirstMeasureNeverPullsAFollowingReaderUp).
+    private func undoApplyClamp(from before: CGFloat) {
+        let cv = collectionView
+        let pulled = cv.contentOffset.y - before
+        guard pulled < -0.5, anchoredFollowOffset() != nil, handoffMeasurePending || cv.maxContentOffsetY >= before,
+              !cv.isTracking, !cv.isDragging, !cv.isDecelerating else { return }
+        cv.moveOffset(to: before, "offset write: apply clamp undone")
+        cv.forgiveUncommandedShift(pulled)
     }
 
     private var needsHandoffReconfigure = false
@@ -1320,7 +1707,9 @@ final class TranscriptViewController: UIViewController {
     /// during `apply`, which can run before the snapshot is visible to the
     /// layout. Change it through `refreshLatestSection`, never by
     /// invalidating the layout (constraint 11).
-    private var latestEstimate: CGFloat = 120
+    private var latestEstimate: CGFloat = 120 { didSet { latestIsRetriedQuestion = false } }
+    /// `latestEstimate` is the measured height of a question whose turn is tried again (`retriedQuestionHeight`).
+    private var latestIsRetriedQuestion = false
 
     private var latestSectionRefreshScheduled = false
 
@@ -1350,15 +1739,19 @@ final class TranscriptViewController: UIViewController {
     ///
     /// Deliberately one, deliberately scoped to the item that just appeared.
     /// A general "re-measure when it looks wrong" rule is the correction loop
-    /// the row-size cache livelocked in (1e7438b..7d577f8) — this one cannot
+    /// the row-size cache livelocked in (a dev commit..a dev commit) — this one cannot
     /// compare heights and cannot re-arm itself. `HandoffCellHeightTests`.
     private func handoffReconfigure(lastItem: TranscriptItem?) {
-        guard let lastItem else { return }
+        guard let lastItem else { handoffRemeasured = true; return }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             // Keep the seed: forgetting here returns the 120pt estimate
             // while the cell is still off-screen (device 2026-08-24).
+            let remeasure = TranscriptSignposts.begin("handoff re-measure")
             self.reconfigure([lastItem], droppingFloor: false)
+            self.takeRebuiltMeasure(of: lastItem)
+            self.handoffRemeasured = true
+            TranscriptSignposts.end("handoff re-measure", remeasure, self.cellsHeight, self.collectionView.contentOffset.y)
             self.collectionView.setNeedsLayout()
             #if DEBUG
             // Past the reconfigure, the re-measure and the settle window: the
@@ -1369,6 +1762,23 @@ final class TranscriptViewController: UIViewController {
             }
             #endif
         }
+    }
+
+    /// The rebuilt cell's height, read in the re-measure itself and only ever taller: its geometry callback lands after
+    /// the next pass's pin, and until then the end is the first measure's. Never re-run this from a later pass.
+    private func takeRebuiltMeasure(of item: TranscriptItem) {
+        guard let path = dataSource.indexPath(for: item), path.section == TranscriptSection.latest.rawValue,
+              let cell = collectionView.cellForItem(at: path),
+              let frame = collectionView.layoutAttributesForItem(at: path)?.frame else { return }
+        let height = cell.contentView.systemLayoutSizeFitting(
+            CGSize(width: frame.width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+        guard height > frame.height + 0.5 else { return }
+        TranscriptSignposts.event("handoff re-measure: cell", frame.height, height)
+        TranscriptRowHeightCache.store(height, for: item)
+        handoffItemToRelax = nil
+        latestEstimate = height
+        refreshLatestSection()
     }
 
     // MARK: The trailing streaming view
@@ -1429,17 +1839,25 @@ final class TranscriptViewController: UIViewController {
     }
     #endif
 
+    /// Unanimated: under an inherited SwiftUI action UIKit's clamp on a size or inset change becomes a ride of its own.
     private func setTrailing(ink: CGFloat, inset: CGFloat) {
         if let layout = collectionView.collectionViewLayout as? TranscriptLayout, abs(layout.trailingInk - ink) > 0.25 {
             layout.trailingInk = ink
         }
         let height = cellsHeight + ink
-        if abs(collectionView.contentSize.height - height) > 0.25 {
-            collectionView.contentSize = CGSize(width: collectionView.contentSize.width, height: height)
+        let cv = collectionView
+        let before = cv.contentOffset.y
+        UIView.performWithoutAnimation {
+            if abs(cv.contentSize.height - height) > 0.25 {
+                TranscriptSignposts.event("content size: ink", cv.contentSize.height, height)
+                cv.setInkedContentHeight(height)
+            }
+            if abs(cv.contentInset.bottom - inset) > 0.5 {
+                TranscriptSignposts.event("inset: trailing", cv.contentInset.bottom, inset)
+                cv.contentInset.bottom = inset
+            }
         }
-        if abs(collectionView.contentInset.bottom - inset) > 0.5 {
-            collectionView.contentInset.bottom = inset
-        }
+        if before <= cv.maxContentOffsetY + 0.5 { undoRetryClamp(from: before) }
     }
     /// The developer-mode card or the failure card, after the reply. NOT A
     /// CELL, for the reason the stream is not one: its collapsible sections
@@ -1450,9 +1868,30 @@ final class TranscriptViewController: UIViewController {
     /// and SwiftUI animates it the way the old scroll view did.
     private var cardHost: UIHostingController<AnyView>?
     private var cardHeight: CGFloat = 0
+    /// While a section folds, the height the card's view keeps (`holdTheCardsRoom`); 0: the card's own. Nothing is drawn or
+    /// takes a tap in the difference, and `cardHeight` is already the new one.
+    private var cardRoom: CGFloat = 0
+    private var cardRoomTurn = 0
     private var cardKey: String?
-    /// The card was taken down (developer mode off), not swapped: the next pass may owe the viewport a clamp.
+    private var cardFace = ""
+    private var cardFadesOut = false
+    /// The newest question when the card was last drawn.
+    private var cardAnchor: TranscriptItem?
+    /// The picture of a card that just went, while it fades.
+    private var cardLeaving: UIView?
+    /// A retry took the failure card away: its room stays under the question until the chip and the reply have filled it
+    /// (`roomTheCardLeft`), so the end does not come in and the question does not move. Never on a new question.
+    private var cardRoomLeft: CardRoomLeft?
+    /// What was drawn under the question when the last pass ended, any room kept there included.
+    private var belowTheQuestion: CGFloat = 0
+    /// The card was taken down (developer mode off), not swapped, or a section of it closed under a live turn: the next
+    /// pass may owe the viewport a clamp.
     private var cardLeft = false
+    /// The reader opened or closed a section: the card's change of height is theirs, and nothing follows it. `.infinity`
+    /// from the tap to the pass that measures it, then half a second for the geometry callbacks after that pass.
+    private var cardStillUntil: CFTimeInterval = 0
+    /// The tapped row in the card, from the tap to that pass.
+    private var toggledRow: CGRect?
     /// Survives `setStreaming(nil)` zeroing `streamingHeight`. The hand-off
     /// apply can run after that zero; without this the seed is an unfitted
     /// ~400pt first measure and contentH drops by the whole reply
@@ -1585,6 +2024,7 @@ final class TranscriptViewController: UIViewController {
         guard streamingHost == nil else { return }
         let host = UIHostingController(rootView: AnyView(
             content
+                .modifier(StillWhilePanesSlide())
                 // The host view is always the collection's full width. A
                 // hugging child (the thinking chip, before any tokens) would
                 // otherwise be centred in that box.
@@ -1604,6 +2044,7 @@ final class TranscriptViewController: UIViewController {
         // The transcript draws its own background; a hosting view that clips
         // would cut the reply off at whatever height was last measured.
         host.view.clipsToBounds = false
+        if cardLeaving != nil { host.view.alpha = 0 }
         addChild(host)
         collectionView.addSubview(host.view)
         host.didMove(toParent: self)
@@ -1630,32 +2071,36 @@ final class TranscriptViewController: UIViewController {
 
     /// Mounted once per identity (`key`): a new turn's card is a new view,
     /// and a card whose sections the user opened is not re-pushed under
-    /// them on every SwiftUI update. Fades in — the reveal the animated
-    /// tail insert used to give it.
-    func setTailCard(_ content: AnyView?, key: String?) {
+    /// them on every SwiftUI update. A new `face` under the same key redraws
+    /// that view where it is (the title request's row, the retry). Fades in —
+    /// the reveal the animated tail insert used to give it.
+    func setTailCard(_ content: AnyView?, key: String?, face: String = "", fadesOut: Bool = false) {
         #if TEEMOON_FRAME_LOG
         RowFrameLog.transcript(content == nil ? "card-off" : (key == cardKey ? "card-same" : "card-on"), traceState)
         #endif
         guard let content, let key else {
-            guard cardHost != nil else { return }
+            guard let cardHost else { return }
+            // Not on a new question: its bubble takes the card's place.
+            if cardFadesOut, cardAnchor == anchorItem {
+                fadeOutTheCard(cardHost.view)
+                keepTheCardsRoom()
+            }
             unmountCard()
             cardLeft = true
             return
         }
-        if cardHost != nil, key == cardKey { return }
+        cardFadesOut = fadesOut
+        cardAnchor = anchorItem
+        if let cardHost, key == cardKey {
+            guard face != cardFace else { return }
+            cardFace = face
+            cardHost.rootView = dressedCard(content)
+            collectionView.setNeedsLayout()
+            return
+        }
         let follow = readerIsAtTheEnd
         if cardHost != nil { unmountCard() }
-        let host = UIHostingController(rootView: AnyView(
-            content
-                .frame(maxWidth: .infinity, alignment: .leading)
-                // The trigger, not the truth — as for the stream: the
-                // layout pass measures, this only says the height moved.
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [weak self] height in
-                    guard let self, abs(self.cardHeight - height) > 0.5 else { return }
-                    if self.readerIsAtTheEnd { self.followTheCard() }
-                    self.collectionView.setNeedsLayout()
-                }
-        ))
+        let host = UIHostingController(rootView: dressedCard(content))
         host.view.backgroundColor = .clear
         host.view.clipsToBounds = false
         host.view.alpha = 0
@@ -1664,10 +2109,196 @@ final class TranscriptViewController: UIViewController {
         host.didMove(toParent: self)
         cardHost = host
         cardKey = key
+        cardFace = face
         refreshSupplementalAccessibility()
         if follow { followTheCard() }
         collectionView.setNeedsLayout()
         UIView.animate(withDuration: 0.25) { host.view.alpha = 1 }
+    }
+
+    /// A picture of the card fades where it was. The card itself is gone and its height with it, in the same pass, so the
+    /// retry waits for nothing and the end is what it was. The waiting chip takes the same place: it comes once the picture
+    /// has gone, never over it.
+    private func fadeOutTheCard(_ card: UIView) {
+        guard view.window != nil, let picture = card.snapshotView(afterScreenUpdates: false) else { return }
+        cardLeaving?.removeFromSuperview()
+        picture.frame = card.frame
+        picture.isUserInteractionEnabled = false
+        picture.accessibilityElementsHidden = true
+        collectionView.insertSubview(picture, at: 0)
+        cardLeaving = picture
+        waitingChipViews.forEach { $0.alpha = 0 }
+        Self.fade { picture.alpha = 0 } completion: { [weak self] in
+            picture.removeFromSuperview()
+            guard let self, self.cardLeaving === picture else { return }
+            self.cardLeaving = nil
+            Self.fade { self.waitingChipViews.forEach { $0.alpha = 1 } }
+        }
+    }
+
+    /// The waiting chip, as the tail's pending row or the streaming view.
+    private var waitingChipViews: [UIView] {
+        let row = dataSource.indexPath(for: .pending).flatMap { collectionView.cellForItem(at: $0)?.contentView }
+        return [row, streamingHost?.view].compactMap { $0 }
+    }
+
+    /// `ThemeMotion.fade` for what UIKit owns.
+    private static func fade(_ changes: @escaping () -> Void, completion: (() -> Void)? = nil) {
+        UIView.animate(withDuration: ThemeMotion.teemoon.fade.seconds, delay: 0,
+                       options: [.curveEaseOut, .allowUserInteraction], animations: changes) { _ in completion?() }
+    }
+
+    /// The failure card is going and its question stays: a retry. Taken down before the snapshot that brings the waiting
+    /// chip is applied: a pass with both would count the chip on top of the card.
+    func takeDownTheCardForARetry() {
+        guard cardHost != nil, cardFadesOut, cardAnchor == anchorItem else { return }
+        setTailCard(nil, key: nil)
+    }
+
+    /// A retry leaves its question in `.latest`, already measured. Estimated again as its turn starts, a long one is 120 pt
+    /// for a pass, and UIKit takes the reader to its top (testARetryUnderALongQuestionDoesNotMoveIt).
+    private var retriedQuestionHeight: CGFloat? {
+        guard let anchorItem, cardRoomLeft?.question == anchorItem || (cardHost != nil && cardFadesOut && cardAnchor == anchorItem),
+              let path = dataSource.indexPath(for: anchorItem), path.section == TranscriptSection.latest.rawValue
+        else { return nil }
+        return collectionView.layoutAttributesForItem(at: path)?.frame.height
+    }
+
+    /// While a retry keeps its card's room, height and inset trade places, and UIKit clamps on each write: between two of them
+    /// the end is short by the card or the chip (filmed 2026-12-26: the question fell by that much in one frame). The reader is
+    /// put back in the same call, before anything is drawn.
+    private func undoRetryClamp(from before: CGFloat) {
+        let cv = collectionView, pulled = cv.contentOffset.y - before
+        guard cardRoomLeft != nil, pulled < -0.5, !cv.isTracking, !cv.isDragging, !cv.isDecelerating else { return }
+        cv.moveOffset(to: before, "offset write: retry clamp undone")
+        cv.forgiveUncommandedShift(pulled)
+    }
+
+    private func keepTheCardsRoom() {
+        cardRoomLeft = CardRoomLeft(question: anchorItem, below: belowTheQuestion, since: CACurrentMediaTime())
+    }
+
+    /// The room still kept under the ink of this pass, and whether this pass gave the last of it back.
+    private func roomTheCardLeft(ink: CGFloat, placeholder: CGFloat) -> (kept: CGFloat, gaveBack: Bool) {
+        guard let path = anchorItem.flatMap({ dataSource.indexPath(for: $0) }),
+              let question = collectionView.layoutAttributesForItem(at: path)?.frame else {
+            cardRoomLeft = nil
+            belowTheQuestion = 0
+            return (0, false)
+        }
+        let cv = collectionView, below = cellsHeight - question.maxY + ink
+        guard var room = cardRoomLeft, room.question == anchorItem else {
+            cardRoomLeft = nil
+            belowTheQuestion = below
+            return (0, false)
+        }
+        let now = CACurrentMediaTime()
+        // The reply has filled it: a fold at the turn's end must not bring it back.
+        if streamingHost != nil, below >= room.below {
+            cardRoomLeft = nil
+            belowTheQuestion = below
+            return (0, false)
+        }
+        // On its way: the waiting chip, or the turn. Afterwards the settle lands first, then the room goes in one ride.
+        if !isGenerating, dataSource.indexPath(for: .pending) == nil {
+            let until = max(settleDeadline, holdDeadline, room.since + CardRoomLeft.grace)
+            if now >= until {
+                cardRoomLeft = nil
+                belowTheQuestion = below
+                return (0, room.below > below + 0.5)
+            }
+            if now >= room.looksAgain {
+                room.looksAgain = until + 0.05
+                DispatchQueue.main.asyncAfter(deadline: .now() + (room.looksAgain - now)) { [weak self] in
+                    self?.collectionView.setNeedsLayout()
+                }
+            }
+        }
+        // Never more than leaves the question's last line under the title: a card taller than the screen.
+        let title = chrome.topOverlayHeight(titleMaxYInCanvas: measuredTitleMaxY())
+        let outside = cv.adjustedContentInset.bottom - cv.contentInset.bottom + bottomChromeInset
+        room.below = min(room.below, max(0, cv.bounds.height - title - outside - CardRoomLeft.questionShown))
+        // A reader above the end needs less, and one who scrolls away gives back what they leave behind.
+        if !room.isPlaced || cv.isTracking || cv.isDragging || cv.isDecelerating || interrupted {
+            let end = cellsHeight + ink + placeholder + outside - cv.bounds.height
+            room.below = min(room.below, below + placeholder + max(0, cv.contentOffset.y - end))
+            room.isPlaced = true
+        }
+        cardRoomLeft = room
+        belowTheQuestion = max(below, room.below)
+        return (max(0, room.below - below), false)
+    }
+
+    private func dressedCard(_ content: AnyView) -> AnyView {
+        let willToggle: @MainActor (CGRect?) -> Void = { [weak self] row in self?.readerTogglesACardSection(row) }
+        return AnyView(
+            CardAtTheTop {
+                VStack(alignment: .leading) { content }
+                    .modifier(StillWhilePanesSlide())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .coordinateSpace(.named(CardSpace.name))
+                    // The trigger, not the truth — as for the stream: the
+                    // layout pass measures, this only says the height moved.
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [weak self] height in
+                        guard let self, abs(self.cardHeight - height) > 0.5 else { return }
+                        if self.readerIsAtTheEnd { self.followTheCard() }
+                        self.collectionView.setNeedsLayout()
+                    }
+            }
+            .environment(\.cardSectionWillToggle, willToggle))
+    }
+
+    /// A tap on a section of the card: it unfolds downward, and the chat moves only to show it (`showTheOpenedSection`).
+    private func readerTogglesACardSection(_ row: CGRect?) {
+        cardStillUntil = .infinity
+        toggledRow = row
+        // A settle, a hold or a glide still running would carry the card off under the tap.
+        guard !isFollowingStream else { return }
+        endTheFollow()
+        releaseHeldOffset()
+        reflowHold = nil
+    }
+
+    /// The section that just opened under the tapped row ends behind the composer: the chat rides up with the unfolding, as
+    /// far as shows it, and never so far that the row leaves the band under the title. It fits: nothing moves. Worked out
+    /// once, on the pass that measured the card at its final height; never while a turn is live.
+    private func showTheOpenedSection(grownBy growth: CGFloat) {
+        let cv = collectionView
+        guard let row = toggledRow, !isGenerating, !cv.isTracking, !cv.isDragging, !cv.isDecelerating else { return }
+        let bandTop = chrome.topOverlayHeight(titleMaxYInCanvas: measuredTitleMaxY())
+        let composer = cv.adjustedContentInset.bottom - cv.contentInset.bottom + bottomChromeInset
+        let shown = cellsHeight + row.maxY + growth + composer - cv.bounds.height
+        let target = min(shown, cellsHeight + row.minY - bandTop, cv.maxContentOffsetY)
+        guard target > cv.contentOffset.y + 0.5 else { return }
+        cv.rideWithTheSection(to: target)
+    }
+
+    /// The section that just closed (or a smaller one that opened mid-close) left the reader past the new end: the chat comes
+    /// back with the folding, on its clock and curve. `y` is where the reader was before this pass moved the end: UIKit may
+    /// clamp to it within the pass, in one frame. A live turn has its own rule (`cardLeft`).
+    private func comeBackFromPastTheEnd(at y: CGFloat) {
+        let cv = collectionView
+        guard !isGenerating, cv.glide == nil, !cv.isTracking, !cv.isDragging, !cv.isDecelerating,
+              y > cv.maxContentOffsetY + 0.5 else { return }
+        if abs(cv.contentOffset.y - y) > 0.5 { cv.moveOffset(to: y, "offset write: card section kept") }
+        cv.rideWithTheSection(to: cv.maxContentOffsetY)
+    }
+
+    /// Keeps the card's view as tall as it is until the folding is over: a view cut to the new height at once has a root
+    /// still taller than it, which `UIHostingController` centres, half the loss up. Each tap meanwhile starts the wait again.
+    private func holdTheCardsRoom(of host: UIHostingController<AnyView>) {
+        cardRoom = max(cardRoom, host.view.frame.height)
+        cardRoomTurn += 1
+        let turn = cardRoomTurn
+        let motion = ThemeMotion.teemoon.disclosure.seconds + 0.05   // and the frame it ends in
+        DispatchQueue.main.asyncAfter(deadline: .now() + motion) { [weak self] in
+            guard let self, self.cardRoomTurn == turn else { return }
+            self.cardRoom = 0
+            self.collectionView.setNeedsLayout()
+            // A ride back that a second tap stopped, with nothing after it to bring the reader in.
+            self.comeBackFromPastTheEnd(at: self.collectionView.contentOffset.y)
+        }
     }
 
     private func unmountCard() {
@@ -1677,7 +2308,11 @@ final class TranscriptViewController: UIViewController {
         host.removeFromParent()
         cardHost = nil
         cardHeight = 0
+        cardRoom = 0
+        cardRoomTurn += 1
         cardKey = nil
+        cardStillUntil = 0
+        toggledRow = nil
         refreshSupplementalAccessibility()
         collectionView.setNeedsLayout()
     }
@@ -1690,17 +2325,20 @@ final class TranscriptViewController: UIViewController {
         let cv = collectionView
         guard !cv.isTracking, !cv.isDragging, !cv.isDecelerating, cv.contentOffset.y > cv.maxContentOffsetY + 0.5 else { return }
         let end = cv.maxContentOffsetY
-        UIView.performWithoutAnimation { cv.contentOffset.y = end }
+        cv.moveOffset(to: end, "offset write: card left")
     }
 
     /// A card that changes after its turn (the title request's row under a new key, a late verdict) keeps a reader who
     /// was at its foot there; a reader above the end, a drag, a hold or a live turn is never moved.
     private var readerIsAtTheEnd: Bool {
-        !isGenerating && hold == nil && !collectionView.isDragging && !collectionView.isTracking
+        !isGenerating && (hold == nil || CACurrentMediaTime() >= holdDeadline)
+            && !collectionView.isDragging && !collectionView.isTracking
             && collectionView.distanceFromEnd < TranscriptViewport.interruptionThreshold
     }
-    /// Extends a settle already running (the open's, the hand-off's), never shortens it.
+    /// Extends a settle already running (the open's, the hand-off's), never shortens it. Not for a section the reader
+    /// opened: that growth is theirs (testASectionThatFitsMovesNothing).
     private func followTheCard() {
+        guard CACurrentMediaTime() >= cardStillUntil else { return }
         armSettle(seconds: max(0.5, settleDeadline - CACurrentMediaTime()))
     }
 
@@ -1709,9 +2347,11 @@ final class TranscriptViewController: UIViewController {
     private func layoutCard(after y: CGFloat, width: CGFloat) -> CGFloat {
         guard let host = cardHost, width > 0 else { cardHeight = 0; return 0 }
         let fitted = host.sizeThatFits(in: CGSize(width: width,
-                                                  height: UIView.layoutFittingExpandedSize.height))
+                                                  height: CardAtTheTop.measuring))
+        let change = fitted.height - cardHeight
+        if cardStillUntil == .infinity, change < -0.5 || (cardRoom > 0 && abs(change) > 0.5) { holdTheCardsRoom(of: host) }
         cardHeight = fitted.height
-        let frame = CGRect(x: 0, y: y, width: width, height: fitted.height)
+        let frame = CGRect(x: 0, y: y, width: width, height: max(fitted.height, cardRoom))
         if host.view.frame != frame { host.view.frame = frame }
         keepUnderTheEdgeEffect(host.view)
         return fitted.height
@@ -1738,9 +2378,32 @@ final class TranscriptViewController: UIViewController {
             // prompt, under the cell that just replaced the stream.
             // The card is ink, like the stream: drawn past the cells and
             // counted in `contentSize`, unlike the gap above.
+            // The card grows after its settle (a verdict, the title's row): a reader on its foot stays on it. Read
+            // here, not in the card's geometry callback, which a pass that measured first leaves seeing no change.
+            let atFoot = cardHost != nil && readerIsAtTheEnd, before = cardHeight
             let card = layoutCard(after: cellsHeight, width: collectionView.bounds.width)
-            setTrailing(ink: card, inset: max(chrome + (anchorGeometry()?.placeholder ?? 0), reflowInsetFloor ?? 0))
+            if atFoot, card > before + 0.5 { followTheCard() }
+            let toggledBy = cardStillUntil == .infinity ? card - before : 0
+            if abs(toggledBy) > 0.5 {
+                cardStillUntil = CACurrentMediaTime() + 0.5
+                if toggledBy < 0, isGenerating { cardLeft = true }
+            }
+            let readerWas = collectionView.contentOffset.y
+            // What the reply (and the card) are short of the stream they replaced stays reserved under them: the chip
+            // that was waiting for [DONE] leaving must not pull a reader at the end down (TranscriptStreamInk).
+            let reserve = inkBelowHandedOffReply().map { streamInk.reserve(inkBelowReplyTop: $0 + card) } ?? 0
+            let placeholder = anchorGeometry()?.placeholder ?? 0
+            let room = roomTheCardLeft(ink: card, placeholder: placeholder)
+            let slack = max(placeholder, reserve, room.kept)
+            setTrailing(ink: card, inset: max(chrome + slack, reflowInsetFloor ?? 0))
+            followHandoff()
             bringInPastTheEndAfterTheCard()
+            if room.gaveBack { comeBackFromPastTheEnd(at: readerWas) }
+            if abs(toggledBy) > 0.5 {
+                if toggledBy > 0 { showTheOpenedSection(grownBy: toggledBy) }
+                comeBackFromPastTheEnd(at: readerWas)
+                toggledRow = nil
+            }
             return
         }
         let width = collectionView.bounds.width
@@ -1753,6 +2416,7 @@ final class TranscriptViewController: UIViewController {
         // frames of it.
         StreamingMeasureCounter.shared.measured()
         #endif
+        let chunk = TranscriptSignposts.begin("stream chunk")
         // `sizeThatFits` is the authoritative height — the reported geometry
         // above can only ever describe the box it was given, so measuring from
         // it would ratchet and never grow back.
@@ -1766,6 +2430,8 @@ final class TranscriptViewController: UIViewController {
         let frame = CGRect(x: 0, y: cellsHeight, width: width, height: fitted.height)
         if host.view.frame != frame { host.view.frame = frame }
         keepUnderTheEdgeEffect(host.view)
+        // Counted, not drawn: a small shrink is held below the text so the follow never goes back (TranscriptStreamInk).
+        let ink = streamInk.measure(fitted.height)
         let card = layoutCard(after: frame.maxY, width: width)
         // SLACK, AND WHY IT IS NOT A BLANK BAND. `placeholder` is what the
         // reply has not grown into yet; reserving it is what lets the prompt
@@ -1777,7 +2443,82 @@ final class TranscriptViewController: UIViewController {
         // geometry describes this pass and not the last one. It is zero the
         // moment the streaming host is gone — see `anchorGeometry`.
         let placeholder = anchorGeometry()?.placeholder ?? 0
-        setTrailing(ink: fitted.height + card, inset: chrome + placeholder)
+        let room = roomTheCardLeft(ink: ink + card, placeholder: placeholder)
+        setTrailing(ink: ink + card, inset: chrome + max(placeholder, room.kept))
+        TranscriptSignposts.end("stream chunk", chunk, fitted.height, ink)
+    }
+
+    /// The following reader's anchored offset this pass: their offset against the stream, moved by what moved above the
+    /// answer's last line (the reply's top, less the fold). Nil once the follow is over or the reply is not `.latest`.
+    private func anchoredFollowOffset() -> CGFloat? {
+        guard let follow = handoffFollow, CACurrentMediaTime() < follow.until, !interrupted,
+              let path = transcriptLastMessageIndexPath(in: collectionView),
+              path.section == TranscriptSection.latest.rawValue,
+              dataSource.itemIdentifier(for: path) == handoffReply,
+              let top = collectionView.layoutAttributesForItem(at: path)?.frame.minY else { return nil }
+        return follow.aim + (top - streamInk.fold - follow.streamTop)
+    }
+
+    /// Writes the change in the anchored offset, in this pass, before the pin: the content above the reader moved and
+    /// the reader moves with it, so nothing on screen does. Never a glide: that is a jump with a tail.
+    private func followHandoff() {
+        let cv = collectionView
+        let uikit = cv.takeUncommandedShift()
+        guard let anchored = anchoredFollowOffset(), var follow = handoffFollow else { return }
+        let moved = anchored - follow.applied
+        follow.applied = anchored
+        handoffFollow = follow
+        // ONE WRITE, AND ONLY WHAT UIKIT DID NOT. When the change above comes in with the apply, UIKit has already
+        // moved the offset by it (an "offset write: other"); writing it again doubled the fold and the settle glided
+        // the difference back (ThinkThenAnswer, a 2026-12 CI run: -615, -615, then +615). A pull-back with nothing moved
+        // above is not compensation: UIKit clamped a reader past a short end (the swap's first measure, or the
+        // re-measure's own apply before its height is in). Put back, never past an end that is already measured.
+        TranscriptSignposts.anchor(top: anchored - follow.aim + follow.streamTop, moved: moved, uikit: uikit,
+                                   offset: cv.contentOffset.y, end: cv.maxContentOffsetY)
+        guard !cv.isTracking, !cv.isDragging, !cv.isDecelerating else { return }
+        let shift = moved - uikit
+        if abs(moved) > 0.5, abs(shift) > 0.5 {
+            cv.moveOffset(to: cv.contentOffset.y + shift, "offset write: fold/above anchor")
+        } else if uikit < -0.5 || handoffMeasurePending {
+            let back = handoffMeasurePending ? anchored : min(anchored, cv.maxContentOffsetY)
+            if cv.contentOffset.y < back - 0.5 { cv.moveOffset(to: back, "offset write: anchor kept") }
+        }
+    }
+
+    /// The re-measure has not run, or the layout has not taken the height the reply's cell then reported: this pass's
+    /// end is the swap's first measure.
+    private var handoffMeasurePending: Bool {
+        guard let handoffReply else { return false }
+        if !handoffRemeasured || latestSectionRefreshScheduled { return true }
+        guard let path = dataSource.indexPath(for: handoffReply),
+              let frame = collectionView.layoutAttributesForItem(at: path)?.frame,
+              let measured = TranscriptRowHeightCache.height(for: handoffReply) else { return false }
+        return measured > frame.height + 0.5
+    }
+
+    /// Where the settle stops pulling a following reader up while the re-measure is pending: their anchored offset.
+    private func followSettleFloor() -> CGFloat? {
+        guard handoffMeasurePending, anchoredFollowOffset() != nil else { return nil }
+        return handoffFollow?.applied
+    }
+
+    /// The settle's aim for a following reader: the anchored offset plus whatever grew below the answer (the footer,
+    /// the card), never the end when the end is further (a folded reply that now fits the screen keeps its answer).
+    private func followSettleTarget() -> CGFloat? {
+        guard let anchored = handoffFollow.map(\.applied), anchoredFollowOffset() != nil,
+              let below = inkBelowHandedOffReply() else { return nil }
+        let grown = below + cardHeight - (streamInk.handedOff - streamInk.fold)
+        return anchored + max(0, grown)
+    }
+
+    /// From the top of the reply that replaced the stream to the cells' end, while it is still `.latest`; else nil.
+    private func inkBelowHandedOffReply() -> CGFloat? {
+        guard streamInk.handedOff > 0, let handoffReply,
+              let path = transcriptLastMessageIndexPath(in: collectionView),
+              path.section == TranscriptSection.latest.rawValue,
+              dataSource.itemIdentifier(for: path) == handoffReply,
+              let frame = collectionView.layoutAttributesForItem(at: path)?.frame else { return nil }
+        return max(0, cellsHeight - frame.minY)
     }
 
     // MARK: Follow
@@ -1811,7 +2552,7 @@ final class TranscriptViewController: UIViewController {
             // Ink, not intent: the stream lives past the cells, the cell
             // that replaces it inside. Adding both is what keeps the reserve
             // still at `[DONE]` instead of clamping the prompt back down.
-            inkBelow: streamingHeight + cardHeight
+            inkBelow: (streamingHost == nil ? 0 : streamInk.held) + cardHeight
                 + max(0, cellsHeight - frame.maxY))
     }
 
@@ -1842,8 +2583,23 @@ final class TranscriptViewController: UIViewController {
             interrupted: interrupted,
             now: CACurrentMediaTime(),
             settleUntil: settleDeadline,
-            holdY: hold,
+            holdY: hold.map { anchoredHoldY() ?? $0 },
             holdUntil: holdDeadline)
+    }
+
+    /// The hold's offset from the row it was anchored to, this pass.
+    private func anchoredHoldY() -> CGFloat? {
+        guard let holdAnchor else { return nil }
+        let latest = transcriptLastMessageIndexPath(in: collectionView).flatMap { path -> (TranscriptItem, CGFloat)? in
+            guard path.section == TranscriptSection.latest.rawValue,
+                  let item = dataSource.itemIdentifier(for: path),
+                  let frame = collectionView.layoutAttributesForItem(at: path)?.frame else { return nil }
+            return (item, frame.minY)
+        }
+        return holdAnchor.offset(cellsEnd: cellsHeight, latest: latest.map { (item: $0.0, minY: $0.1) },
+                                 fold: streamInk.fold) { item in
+            dataSource.indexPath(for: item).flatMap { collectionView.layoutAttributesForItem(at: $0)?.frame.minY }
+        }
     }
 
     /// Whether the transcript is tracking the answer right now — by anchoring
@@ -1862,19 +2618,34 @@ final class TranscriptViewController: UIViewController {
         collectionView.setNeedsLayout()
     }
 
-    /// Holds the reader's ABSOLUTE offset — never a distance from the end.
-    /// A distance hold feeds every height change below a deep reader into
-    /// their position (measured: it moved one 583pt). Pinned by
-    /// `TranscriptHandoffTests`; do not reintroduce without beating that trace.
+    /// Holds the reader to the row under their eye (the reply's top while it is the stream), absolute offset as the
+    /// fallback — never a distance from the end: that feeds every height change below a deep reader into their
+    /// position (measured: it moved one 583pt). `TranscriptHandoffTests`, `StreamJumpReplayTests`.
     private func armHold(seconds: CFTimeInterval) {
-        hold = collectionView.contentOffset.y
+        let cv = collectionView
+        hold = cv.contentOffset.y
         holdDeadline = CACurrentMediaTime() + seconds
-        collectionView.setNeedsLayout()
+        // The row under the eye, so a row above it re-estimated (the prompt leaving `.latest`) moves the reader
+        // with it, not out from under them. Still never a distance from the end.
+        let eyeY = cv.contentOffset.y + cv.bounds.height / 2
+        let shown = CGRect(origin: cv.contentOffset, size: cv.bounds.size)
+        let rows = (cv.collectionViewLayout.layoutAttributesForElements(in: shown) ?? []).compactMap {
+            a -> (item: TranscriptItem, minY: CGFloat, maxY: CGFloat)? in
+            guard a.representedElementCategory == .cell, a.frame.height > 1,
+                  let item = dataSource.itemIdentifier(for: a.indexPath) else { return nil }
+            return (item, a.frame.minY, a.frame.maxY)
+        }
+        let latestPath = transcriptLastMessageIndexPath(in: cv)
+        holdAnchor = TranscriptHandoffAnchor.capture(
+            offset: cv.contentOffset.y, viewport: cv.bounds.height, eyeY: eyeY, cellsEnd: cellsHeight,
+            latest: latestPath.flatMap { dataSource.itemIdentifier(for: $0) }, rows: rows)
+        cv.setNeedsLayout()
     }
 
     /// Gives the offset back to the reader.
     private func releaseHeldOffset() {
         hold = nil
+        holdAnchor = nil
         holdDeadline = 0
     }
 
@@ -1893,17 +2664,23 @@ final class TranscriptViewController: UIViewController {
         if interrupted != externalInterruption {
             interrupted = externalInterruption
             isUserDriving = false
+            if interrupted { endTheFollow() }
         }
 
         if turnStarted {
             lastKnownStreamingHeight = 0
+            streamInk.beginTurn()
+            collectionView.settleGlides = false
+            handoffFollow = nil
             latestEstimate = 120
+            if let height = retriedQuestionHeight { latestEstimate = height; latestIsRetriedQuestion = true }
             // The streaming view has just been mounted; put it on screen
             // before the model has written anything into it.
             armSettle(seconds: 0.6)
         }
         if turnEnded {
             pendingHandoffSeed = max(streamingHeight, lastKnownStreamingHeight)
+            streamInk.endTurn()
             // THE READER'S POSITION IS CAPTURED FIRST, before anything in this
             // method can write `contentOffset` — the glide below is exactly
             // such a writer.
@@ -1913,6 +2690,8 @@ final class TranscriptViewController: UIViewController {
             // row and the leftover offset overlapping. For a reader who
             // scrolled away it must not LAND either: its aim is the end, and
             // landing it would deliver them there.
+            followAimAtTurnEnd = interrupted ? nil
+                : collectionView.glide.map { min($0.to, collectionView.maxContentOffsetY) } ?? collectionView.contentOffset.y
             if interrupted { collectionView.abandonGlide() } else { collectionView.cancelGlide() }
             // The persisted message has just replaced the streaming view, and
             // its cell has to be MEASURED AGAIN — see `handoffReconfigure`.
@@ -1928,6 +2707,9 @@ final class TranscriptViewController: UIViewController {
             // Skipped when the user scrolled away: dragging someone back to
             // the bottom at the end of a turn they walked away from is the
             // behaviour `scrollInterrupted` exists to prevent.
+            // GLIDES, as on Android: an end that moved on (a footer, a card) is ridden to, never snapped to; an end
+            // that came in is met in the pass (`PinningCollectionView.settleGlides`).
+            collectionView.settleGlides = true
             armSettle(seconds: 1.0)
         }
         collectionView.showsVerticalScrollIndicator = !generating
@@ -1943,6 +2725,15 @@ final class TranscriptViewController: UIViewController {
     func scrollToEnd(animated: Bool = false) {
         guard !interrupted else { return }
         if animated, !UIAccessibility.isReduceMotionEnabled {
+            // The card's reveal is the reader's next place: the fold's hold gives way to it.
+            releaseHeldOffset()
+            // INSIDE THE TURN'S HAND-OFF, the card is what grew below the answer: the settle rides to it (0.12 s /
+            // 0.40 s) and re-reads it each pass as it measures. Not the jump-to-latest ride, whose lay-out-the-end and
+            // ride-start writes ran against UIKit's own for 0.3 s (FinishExtras, a 2026-12 CI run).
+            if anchoredFollowOffset() != nil {
+                armSettle(seconds: 1.0)
+                return
+            }
             // The transcript's own glide, re-aimed by the pin while the card measures: a UIView animation to the end
             // read when the card mounted (0 pt) landed a card's height short (LateCardFollowUITests).
             collectionView.layoutIfNeeded()
@@ -1990,7 +2781,7 @@ final class TranscriptViewController: UIViewController {
             target = max(target, frame.minY - fade)
         }
         target = min(max(target, -cv.adjustedContentInset.top), cv.maxContentOffsetY)
-        cv.setContentOffset(CGPoint(x: 0, y: target), animated: false)
+        cv.moveOffset(to: target, "offset write: deep link")
         #if DEBUG
         StreamTrace.event("[deeplink] assert remaining=\(remaining) "
             + "frameY=\(Int(frame.minY)) h=\(Int(frame.height)) "
@@ -2034,7 +2825,7 @@ final class TranscriptViewController: UIViewController {
             lastRow = .bottom(cellsHeight + streamingHeight)
         } else if let path = transcriptLastMessageIndexPath(in: cv) {
             // The request card hosts after the last cell: the end is its bottom, or the button goes with it still below.
-            let card = cardHost?.view.superview == nil ? nil : cardHost?.view.frame.maxY
+            let card = cardHost.flatMap { $0.view.superview == nil ? nil : $0.view.frame.minY + cardHeight }
             lastRow = cv.cellForItem(at: path).map { .bottom(max($0.frame.maxY, card ?? 0)) } ?? .notLaidOut
         } else {
             lastRow = .none
@@ -2060,9 +2851,24 @@ final class TranscriptViewController: UIViewController {
         setInterrupted(false)
     }
 
+    /// The follow's glide and the settle both aim at the end: an interruption ends both, or the glide's landing clears it
+    /// (StreamJumpReplayTests' scrolled-up park) and the settle's `.immediate` pin snaps the reader there
+    /// (TranscriptHandoffTests.testATurnEndingWhileReadingHistoryLeavesTheReaderWhereTheyWere).
+    private func endTheFollow() {
+        if settleDeadline > CACurrentMediaTime() {
+            TranscriptSignposts.event("settle ended: interrupted", collectionView.contentOffset.y,
+                                      collectionView.maxContentOffsetY)
+        }
+        settleDeadline = 0
+        guard collectionView.glide != nil else { return }
+        TranscriptSignposts.event("glide ended: interrupted", collectionView.contentOffset.y, collectionView.glide?.to ?? 0)
+        collectionView.abandonGlide()
+    }
+
     private func setInterrupted(_ value: Bool) {
         guard interrupted != value else { return }
         interrupted = value
+        if value { endTheFollow() }
         #if DEBUG
         StreamTrace.event(value
             ? "scrollInterrupted SET (drag \(Int(Self.interruptionThreshold))pt+)"
@@ -2116,6 +2922,8 @@ final class TranscriptViewController: UIViewController {
     /// the summary line is what sits after the last one.
     #if DEBUG
     func dumpColumn(_ label: String) {
+        let dump = TranscriptSignposts.begin("column dump")
+        defer { TranscriptSignposts.end("column dump", dump, collectionView.contentOffset.y, cellsHeight) }
         let history = collectionView.numberOfItems(inSection: TranscriptSection.transcript.rawValue)
         let latest = collectionView.numberOfSections > TranscriptSection.latest.rawValue
             ? collectionView.numberOfItems(inSection: TranscriptSection.latest.rawValue) : 0
@@ -2263,10 +3071,12 @@ extension TranscriptViewController: UICollectionViewDelegate {
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         isUserDriving = true
         dragAnchorY = scrollView.contentOffset.y
+        flungTowardHistory = false
         // A touch is a statement of intent about where the transcript should
         // be. Whatever the settle window was doing, it is now the user's.
         settleDeadline = 0
         releaseHeldOffset()
+        handoffFollow = nil
         reflowHold = nil
         (scrollView as? PinningCollectionView)?.cancelGlide()
     }
@@ -2294,14 +3104,27 @@ extension TranscriptViewController: UICollectionViewDelegate {
             return
         }
 
-        // AWAY FROM THE END ONLY COUNTS IF A FINGER PUT IT THERE, and only if
-        // it travelled. `isTracking` alone is a tap; displacement alone during
-        // a pin is the content growing. Both together is a scroll-away.
+        // AWAY FROM THE END ONLY COUNTS IF A FINGER PUT IT THERE: the finger's travel, never the offset's under it.
         guard scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating else { return }
-        let travelled = dragAnchorY - scrollView.contentOffset.y
-        if travelled > Self.interruptionThreshold {
+        let pan = scrollView.panGestureRecognizer
+        let touch: TranscriptScrollAway
+        if scrollView.isDecelerating, !scrollView.isTracking {
+            touch = .momentum(towardHistory: flungTowardHistory, travel: dragAnchorY - scrollView.contentOffset.y)
+        } else if pan.state == .began || pan.state == .changed {
+            touch = .finger(travel: pan.translation(in: scrollView).y)
+        } else {
+            touch = .finger(travel: 0)
+        }
+        if touch.latches, !interrupted {
+            TranscriptSignposts.event("interruption: latched", dragAnchorY - scrollView.contentOffset.y,
+                                      pan.translation(in: scrollView).y)
             setInterrupted(true)
         }
+    }
+
+    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
+                                   targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        flungTowardHistory = velocity.y < 0
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -2321,6 +3144,7 @@ extension TranscriptViewController: UICollectionViewDelegate {
             RealizedRowCounter.shared.entered()
         }
         #endif
+        fadeInIfArriving(cell, item: dataSource.itemIdentifier(for: indexPath))
         if let item = dataSource.itemIdentifier(for: indexPath),
            item == handoffItemToRelax {
             DispatchQueue.main.async { [weak self] in
@@ -2328,6 +3152,21 @@ extension TranscriptViewController: UICollectionViewDelegate {
                 TranscriptRowHeightCache.forget(item)
                 self.reconfigure([item], droppingFloor: false)
             }
+        }
+    }
+
+    /// The content view, not the cell: the layout writes a cell's own alpha. Cells are reused, so every other row is set
+    /// back to opaque.
+    private func fadeInIfArriving(_ cell: UICollectionViewCell, item: TranscriptItem?) {
+        let content = cell.contentView
+        content.alpha = 1
+        guard let item else { return }
+        if item == .pending, cardLeaving != nil {
+            content.alpha = 0
+        } else if arriving.remove(item) != nil {
+            content.alpha = 0
+            // Next turn of the run loop: the apply that shows the cell runs with animations off.
+            DispatchQueue.main.async { Self.fade { content.alpha = 1 } }
         }
     }
 
@@ -2523,6 +3362,8 @@ struct TranscriptView: UIViewControllerRepresentable {
     /// has to be asked for; the coordinator diffs this set against the previous
     /// one and reconfigures the union, so an unchanged set costs nothing.
     let volatileItems: Set<TranscriptItem>
+    /// What such rows draw from outside their identity: a row whose entry changed is reconfigured though the set did not change.
+    var volatileDrawn: [TranscriptItem: TurnRetry.Drawn] = [:]
     /// Title and composer geometry. The canvas is full-bleed; these numbers
     /// become `contentInset` and the bottom fade. See `ChatChrome`.
     var chrome: ChatChrome
@@ -2534,6 +3375,10 @@ struct TranscriptView: UIViewControllerRepresentable {
     /// `TranscriptViewController.setTailCard`. `tailCardKey` is its identity.
     var tailCard: AnyView? = nil
     var tailCardKey: String? = nil
+    /// What the card draws beyond its identity: a change redraws it in place.
+    var tailCardFace: String = ""
+    /// The failure card fades out when it goes while its question stays the newest: a retry.
+    var tailCardFadesOut = false
     /// The last user message, for phase A of the follow. Identity only —
     /// `TranscriptItem` has no role, and working one out is the host's job.
     /// Nil means there is nothing to anchor to, and the follow is the old
@@ -2562,7 +3407,6 @@ struct TranscriptView: UIViewControllerRepresentable {
         controller.jumpCharacter = context.environment.jumpCharacter
         controller.backdropSource = ChatBackdrop.source(theme: theme, dark: context.environment.colorScheme == .dark,
                                                         decorHidden: context.environment.chatDecorHidden)
-        if controller.groundTheme != theme.id { controller.groundTheme = theme.id; controller.ground = theme.uiGround }
         TranscriptRowHeightCache.use(style: Self.rowStyle(context.environment))
         // `threadID` is deliberately NOT seeded here: the first
         // `updateUIViewController` must see a thread CHANGE so it arms the
@@ -2579,9 +3423,12 @@ struct TranscriptView: UIViewControllerRepresentable {
         controller.rowBuilder = rowBuilder
         controller.onInterruptionChanged = onInterruptionChanged
         controller.jumpCharacter = context.environment.jumpCharacter
-        controller.backdropSource = ChatBackdrop.source(theme: context.environment.theme,
+        let theme = context.environment.theme
+        controller.backdropSource = ChatBackdrop.source(theme: theme,
                                                         dark: context.environment.colorScheme == .dark,
                                                         decorHidden: context.environment.chatDecorHidden)
+        // On every update, not only at creation: a theme picked with the chat open must take the fades' ground along.
+        if controller.groundTheme != theme.id { controller.groundTheme = theme.id; controller.ground = theme.uiGround }
 
         let threadChanged = context.coordinator.threadID != threadID
         context.coordinator.threadID = threadID
@@ -2611,11 +3458,17 @@ struct TranscriptView: UIViewControllerRepresentable {
         // then drop the overlay. Never insert the debug card in this
         // snapshot — that cancel-settle path parks the viewport on the
         // top of the new reply. The card is a later tail-only reveal.
+        if tailCard == nil, !threadChanged { controller.takeDownTheCardForARetry() }
+        // A turn that failed waits for nothing: the chip's row under its card for one update was taller than the card's room, and
+        // the chat moved up and back (filmed 2026-12-26: 5 pt, one frame).
+        let tail = tailCard != nil && tailCardFadesOut ? tail.filter { $0 != .pending } : tail
         if streamingContent == nil, controller.isStreamingMounted {
+            let swap = TranscriptSignposts.begin("stream to final swap")
             controller.apply(transcript: transcript,
                              tail: TranscriptApplyPolicy.handoffTail(tail),
                              threadChanged: threadChanged)
             controller.setStreaming(nil)
+            TranscriptSignposts.end("stream to final swap", swap)
         } else {
             controller.setStreaming(streamingContent)
             controller.apply(transcript: transcript, tail: tail,
@@ -2624,12 +3477,18 @@ struct TranscriptView: UIViewControllerRepresentable {
 
         // After the apply and the hand-off, so the card lands under the
         // persisted row and never under the overlay.
-        controller.setTailCard(tailCard, key: tailCardKey)
+        controller.setTailCard(tailCard, key: tailCardKey, face: tailCardFace, fadesOut: tailCardFadesOut)
 
+        let drawnBefore = context.coordinator.volatileDrawn
+        // A row that only joined was just built with what it draws.
+        let changed = volatileDrawn.filter { drawnBefore[$0.key].map { [now = $0.value] in $0 != now } ?? false }.map(\.key)
+        context.coordinator.volatileDrawn = volatileDrawn
         if context.coordinator.volatileItems != volatileItems {
             let touched = volatileItems.union(context.coordinator.volatileItems)
             context.coordinator.volatileItems = volatileItems
-            controller.reconfigure(Array(touched))
+            controller.reconfigure(Array(touched.union(changed)))
+        } else if !changed.isEmpty {
+            controller.reconfigure(changed)
         }
 
         if context.coordinator.scrollToEndToken != scrollToEndToken {
@@ -2659,6 +3518,7 @@ struct TranscriptView: UIViewControllerRepresentable {
         var scrollToEndToken = 0
         var scrollTargetToken = 0
         var volatileItems: Set<TranscriptItem> = []
+        var volatileDrawn: [TranscriptItem: TurnRetry.Drawn] = [:]
     }
 }
 

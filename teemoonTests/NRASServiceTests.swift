@@ -8,8 +8,8 @@
 //  for four attested GPUs).
 //
 
-import CryptoKit
 import Foundation
+import NearAITrust
 import Testing
 @testable import teemoon
 
@@ -33,10 +33,10 @@ struct NRASServiceTests {
 
         var jwksData: Data { (try? JSONEncoder().encode(jwks)) ?? Data() }
 
-        /// The service as it ran at capture time, against the captured key set.
-        func service(response: Data?, jwks: Data? = nil, at: Double? = nil) -> NRASService {
-            let when = Date(timeIntervalSince1970: at ?? verifiedAt)
-            return NRASService(http: StubHTTP(response: response), keys: StaticKeys(data: jwks ?? jwksData), now: { when })
+        /// The service at capture time, against the captured key set. `response` nil: NVIDIA out of reach.
+        func service(response: Data?, jwks: Data? = nil, keysReachable: Bool = true, at: Double? = nil) -> NRASService {
+            NRASService(services: .nvidia(response: response, jwks: keysReachable ? jwks ?? jwksData : nil,
+                                          on: Date(timeIntervalSince1970: at ?? verifiedAt)))
         }
 
         /// Raw response bytes as NVIDIA sent them (re-encoded from the fixture).
@@ -74,20 +74,15 @@ struct NRASServiceTests {
         return try JSONDecoder().decode(Fixture.self, from: data)
     }
 
-    struct StaticKeys: NRASKeySource {
-        let data: Data?
-        struct Unreachable: Error {}
-        func jwks(refresh: Bool) async throws -> Data { guard let data else { throw Unreachable() }; return data }
-    }
-
-    struct StubHTTP: NRASHTTPClient {
-        var response: Data?
-
-        struct Unreachable: Error {}
-
-        func post(_ url: URL, body: Data) async throws -> Data {
-            guard let response else { throw Unreachable() }
-            return response
+    /// protects: evidence that names two nonces, or another one, is never sent to NVIDIA.
+    @Test(.enabled(if: TestFixture.sourceTreeAvailable())) func onlyEvidenceWithThisRequestsOneNonceIsSent() async throws {
+        let data = try TestFixture.conformance("gpupayload.json")
+        let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any]), asked = try #require(root["asked"] as? String)
+        for row in try #require(root["payloads"] as? [[String: Any]]) {
+            let sent = LockedBox(0), takes = try #require(row["takes"] as? Bool)
+            let service = NRASService(ask: { _ in sent.withValue { $0 += 1 }; return .verified })
+            let verdict = await service.verify(payloadJSON: try #require(row["payload"] as? String), expectedNonceHex: asked)
+            #expect(verdict.isVerified == takes && verdict.isHardFailure == !takes && sent.value == (takes ? 1 : 0), "\(row["name"] ?? "")")
         }
     }
 
@@ -139,13 +134,12 @@ struct NRASServiceTests {
     /// The claim flip that used to read as NVIDIA's FAIL now breaks the ES384 signature first.
     @Test func failVerdict_rejected() async throws {
         let fixture = try Self.loadFixture()
-        // Flip the overall verdict claim to false and re-encode the JWT
-        // payload segment (the signature is not checked — TLS trust model).
+        // Flip the overall verdict claim to false and re-encode the JWT payload segment.
         guard case .array(let pair) = fixture.nrasResponse[0],
               case .string(let jwt) = pair[1] else {
             Issue.record("unexpected fixture shape"); return
         }
-        var claims = try #require(NRASService.decodeJWTClaims(jwt))
+        var claims = try #require(ReferenceNRAS.claims(jwt))
         claims["x-nvidia-overall-att-result"] = false
         let claimsData = try JSONSerialization.data(withJSONObject: claims)
         let claimsB64url = claimsData.base64EncodedString()
@@ -173,64 +167,12 @@ struct NRASServiceTests {
         #expect(!result.isVerified)
     }
 
-    // MARK: token checks (1.0.6)
-
-    static func b64url(_ d: Data) -> String {
-        d.base64EncodedString().replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-    }
-
-    /// A token signed by a throwaway key, with that key as the only JWKS entry.
-    static func minted(claims: [String: Any], alg: String = "ES384") throws -> (response: Data, jwks: Data) {
-        let key = P384.Signing.PrivateKey()
-        let header = b64url(try JSONSerialization.data(withJSONObject: ["alg": alg, "kid": "test-kid"]))
-        let body = b64url(try JSONSerialization.data(withJSONObject: claims))
-        let sig = b64url(try key.signature(for: Data("\(header).\(body)".utf8)).rawRepresentation)
-        let x963 = key.publicKey.x963Representation
-        let jwk: [String: Any] = ["kty": "EC", "crv": "P-384", "kid": "test-kid",
-                                  "x": b64url(x963.subdata(in: 1..<49)), "y": b64url(x963.subdata(in: 49..<97))]
-        return (Data(#"[["JWT","\#(header).\#(body).\#(sig)"]]"#.utf8),
-                try JSONSerialization.data(withJSONObject: ["keys": [jwk]]))
-    }
-
-    static func claims(_ f: Fixture, nonce: String? = nil, iss: String = NRASService.issuer) -> [String: Any] {
-        let t = Int(f.verifiedAt)
-        return ["iss": iss, "eat_nonce": nonce ?? f.requestNonce, "iat": t - 60, "nbf": t - 60, "exp": t + 3600,
-                "x-nvidia-overall-att-result": true]
-    }
-
-    @Test func mintedToken_verifies() async throws {
-        let f = try Self.loadFixture()
-        let m = try Self.minted(claims: Self.claims(f))
-        #expect(await f.service(response: m.response, jwks: m.jwks).verify(payloadJSON: f.nvidiaPayload, expectedNonceHex: f.requestNonce) == .verified)
-    }
-
-    @Test func tokenForAnotherNonce_failsHard() async throws {
-        let f = try Self.loadFixture()
-        let m = try Self.minted(claims: Self.claims(f, nonce: String(repeating: "ab", count: 32)))
-        let r = await f.service(response: m.response, jwks: m.jwks).verify(payloadJSON: f.nvidiaPayload, expectedNonceHex: f.requestNonce)
-        #expect(r.isHardFailure && r.reason?.contains("nonce") == true, "\(r)")
-    }
-
-    @Test func tokenFromAnotherIssuer_failsHard() async throws {
-        let f = try Self.loadFixture()
-        let m = try Self.minted(claims: Self.claims(f, iss: "https://evil.example"))
-        let r = await f.service(response: m.response, jwks: m.jwks).verify(payloadJSON: f.nvidiaPayload, expectedNonceHex: f.requestNonce)
-        #expect(r.isHardFailure && r.reason?.contains("issuer") == true, "\(r)")
-    }
-
-    @Test func nonES384Token_failsHard() async throws {
-        let f = try Self.loadFixture()
-        let m = try Self.minted(claims: Self.claims(f), alg: "none")
-        let r = await f.service(response: m.response, jwks: m.jwks).verify(payloadJSON: f.nvidiaPayload, expectedNonceHex: f.requestNonce)
-        #expect(r.isHardFailure, "\(r)")
-    }
-
+    /// The token's own rules (issuer, nonce, algorithm, times) are the SDK's; what each answer becomes here is teemoon's.
     @Test func realToken_expiredAnHourLater() async throws {
         let f = try Self.loadFixture()
         let r = await f.service(response: f.responseData, at: f.verifiedAt + 2 * 3600)
             .verify(payloadJSON: f.nvidiaPayload, expectedNonceHex: f.requestNonce)
-        #expect(r.isHardFailure && r.reason?.contains("expired") == true, "\(r)")
+        #expect(r == .noSend(NVIDIADraftCopy.clock), "\(r)")
     }
 
     @Test func realToken_unknownKeyIsInconclusive() async throws {
@@ -242,14 +184,24 @@ struct NRASServiceTests {
 
     @Test func realToken_keysUnreachableIsInconclusive() async throws {
         let f = try Self.loadFixture()
-        let svc = NRASService(http: StubHTTP(response: f.responseData), keys: StaticKeys(data: nil),
-                              now: { Date(timeIntervalSince1970: f.verifiedAt) })
-        let r = await svc.verify(payloadJSON: f.nvidiaPayload, expectedNonceHex: f.requestNonce)
+        let r = await f.service(response: f.responseData, keysReachable: false).verify(payloadJSON: f.nvidiaPayload, expectedNonceHex: f.requestNonce)
         guard case .inconclusive = r else { Issue.record("expected inconclusive, got \(r)"); return }
     }
+}
 
-    @Test func overallVerdict_parsesRealResponse() throws {
-        let fixture = try Self.loadFixture()
-        #expect(NRASService.overallVerdict(fixture.responseData) == true)
+/// teemoon's own reading of NVIDIA's answer, kept only for the shared vectors (conformance/nras.json). It checks no signature.
+enum ReferenceNRAS {
+    static func overallVerdict(_ response: Data) -> Bool? {
+        guard let list = try? JSONSerialization.jsonObject(with: response) as? [Any],
+              let pair = list.lazy.compactMap({ $0 as? [String] }).first(where: { $0.count == 2 && $0[0] == "JWT" }) else { return nil }
+        return claims(pair[1])?["x-nvidia-overall-att-result"] as? Bool
+    }
+
+    static func claims(_ jwt: String) -> [String: Any]? {
+        let segments = jwt.split(separator: ".")
+        guard segments.count == 3 else { return nil }
+        var base64 = segments[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while base64.count % 4 != 0 { base64 += "=" }
+        return Data(base64Encoded: base64).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
 }

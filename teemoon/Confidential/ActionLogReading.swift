@@ -93,11 +93,35 @@ enum ActionLogReading {
     /// Cross-file eviction (two files sharing one project) isn't in the log and isn't modelled.
     static func runningServices(actions: [[String: Any]],
                                 servicesIn: (Source) -> [String]?) -> [RunningService] {
+        walk(actions: actions, servicesIn: servicesIn).rows
+    }
+
+    /// The services a file's newest running revision names that no retained entry decides: near.ai prunes its log, so
+    /// they run with nothing tying them to a revision. `vouched`: the rows the log vouches for (never an undecidable
+    /// one); a file with none is left out. An unread revision names nothing here.
+    /// The audit rollup's alone, as a gap: never evidence, never the gate's.
+    static func unattributedServices(actions: [[String: Any]], servicesIn: (Source) -> [String]?,
+                                     vouched: [RunningService]) -> [String] {
+        let walked = walk(actions: actions, servicesIn: servicesIn)
+        var out: [String] = []
+        for (file, newest) in walked.newestUp
+        where vouched.contains(where: { $0.source.file == file && !$0.service.isEmpty }) {
+            for name in servicesIn(newest) ?? [] where !walked.decided.contains(name) && !out.contains(name) {
+                out.append(name)
+            }
+        }
+        return out
+    }
+
+    /// One pass, newest first: the rows, every name an entry decided, and each file's newest up it reached.
+    private static func walk(actions: [[String: Any]], servicesIn: (Source) -> [String]?)
+        -> (rows: [RunningService], decided: Set<String>, newestUp: [(file: String, source: Source)]) {
         let pinned = pinnedHashes(actions)
         var decided: Set<String> = []
         var deadFiles: Set<String> = []
         var bound: [String: Set<String>] = [:]
         var rows: [RunningService] = []
+        var newestUp: [(file: String, source: Source)] = []
         for (index, a) in actions.enumerated().reversed() {
             let action = a["action"] as? String
             guard action == "compose_up" || action == "compose_down",
@@ -107,6 +131,7 @@ enum ActionLogReading {
             let named = a["services"] as? [String]
             if named == nil { deadFiles.insert(file) }
             let limit = bound[file]
+            if action == "compose_up", !newestUp.contains(where: { $0.file == file }) { newestUp.append((file, source)) }
             if action == "compose_up", let revision = servicesIn(source).map(Set.init) {
                 bound[file] = limit.map { $0.intersection(revision) } ?? revision
             }
@@ -125,7 +150,7 @@ enum ActionLogReading {
                                            since: a["timestamp"] as? String, entry: index))
             }
         }
-        return rows
+        return (rows, decided, newestUp)
     }
 
     /// The whole-file entries the walk can reach: the newest of each file, since it kills the older ones.
@@ -198,10 +223,7 @@ enum ActionLogReading {
 
     /// The service names of a compose file, as `servicesIn` hands them to `runningServices`.
     static func serviceNames(inCompose text: String) -> [String] {
-        PlaintextExposure.serviceBlocks(in: PlaintextExposure.dockerComposeYAML(from: text)).compactMap { block in
-            let header = block.prefix { $0 != "\n" }.trimmingCharacters(in: .whitespaces)
-            return header.hasSuffix(":") ? String(header.dropLast()) : nil
-        }
+        ComposeText.file(text)?.services.map(\.name) ?? []
     }
 
     /// Option A (audit 2026-11-04): every distinct (commit, file) the table names, newest attributing up

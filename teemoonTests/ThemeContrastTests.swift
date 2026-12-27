@@ -2,12 +2,12 @@
 //  ThemeContrastTests.swift
 //  teemoonTests
 //
-//  Every theme × mode × pair, generated from Themes.all: android ThemeContrastTest at a72975c9, the same pairs and floors
+//  Every theme × mode × pair, generated from Themes.all: android ThemeContrastTest at a dev commit, the same pairs and floors
 //  (themes-1.1.md guardrail 8: "every text pair ≥4.5:1 per theme (generated test)"). Text 4.5:1: ink, ink2, the accent
 //  text and the link on the grounds they sit on; the accent as text on the fills; the ink on the accent fill; the display
 //  title on its ground (and on white, the sticker's stroke); the word-art cycle; the trust hues. Glyphs 3:1: ink3, a raised
 //  disc's edge, the send and stop glyphs. A translucent rung is measured composited over the ground under it. Text and ink3 over the
-//  pattern at full strength. 196 pairs at teemoon and mochi; 731 at all seven (the title over the pattern, pm 2026-11-30).
+//  pattern at full strength. 196 pairs at teemoon and mochi; 731 at all seven (the title over the pattern, 2026-11-30).
 //
 
 import Foundation
@@ -55,7 +55,7 @@ struct ThemeContrastTests {
             if dark { out.append(Pair(what: "\(n) on sheetCard", fg: hue, bg: c.sheetCard, floor: 4.5)) }
         }
         out.append(Pair(what: "raisedEdge on ground", fg: c.raisedEdge, bg: c.ground, floor: 3))
-        // Over the pattern at full strength (a dot, a ring, the palm's fronds; pm 2026-11-30): text 4.5, ink3 3. The title
+        // Over the pattern at full strength (a dot, a ring, the palm's fronds; 2026-11-30): text 4.5, ink3 3. The title
         // too: the background runs full-bleed under it, and dark's sticker edge is thin and ground-coloured (StickerTitle).
         if let b = t.background {
             let dot = b.colour(dark: dark).over(c.ground)
@@ -99,7 +99,7 @@ struct ThemeContrastTests {
     }
 
     /// Android's count, for parity: 196 over teemoon and mochi (89 and 107); 731 over the seven shipping themes (teemoon's
-    /// 89 and the six animals' 107 each; android counts the checks its ThemeContrastTest added since a72975c9 too).
+    /// 89 and the six animals' 107 each; android counts the checks its ThemeContrastTest added since a dev commit too).
     @Test func theGeneratorsCountIsAndroids() {
         let first = [Themes.teemoon, Themes.mochi]
         #expect(first.flatMap { t in [false, true].flatMap { Self.pairs(t, dark: $0) } }.count == 196)
@@ -107,14 +107,14 @@ struct ThemeContrastTests {
     }
 
     /// iOS's dark composer as drawn (Liquid Glass over the system's secondary background at 85%, on the theme's ground;
-    /// ComposerPlaceholderPinnedTests reads it): the iOS glass the dark placeholder is solved on (pm 2026-12-01). Android's
-    /// dark composer is its opaque panel, so its values differ (pm themes-120/placeholder/tokens.md, "iOS glass").
+    /// ComposerPlaceholderPinnedTests reads it): the iOS glass the dark placeholder is solved on (2026-12-01). Android's
+    /// dark composer is its opaque panel, so its values differ (review themes-120/placeholder/tokens.md, "iOS glass").
     static let iosDarkGlass: [ThemeID: UInt32] = [
         .teemoon: 0x353536, .mochi: 0x3A383B, .napCat: 0x383939,
         .pond: 0x373939, .slowSloth: 0x37393A, .axolotl: 0x39373B, .shiba: 0x393838,
     ]
 
-    /// The composer's placeholder is a hint (pm 2026-11-30; android ThemeContrastTest): 3.0-3.3 on what the composer
+    /// The composer's placeholder is a hint (2026-11-30; android ThemeContrastTest): 3.0-3.3 on what the composer
     /// draws (light: the bare surface; dark: iOS's glass), dimmer than ink2, ink2's OKLCH hue and chroma (8-bit rounding aside).
     @Test func thePlaceholderIsAHintOnTheComposersFill() {
         #expect(Set(Self.iosDarkGlass.keys) == Set(Themes.all.map(\.id)))
