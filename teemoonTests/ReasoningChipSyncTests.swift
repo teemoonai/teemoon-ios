@@ -34,8 +34,8 @@ import Testing
         }
     }
 
-    /// A plain send after a Think Harder: the chip reads `thinkHarderLevel` while a turn runs, so the plain turn must
-    /// not keep the Think Harder's level.
+    /// A plain send after a Think Harder: the chip reads its chat's Think Harder level while a turn runs, so the plain
+    /// turn must not keep it. Per chat: a real turn in another chat neither reads nor clears this chat's level.
     @Test func aPlainSendDropsTheThinkHarderLevel() async throws {
         let container = try TestStore.inMemory()
         let store = ProviderStore(inMemory: true)
@@ -46,13 +46,30 @@ import Testing
         llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: Answers(), priorMessages: prior, events: events)
         }
-        let vm = ChatViewModel()
-        vm.thinkHarderLevel = "high"   // left by an earlier Think Harder
+        let vm = ChatViewModel.offline()
+        let session = ConfidentialSession(providers: store)
+        func send(_ text: String, in thread: inout ChatThread?) async throws {
+            vm.prompt = text
+            vm.generate(currentThread: &thread, modelContext: container.mainContext, settings: AppSettings(),
+                        providers: store, session: session, llm: llm)
+            for _ in 0..<200 where vm.generatingThreadID != nil { try await Task.sleep(for: .milliseconds(20)) }
+            try #require(vm.generatingThreadID == nil, "a turn is still running")
+        }
+        var a: ChatThread?
+        try await send("first", in: &a)
+        let chatA = try #require(a)
+        vm.noteThinkHarderLevel("high", in: chatA.id)   // left by an earlier Think Harder in A
+        var b: ChatThread?
+        try await send("in another chat", in: &b)
+        let chatB = try #require(b)
+        #expect(chatB.id != chatA.id, "precondition: a second chat")
+        #expect(chatB.sortedMessages.last?.statusRaw == "complete", "control: B's turn ran")
+        #expect(vm.thinkHarderLevel(in: chatB.id) == nil, "B's chip read A's level")
+        #expect(vm.thinkHarderLevel(in: chatA.id) == "high", "B's plain turn cleared A's level")
         vm.prompt = "plain"
-        var thread: ChatThread?
-        vm.generate(currentThread: &thread, modelContext: container.mainContext, settings: AppSettings(),
-                    providers: store, session: ConfidentialSession(providers: store), llm: llm)
-        #expect(vm.thinkHarderLevel == nil, "the plain turn's chip would read the Think Harder's level")
+        vm.generate(currentThread: &a, modelContext: container.mainContext, settings: AppSettings(),
+                    providers: store, session: session, llm: llm)
+        #expect(vm.thinkHarderLevel(in: chatA.id) == nil, "the plain turn's chip would read the Think Harder's level")
         for _ in 0..<200 where vm.generatingThreadID != nil { try await Task.sleep(for: .milliseconds(20)) }
     }
 }

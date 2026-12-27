@@ -2,7 +2,7 @@
 //  SheetDragUITests.swift
 //  teemoonUITests
 //
-//  The where sheet dragged from its half detent to full in slow sloth dark, for a reference clip (pm 2026-12-09: android's
+//  The where sheet dragged from its half detent to full in slow sloth dark, for a reference clip (2026-12-09: android's
 //  half-detent sheets should carry their own ground and pattern like iOS's). Prints CLIP sheet-drag begin|end <epoch> for
 //  the recording outside the test. A capture tool, not a gate. Fake server, fake data, simulator only.
 //
@@ -51,7 +51,7 @@ final class SheetDragUITests: XCTestCase {
     }
 
 
-    /// The model card at full height in slow sloth dark (pm and android 2026-12-09: android's card corners, grabber and
+    /// The model card at full height in slow sloth dark (review and android 2026-12-09: android's card corners, grabber and
     /// header). Opened as on the phone: the where sheet, a long press on a model, "model info"; then dragged to full.
     /// Writes model-card-slowSloth-dark.png to the runner's tmp and prints CARD <path>.
     func testModelCardFullHeightSlothDark() throws {

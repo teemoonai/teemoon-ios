@@ -34,6 +34,11 @@ struct ComposerTextView: UIViewRepresentable {
     let onPasteImages: (UIPasteboard) -> Void
     /// Grows to this many lines, then scrolls inside (docs/COMPOSER_PANEL.md).
     var maxLines = 6
+    /// The tallest the field may stand, in whole lines (ComposerGrowth); nil: `maxLines` alone.
+    var room: CGFloat? = nil
+
+    /// The space above the first line, inside the scroll.
+    static let topInset: CGFloat = 17
 
     /// Ends editing wherever the keyboard is, for the app's "composer, let go" moments that FocusState can't carry.
     static func dropKeyboard() {
@@ -50,7 +55,7 @@ struct ComposerTextView: UIViewRepresentable {
         field.applyTheme(context.environment.theme, body: context.environment.themeBodyFont)
         // The panel's 17 above the text scrolls with it, so scrolled lines slide under the panel's edge instead of
         // being cut at a padding line (both apps, docs/COMPOSER_PANEL.md); the 17 below stays outside the scroll.
-        field.textContainerInset = UIEdgeInsets(top: 17, left: 0, bottom: 0, right: 0)
+        field.textContainerInset = UIEdgeInsets(top: Self.topInset, left: 0, bottom: 0, right: 0)
         field.textContainer.lineFragmentPadding = 0
         field.isScrollEnabled = false
         // Scrolled lines must stay inside the field, not draw up under the photos strip.
@@ -71,6 +76,10 @@ struct ComposerTextView: UIViewRepresentable {
         context.coordinator.parent = self
         field.onPasteImages = onPasteImages
         field.overrideUserInterfaceStyle = context.environment.colorScheme == .dark ? .dark : .light
+        if context.coordinator.room != room {
+            context.coordinator.room = room
+            field.invalidateIntrinsicContentSize()
+        }
         // Never while composing (CJK marked text): replacing the text would end the composition.
         if field.markedTextRange == nil, field.text != text {
             field.text = text
@@ -104,7 +113,9 @@ struct ComposerTextView: UIViewRepresentable {
         guard width > 0, width.isFinite else { return nil }
         let fitted = field.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
         let lineHeight = field.font?.lineHeight ?? 22
-        let cap = ceil(lineHeight * CGFloat(maxLines) + field.textContainerInset.top + field.textContainerInset.bottom)
+        let insets = field.textContainerInset.top + field.textContainerInset.bottom
+        let lines = ComposerGrowth.lines(most: maxLines, room: room, insets: insets, lineHeight: lineHeight)
+        let cap = ceil(lineHeight * CGFloat(lines) + insets)
         let scrolls = fitted.height > cap
         // Switched now, not on the next turn: a pass at the cap without scrolling drew the caret line over the photos.
         if field.isScrollEnabled != scrolls { field.isScrollEnabled = scrolls }
@@ -119,11 +130,13 @@ struct ComposerTextView: UIViewRepresentable {
         var lastRequest = false
         var focusRequests = 0
         var resignToken: Int
+        var room: CGFloat?
 
         init(_ parent: ComposerTextView) {
             self.parent = parent
             caretToStart = parent.caretToStart
             resignToken = parent.resignToken
+            room = parent.room
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -159,7 +172,7 @@ struct ComposerTextView: UIViewRepresentable {
         private(set) var theme: ThemeID?
         private(set) var bodyFont: ThemeFont?
         /// The theme's ink; the placeholder takes its own dimmed role in both modes, the default's dark too (a hint at
-        /// ~3.1:1, pm 2026-11-30). The default's dark text keeps the system's label colour.
+        /// ~3.1:1, 2026-11-30). The default's dark text keeps the system's label colour.
         func applyTheme(_ t: ThemeTokens, body: ThemeFont? = nil) {
             if theme != t.id {
                 theme = t.id
@@ -179,11 +192,46 @@ struct ComposerTextView: UIViewRepresentable {
             body?.uiFont(size: 17, relativeTo: .body) ?? .preferredFont(forTextStyle: .body)
         }
 
+        /// The size the caret was last brought into view at.
+        private var settledSize = CGSize.zero
+
+        /// Another height or width wraps or cuts the text anew, and UIKit leaves the offset where it was: the caret's line
+        /// stood half under the edge (2026-12-27, the list hidden and shown). Told again a turn later: UIKit writes an
+        /// offset of its own after the size.
         override func layoutSubviews() {
             super.layoutSubviews()
+            if bounds.size != settledSize {
+                settledSize = bounds.size
+                keepCaretInView()
+                DispatchQueue.main.async { [weak self] in self?.keepCaretInView() }
+            }
             // On the first line, below the scrolling top inset.
             placeholder.frame = CGRect(x: 0, y: textContainerInset.top, width: bounds.width,
                                        height: placeholder.intrinsicContentSize.height)
+        }
+
+        override var isScrollEnabled: Bool {
+            didSet {
+                if isScrollEnabled != oldValue { DispatchQueue.main.async { [weak self] in self?.keepCaretInView() } }
+            }
+        }
+
+        /// The least scroll that shows the caret's whole line; none where all the text fits. Never under a finger.
+        func keepCaretInView() {
+            guard bounds.width > 1, bounds.height > 1, !isTracking, !isDragging, !isDecelerating else { return }
+            var y: CGFloat = 0
+            if isScrollEnabled, let caret = selectedTextRange.map({ caretRect(for: $0.end) }), caret.maxY.isFinite {
+                y = contentOffset.y
+                if caret.maxY + textContainerInset.bottom > y + bounds.height {
+                    y = caret.maxY + textContainerInset.bottom - bounds.height
+                }
+                if caret.minY < y { y = caret.minY }
+                // On the first line the space above it shows too.
+                if caret.minY <= textContainerInset.top + 1 { y = 0 }
+                y = max(0, min(y, max(contentSize.height, caret.maxY + textContainerInset.bottom) - bounds.height))
+            }
+            guard abs(contentOffset.y - y) > 0.5 else { return }
+            UIView.performWithoutAnimation { contentOffset = CGPoint(x: 0, y: y) }
         }
 
         override var accessibilityValue: String? {

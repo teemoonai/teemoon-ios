@@ -3,7 +3,7 @@
 //  teemoonTests
 //
 //  The one-time incident sheet's wording, byte for byte android ApprovedIncidentSheet112Test. Approved: the maintainer 2026-11-27
-//  in pm ("Approve"). The dash is U+2013. A change is a new go.
+//  in review ("Approve"). The dash is U+2013. A change is a new go.
 //
 
 import Foundation

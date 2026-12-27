@@ -2,7 +2,7 @@
 //  ComposerBleedUITests.swift
 //  teemoonUITests
 //
-//  Reply text scrolled under the composer, for a still of whether any of it reads through (pm 2026-12-09: android showed
+//  Reply text scrolled under the composer, for a still of whether any of it reads through (2026-12-09: android showed
 //  chat text bleeding through the composer in sloth dark). Slow sloth dark and shiba dark. Writes
 //  composer-bleed-<theme>-<mode>.png to the runner's tmp and prints BLEED <path>. A capture tool, not a gate. Fake server,
 //  fake data, simulator only.

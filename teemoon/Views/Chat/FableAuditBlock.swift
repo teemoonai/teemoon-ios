@@ -8,7 +8,7 @@ import SwiftUI
 /// What the block says with no recorded verdict: never the "source reviewed … · this exact build" subtitle,
 /// which reads as an all-clear (trust-audit-links-gated d, the maintainer 2026-11-06).
 enum FableAuditCopy {
-    static let unrecorded = "verdict not recorded — open the review"
+    static let unrecorded = "verdict not recorded — open the fable miniaudit"
     static func unrecordedLine(verdict: String?) -> String? { verdict == nil ? unrecorded : nil }
 }
 
@@ -115,7 +115,7 @@ struct FableAuditBlock: View {
 }
 
 /// Every colour the expert rows draw (the audit block, the exposure caption), so ExpertColorsContrastTests reads what
-/// the screen draws: text 4.5:1, glyphs 3:1 on the evidence card. the maintainer's pick "B" (q14, pm 2026-11-29; android
+/// the screen draws: text 4.5:1, glyphs 3:1 on the evidence card. the maintainer's pick "B" (q14, 2026-11-29; android
 /// e24d64ea): the verdict is an ink word after a dot in its trust hue (private = ok, qualified pass = warning, leaks and
 /// compromisable = red, inconclusive and unknown = ink2); the exposure a plain ink2 caption; the audit a borderless row.
 enum ExpertColors {

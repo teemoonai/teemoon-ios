@@ -66,7 +66,7 @@ final class AppSettings {
             }
         }
     }
-    /// The theme (1.2.0; theme cards replace the colour picker, pm DECISION 2026-11-29). Unset, it is the theme of
+    /// The theme (1.2.0; theme cards replace the colour picker, review DECISION 2026-11-29). Unset, it is the theme of
     /// the tint a 1.1.x install saved (ThemeMigration), else the default. An unreadable stored value reads the same way
     /// and stays stored. A UserDefaults key only: no SwiftData, nothing a migration can lose.
     var appTheme: ThemeID {
@@ -214,7 +214,7 @@ final class AppSettings {
     }
 
     /// An install from before light mode keeps dark until the user picks a mode; a new one follows the phone
-    /// (the maintainer, 2026-10-30). Must run before anything else writes: `systemPromptVersion` is written at every launch
+    /// (The maintainer, 2026-10-30). Must run before anything else writes: `systemPromptVersion` is written at every launch
     /// since the first release, so its presence here marks an earlier install. See AppearanceModeDefaultTests.
     nonisolated static func settleColorSchemeDefault(in defaults: UserDefaults) {
         guard defaults.string(forKey: UserDefaultsKey.appColorScheme) == nil else { return }
@@ -263,7 +263,8 @@ final class AppSettings {
     /// Saves the Brave Search API key to the keychain and enables web
     /// grounding. Used by onboarding.
     func connectBraveGrounding(apiKey: String) throws {
-        try Keychain.save(apiKey, for: BraveWebSearchTool.keychainKey)
+        guard let key = KeyEntry.usable(apiKey) else { throw Keychain.KeychainError.invalidInput("not a key") }
+        try Keychain.save(key, for: BraveWebSearchTool.keychainKey)
         braveGroundingEnabled = true
     }
 
@@ -296,14 +297,15 @@ final class AppSettings {
             #if DEBUG
             if ProcessInfo.processInfo.environment["TEEMOON_IGNORE_BRAVE_KEY"] == "1" { return "" }
             #endif
-            return Keychain.load(for: BraveWebSearchTool.keychainKey) ?? ""
+            // One an earlier version stored with other text in it is no key: search asks for one.
+            return Keychain.load(for: BraveWebSearchTool.keychainKey).flatMap(KeyEntry.usable) ?? ""
         }
         set {
             withMutation(keyPath: \.braveSearchKey) {
-                let trimmed = newValue.trimmingCharacters(in: .whitespaces)
+                let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmed.isEmpty {
                     try? Keychain.delete(for: BraveWebSearchTool.keychainKey)
-                } else {
+                } else if KeyEntry.isClean(trimmed) {
                     try? Keychain.save(trimmed, for: BraveWebSearchTool.keychainKey)
                 }
             }

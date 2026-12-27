@@ -57,18 +57,18 @@ struct LiftPaletteTests {
     /// The spec table's lowest pairs, to two decimals (android theSpecsLowestPairsAreTheNumbersInTheTable).
     @Test func theSpecsLowestPairsAreTheNumbersInTheTable() {
         func r(_ a: LiftRGB, _ b: LiftRGB) -> String { String(format: "%.2f", c(a, b)) }
-        // 1.2.0's warm light (pm 2026-11-29, android 1a3328d0): the tertiary is a glyph tier, 3.71 on white, not text.
+        // 1.2.0's warm light (2026-11-29, android 1a3328d0): the tertiary is a glyph tier, 3.71 on white, not text.
         #expect(r(P.label, P.ground) == "16.71")
         #expect(r(P.secondaryLabel, P.ground) == "5.48")
         #expect(r(P.placeholder, P.surface) == "3.71")
         #expect(r(P.accentText, P.ground) == "4.55")
         #expect(r(P.green, P.ground) == "4.93")
-        // 1.1.2 light polish (android 782bb0d3; the maintainer 2026-11-28 "Park themes, fix light", "Keep the changes" in pm):
+        // 1.1.2 light polish (android 782bb0d3; the maintainer 2026-11-28 "Park themes, fix light", "Keep the changes" in review):
         // the ready disc was #E25B0B (3.66), the placeholder the tertiary ink (4.08 on the ground).
-        // the maintainer's "C" (pm 2026-11-29, android b6b91d59): the ready disc is accent.fill #FF7A1A under black.
+        // The maintainer's "C" (2026-11-29, android b6b91d59): the ready disc is accent.fill #FF7A1A under black.
         #expect(r(P.sendReadyGlyph, P.sendReady) == "8.05")
         #expect(c(P.sendIdleGlyph, P.sendIdle.over(P.surface)) >= 3)
-        // The composer's placeholder is a hint (pm 2026-11-30): it read 6.03 on the composer as the secondary ink.
+        // The composer's placeholder is a hint (2026-11-30): it read 6.03 on the composer as the secondary ink.
         #expect(r(P.composerPlaceholder, P.surface) == "3.11")
     }
 

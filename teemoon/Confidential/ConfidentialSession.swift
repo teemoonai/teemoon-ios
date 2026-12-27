@@ -12,6 +12,7 @@
 //
 
 import Foundation
+import NearAITrust
 
 @Observable
 @MainActor
@@ -62,6 +63,9 @@ final class ConfidentialSession {
     /// The server answered; near.ai's directory just lists no confidential
     /// host for this model. Distinct from unreachable, and retried.
     var directHostMissing = false
+    /// near.ai's list of enclave addresses gave no answer and none is saved for this model (a new install): nothing says where its enclave is.
+    /// No send, never evidence, and asked for again at the next tap on send, "retry check" or return to the app.
+    var endpointListUnanswered = false
     var attestationAttemptedAt: Date?
 
     /// `true` when the active model is classified attestable but near.ai serves
@@ -81,13 +85,29 @@ final class ConfidentialSession {
 
     /// Number of responses in this session whose TEE signature was verified.
     var verifiedResponseCount: Int = 0
-    /// Number of responses in this session with a TEE signature mismatch (even after re-fetch).
+    /// Replies whose signature check failed under the record in use: the lock and hero read this.
+    /// Only `adopt` and a provider or model switch may zero it; a later reply that checks out must not.
     var mismatchedResponseCount: Int = 0
+    /// Failed replies `adopt` took off the lock. The shared report still counts them.
+    var clearedMismatchCount: Int = 0
+    var sessionMismatchTotal: Int { mismatchedResponseCount + clearedMismatchCount }
     /// Number of responses in this session accepted via gateway trust only —
     /// the signer was not individually attested, so these are NOT counted as verified.
     var gatewayTrustResponseCount: Int = 0
+    /// The replies of this session by chat, and whether each one's signature was verified. For the "signed" step alone
+    /// (`openChatSignatures`): the lock and the gate never read it.
+    private(set) var replySignatures: [UUID: [ReplyGeneration: ReplySignature]] = [:]
+    /// The chat on screen (ChatViewModel.chatOpened).
+    var openChat: UUID?
+    struct ReplySignature: Equatable {
+        let place: TurnPlace
+        /// The stored reply; nil until its turn ended with one.
+        var row: UUID?
+        var isVerified = false
+    }
     /// Number of messages (sent + received) in this session that used E2EE.
-    var e2eeMessageCount: Int = 0
+    var e2eeMessageCount: Int { sealedMessages.messages }
+    var sealedMessages = SentBeforeConfirmed.Count()
 
     /// Image-provenance result for the active attestation's manifest.
     /// nil = not yet checked (pending or no manifest); set once verification
@@ -117,14 +137,28 @@ final class ConfidentialSession {
     /// against the signed action log — the launched config is NOT what was
     /// pinned. An adversarial integrity break, distinct from a transient fetch
     /// failure. Fail-closed: this degrades the session (see `attestationState`).
-    var modelComposeIntegrityFailed: Bool { modelLayerVerification == .hashMismatch }
+    var modelComposeIntegrityFailed: Bool { modelLayerVerification == .hashMismatch || knownMismatches.recipe }
+    /// Mismatches already found for this provider and model. A record refresh must never clear it; only
+    /// `clearDerivedState` (a real switch) and a fresh comparison that matches do.
+    var knownMismatches = KnownMismatches() {
+        didSet {
+            guard knownMismatches != oldValue, let context = attestedContext else { return }
+            knownMismatchStore.save(knownMismatches, for: context)
+        }
+    }
+    let knownMismatchStore: KnownMismatchStore
+    var recipeWording: RecipeWording {
+        RecipeWording(framing: blockFraming, known: knownMismatches.recipe && modelLayerVerification != .hashMismatch)
+    }
     /// The hash-verified model-layer (inner) compose YAML text itself — the
     /// document compose-manager actually launched inside the model enclave
     /// (its SHA256 equals the attested `file_sha256`). In production THIS is
     /// the document that names the engine + E2EE proxy; the outer
     /// `gpuNodeComposeManifest` is the management harness only. Ephemeral,
     /// like the rest of the attestation state; never persisted.
-    var modelLayerManifest: String?
+    var modelLayerManifest: String? { didSet { modelLayerIsCut = false } }
+    /// `modelLayerManifest` is a longer file cut to the requested model (`PlaintextExposure.cut`).
+    var modelLayerIsCut = false
     /// The pinned model artifact parsed from that hash-verified model-layer
     /// YAML — the real HF repo + revision + quant vs the served alias, and any
     /// quantization drift between them (nil = not parsed / not available).
@@ -138,16 +172,32 @@ final class ConfidentialSession {
     var freezeAttestationFixtures = false
     /// The record-age clock; tests move it.
     var now: () -> Date = Date.init
+    /// The other one: it counts the phone's sleep, so a wall clock set back can't keep an old record young.
+    @ObservationIgnored var bootNow: () -> Duration = { NearClock.system.read().boot }
+    /// Told by the app's scene; the parts of a check read it.
+    let front = AppFront()
+    /// The check that is running, and the next one that starts by itself (`CheckAgain`).
+    @ObservationIgnored var again = CheckAgain.State()
+    func leftFront() { front.left() }
+    func cameToFront() { front.returned() }
     /// When this device first loaded each incident (IncidentFirstSeen); tests pass their own.
     @ObservationIgnored var incidentFirstSeen: (AuditIndex.Incident) -> Date? = {
         IncidentFirstSeen.date(for: $0, in: IncidentFirstSeen.store)
     }
     /// near.ai's direct TEE host for a model, from its `/endpoints` directory.
     var directBase: (String) async -> URL? = { await EndpointDirectory.shared.directBase(forModel: $0) }
+    /// Marks near.ai's `/endpoints` directory for a reload before the next host lookup. Tests hold it.
+    @ObservationIgnored
+    var refreshDirectory: @Sendable () async -> Void = { await EndpointDirectory.shared.refresh() }
+    /// The same after a list that gave no answer: asked now, not a minute after the failure. Tests hold it.
+    @ObservationIgnored
+    var askDirectoryAgain: @Sendable () async -> Void = { await EndpointDirectory.shared.refresh(forgettingFailure: true) }
 
     /// The record fetch `refreshAttestation` runs; nil = near.ai lists no direct host for the model. Tests hold it.
     @ObservationIgnored
-    var fetchRecord: (Provider, URL, String) async throws -> AttestationRecord? = ConfidentialSession.liveFetch
+    var fetchRecord: (Provider, URL, String) async throws -> AttestationRecord? = {
+        try await ConfidentialSession.liveFetch(provider: $0, base: $1, apiKey: $2)
+    }
 
     /// Verifier used for image provenance (overridable in tests).
     let provenanceService: ProvenanceService
@@ -252,13 +302,15 @@ final class ConfidentialSession {
     var tlsTask: Task<Void, Never>?
     @ObservationIgnored
     let tlsHeadStart: TLSHeadStart
+    @ObservationIgnored
+    let gpuHeadStart = GPUHeadStart()
     /// The model node's TLS probe; the override is a seam so a test can see when it starts.
     @ObservationIgnored
     var tlsProbeOverride: (@Sendable (URL) async -> TLSAttestation)?
     var tlsProbe: @Sendable (URL) async -> TLSAttestation {
-        if let tlsProbeOverride { return tlsProbeOverride }
-        let service = tlsService
-        return { await service.verify(directBaseURL: $0) }
+        let service = tlsService, front = front
+        let probe = tlsProbeOverride ?? { await service.verify(directBaseURL: $0) }
+        return { url in await front.leg(unanswered: { if case .inconclusive = $0 { true } else { false } }) { await probe(url) } }
     }
 
     /// The (provider, model) the current attestation-derived state belongs to.
@@ -275,11 +327,13 @@ final class ConfidentialSession {
          runningPairCheck: RunningPairCheck = RunningPairCheck(),
          deadline: VerdictDeadline? = nil,
          sealedModels: SealedModels = .app,
-         network: SessionNetwork? = nil) {
+         network: SessionNetwork? = nil,
+         knownMismatchStore: KnownMismatchStore = .app) {
         // nil in the app: the live defaults stand. Only a test, or the host of a unit-test run, has one.
         let network = network ?? SessionNetwork.hostedTestDefault
         self.providers = providers
         self.runningPairCheck = runningPairCheck
+        self.knownMismatchStore = knownMismatchStore
         self.sealedModels = sealedModels
         sealedModels.moveOutOfDefaults()
         self.deadline = deadline ?? VerdictDeadline(loadTierList: network?.loadTierList)
@@ -302,7 +356,7 @@ final class ConfidentialSession {
     /// The provider this session is currently attesting.
     var activeProvider: Provider? { providers.activeProvider }
 
-    /// Key the TLS verifier sends to the model's direct host.
+    /// The place's key, as a fetch is asked with. It never goes to the model's direct host.
     func credential(for provider: Provider) -> String {
         providers.credential(for: provider)
     }
@@ -317,7 +371,7 @@ final class ConfidentialSession {
 
     /// The TEE request context for the active provider, or nil when the
     /// provider doesn't support attestation or no record has landed yet.
-    /// The single place a `TEEContext` is derived. Each call is a fresh client keypair: call it per request,
+    /// The single place a `TEEContext` is derived: call it per request,
     /// never from a view body or a verdict (read `canSeal`).
     func currentTEEContext() -> TEEContext? {
         guard let provider = providers.activeProvider,
@@ -330,8 +384,8 @@ final class ConfidentialSession {
         if provider.isNearAI { context?.sealedModels = sealedModels }
         return context
     }
-    /// Builds a request's E2EE peer (a fresh X25519 keypair); tests count calls here.
-    @ObservationIgnored var makePeer: (Data) throws -> E2EEPeer = { try E2EEPeer(modelEd25519PubKey: $0) }
+    /// Reads whom a request is sealed to off the record (a trial seal: never in a view's body); tests count calls here.
+    @ObservationIgnored var makePeer: (AttestationRecord) -> E2EEPeer? = { E2EEPeer($0) }
 
     /// The checks ended without an answer (near.ai's tier gave up): the ask must not say "still checking".
     var deadlinePassed: Bool { tierGaveUp }
@@ -343,12 +397,14 @@ final class ConfidentialSession {
         guard ownsTurn(place) else { return nil }
         refreshAttestationIfStale()
         if providers.activeProvider?.capabilities.contains(.attestation) == true {
-            _ = await e2eeKey(waitingUpTo: .seconds(15))
+            let key = await e2eeKey(waitingUpTo: .seconds(15))
             // A verdict still in flight once read as neutral in `attestationState`,
             // so a send in that window went out on an unsettled gate — on the
             // phone, every other message to a host whose TLS check fails
             // (2026-09-09). Settle first; the caller re-reads `sendPolicy`.
-            await settleVerifiers(waitingUpTo: Self.verifierSettleTimeout)
+            // Only with a key: without one the send can only be refused (`mustRefuseUnsealedSend`), and no verdict
+            // changes that. Do not add a suspension between this and `currentTEEContext()` below.
+            if key != nil { await settleVerifiers(waitingUpTo: Self.verifierSettleTimeout) }
         }
         // Switched during the wait: the context and the gate would be the new model's, not this turn's.
         guard ownsTurn(place) else { return nil }
@@ -375,11 +431,17 @@ final class ConfidentialSession {
     /// How long `prepareTurn` holds a send for everything `sendPending` covers, a stale record's refetch
     /// included. Tests shorten it.
     static var verifierSettleTimeout: Duration = .seconds(15)
+    /// How often the settle wait re-reads `sendPending`. Tests set it.
+    static var verifierSettlePoll: Duration = .milliseconds(100)
 
     /// The first record has not arrived: the only state in which a silent
     /// verifier is news. Once a record is in, `.verifying` is the provenance
     /// sweep, and a slow sweep is not an unreachable verifier.
     var awaitsFirstRecord: Bool { attestationState == .verifying && attestation == nil }
+
+    /// Whether the trust screens show the first check as stuck; `waited` is the screen's own timer. Never while the
+    /// fetch is still out: a slow check is running, not stuck. FirstCheckWaitTests.
+    func firstCheckStuck(waited: Bool) -> Bool { waited && awaitsFirstRecord && !attestationFetchInFlight }
 
     /// What the "taking too long" timer restarts on: a new state, or a re-run that leaves the state as it was.
     struct FirstRecordWait: Equatable {
@@ -419,15 +481,31 @@ final class ConfidentialSession {
 
     /// Past `attestationMaxAge`, or the record whose gateway pin a send refused (near.ai renewed its key).
     func recordNeedsRefetch(_ record: AttestationRecord) -> Bool {
-        now().timeIntervalSince(record.fetchedAt) > Self.attestationMaxAge
-            || pinRefusedRecordKey == SentBeforeConfirmed.recordKey(for: record)
+        recordExpired(record) || pinRefusedRecordKey == SentBeforeConfirmed.recordKey(for: record)
     }
 
-    /// A send's pin was refused before any byte (formal GatewayPin Send, refused branch): nothing went out, so the
-    /// turn is not "sent unsealed", and the record is refetched before the next send. Never set a hard flag here.
-    func gatewayPinRefused(for place: TurnPlace? = nil) {
+    /// Past `attestationMaxAge` on either clock.
+    func recordExpired(_ record: AttestationRecord) -> Bool {
+        now().timeIntervalSince(record.fetchedAt) > Self.attestationMaxAge
+            || record.askedAtBoot.map { bootNow() - $0 > .seconds(Self.attestationMaxAge) } == true
+    }
+
+    /// "Send anyway" was given for the held record after it passed its hour (`confirmationKey` keeps that answer apart): a
+    /// turn that passed the gate on it never refuses for its age again. Read it with the gate, never after a wait.
+    func ageAccepted(pending: Bool) -> Bool {
+        guard let record = attestation, recordExpired(record) else { return false }
+        return hasConfirmed(pending: pending)
+    }
+
+    /// A send refused the held record's gateway key: nothing more is sealed to it.
+    var heldPinRefused: Bool { attestation.map { pinRefusedRecordKey == SentBeforeConfirmed.recordKey(for: $0) } == true }
+
+    /// A send's pin was refused (formal GatewayPin Send, refused branch): the record is refetched before the next send.
+    /// Before any byte nothing went out, so the turn is not "sent unsealed"; after bytes (`afterBytes`) the request's
+    /// sealed state stays as the rows mark it. Never set a hard flag here.
+    func gatewayPinRefused(for place: TurnPlace? = nil, afterBytes: Bool = false) {
         guard ownsTurn(place) else { return }
-        lastRequestUsedE2EE = nil
+        if !afterBytes { lastRequestUsedE2EE = nil }
         pinRefusedRecordKey = attestation.map(SentBeforeConfirmed.recordKey(for:))
     }
 
@@ -455,20 +533,31 @@ final class ConfidentialSession {
         return deadline.tierGaveUp(on: provider.model)
     }
 
-    /// Waits until nothing is pending (`sendPending`), or `timeout`.
+    /// Nothing still out can lift this block: the checks that run are of the record that has it, and no newer record is on its way.
+    /// "Still checking" is no such block: hardware may yet confirm the log.
+    private var blockStands: Bool {
+        sendPolicy == .block && blockFraming != .checking && !(attestationFetchInFlight && attestationTask?.isCancelled == false)
+    }
+
+    /// Waits until nothing is pending (`sendPending`), the send is blocked for good (the title says so by then, and so must the message that
+    /// waits), or `timeout`.
     func settleVerifiers(waitingUpTo timeout: Duration) async {
         let deadline = ContinuousClock.now + timeout
-        while sendPending, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(100))
+        // A stopped turn's sleep returns at once: never go round again for it.
+        while sendPending, !blockStands, ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: Self.verifierSettlePoll)
         }
     }
 
-    /// Nothing was sent: a refusal before the wire. Must not read as an
-    /// unsealed request — `beginRequest(expectingE2EE: false)` followed by
-    /// `finishTurn` did, and once the key arrived `degradeIsHardFailure` called
-    /// it plaintext-went-out, a hard block only a provider switch cleared.
+    /// The record's last request really left unsealed (`recordRequestOutcome` alone writes `false`): evidence until a new record (`adopt`).
+    /// Preparing, refusing or abandoning a turn sends nothing, so none of them says it, and none takes it back.
+    private var leftUnsealed: Bool {
+        lastRequestUsedE2EE == false && attestation != nil && activeProvider?.capabilities.contains(.attestation) == true
+    }
+
+    /// Nothing was sent: a refusal before the wire. Never an unsealed request.
     func abandonTurn(for place: TurnPlace? = nil, reason: String?) {
-        guard ownsTurn(place) else { return }
+        guard ownsTurn(place), !leftUnsealed else { return }
         lastRequestUsedE2EE = nil
         lastSealedE2EEVersion = nil
         lastE2EEFailReason = reason
@@ -477,11 +566,13 @@ final class ConfidentialSession {
     /// Close the turn. Outcome and (optional) signature check are
     /// recorded here so the view-model does not increment counters.
     func finishTurn(for place: TurnPlace? = nil, debugInfo: LastRequestDebugInfo?, error: LLMError?,
-                    verification: ResponseVerification? = nil, countsAsE2EE: Bool = true) {
+                    verification: ResponseVerification? = nil, mark: String? = nil, left: Bool = true) {
         guard ownsTurn(place) else { return }
-        recordRequestOutcome(debugInfo: debugInfo, error: error, countsAsE2EE: countsAsE2EE)
-        // After the outcome, before the reply row reads `lastRequestUsedE2EE`: a refused pin sent nothing.
-        if error?.underlyingError is GatewayPinRefused { gatewayPinRefused(for: place) }
+        recordRequestOutcome(debugInfo: debugInfo, error: error, mark: mark, left: left)
+        // After the outcome, before the reply row reads `lastRequestUsedE2EE`: a pin refused before any byte sent nothing.
+        if let refused = error?.underlyingError as? GatewayPinRefused {
+            gatewayPinRefused(for: place, afterBytes: refused.afterBytes)
+        }
         if let verification {
             recordVerification(verification)
         } else if let verification = debugInfo?.teeVerification {
@@ -489,25 +580,25 @@ final class ConfidentialSession {
         }
     }
 
-    /// Optimistically records that a request is starting. `expectingE2EE`
-    /// reflects whether an E2EE peer was available at send time; the actual
-    /// outcome arrives via `recordRequestOutcome`.
+    /// Records that a request is starting: sealed when an E2EE peer was there (optimistic), else nothing yet. The actual outcome arrives via
+    /// `recordRequestOutcome`. Never write `false` here: a check no service answered once read "verification failed", for a turn that had sent nothing.
     func beginRequest(expectingE2EE: Bool) {
-        lastRequestUsedE2EE = expectingE2EE
+        guard !leftUnsealed else { return }
+        lastRequestUsedE2EE = expectingE2EE ? true : nil
         lastE2EEFailReason = nil
     }
 
     /// Records the actual outcome of a completed request: whether E2EE was
     /// active on the wire, the session message count, and a human-readable
-    /// reason when E2EE failed.
-    func recordRequestOutcome(debugInfo: LastRequestDebugInfo?, error: LLMError?, countsAsE2EE: Bool = true) {
+    /// reason when E2EE failed. `mark`: the reply's own (`Message.sentBeforeConfirmed`), as it is stored now; `left`: false when nothing was sent.
+    func recordRequestOutcome(debugInfo: LastRequestDebugInfo?, error: LLMError?, mark: String? = nil, left: Bool = true) {
         if let debugInfo {
             lastRequestUsedE2EE = debugInfo.isE2EEActive
             // A failed turn's info has no headers: the error's request is proof only if the server answered it.
             let sent = debugInfo.requestHeaders ?? (error?.httpStatus != nil ? error?.requestHeaders : nil)
             lastSealedE2EEVersion = debugInfo.isE2EEActive ? E2EEVersionCopy.version(sentWith: sent) : nil
-            // A send that left before its record was confirmed is not counted (Message.sentBeforeConfirmed).
-            if debugInfo.isE2EEActive, countsAsE2EE { e2eeMessageCount += 2 }  // one sent + one received
+            // A send that left before its record was confirmed counts when that record passes (`settleSentBeforeConfirmed`).
+            if debugInfo.isE2EEActive, left { sealedMessages.ended(mark: mark) }
         }
         if lastRequestUsedE2EE != true, let error {
             lastE2EEFailReason = error.httpStatus.map { "the server rejected the request (http \($0))." }
@@ -527,6 +618,29 @@ final class ConfidentialSession {
         }
     }
 
+    /// A reply's signature check answered, whichever place is active by now. Anything but verified stays unverified.
+    func signatureAnswered(_ verification: ResponseVerification, for reply: ReplyGeneration, at place: TurnPlace, in chat: UUID) {
+        guard case .verified = verification else { return }
+        replySignatures[chat, default: [:]][reply, default: ReplySignature(place: place)].isVerified = true
+    }
+
+    /// A reply is in its chat: it counts from here, with or without a signature. `rows`: the chat's messages now; a reply that is no
+    /// longer one of them (retried, deleted) doesn't count.
+    func replyEnded(_ reply: ReplyGeneration, row: UUID, at place: TurnPlace, in chat: UUID, rows: Set<UUID>) {
+        var replies = replySignatures[chat] ?? [:]
+        replies = replies.filter { $0.value.row.map(rows.contains) ?? true }
+        replies[reply, default: ReplySignature(place: place)].row = row
+        replySignatures[chat] = replies
+    }
+
+    /// The open chat's replies from the model in use, this session: nil, none; `.done`, each one's signature was verified;
+    /// `.pending`, one has none (not fetched yet, or never came).
+    var openChatSignatures: StepState? {
+        let replies = (openChat.flatMap { replySignatures[$0] } ?? [:]).values.filter { $0.row != nil && ownsTurn($0.place) }
+        guard !replies.isEmpty else { return nil }
+        return replies.allSatisfy(\.isVerified) ? .done : .pending
+    }
+
     // MARK: Awaitable operations
 
     /// The model's Ed25519 E2EE key, waiting up to `timeout` for the in-flight
@@ -544,10 +658,12 @@ final class ConfidentialSession {
         if let key = attestation?.modelEd25519PubKey { return key }
         // Poll, never `await attestationTask?.value`: a hung fetch would outlast the deadline.
         let deadline = ContinuousClock.now + timeout
-        while ContinuousClock.now < deadline {
+        while ContinuousClock.now < deadline, !Task.isCancelled {
             if let key = attestation?.modelEd25519PubKey { return key }
             // A fetch that failed brings no key: the ask is due now (sendgate.json `sendRefetchRule`).
             if attestationFetchFailed, !attestationFetchInFlight { return nil }
+            // A record that came without a key and is blocked brings none either.
+            if attestation != nil, blockStands { return nil }
             try? await Task.sleep(for: .milliseconds(250))
         }
         return attestation?.modelEd25519PubKey
@@ -634,9 +750,14 @@ final class ConfidentialSession {
     var attestationTask: Task<Void, Never>?
     /// The current `attestationTask` has not finished; read by `staleRefetchPending`.
     var attestationFetchInFlight = false
+    /// Re-verify taps still waiting for their fetch (`reverify`). Display only: the send gate never reads it.
+    var reverifyWaits = 0
+    var reverifyInFlight: Bool { reverifyWaits > 0 }
+    /// The last re-verify tap that ran to its end, for the trust page's status line. Display only; a model switch clears it.
+    var lastReverify: ReverifyAttempt?
 
-    /// Maximum age before the Ed25519 key is considered stale and refetched.
-    static let attestationMaxAge: TimeInterval = 600 // 10 minutes
+    /// How long a check counts, on both clocks (the maintainer's call, 2026-12-22). `NearClock.hour` is the pin's.
+    static let attestationMaxAge = TimeInterval(NearClock.hour.components.seconds)
     static let attestationRetryInterval: TimeInterval = 60
 
     /// True inside an Xcode Preview render — used to keep previews offline.

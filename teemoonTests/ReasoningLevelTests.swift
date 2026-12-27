@@ -223,7 +223,7 @@ struct ReasoningLevelTests {
         let row = ReasoningLevel.Row(setup: p, control: .effort(cap: nil), developerMode: true, offered: [])
         #expect(row?.pageFooter(stored: nil) == "higher levels think longer before answering, so replies take longer and can cost more.")
         ReasoningEffort.noteRefused(by: p)
-        // The refusal first, as its own paragraph, then the explanation (pm's design read, 2026-11-13).
+        // The refusal first, as its own paragraph, then the explanation (the maintainer's design read, 2026-11-13).
         #expect(ReasoningLevel.Row(setup: p, control: .effort(cap: nil), developerMode: true, offered: [])?.pageFooter(stored: "high")
                 == "the server refused high, so teemoon leaves the setting out and this model uses its own default for now."
                 + "\n\nhigher levels think longer before answering, so replies take longer and can cost more.")

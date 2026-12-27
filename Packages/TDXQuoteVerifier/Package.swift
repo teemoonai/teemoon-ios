@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "TDXQuoteVerifier",
-    platforms: [.iOS(.v15), .macOS(.v12)],
+    platforms: [.iOS("26.0"), .macOS(.v12)],
     products: [
         .library(name: "TDXQuoteVerifier", targets: ["TDXQuoteVerifier"]),
     ],

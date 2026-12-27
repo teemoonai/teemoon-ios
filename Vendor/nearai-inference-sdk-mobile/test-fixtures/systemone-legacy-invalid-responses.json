@@ -1,0 +1,17 @@
+{
+  "null_input_tokens": {
+    "model": "vendor/model",
+    "answers": {"q": {"type": "noul", "noul": 0.8}},
+    "usage": {"input_tokens": null, "output_tokens": 1}
+  },
+  "null_output_tokens": {
+    "model": "vendor/model",
+    "answers": {"q": {"type": "noul", "noul": 0.8}},
+    "usage": {"input_tokens": 1, "output_tokens": null}
+  },
+  "noul_above_one": {
+    "model": "vendor/model",
+    "answers": {"q": {"type": "noul", "noul": 2}},
+    "usage": {"input_tokens": 1, "output_tokens": 1}
+  }
+}

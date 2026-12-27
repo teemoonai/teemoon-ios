@@ -1,0 +1,1 @@
+{"model": "anthropic/claude-haiku-5-5", "max_tokens": 64, "stream": true, "tools": [{"name": "web_search", "description": "Search the web for current information.", "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}], "messages": [{"role": "user", "content": "use web_search to look up today's weather in tokyo"}]}

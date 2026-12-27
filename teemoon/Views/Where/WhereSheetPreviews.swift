@@ -445,6 +445,31 @@ import SwiftUI
     .environment(store)
 }
 
+/// V2: the picker as the trailing inspector at regular width, 390 pt wide, with the circled X.
+#Preview("where · inspector (V2) · light", traits: .fixedLayout(width: 390, height: 900)) {
+    let store = whereFixture(usedThenUnequipped: [(.nearAI, "glm-5-air")])
+    return WhereSheetView(
+        homeProbe: whereProbeFixture(for: store),
+        isInstalled: { _ in true },
+        hasKey: { _ in true },
+        presentedAs: .inspector
+    )
+    .environment(store)
+    .preferredColorScheme(.light)
+}
+
+#Preview("where · inspector (V2) · dark", traits: .fixedLayout(width: 390, height: 900)) {
+    let store = whereFixture(usedThenUnequipped: [(.nearAI, "glm-5-air")])
+    return WhereSheetView(
+        homeProbe: whereProbeFixture(for: store),
+        isInstalled: { _ in true },
+        hasKey: { _ in true },
+        presentedAs: .inspector
+    )
+    .environment(store)
+    .preferredColorScheme(.dark)
+}
+
 // These last three previews used to sit BELOW the `#endif`, outside the iOS-only
 // block, while the fixtures they call (`whereFixture`, `whereProbeFixture`) sit
 // inside it. iOS never noticed — everything was in scope there. macOS compiled

@@ -149,6 +149,28 @@ struct ConformanceErrorCopyTests {
                 == "not enough free memory to load this model (needs about 2700 mb, 1200 mb free). close some apps, or pick a smaller model.")
     }
 
+    /// protects: "nothing was sent" is said only when nothing left (2026-12-24: airplane mode during a reply near.ai had begun).
+    @Test func nothingWasSentIsSaidOnlyWhenNothingLeft() {
+        func said(_ error: Error, started: Bool = false, earlier: Bool = false, onlineAtStart: Bool = false, online: Bool = false) -> String {
+            ChatGeneration.cardMessage(for: error, provider: Self.cloud(), answerStarted: started, earlierRequestLeft: earlier,
+                                       onlineAtStart: onlineAtStart, online: online)
+        }
+        let none = ConformanceErrorCopyVectors.offline, dropped = ConformanceErrorCopyVectors.dropped
+        for error in [URLError(.notConnectedToInternet), URLError(.dataNotAllowed), URLError(.cannotFindHost), POSIXError(.ENETDOWN)] as [Error] {
+            #expect(said(error) == none, "\(error)")
+            #expect(said(error, earlier: true) == dropped, "\(error), after a search round")
+            #expect(said(error, started: true) == dropped, "\(error), after text")
+        }
+        #expect(said(URLError(.notConnectedToInternet), onlineAtStart: true) == dropped, "a request cut off halfway reads as one never sent")
+        #expect(said(URLError(.cannotFindHost), onlineAtStart: true) == none, "no connection was made: nothing can have left")
+        #expect(said(POSIXError(.ENETDOWN), online: true) == ConformanceErrorCopyVectors.unreachable)
+        let refused = URLError(.serverCertificateUntrusted)
+        #expect(said(refused, online: true) == ConformanceErrorCopyVectors.insecure)
+        for line in [said(refused, earlier: true), said(refused, started: true)] {
+            #expect(line == "couldn't open a secure connection to {provider}. try again.")
+        }
+    }
+
     @Test func theCommittedFixtureMatchesTheTable() throws {
         guard TestFixture.sourceTreeAvailable() else { return }
         let url = ConformanceEmitTests.outputDirectory().appendingPathComponent("errorcopy.json")

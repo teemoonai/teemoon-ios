@@ -140,6 +140,24 @@ enum ModelCatalog {
         "deplot", "kosmos", "neva", "vila", "fuyu", "calibration", "diffusion",
     ]
 
+    /// The most models one list is read for; the rest are not shown.
+    static let maxListed = 10_000
+
+    /// A name a server may give a model: at most 256 characters, none a control or an invisible formatting one (a line
+    /// end, a direction override, a zero-width joiner). Never show, save or send any other: the id is drawn beside
+    /// teemoon's own words and goes back out in every request.
+    static func isPlainID(_ id: String) -> Bool {
+        !id.isEmpty && id.count <= 256 && !id.unicodeScalars.contains {
+            switch $0.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator, .surrogate, .privateUse, .unassigned: true
+            default: false
+            }
+        }
+    }
+
+    /// A label a server gives beside the name (a quantization), under the name's rule; nil: not shown.
+    static func plainLabel(_ label: String?) -> String? { label.flatMap { isPlainID($0) ? $0 : nil } }
+
     static func isNonChat(_ id: String) -> Bool {
         let lower = id.lowercased()
         return nonChatKeywords.contains { lower.contains($0) }
@@ -358,7 +376,8 @@ enum ModelCatalog {
         baseURL: URL,
         apiKey: String,
         authHeaderName: String? = nil,
-        session: URLSession = .shared
+        // Never `.shared` here: in the host of a unit-test run every list must fail offline (HostedSessionAsksNoLiveHostTests).
+        session: URLSession = SessionNetwork.publicHostSession
     ) async -> EndpointModelCatalog.ProbeResult {
         func genericProbe() async -> EndpointModelCatalog.ProbeResult {
             await EndpointModelCatalog.probe(
@@ -374,7 +393,7 @@ enum ModelCatalog {
             // which is why it isn't an adapter. A miss is a FAILURE, never the
             // generic probe: bare OpenAI-shaped rows carry no hosts, prices or
             // tiers, and recording them would replace the last good list.
-            if let live = await NearAIModelCatalog.fetchLive(apiKey: apiKey, session: session),
+            if let live = await NearAIModelCatalog.fetchLive(session: session),
                !live.isEmpty {
                 return .connected(live)
             }
@@ -391,6 +410,8 @@ enum ModelCatalog {
             return await publicList(apiKey: apiKey) {
                 await NVIDIAAdapter.listModels(baseURL: baseURL, apiKey: $0, session: session)
             }
+        case .anthropic:
+            return await AnthropicAdapter.listModels(baseURL: baseURL, apiKey: apiKey, session: session)
         case .generic:
             return await genericProbe()
         }

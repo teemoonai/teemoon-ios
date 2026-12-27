@@ -16,12 +16,14 @@ enum TrustHero {
             lastRequestUsedE2EE: session.lastRequestUsedE2EE, lastE2EEFailReason: session.lastE2EEFailReason,
             verifiedResponseCount: session.verifiedResponseCount, mismatchedResponseCount: session.effectiveMismatchCount,
             gatewayTrustResponseCount: session.gatewayTrustResponseCount,
+            openChatSignatures: session.openChatSignatures,
             attestationFetchFailed: session.attestationFetchFailed, imageProvenance: session.imageProvenance,
             dcapVerification: session.dcapVerification, nrasVerification: session.gpuAttestation,
             listedTrustScopes: session.listedTrustScopes,
             tlsAttestation: session.tlsAttestation,
             modelLayerVerification: session.modelLayerVerification,
-            degradeIsHardFailure: session.degradeIsHardFailure,
+            recipeWording: session.recipeWording,
+            degradeIsHardFailure: session.degradeIsHardFailure || session.standingBlock,
             e2eeIntact: session.e2eeBindingIntact,
             provenanceInconclusive: session.provenanceInconclusive, deadlinePassed: session.deadlinePassed)
     }
@@ -31,7 +33,9 @@ enum TrustHero {
             attestation: session.attestation,
             imageProvenance: session.imageProvenance,
             modelLayerManifest: session.modelLayerManifest,
+            modelLayerIsCut: session.modelLayerIsCut,
             modelLayerVerification: session.modelLayerVerification,
+            recipeWording: session.recipeWording,
             audit: audit,
             hardwarePending: session.verdictsPending,
             dcapVerification: session.dcapVerification
@@ -46,7 +50,8 @@ enum TrustHero {
                              composeManager: session.trustScope?.composeManager,
                              listed: session.attestation?.modelCandidates,
                              listFailed: session.attestation?.modelCandidatesListFailed == true,
-                             listedScopes: session.listedTrustScopes, host: session.attestation?.gpuNodeHost, audit: audit)
+                             listedScopes: session.listedTrustScopes, host: session.attestation?.gpuNodeHost, audit: audit,
+                             unattributed: session.trustScope?.unattributedServices.isEmpty == false)
     }
 
     static func severity(_ session: ConfidentialSession, provider: Provider?, audit: AuditIndex,

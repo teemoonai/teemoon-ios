@@ -1,0 +1,1 @@
+{"model": "anthropic/claude-haiku-5-5", "max_tokens": 64, "stream": true, "tools": [{"name": "get_time", "description": "Get the current time.", "input_schema": {"type": "object", "properties": {}}}], "tool_choice": {"type": "tool", "name": "get_time"}, "messages": [{"role": "user", "content": "what time is it?"}]}

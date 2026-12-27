@@ -6,18 +6,23 @@ import SwiftUI
 
 // MARK: - ErrorMessageView
 
-/// Shown in the conversation when generation ends with an LLMError.
-/// Presents a user-friendly summary at the top with collapsible debug sections
-/// (URL, headers including API key, request body, message history, response body) below.
+/// A failed turn's one block: the sentence, its retry, and folded under "details" what went over the wire.
 struct ErrorMessageView: View {
     let error: LLMError
+    /// The turn's retry, decided by `TurnRetry`; nil: a new key is the way on, or nothing can be asked again.
+    var onRetry: (() -> Void)? = nil
+    /// "retry on gemma 4 e2b" for a phone-only question.
+    var retryLabel: String? = nil
     /// When set, shows a one-tap recovery button. Supplied by the parent only when
     /// the failure looks tool-related (a provider 400 with web-search attached) —
-    /// tapping disables web-search grounding and retries. nil → no button.
+    /// tapping disables web-search grounding and retries. nil → no button. It is a guess: the plain retry stays above it.
     var onDisableWebSearch: (() -> Void)? = nil
     /// Cloud vendor console for 401 (key) / 402 (credits). Resolved by the parent
     /// from the active provider / request host — nil for custom & self-hosted.
     var consoleRecovery: (url: URL, displayName: String)? = nil
+    @State private var detailsOpen = false
+    @State private var copied = false
+    @Environment(\.themeMotion) private var motion
 
     var sourceLabel: String {
         switch error.source {
@@ -47,9 +52,7 @@ struct ErrorMessageView: View {
 
     /// Full debug dump copied to the clipboard on long press.
     ///
-    /// Credentials are redacted here and NOT on screen — see
-    /// `DebugHeaderRedaction.copyValue`. The panel is read by its owner; the
-    /// pasteboard is where the dump leaves the device.
+    /// Credentials keep less here than on screen — see `DebugHeaderRedaction`.
     var debugText: String {
         var parts: [String] = []
         parts.append("=== \(sourceLabel) Error ===")
@@ -70,40 +73,21 @@ struct ErrorMessageView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header row
-            HStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.caption2)
                     .foregroundStyle(WarningTone.color)
-                Text(sourceLabel)
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .foregroundStyle(.secondary)
-                if let status = error.httpStatus {
-                    Text("http \(status)")
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
+                    .accessibilityHidden(true)
+                Text(error.userMessage)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-
-            Divider()
-
-            // User-friendly message
-            Text(error.userMessage)
-                .font(.subheadline)
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+            .padding(.vertical, 10)
 
             // 401 / 402 → vendor console (keys or credits). Same destinations as
             // provider detail; only shown when the failure makes them relevant.
-            //
-            // No retry button here: the last user message already grows one when
-            // `hasError` (ConversationView → MessageView's arrow.clockwise), and
-            // that is the same condition this link appears under. A second one
-            // would just be a second way to do the thing that is already there.
             //
             // The url is shown, not hidden behind a gesture. These pages sit behind
             // a login, and the browser holding the vendor's cookies is often not the
@@ -127,8 +111,21 @@ struct ErrorMessageView: View {
                     #endif
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                Divider()
+                .padding(.bottom, 10)
+            }
+
+            if let onRetry {
+                Button(action: onRetry) {
+                    Text(retryLabel ?? ReplyMarkerWords.retry)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 12)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(retryLabel ?? ReplyMarkerWords.retry)
+                .accessibilityIdentifier("chat.retry")
             }
 
             // One-tap recovery for a tool-related failure: this model can't use
@@ -142,61 +139,114 @@ struct ErrorMessageView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
+                        .contentShape(Rectangle())
                 }
                 .tint(WarningTone.color)
                 #if os(macOS)
                 .buttonStyle(.borderless)
                 #endif
-                Divider()
+                .accessibilityIdentifier("chat.error.searchOff")
             }
 
-            // Debug sections
-            if let url = error.url {
-                InlineDebugRow(label: "url", value: url.absoluteString)
+            Divider().padding(.horizontal, 12)
+            HStack(spacing: 0) {
+                CardSectionButton($detailsOpen) {
+                    HStack {
+                        Image(systemName: detailsOpen ? "chevron.down" : "chevron.right")
+                            .scaledFont(size: 9)
+                            .foregroundStyle(.quaternary)
+                        Text("details").modifier(DebugText(.label))
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.leading, 12)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(detailsOpen ? "open" : "closed")
+                .accessibilityIdentifier("chat.error.details")
+                Button(action: copyDebugText) {
+                    // The word gives way to the tick in its own room: nothing beside or below it moves.
+                    ZStack {
+                        Text("copy").foregroundStyle(Color.accentColor).opacity(copied ? 0 : 1)
+                        Image(systemName: "checkmark").foregroundStyle(teeVerified).opacity(copied ? 1 : 0)
+                    }
+                        .font(.caption)
+                        .padding(.horizontal, 12)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(copied ? "copied" : "copy debug info")
+                .accessibilityIdentifier("chat.error.copy")
             }
-            if let headers = error.requestHeaders, !headers.isEmpty {
-                let formatted = headers
-                    .sorted { $0.key < $1.key }
-                    .map { "\($0.key): \(DebugHeaderRedaction.value($0.value, for: $0.key))" }
-                    .joined(separator: "\n")
-                CollapsibleDebugRow(label: "headers (\(headers.count))", content: formatted)
-            }
-            if let body = error.requestBodyJSON {
-                CollapsibleDebugRow(label: "request body", content: body)
-            }
-            if let history = error.messageHistory {
-                let count = messageCount
-                CollapsibleDebugRow(
-                    label: "message history\(count > 0 ? " (\(count))" : "")",
-                    content: history
-                )
-            }
-            if let response = error.responseBody, !response.isEmpty {
-                CollapsibleDebugRow(label: "response", content: response)
-            }
+            if detailsOpen { details }
         }
         .debugCardSurface()
         .overlay(
             RoundedRectangle(cornerRadius: 12)
                 .stroke(WarningTone.color.opacity(0.35), lineWidth: 0.5)
         )
+        // Without it the card's identifier replaces the ones of its buttons.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("chat.error")
         .contextMenu {
-            Button {
-                #if os(iOS) || os(visionOS)
-                UIPasteboard.general.string = debugText
-                #elseif os(macOS)
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(debugText, forType: .string)
-                #endif
-            } label: {
+            Button(action: copyDebugText) {
                 Label("copy debug info", systemImage: "square.on.square")
             }
+        }
+    }
+
+    @ViewBuilder
+    private var details: some View {
+        InlineDebugRow(label: "from", value: sourceLabel + (error.httpStatus.map { " · http \($0)" } ?? ""))
+        if let url = error.url {
+            InlineDebugRow(label: "url", value: url.absoluteString)
+        }
+        if let headers = error.requestHeaders, !headers.isEmpty {
+            CollapsibleDebugRow(label: "headers (\(headers.count))", content: DebugHeaderRedaction.headerBlock(headers))
+        }
+        if let body = error.requestBodyJSON {
+            CollapsibleDebugRow(label: "request body", content: body)
+        }
+        if let history = error.messageHistory {
+            let count = messageCount
+            CollapsibleDebugRow(label: "message history\(count > 0 ? " (\(count))" : "")", content: history)
+        }
+        if let response = error.responseBody, !response.isEmpty {
+            CollapsibleDebugRow(label: "response", content: response)
+        }
+    }
+
+    private func copyDebugText() {
+        Haptics.play()
+        #if os(iOS) || os(visionOS)
+        UIPasteboard.general.string = debugText
+        #elseif os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(debugText, forType: .string)
+        #endif
+        withAnimation(motion.swap.animation) { copied = true }
+        Task {
+            try? await Task.sleep(for: .seconds(1.4))
+            withAnimation(motion.swap.animation) { copied = false }
         }
     }
 }
 
 // MARK: - Preview
+
+#Preview("Error View — busy, with its retry") {
+    ScrollView {
+        ErrorMessageView(
+            error: LLMError(source: .provider(name: "near.ai"),
+                            userMessage: BusyCopy.line(status: 429, body: "", provider: "near.ai", nearAI: true) ?? "",
+                            httpStatus: 429, url: URL(string: "https://cloud-api.near.ai/v1/chat/completions"),
+                            requestHeaders: nil, requestBodyJSON: nil, messageHistory: nil, responseBody: nil, underlyingError: nil),
+            onRetry: {})
+        .padding()
+    }
+}
 
 #Preview("Error View — 401 key") {
     ScrollView {

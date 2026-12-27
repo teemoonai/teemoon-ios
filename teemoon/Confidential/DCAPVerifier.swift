@@ -2,38 +2,124 @@
 //  DCAPVerifier.swift
 //  teemoon
 //
-//  Real Intel TDX quote verification via Phala's dcap-qvl (the exact library
-//  near.ai's own verifier uses), imported as the DcapQvl Swift package. This
-//  performs the full DCAP verification the hand-rolled TDXQuoteVerifier does
-//  NOT: Quoting-Enclave report binding and TCB-status evaluation.
-//
-//  dcap-qvl's verify() takes PCCS collateral as JSON bytes — the host fetches
-//  it (see CollateralProvider) so the offline/trust policy stays in Swift.
-//  The hand-rolled TDXQuoteVerifier is kept as a display parser and a
-//  cross-check tripwire.
+//  What Intel's check of a TDX quote ended in, in the shape every gate and row reads. The check itself is near.ai's
+//  shared SDK's (`NearServices.quote`, `NearReports`): Intel's documents, near.ai's dcap module and teemoon's two
+//  accepted TCB statuses.
 //
 
-import DcapQvl
 import Foundation
-import os
-
-private let logger = Logger(subsystem: "ai.teemoon", category: "dcap")
+import NearAITrust
+import TDXQuoteVerifier
 
 /// The outcome of real DCAP quote verification.
 enum DCAPVerification: Sendable, Equatable {
     /// Quote verified; `tcbStatus` is Intel's TCB verdict ("UpToDate", "OutOfDate", …).
     case verified(tcbStatus: DCAPTcbStatus, mrConfigIdHex: String, reportDataHex: String)
-    /// Evidence against the quote: it is malformed, unsigned, chained wrong, or rejected by dcap-qvl.
+    /// The leg carried no Intel quote and AMD's root verified its SEV-SNP report (`SNPVerification.asDCAP`). It has no
+    /// Intel TCB status: never map it to one, and never show it under an Intel, TDX or DCAP label.
+    case verifiedByAMD
+    /// Evidence against the quote: it is malformed, unsigned, chained wrong, or rejected by near.ai's dcap module.
     case failed(String)
     /// Couldn't check: Intel's collateral didn't arrive or couldn't be read. Not evidence; soft
     /// (near-send-gate-rule, the maintainer 2026-11-06).
     case unchecked(String)
+    /// This phone couldn't run the check (deadline, trap, memory, or modules that did not load). Not evidence, and no
+    /// send with no "send anyway", exactly as AMD's `SNPVerification.notCheckedHere`. Never word it as the node's fault.
+    case notCheckedHere(String, modulesNotLoaded: Bool = false)
+    /// Couldn't check, and `line` says why: Intel can't be reached with nothing kept (the gateway's or a listed enclave's
+    /// quote), or its revocation list is outside its window. Not evidence, and no send with no "send anyway" (the
+    /// maintainer's call, 2026-12-22).
+    case held(String, line: String)
 
-    var isVerified: Bool { if case .verified = self { return true }; return false }
-    var isUnchecked: Bool { if case .unchecked = self { return true }; return false }
+    var isVerified: Bool {
+        switch self {
+        case .verified, .verifiedByAMD: true
+        case .failed, .unchecked, .notCheckedHere, .held: false
+        }
+    }
+    /// Nothing proven either way. `neverSends` is the part of it with no "send anyway".
+    var isUnchecked: Bool {
+        switch self {
+        case .unchecked, .notCheckedHere, .held: true
+        case .verified, .verifiedByAMD, .failed: false
+        }
+    }
+    var neverSends: Bool {
+        switch self {
+        case .notCheckedHere, .held: true
+        case .verified, .verifiedByAMD, .failed, .unchecked: false
+        }
+    }
+
+    /// The quote passed, or near.ai's SDK refused the report for its files, boot log or compose manager, which it reads only once the quote passed.
+    /// That the key is in it: `AttestationRecord.listedKeysStand`. Display only: the gate reads `isHardFailure`.
+    var keyStands: Bool {
+        if case .failed(let why) = self { NearReportCheck.pastTheKey.contains(why) } else { isVerified && !isHardFailure }
+    }
+
+    /// The line a send held by `neverSends` shows; nil for every other outcome.
+    var heldLine: String? {
+        switch self {
+        case .notCheckedHere(_, let modulesNotLoaded): modulesNotLoaded ? NearAIVerifierDraftCopy.restart : DCAPDraftCopy.notCheckedHere
+        case .held(_, let line): line
+        case .verified, .verifiedByAMD, .failed, .unchecked: nil
+        }
+    }
+
+    /// near.ai's SDK's answer on `quoteHex`. A status it refuses keeps the fields teemoon reads, so the row can name it.
+    init(_ verdict: NearQuoteVerdict, quoteHex: String) {
+        switch verdict {
+        case .verified(let status, let mrConfigID, let reportData):
+            self = .verified(tcbStatus: DCAPTcbStatus(rawStatus: status), mrConfigIdHex: mrConfigID, reportDataHex: reportData)
+        case .statusNotAccepted(let raw):
+            let status = DCAPTcbStatus(rawStatus: raw)
+            guard !status.isAccepted, let body = try? QuoteParser.parse(hex: quoteHex).body else {
+                self = .failed("tcb status \(raw) is judged differently by teemoon's two allow-lists")
+                return
+            }
+            self = .verified(tcbStatus: status, mrConfigIdHex: body.mrConfigID.hexString, reportDataHex: body.reportData.hexString)
+        case .failed(let why): self = .failed(why)
+        case .unreachable(let why, let blocks): self = blocks ? .held(why, line: IntelCopy.unreachable) : .unchecked(why)
+        case .revocationUnchecked(let why): self = .held(why, line: DCAPDraftCopy.revocationListStale)
+        case .notCheckedHere(let why, let modulesNotLoaded): self = .notCheckedHere(why, modulesNotLoaded: modulesNotLoaded)
+        }
+    }
 }
 
-/// Intel TCB status, mapped from dcap-qvl. Only `upToDate` and `outOfDate` are
+extension DCAPVerification {
+    /// A fetched report's check: its quote's verdict. Never a pass unless the whole report passed.
+    init(_ check: NearReportCheck, quoteHex: String) {
+        guard let quote = check.quote else { self = .notCheckedHere("near.ai's report carries no Intel quote"); return }
+        let verdict = DCAPVerification(quote, quoteHex: quoteHex)
+        if verdict.isVerified, check.outcome != nil { self = .failed(check.codeName ?? "near.ai's report did not verify"); return }
+        self = verdict
+    }
+}
+
+enum IntelCopy {
+    static let unreachable = "teemoon couldn't reach Intel to check the hardware."
+}
+
+/// Draft wording, not yet signed off by the maintainer ( review round 7).
+enum DCAPDraftCopy {
+    /// DRAFT; Android shows the same line. Intel's revocation list is outside its window: this phone's clock, or an old list.
+    static let revocationListStale = "couldn't check Intel's revocation list (check this phone's date and time)."
+    /// DRAFT. An Intel quote this phone could not check: names the phone, never the node, Intel or the enclave.
+    static let notCheckedHere = "couldn't check this quote on this phone."
+    /// DRAFT ( review round 8). The read enclave's compose-manager quote this phone could not check: never the
+    /// "service unreachable" line, never the node's fault.
+    static let composeManagerNotCheckedHere = "couldn't check the compose manager's hardware quote on this phone."
+    /// DRAFT ( review round 8). The same for a listed enclave's compose manager.
+    static let listedComposeManagerNotCheckedHere = "couldn't check a listed enclave's compose manager hardware quote on this phone."
+}
+
+/// Draft wording, not yet signed off by the maintainer ( review round 7). Android has no line for it yet.
+enum NearAIVerifierDraftCopy {
+    /// DRAFT. near.ai's verifier modules did not load: that sticks until relaunch, so it never offers re-verify as the fix.
+    static let restart = "near.ai's verifier didn't load on this phone, so checking again won't help. restart teemoon."
+}
+
+/// Intel TCB status, as near.ai's dcap module names it. Only `upToDate` and `outOfDate` are
 /// accepted (`isAccepted`); `OutOfDateConfigurationNeeded` maps to
 /// `configurationNeeded` and fails with the rest.
 enum DCAPTcbStatus: String, Sendable, Equatable {
@@ -55,78 +141,6 @@ enum DCAPTcbStatus: String, Sendable, Equatable {
         case let s where s.contains("configuration"): self = .configurationNeeded
         case let s where s.contains("outofdate"): self = .outOfDate
         default: self = .other
-        }
-    }
-}
-
-/// Supplies PCCS collateral for a quote. The concrete Intel-PCS/Phala-PCCS
-/// implementation (fetch TCB info, QE identity, CRLs by FMSPC and assemble
-/// dcap-qvl's collateral JSON) is the remaining integration step — it needs a
-/// live quote + PCS round trip to validate, so it is intentionally behind this
-/// seam rather than written untested.
-protocol CollateralProvider: Sendable {
-    /// Returns dcap-qvl collateral JSON for the given raw quote. Throws with a
-    /// descriptive reason (which PCS call, HTTP status, parse error) so a
-    /// failure is diagnosable from the UI, not swallowed into a bare nil.
-    func collateralJSON(forQuote rawQuote: Data) async throws -> Data
-    /// dcap-qvl rejected a verify that used this quote's collateral: a cached copy must not be served again.
-    func discardCollateral(forQuote rawQuote: Data) async
-}
-
-extension CollateralProvider {
-    func discardCollateral(forQuote rawQuote: Data) async {}
-}
-
-struct DCAPVerifier {
-    let collateral: CollateralProvider
-
-    /// Verifies a hex-encoded TDX quote. `nowSecs` is the verification time
-    /// (use the attestation's fetch time / Rekor-style trusted time).
-    func verify(quoteHex: String, nowSecs: UInt64) async -> DCAPVerification {
-        guard let rawQuote = try? Data(hexString: quoteHex) else {
-            return .failed("quote hex undecodable")
-        }
-        let collateralJSON: Data
-        do {
-            collateralJSON = try await collateral.collateralJSON(forQuote: rawQuote)
-        } catch {
-            logger.error("[dcap] collateral unavailable: \(error)")
-            return Self.couldntCheck(error) ? .unchecked("collateral: \(error)") : .failed("collateral: \(error)")
-        }
-        do {
-            let report: VerifiedReport = try DcapQvl.verify(
-                rawQuote: rawQuote, collateralJson: collateralJSON, nowSecs: nowSecs)
-            let status = DCAPTcbStatus(rawStatus: report.status)
-            let (mrConfig, reportData) = Self.measurements(from: report.report)
-            logger.info("[dcap] verified — tcb=\(report.status, privacy: .public)")
-            return .verified(tcbStatus: status, mrConfigIdHex: mrConfig, reportDataHex: reportData)
-        } catch {
-            logger.error("[dcap] verification failed: \(error)")
-            await collateral.discardCollateral(forQuote: rawQuote)
-            return .failed("\(error)")
-        }
-    }
-
-    /// Only an outage or an unreadable PCS answer is "couldn't check". A quote dcap-qvl can't parse, or one
-    /// missing its PCK chain, is evidence and stays hard; so does anything unrecognised.
-    static func couldntCheck(_ error: Error) -> Bool {
-        if error is URLError { return true }
-        if let e = error as? CollateralHTTPError { return !e.isEvidence }
-        if let e = error as? IntelPCSCollateralProvider.CollateralError {
-            switch e {
-            case .quoteMissingPCKChain, .quoteFieldsInvalid: return false
-            case .missingHeader, .malformedResponse: return true
-            }
-        }
-        return false
-    }
-
-    /// Extracts mrConfigId + reportData hex from either TD report variant.
-    private static func measurements(from report: Report) -> (mrConfigId: String, reportData: String) {
-        switch report {
-        case .td10(let r): return (r.mrConfigId.hexString, r.reportData.hexString)
-        case .td15(let r): return (r.base.mrConfigId.hexString, r.base.reportData.hexString)
-        case .sgx(let r): return ("", r.reportData.hexString)
         }
     }
 }

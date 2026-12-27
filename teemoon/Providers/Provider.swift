@@ -48,11 +48,25 @@ struct Provider: Codable, Identifiable, Equatable {
         // Trailing slashes come off FIRST: ".../chat/completions/" has to lose
         // the suffix too, or one spelling of a preset stops matching itself.
         while s.hasSuffix("/") { s = String(s.dropLast()) }
+        if let one = oneMessagesAddress(s) { return one }
         if s.hasSuffix("/chat/completions") {
-            s = String(s.dropLast("/chat/completions".count))
+            let base = String(s.dropLast("/chat/completions".count))
+            // Anthropic's chat completions keep their path: cut, they would read as its Messages address the next time.
+            if oneMessagesAddress(base) != nil { return s }
+            s = base
         }
         while s.hasSuffix("/") { s = String(s.dropLast()) }
         return s
+    }
+
+    /// Anthropic's address however it is spelled: bare, `/v1` and `/v1/messages` all send to the last (`openAIBaseURL`,
+    /// `wireFormat`). nil for any other. Only this host: elsewhere `/v1` is chat completions and `/v1/messages` is not, two
+    /// setups that send differently; its own `/v1/chat/completions` is another wire too.
+    static func oneMessagesAddress(_ endpoint: String) -> String? {
+        var s = endpoint.trimmingCharacters(in: .whitespaces).lowercased()
+        while s.hasSuffix("/") { s.removeLast() }
+        let host = "https://api.anthropic.com"
+        return [host, host + "/v1", host + "/v1/messages"].contains(s) ? host + "/v1/messages" : nil
     }
 
     var presetMatchKey: String { Self.presetMatchKey(endpoint) }
@@ -66,8 +80,35 @@ struct Provider: Codable, Identifiable, Equatable {
         var s = endpoint
         if s.hasSuffix("/chat/completions") {
             s = String(s.dropLast("/chat/completions".count))
+        } else if Self.messagesPath(s) {
+            s = s.trimmingCharacters(in: .whitespaces)
+            while s.hasSuffix("/") { s.removeLast() }
+            s = String(s.dropLast("/messages".count))
+        } else if Self.isAnthropicHost(URL(string: s)?.host), URL(string: s)?.path.count ?? 0 <= 1 {
+            while s.hasSuffix("/") { s.removeLast() }
+            s += "/v1"   // https://api.anthropic.com typed bare: its API lives under /v1
         }
         return URL(string: s)
+    }
+
+    /// Which request format this place speaks (docs/ANTHROPIC_MESSAGES.md §6). From the endpoint alone, so no stored
+    /// config changes: Anthropic's own host, or an endpoint saved ending `/v1/messages` (near.ai's non-TEE Claude,
+    /// OpenRouter, any Messages-compatible server).
+    enum WireFormat: Equatable, Sendable { case openAIChat, anthropicMessages }
+
+    var wireFormat: WireFormat {
+        ServerAPI.resolve(choice: ServerAPI.Choice(stored: apiChoice), endpoint: endpoint, listShape: nil)
+    }
+
+    /// The user's pick under "advanced" (`ServerAPI.Choice` raw value); nil is automatic. Optional, Codable-safe.
+    var apiChoice: String?
+
+    static func isAnthropicHost(_ host: String?) -> Bool { host?.lowercased() == "api.anthropic.com" }
+
+    static func messagesPath(_ endpoint: String) -> Bool {
+        var s = endpoint.trimmingCharacters(in: .whitespaces).lowercased()
+        while s.hasSuffix("/") { s.removeLast() }
+        return s.hasSuffix("/messages")
     }
 
     /// True when the endpoint points at a **private / self-hosted** host — a
@@ -133,6 +174,11 @@ struct Provider: Codable, Identifiable, Equatable {
         }
     }
 
+    /// The part of `isPrivateHost` that is a Tailscale network: a `.ts.net` name or an address in 100.64.0.0/10.
+    static func isTailnetHost(_ host: String) -> Bool {
+        host.hasSuffix(".ts.net") || (host.hasPrefix("100.") && host.allSatisfy { $0 == "." || $0.isNumber } && isPrivateHost(host))
+    }
+
     /// Validates the provider has the minimum required configuration.
     var isValid: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty &&
@@ -189,7 +235,7 @@ struct Provider: Codable, Identifiable, Equatable {
     /// (`LastRequestDebugInfo.providerName`, Where rows, places-&-keys) must
     /// use this, not the stored name.
     var canonicalName: String {
-        if let preset = Provider.presets.first(where: { $0.sameEndpoint(as: self) }) {
+        if let preset = Provider.recognised.first(where: { $0.sameEndpoint(as: self) }) {
             return preset.name.lowercased()
         }
         // A HOME machine is its HOST, not its record label. Same auto-label
@@ -219,7 +265,8 @@ struct Provider: Codable, Identifiable, Equatable {
     /// as `[model]` is the whole migration — old JSON needs no rewrite, and a
     /// provider mid-edit with no models still yields its active one.
     var equipped: [String] {
-        guard let equippedModels, !equippedModels.isEmpty else {
+        // Never an empty name: its row would be titled with the provider's.
+        guard let equippedModels = equippedModels?.filter({ !$0.isEmpty }), !equippedModels.isEmpty else {
             return model.isEmpty ? [] : [model]
         }
         // The active model counts as equipped even if an older write dropped
@@ -230,7 +277,9 @@ struct Provider: Codable, Identifiable, Equatable {
     }
 
     /// Adds `modelID` to the equipped set and makes it active. Idempotent.
+    /// Never an empty name: a setup saved before its model was picked stays without one.
     func equipping(_ modelID: String) -> Provider {
+        guard !modelID.isEmpty else { return self }
         var copy = self
         var set = equipped
         if !set.contains(modelID) { set.append(modelID) }
@@ -297,7 +346,9 @@ struct Provider: Codable, Identifiable, Equatable {
         // .unknown too (an own-fleet guess before the tier list is seen): not knowing the tier must not
         // send plain TLS without asking. The attested path proves it or degrades and the gate asks.
         // What the screens CLAIM is `claimsEndToEndEncryption`, not this.
-        if isNearAI, [.teeOwn, .unknown].contains(NearAIModelCatalog.confidentiality(forID: model)) {
+        // The Messages wire is plain TLS on every host, near.ai's /v1/messages included: never attested, never sealed.
+        if isNearAI, wireFormat == .openAIChat,
+           [.teeOwn, .unknown].contains(NearAIModelCatalog.confidentiality(forID: model)) {
             caps.insert([.attestation, .endToEndEncryption])
         }
         if hasBuiltInGrounding { caps.insert(.builtInGrounding) }
@@ -340,8 +391,10 @@ struct Provider: Codable, Identifiable, Equatable {
         signupURL: String? = nil,
         modelCapabilities: ModelCapabilities? = nil,
         localModelID: String? = nil,
-        equippedModels: [String]? = nil
+        equippedModels: [String]? = nil,
+        apiChoice: String? = nil
     ) {
+        self.apiChoice = apiChoice
         self.id = id
         self.name = name
         self.endpoint = endpoint

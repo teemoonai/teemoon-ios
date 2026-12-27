@@ -2,7 +2,7 @@
 //  StreamRevealFeedTests.swift
 //  teemoonTests
 //
-//  "Whole if quick" applies to the answer only: thinking shows as it arrives (pm, 2026-10-25, item 7), and the
+//  "Whole if quick" applies to the answer only: thinking shows as it arrives (2026-10-25, item 7), and the
 //  stall rule counts arrivals, not what is drawn.
 //
 

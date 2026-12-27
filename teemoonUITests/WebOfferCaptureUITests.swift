@@ -94,7 +94,7 @@ final class WebOfferCaptureUITests: XCTestCase {
 
     func testOfferAppearsForTimeSensitiveQuestion() throws {
         let app = devApp()
-        app.launch()
+        ProductE2E.start(app)
         save("01-launch")
 
         XCTAssertTrue(send("what's the weather in tokyo right now?", in: app),
@@ -126,7 +126,7 @@ final class WebOfferCaptureUITests: XCTestCase {
     /// model stops asking twice.
     func testOfferOnSecondAskAfterDeclining() throws {
         let app = devApp()
-        app.launch()
+        ProductE2E.start(app)
 
         XCTAssertTrue(send("what's the weather in tokyo right now?", in: app),
                       "composer not found")
@@ -167,7 +167,7 @@ final class WebOfferCaptureUITests: XCTestCase {
     /// declining removes it and stops the thread offering again.
     func testOfferSurvivesLaterTurnsThenDeclines() throws {
         let app = devApp()
-        app.launch()
+        ProductE2E.start(app)
         let card = app.descendants(matching: .any)["chat.webSearchOffer"]
 
         XCTAssertTrue(send("what's the weather in tokyo right now?", in: app),
@@ -231,7 +231,7 @@ final class WebOfferCaptureUITests: XCTestCase {
 
     func testSetItUpReachesSearchSettings() throws {
         let app = devApp()
-        app.launch()
+        ProductE2E.start(app)
         let searchScreen = app.descendants(matching: .any)["settings.search"]
 
         // A. from the CHIP, which is reachable without generating anything.
@@ -254,7 +254,7 @@ final class WebOfferCaptureUITests: XCTestCase {
 
     func testOfferAboveARealAnswer() throws {
         let app = devApp()
-        app.launch()
+        ProductE2E.start(app)
 
         XCTAssertTrue(send("what's the most distant galaxy ever confirmed?", in: app),
                       "composer not found")
@@ -277,7 +277,7 @@ final class WebOfferCaptureUITests: XCTestCase {
     /// rows — the only place the e2ee tag appears.
     func testCaptureWhereGet() throws {
         let app = XCUIApplication(bundleIdentifier: Self.freshBundleID)
-        app.launch()
+        ProductE2E.start(app)
         let chip = app.buttons["chat.whereChip"]
         XCTAssertTrue(chip.waitForExistence(timeout: 15), "where chip missing")
         chip.tap()
@@ -287,7 +287,7 @@ final class WebOfferCaptureUITests: XCTestCase {
 
     func testCaptureFreshInstall() throws {
         let app = XCUIApplication(bundleIdentifier: Self.freshBundleID)
-        app.launch()
+        ProductE2E.start(app)
         Thread.sleep(forTimeInterval: 3.0)
         save("80-fresh-first-run")
         let chip = app.buttons["chat.whereChip"]
@@ -298,7 +298,7 @@ final class WebOfferCaptureUITests: XCTestCase {
 
     func testCaptureCurrentState() throws {
         let app = devApp()
-        app.launch()
+        ProductE2E.start(app)
         Thread.sleep(forTimeInterval: 2.5)
         save("70-current-state")
 
@@ -314,7 +314,7 @@ final class WebOfferCaptureUITests: XCTestCase {
 
     func testControlPromptRaisesNoOffer() throws {
         let app = devApp()
-        app.launch()
+        ProductE2E.start(app)
 
         XCTAssertTrue(send("write me a haiku about rain", in: app),
                       "composer not found")

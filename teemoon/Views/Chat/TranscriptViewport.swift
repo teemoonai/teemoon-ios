@@ -105,4 +105,25 @@ enum TranscriptViewport: Equatable {
     }
 }
 
+/// Whether a touch took the reader away from the end. Only the finger's own travel counts while it is down, and after
+/// release only a fling toward the history: an offset moved under a touch by anything else (a clamp, a glide, a re-measure)
+/// is not the reader leaving. Never measure a tap or a nudge by the offset. TranscriptScrollAwayTests.
+enum TranscriptScrollAway: Equatable {
+    /// No finger and no momentum.
+    case still
+    /// A finger on the glass: how far it has dragged the content toward the history (pt); 0 for a finger that never panned.
+    case finger(travel: CGFloat)
+    /// Released and decelerating: whether the release flung toward the history, and the offset's travel up since the drag
+    /// began (pt).
+    case momentum(towardHistory: Bool, travel: CGFloat)
+
+    var latches: Bool {
+        switch self {
+        case .still: return false
+        case .finger(let travel): return travel > TranscriptViewport.interruptionThreshold
+        case .momentum(let towardHistory, let travel): return towardHistory && travel > TranscriptViewport.interruptionThreshold
+        }
+    }
+}
+
 #endif

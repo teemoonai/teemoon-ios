@@ -40,11 +40,7 @@ extension WhereSheetView {
                 // picks Fireworks on their first screen, so the cloud vendors
                 // collapse into one destination.
                 // Both rows PUSH, like settings' places & keys. The cloud row
-                // lands on settings' provider picker: `get`'s generic key row
-                // opens the custom-endpoint form, which is right there (every
-                // preset has its own row in `get`) and wrong here (first run
-                // has none, so "near.ai" in the subtitle led to typing
-                // near.ai's endpoint by hand).
+                // lands on the provider picker, the one screen every "add a cloud key" opens.
                 // `.plain`, so only the ICON carries the tint. A Button inside a
                 // List tints its whole label by default, which turned the
                 // subtitles blue — and a caption in accent colour reads as a
@@ -52,7 +48,7 @@ extension WhereSheetView {
                 // have always done it this way.
                 firstRunPlaceRow(
                     title: "connect a computer",
-                    subtitle: "ollama, lmstudio, llama.cpp or any llm engine",
+                    subtitle: "ollama, lm studio, llama.cpp or any llm engine",
                     glyph: WhereLocality.home.systemImage
                 ) {
                     idsBeforeAdd = Set(providerStore.providers.map(\.id))
@@ -62,7 +58,7 @@ extension WhereSheetView {
                 firstRunPlaceRow(
                     title: "use a cloud api",
                     // One line at phone width — "your key ·" pushed it to two.
-                    subtitle: "near.ai, grok, fireworks, openrouter, nvidia, brave",
+                    subtitle: "near.ai, grok, fireworks, openrouter, more",
                     glyph: WhereLocality.cloud.systemImage
                 ) {
                     idsBeforeAdd = Set(providerStore.providers.map(\.id))
@@ -72,7 +68,7 @@ extension WhereSheetView {
                 Text("other places")
                     .textCase(.lowercase)
             } footer: {
-                Text("whichever you pick, you can switch per message afterwards.")
+                FormNote { Text("whichever you pick, you can switch per message afterwards.") }
                     .textCase(.lowercase)
             }
         }
@@ -208,7 +204,10 @@ extension WhereSheetView {
     @ViewBuilder
     var readySection: some View {
         let rows = equippedRows
-        if tabRows.isEmpty {
+        let policy = getPolicy
+        // No filter can be asked of a model a setup hasn't got.
+        let unpicked = policy.show.isFiltering ? [] : policy.withoutAModel
+        if tabRows.isEmpty, policy.withoutAModel.isEmpty {
             Section {
                 // A DECODE FAILURE MUST NOT PRESENT AS "NO SETUPS".
                 //
@@ -260,13 +259,17 @@ extension WhereSheetView {
                     }
                 }
             }
-        } else if !rows.isEmpty || !refusedRows.isEmpty {
+        } else if !rows.isEmpty || !refusedRows.isEmpty || !unpicked.isEmpty {
             Section {
                 ForEach(listedRows, id: \.row.id) { listed in
                     Group {
                         if listed.refused { refusedRow(listed.row) } else { readyRow(listed.row) }
                     }
                     .listRowInsets(Self.rowInsets)
+                }
+                // Last. The id is the one `adoptNewlyAdded` scrolls to.
+                ForEach(unpicked.map { Equipped(provider: $0, modelID: "") }) { row in
+                    chooseModelRow(row.provider).listRowInsets(Self.rowInsets)
                 }
             } header: {
                 sectionHeader(readyHeader)
@@ -275,6 +278,30 @@ extension WhereSheetView {
             // remove" described the list's mechanics to someone already looking
             // at the list — and every one of those three facts is discoverable
             // by doing it once.
+        }
+    }
+
+    /// A saved cloud setup with no model: its row opens its models. With its key gone too there is no list to open: the key first.
+    func chooseModelRow(_ provider: Provider) -> some View {
+        let selected = provider.id.uuidString == providerStore.currentProviderID
+        let caption = WhereProviderPresentation.placeCaption(for: provider)
+        return Button {
+            if hasKey(provider) { openBrowse(provider) } else { editingSetup = provider }
+        } label: {
+            WhereRow(
+                glyph: WhereProviderPresentation.systemImage(for: provider),
+                title: KeyAddCopy.chooseModel,
+                titleTint: theme.color(\.accentText),
+                trailingGlyph: "chevron.right",
+                caption: caption,
+                isSelected: selected
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel([KeyAddCopy.chooseModel, caption, selected ? "selected" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityIdentifier("where.chooseModel")
+        .contextMenu {
+            Button { editingSetup = provider } label: { Label("edit", systemImage: "pencil") }
         }
     }
 

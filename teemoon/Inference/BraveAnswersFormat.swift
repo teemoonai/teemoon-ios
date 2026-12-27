@@ -30,42 +30,54 @@ import Foundation
 
 enum BraveAnswersFormat {
 
-    /// Blocks Brave inlines into `content`. Order matters only for readability.
-    private static let blocks = [("<citation>", "</citation>"), ("<usage>", "</usage>")]
+    /// Blocks Brave inlines into `content`: the tag, how its body starts, its closing tag. The start is part of the sign: the
+    /// tag alone can be the answer's own words or code (2026-12-27: everything up to the next closing tag was lost).
+    private static let blocks = [Block(tag: "<citation>", start: #"{"start_index""#, closing: "</citation>"),
+                                 Block(tag: "<usage>", start: #"{"X-Request-"#, closing: "</usage>")]
+    private struct Block {
+        let tag: String, start: String, closing: String
+        var opening: String { tag + start }
+    }
 
     /// Splits a (possibly partial) answer into the text to display and the
     /// citations found so far.
     ///
     /// Safe to call on every streaming delta: a block that hasn't closed yet is
-    /// withheld rather than shown half-parsed, and so is a bare `<` that could
-    /// still become an opening tag — otherwise the user watches `{"start_ind`
-    /// type across the screen before it disappears.
-    static func split(_ text: String) -> (visible: String, sources: [GroundingSource]) {
+    /// withheld rather than shown half-parsed, and so is a tail that could still
+    /// become one, otherwise the user watches `{"start_ind` type across the
+    /// screen before it disappears. With `isFinal` nothing more comes: a block cut
+    /// off there is dropped, and a tail that never reached a body is words.
+    static func split(_ text: String, isFinal: Bool = false) -> (visible: String, sources: [GroundingSource]) {
         guard text.contains("<") else { return (text, []) }
 
         var visible = ""
         var citations: [String] = []
         var rest = Substring(text)
 
-        while let open = nextOpen(in: rest) {
-            visible += rest[rest.startIndex..<open.range.lowerBound]
-            let afterOpen = rest[open.range.upperBound...]
-            guard let close = afterOpen.range(of: open.closing) else {
-                // Unterminated — the rest is a block still streaming in. Drop it.
-                return (visible, parseCitations(citations))
+        scan: while let lt = rest.utf8.firstIndex(of: UInt8(ascii: "<")) {
+            visible += rest[..<lt]
+            let tail = rest[lt...]
+            for block in blocks {
+                if tail.utf8.starts(with: block.opening.utf8) {
+                    let body = tail.utf8.dropFirst(block.tag.utf8.count)
+                    switch end(of: body, closing: block.closing) {
+                    case .closed(let bodyEnd, let blockEnd):
+                        if block.tag == "<citation>" { citations.append(String(tail[body.startIndex..<bodyEnd])) }
+                        rest = tail[blockEnd...]
+                        continue scan
+                    case .open:
+                        return (visible, parseCitations(citations))
+                    case .words:
+                        break
+                    }
+                } else if block.opening.utf8.starts(with: tail.utf8), !isFinal || tail.utf8.count > block.tag.utf8.count {
+                    return (visible, parseCitations(citations))
+                }
             }
-            if open.opening == "<citation>" {
-                citations.append(String(afterOpen[afterOpen.startIndex..<close.lowerBound]))
-            }
-            rest = afterOpen[close.upperBound...]
+            visible += "<"
+            rest = tail[tail.utf8.index(after: lt)...]
         }
-
-        // A trailing "<", "<cit", "<citation" … could be the start of a block.
-        if let partial = trailingPartialTag(in: rest) {
-            visible += rest[rest.startIndex..<partial]
-        } else {
-            visible += rest
-        }
+        visible += rest
         return (visible, parseCitations(citations))
     }
 
@@ -101,20 +113,35 @@ enum BraveAnswersFormat {
 
     // MARK: - Scanning
 
-    private static func nextOpen(
-        in text: Substring
-    ) -> (opening: String, closing: String, range: Range<Substring.Index>)? {
-        blocks.compactMap { block -> (String, String, Range<Substring.Index>)? in
-            text.range(of: block.0).map { (block.0, block.1, $0) }
-        }
-        .min { $0.2.lowerBound < $1.2.lowerBound }
-    }
+    private enum End { case closed(body: String.Index, block: String.Index), open, words }
 
-    /// Index of a trailing `<…` that is still a viable prefix of an opening tag
-    /// ("<", "<cit", "<usage" …), or nil when the tail can't become one.
-    private static func trailingPartialTag(in text: Substring) -> Substring.Index? {
-        guard let last = text.lastIndex(of: "<") else { return nil }
-        let tail = text[last...]
-        return blocks.contains { $0.0.hasPrefix(tail) } ? last : nil
+    /// What a JSON object has outside its strings.
+    private static let jsonBytes = Set("{}[]:, 0123456789.+-Etruefalsn".utf8)
+
+    /// Where the block whose body starts here ends. Its body is one JSON object on one line, then the closing tag: `open` when
+    /// the text stops inside that, `words` when something else comes, so nothing after a block that never closed is taken for it.
+    private static func end(of body: Substring.UTF8View, closing: String) -> End {
+        var depth = 0, inString = false, escaped = false
+        var i = body.startIndex
+        while i < body.endIndex {
+            let byte = body[i]
+            i = body.index(after: i)
+            if byte == UInt8(ascii: "\n") || byte == UInt8(ascii: "\r") { return .words }
+            if inString {
+                if escaped { escaped = false }
+                else if byte == UInt8(ascii: "\\") { escaped = true }
+                else if byte == UInt8(ascii: "\"") { inString = false }
+                continue
+            }
+            if byte == UInt8(ascii: "\"") { inString = true; continue }
+            guard jsonBytes.contains(byte) else { return .words }
+            if byte == UInt8(ascii: "{") { depth += 1 }
+            if byte == UInt8(ascii: "}") { depth -= 1 }
+            guard depth == 0 else { continue }
+            let after = body[i...]
+            if after.starts(with: closing.utf8) { return .closed(body: i, block: body.index(i, offsetBy: closing.utf8.count)) }
+            return closing.utf8.starts(with: after) ? .open : .words
+        }
+        return .open
     }
 }

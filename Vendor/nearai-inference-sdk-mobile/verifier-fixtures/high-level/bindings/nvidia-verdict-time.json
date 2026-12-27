@@ -1,0 +1,790 @@
+{
+  "name": "nvidia-verdict-time",
+  "about": "The bindings' own (design addition A2), so upstream is not the reference: its default NVIDIA verifier has no leeway and gives no reason (the reasons are spelled as upstream's JavaScript spells its own). Both bindings run every row through the public NVIDIA verifier, NvidiaGpuVerifier.default(..., clockLeeway) and verify(payload), against a scripted NRAS that answers with verifier-fixtures/derived/nvidia-nras/verdict.<verdict>.json and the key set jwks.test.json, with the clock at 1797724800 s plus at_ms and the leeway leeway_s. The fixtures' good times are iat = nbf = now - 1 and exp = now + 60. expect.reason is details[\"reason\"] of gpu.jwt_verification_failed; a time reason is expected only where the signature and everything else is good. The public verifier always allows the two start times, nbf and iat, five seconds (the review of 2026-12-23: NVIDIA's token was refused as not_yet_valid on a correct clock), and leeway_s where that is more; exp has leeway_s only. So rows with leeway_s 0 have the code upstream gives the same token, except a token whose nbf or iat is at most five seconds ahead, which upstream refuses (cases/nvidia-gpu-verifier.json holds upstream's answers, with no start leeway). expect.requests, where present, is how many requests may leave.",
+  "now": 1797724800,
+  "cases": [
+    {
+      "id": "good-verdict",
+      "verdict": "ok",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "at-exp-is-expired",
+      "verdict": "ok",
+      "at_ms": 60000,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "expired"
+      }
+    },
+    {
+      "id": "at-exp-with-one-second",
+      "verdict": "ok",
+      "at_ms": 60000,
+      "leeway_s": 1,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "just-inside-the-largest-leeway",
+      "verdict": "ok",
+      "at_ms": 179999,
+      "leeway_s": 120,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "at-exp-plus-the-largest-leeway",
+      "verdict": "ok",
+      "at_ms": 180000,
+      "leeway_s": 120,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "expired"
+      }
+    },
+    {
+      "id": "one-second-before-nbf-is-inside-the-start-leeway",
+      "verdict": "ok",
+      "at_ms": -1001,
+      "leeway_s": 0,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "at-nbf-minus-the-start-leeway",
+      "verdict": "ok",
+      "at_ms": -6000,
+      "leeway_s": 0,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "before-nbf",
+      "verdict": "ok",
+      "at_ms": -6001,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "not_yet_valid"
+      }
+    },
+    {
+      "id": "the-start-leeway-is-not-added-to-a-smaller-one",
+      "verdict": "ok",
+      "at_ms": -6001,
+      "leeway_s": 1,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "not_yet_valid"
+      }
+    },
+    {
+      "id": "the-start-leeway-does-not-reach-exp",
+      "verdict": "expired",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "expired"
+      }
+    },
+    {
+      "id": "before-nbf-with-seven-seconds",
+      "verdict": "ok",
+      "at_ms": -8000,
+      "leeway_s": 7,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "at-nbf-minus-the-largest-leeway",
+      "verdict": "ok",
+      "at_ms": -121000,
+      "leeway_s": 120,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "before-nbf-minus-the-largest-leeway",
+      "verdict": "ok",
+      "at_ms": -121001,
+      "leeway_s": 120,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "not_yet_valid"
+      }
+    },
+    {
+      "id": "expired-two-seconds-ago",
+      "verdict": "expired",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "expired"
+      }
+    },
+    {
+      "id": "expired-two-seconds-ago-leeway-two",
+      "verdict": "expired",
+      "at_ms": 0,
+      "leeway_s": 2,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "expired"
+      }
+    },
+    {
+      "id": "expired-two-seconds-ago-leeway-three",
+      "verdict": "expired",
+      "at_ms": 0,
+      "leeway_s": 3,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "valid-in-thirty-seconds",
+      "verdict": "not-valid-yet",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "not_yet_valid"
+      }
+    },
+    {
+      "id": "valid-in-thirty-seconds-leeway-29",
+      "verdict": "not-valid-yet",
+      "at_ms": 0,
+      "leeway_s": 29,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "not_yet_valid"
+      }
+    },
+    {
+      "id": "valid-in-thirty-seconds-leeway-30",
+      "verdict": "not-valid-yet",
+      "at_ms": 0,
+      "leeway_s": 30,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "issued-in-thirty-seconds",
+      "verdict": "issued-in-the-future",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "not_yet_valid"
+      }
+    },
+    {
+      "id": "issued-in-thirty-seconds-leeway-29",
+      "verdict": "issued-in-the-future",
+      "at_ms": 0,
+      "leeway_s": 29,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "not_yet_valid"
+      }
+    },
+    {
+      "id": "issued-in-thirty-seconds-leeway-30",
+      "verdict": "issued-in-the-future",
+      "at_ms": 0,
+      "leeway_s": 30,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "wrong-signature",
+      "verdict": "wrong-signature",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "wrong-signature-and-expired",
+      "verdict": "wrong-signature",
+      "at_ms": 100000,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "wrong-signature-with-the-largest-leeway",
+      "verdict": "wrong-signature",
+      "at_ms": 0,
+      "leeway_s": 120,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "claims-changed-after-signing",
+      "verdict": "tampered-claims",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "unknown-kid",
+      "verdict": "unknown-kid",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "key_not_found",
+        "kid": "unknown"
+      }
+    },
+    {
+      "id": "wrong-nonce",
+      "verdict": "wrong-nonce",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "nonce_mismatch"
+      }
+    },
+    {
+      "id": "wrong-nonce-and-expired",
+      "verdict": "wrong-nonce",
+      "at_ms": 100000,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "nonce_mismatch"
+      }
+    },
+    {
+      "id": "wrong-nonce-and-not-yet-valid",
+      "verdict": "wrong-nonce",
+      "at_ms": -10000,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "nonce_mismatch"
+      }
+    },
+    {
+      "id": "wrong-nonce-with-the-largest-leeway",
+      "verdict": "wrong-nonce",
+      "at_ms": 0,
+      "leeway_s": 120,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "nonce_mismatch"
+      }
+    },
+    {
+      "id": "wrong-issuer",
+      "verdict": "wrong-issuer",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "wrong-issuer-and-expired",
+      "verdict": "wrong-issuer",
+      "at_ms": 100000,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "negative-verdict",
+      "verdict": "rejected",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.attestation_rejected"
+      }
+    },
+    {
+      "id": "negative-verdict-with-the-largest-leeway",
+      "verdict": "rejected",
+      "at_ms": 0,
+      "leeway_s": 120,
+      "expect": {
+        "ok": false,
+        "code": "gpu.attestation_rejected"
+      }
+    },
+    {
+      "id": "negative-verdict-and-expired",
+      "verdict": "rejected",
+      "at_ms": 100000,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "negative-verdict-expired-inside-the-leeway",
+      "verdict": "rejected",
+      "at_ms": 100000,
+      "leeway_s": 120,
+      "expect": {
+        "ok": false,
+        "code": "gpu.attestation_rejected"
+      }
+    },
+    {
+      "id": "no-iat",
+      "verdict": "no-iat",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "no-iat-and-expired",
+      "verdict": "no-iat",
+      "at_ms": 100000,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "no-nbf",
+      "verdict": "no-nbf",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "no-exp",
+      "verdict": "no-exp",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "exp-with-a-fraction",
+      "verdict": "exp-with-a-fraction",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "exp-as-text",
+      "verdict": "exp-as-text",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "exp-past-2-to-the-53",
+      "verdict": "exp-past-2-to-the-53",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "four-segments",
+      "verdict": "four-segments",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "alg-none",
+      "verdict": "alg-none",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "unsupported_algorithm"
+      }
+    },
+    {
+      "id": "no-kid",
+      "verdict": "no-kid",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "key_not_found",
+        "kid": "absent"
+      }
+    },
+    {
+      "id": "leeway-above-the-cap",
+      "verdict": "ok",
+      "at_ms": 0,
+      "leeway_s": 121,
+      "expect": {
+        "ok": false,
+        "code": "input.invalid",
+        "field": "clockLeeway",
+        "requests": 0
+      }
+    },
+    {
+      "id": "leeway-far-above-the-cap",
+      "verdict": "expired",
+      "at_ms": 0,
+      "leeway_s": 86400,
+      "expect": {
+        "ok": false,
+        "code": "input.invalid",
+        "field": "clockLeeway",
+        "requests": 0
+      }
+    },
+    {
+      "id": "leeway-below-zero",
+      "verdict": "ok",
+      "at_ms": 0,
+      "leeway_s": -1,
+      "expect": {
+        "ok": false,
+        "code": "input.invalid",
+        "field": "clockLeeway",
+        "requests": 0
+      }
+    },
+    {
+      "id": "stray-character-in-the-header",
+      "verdict": "stray-character-in-the-header",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "stray-character-in-the-claims",
+      "verdict": "stray-character-in-the-claims",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "stray-character-in-the-signature",
+      "verdict": "stray-character-in-the-signature",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "bytes-after-the-claims",
+      "verdict": "bytes-after-the-claims",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "claims-that-are-a-list",
+      "verdict": "claims-that-are-a-list",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "claims-that-are-null",
+      "verdict": "claims-that-are-null",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_claims"
+      }
+    },
+    {
+      "id": "claims-named-twice",
+      "verdict": "claims-named-twice",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "kid-named-twice",
+      "verdict": "kid-named-twice",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "typ-that-is-not-text",
+      "verdict": "typ-that-is-not-text",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "header-with-b64",
+      "verdict": "header-with-b64",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "header-with-crit",
+      "verdict": "header-with-crit",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "header-with-a-key",
+      "verdict": "header-with-a-key",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "alg-unknown-and-a-stray-character",
+      "verdict": "alg-unknown-and-a-stray-character",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "unsupported_algorithm"
+      }
+    },
+    {
+      "id": "alg-es256-and-a-stray-character",
+      "verdict": "alg-es256-and-a-stray-character",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "kid-named-twice-the-last-unknown",
+      "verdict": "kid-named-twice-the-last-unknown",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "typ-not-text-and-an-unknown-kid",
+      "verdict": "typ-not-text-and-an-unknown-kid",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "cty-not-text-and-an-unknown-kid",
+      "verdict": "cty-not-text-and-an-unknown-kid",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "jku-not-text-and-an-unknown-kid",
+      "verdict": "jku-not-text-and-an-unknown-kid",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "x5u-not-text-and-an-unknown-kid",
+      "verdict": "x5u-not-text-and-an-unknown-kid",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "x5t-not-text-and-an-unknown-kid",
+      "verdict": "x5t-not-text-and-an-unknown-kid",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "x5t-s256-not-text-and-an-unknown-kid",
+      "verdict": "x5t-s256-not-text-and-an-unknown-kid",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "header-with-enc-and-an-unknown-kid",
+      "verdict": "header-with-enc-and-an-unknown-kid",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    },
+    {
+      "id": "header-with-crit-and-an-unknown-kid",
+      "verdict": "header-with-crit-and-an-unknown-kid",
+      "at_ms": 0,
+      "leeway_s": 0,
+      "expect": {
+        "ok": false,
+        "code": "gpu.jwt_verification_failed",
+        "reason": "invalid_signature"
+      }
+    }
+  ]
+}

@@ -5,11 +5,11 @@ import Testing
 @Suite("1.1.2 approved wording")
 struct ApprovedWording112Tests {
     @Test func trustStrings() {
-        #expect(KeyCustodyCopy.listedSentence(.checked) == "teemoon checked the hardware and key of every enclave near.ai listed.")
+        #expect(KeyCustodyCopy.listedSentence(.checked) == "teemoon checked the hardware and key of each enclave near.ai listed.")
         #expect(KeyCustodyCopy.listedTail(.checked) == "teemoon checked the hardware and key of each one near.ai listed.")
         #expect(ListedEnclaveReason.enclaveFailed == "an enclave near.ai lists for this model failed verification.")
         #expect(AuditedSealText.compromisable
-                == "sealed to the model's hardware on the way in. teemoon's review found code inside that could expose it \u{2014} see below.")
+                == "sealed to the model's hardware on the way in. teemoon's AI-assisted fable miniaudit found code inside that could expose it \u{2014} see below.")
         #expect(TrustScopeText.actionLogNotBound
                 == "near.ai gave no signed record of what runs on this enclave, so the list below is what near.ai reports, not proven.")
     }

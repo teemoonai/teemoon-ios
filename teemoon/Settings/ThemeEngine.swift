@@ -2,7 +2,7 @@
 //  ThemeEngine.swift
 //  teemoon
 //
-//  The 1.2.0 theme engine, ported from android ThemeEngine.kt / ThemeDecor.kt at a72975c9 (the maintainer, pm 2026-11-29: "Lets
+//  The 1.2.0 theme engine, ported from android ThemeEngine.kt / ThemeDecor.kt at a dev commit (the maintainer, 2026-11-29: "Lets
 //  include themes in 1.2"). A theme is the unit of the whole look: colour (ThemeTokens), type, shape, the title style, a
 //  procedural background and a mascot. Plain data and policy; the views that draw them live in ThemeDecorViews.swift.
 //
@@ -15,7 +15,7 @@ import SwiftUI
 import UIKit
 #endif
 
-/// The stored id (`appTheme`) and the theme's name on its card. The names are the maintainer's WORDING GO (pm
+/// The stored id (`appTheme`) and the theme's name on its card. The names are the maintainer's WORDING GO (review
 /// features/themes-1.1.md, 2026-11-29, "Yes, as written"), and the round-2 cute themes' (WORDING GO 2026-12-01,
 /// themes-1.1.md:476); ApprovedThemeWording120Tests pins them. Case order is the cards'.
 enum ThemeID: String, CaseIterable, Sendable {
@@ -33,7 +33,7 @@ enum ThemeID: String, CaseIterable, Sendable {
         }
     }
 
-    /// What the app shows (the maintainer, pm themes-1.1.md:504). Removed ids read through ThemeMigration.hidden.
+    /// What the app shows (the maintainer, review themes-1.1.md:504). Removed ids read through ThemeMigration.hidden.
     static let shown: [ThemeID] = [.teemoon, .mochi, .napCat, .pond, .slowSloth, .axolotl, .shiba]
 
     /// A theme this build defines, else a removed id's shown theme (ThemeMigration.hidden), case-insensitive.
@@ -47,7 +47,7 @@ enum ThemeID: String, CaseIterable, Sendable {
 /// The theme page's words (same go as the names). "theme" is the appearance row and the page's title; it replaces "color".
 enum ThemeCopy {
     static let theme = "theme"
-    // WORDING GO 2026-12-01 (pm features/themes-1.1.md, "Yes, as written"): the appearance grid's words.
+    // WORDING GO 2026-12-01 (review features/themes-1.1.md, "Yes, as written"): the appearance grid's words.
     /// VoiceOver's label for a theme in the grid; "selected" is the system's own, from `.isSelected`.
     static func a11y(_ themeName: String) -> String { "\(themeName) theme" }
     /// The grid's preview chat: the user's turn and the reply.
@@ -106,7 +106,7 @@ struct ThemeType: Equatable, Sendable {
     var body: ThemeFont? = nil
 
     /// The body font the app draws in: the theme's stands in for the standard design at the standard width; a design or
-    /// a width the user picked wins (android TeemoonTheme at a72975c9).
+    /// a width the user picked wins (android TeemoonTheme at a dev commit).
     func body(design: AppFontDesign, width: AppFontWidth) -> ThemeFont? {
         design == .standard && width == .standard ? body : nil
     }
@@ -150,7 +150,7 @@ struct ArtPlace: Equatable, Sendable {
     }
 }
 
-/// How a character sits on the composer (the maintainer via pm 2026-12-02: "animals peek, objects whole"; kit character.seat): a
+/// How a character sits on the composer (the maintainer via 2026-12-02: "animals peek, objects whole"; kit character.seat): a
 /// creature peeks `MascotPlacement.peek` of itself over the panel's top edge, the rest BEHIND the panel (never clipped);
 /// an object stands whole on the edge.
 enum CharacterSeat: String, Sendable { case peek, stand }
@@ -160,7 +160,7 @@ enum CharacterSeat: String, Sendable { case peek, stand }
 struct ThemeMascot: Equatable, Sendable {
     let asset: String
     let reaction: JumpReaction
-    /// The size on every chat, empty or not; never a second, larger size (pm 2026-12-05).
+    /// The size on every chat, empty or not; never a second, larger size (2026-12-05).
     var peek: CGFloat = 62
     /// Drawn over it in the same frame, posed by the reaction's part values.
     var part: String? = nil
@@ -184,13 +184,13 @@ struct MascotGlow: Equatable, Sendable {
     let blur: CGFloat
     let opacity: Double
 
-    /// The B3 moon's (pm 2026-12-03, moon-b3.svg): #eef0f2, blur 1.5 of its 32, 0.32.
+    /// The B3 moon's (2026-12-03, moon-b3.svg): #eef0f2, blur 1.5 of its 32, 0.32.
     static let moon = MascotGlow(color: LiftRGB(hex: 0xEEF0F2), blur: 1.5 / 32, opacity: 0.32)
 }
 
 // MARK: - the tint → theme migration
 
-/// The tints retire in 1.2.0 (pm DECISION 2026-11-29). A UserDefaults key only (`appTheme`): no SwiftData. Both tables
+/// The tints retire in 1.2.0 (review DECISION 2026-11-29). A UserDefaults key only (`appTheme`): no SwiftData. Both tables
 /// are explicit and land on a shown theme with no chains (android ThemeMigration); never drop a row, a saved id must keep
 /// reading. The stored value is read through them, never rewritten, so a theme that comes back brings its users with it.
 enum ThemeMigration {
@@ -201,11 +201,11 @@ enum ThemeMigration {
     static let hidden: [String: ThemeID] = [
         "blue": .teemoon, "mono": .teemoon, "coconutCan": .teemoon, "littleBao": .teemoon,
         "onigiri": .teemoon, "boba": .teemoon, "momo": .mochi,
-        "cloudSheep": .teemoon,   // hidden 2026-12-03 (pm)
-        "butterTin": .teemoon,   // removed 2026-12-01 (pm themes-1.1.md:492)
+        "cloudSheep": .teemoon,   // hidden 2026-12-03 (review)
+        "butterTin": .teemoon,   // removed 2026-12-01 (review themes-1.1.md:492)
     ]
 
-    /// Every 1.1.x tint → its theme (pm/release 2026-12-02; android ThemeMigration.tints).
+    /// Every 1.1.x tint → its theme (the maintainer's release notes 2026-12-02; android ThemeMigration.tints).
     static let tints: [AppTintColor: ThemeID] = [
         .yellow: .teemoon, .blue: .teemoon, .teal: .teemoon, .mint: .teemoon, .gray: .teemoon, .indigo: .teemoon,
         .orange: .teemoon, .brown: .teemoon, .monochrome: .teemoon,
@@ -262,7 +262,7 @@ enum Oklch {
 
 // MARK: - the title
 
-/// Where a title stands. Only the chat's own title takes word-art (the maintainer, pm 2026-11-29: "Add word-art title").
+/// Where a title stands. Only the chat's own title takes word-art (the maintainer, 2026-11-29: "Add word-art title").
 enum TitlePlace: Sendable { case chat, settings, appearance, chatsList, trust, page }
 
 /// Word-art (the chat title): each character takes the next colour of the cycle, and a space takes none, so the cycle runs on through the words.
@@ -283,7 +283,7 @@ enum WordArt {
     }
 }
 
-/// The sticker's white stroke: 5 pt centred on the outline (pm's cute themes: "white stroke ~5px under the fill").
+/// The sticker's white stroke: 5 pt centred on the outline (the maintainer's cute themes: "white stroke ~5px under the fill").
 enum StickerTitle {
     static let stroke: CGFloat = 5
     static let drop: CGFloat = 1.5
@@ -350,7 +350,7 @@ enum MascotPlacement {
         return fit(band: chat - composer - composerPadding - titleBlock, size: size(mascot))
     }
 
-    /// The transcript's end over the panel's top edge (pm 2026-12-03): the character's drawing above the edge plus
+    /// The transcript's end over the panel's top edge (2026-12-03): the character's drawing above the edge plus
     /// `endClear`, or `endBare` with none. The inset holds `insetTop`, the strip, and the last row's `rowEnd` under it.
     static let endClear: CGFloat = 12
     static let endBare: CGFloat = 16

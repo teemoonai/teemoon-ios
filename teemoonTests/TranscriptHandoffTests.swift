@@ -228,6 +228,62 @@ final class TranscriptHandoffTests: XCTestCase {
                        "speed \(before) pt/s before the re-aim, \(after) after")
     }
 
+    /// A GLIDE NEVER WRITES PAST THE END. An end that came in is the glide's new aim on the very next layout pass, not
+    /// 40 ms later behind the pin's floor: a frame stepped in between wrote the stale aim and the next pass pulled the
+    /// offset back (`layout pass` steps of 10-66 pt mid-glide in a CI trace, 2026-12). Not a clamp
+    /// on the frame: a clamped ride plateaus on a transient end and lands short.
+    /// protects: : the reader doesn't move while a reply streams or finishes
+    func testAGlideNeverWritesPastTheEnd() {
+        let existing = rows(20)
+        let (window, _, collection) =
+            host(transcript(items: existing, generating: true, interrupted: false, streaming: true))
+        Thread.sleep(forTimeInterval: 0.6)
+        collection.abandonGlide()
+        collection.contentOffset.y = collection.maxContentOffsetY
+        settle(window)
+        collection.contentOffset.y = collection.maxContentOffsetY - 23
+        collection.setNeedsLayout()
+        settle(window, passes: 1)
+        guard let glide = collection.glide else { return XCTFail("the wrap did not glide") }
+        // The end comes in by 46 pt on a layout pass inside the pin's 40 ms floor (the trailing pass rewrites the
+        // reserve every pass, so the shrink rides it), then the link's next frame.
+        let reserve = collection.layoutTrailingView
+        collection.layoutTrailingView = { [weak collection] in
+            reserve?()
+            collection?.contentInset.bottom -= 46
+        }
+        collection.setNeedsLayout()
+        collection.layoutIfNeeded()
+        collection.stepGlide(at: glide.start + 5)
+        XCTAssertLessThanOrEqual(collection.contentOffset.y, collection.maxContentOffsetY + 0.5,
+            "the glide wrote \(Int(collection.contentOffset.y - collection.maxContentOffsetY)) pt past the end")
+        collection.layoutTrailingView = reserve
+    }
+
+    /// A 2026-12 live trace: the settle's first glide step went UP 6 pt (33237 -> 33231). The offset had been
+    /// written ahead of the curve after the glide started (the hand-off anchor, UIKit's compensation), and the step
+    /// wrote the curve. A ride down holds until its curve passes the offset; it never steps up.
+    func testAGlideDownNeverStepsUp() {
+        let existing = rows(20)
+        let (window, _, collection) =
+            host(transcript(items: existing, generating: true, interrupted: false, streaming: true))
+        Thread.sleep(forTimeInterval: 0.6)
+        collection.abandonGlide()
+        collection.contentOffset.y = collection.maxContentOffsetY
+        settle(window)
+        collection.contentOffset.y = collection.maxContentOffsetY - 23
+        collection.setNeedsLayout()
+        settle(window, passes: 1)
+        guard let glide = collection.glide, glide.to > glide.from + 12 else {
+            return XCTFail("the wrap did not glide down")
+        }
+        let ahead = glide.from + 12
+        collection.moveOffset(to: ahead, "offset write: test")
+        collection.stepGlide(at: glide.start)
+        XCTAssertGreaterThanOrEqual(collection.contentOffset.y, ahead - 0.5,
+            "a glide down stepped up \(Int(ahead - collection.contentOffset.y)) pt")
+    }
+
     // MARK: - The regression
 
     /// A reader parked in the HISTORY — above the answer being written —
@@ -251,13 +307,20 @@ final class TranscriptHandoffTests: XCTestCase {
         let reading = collection.contentOffset.y
         XCTAssertLessThan(reading + collection.bounds.height, collection.cellsEnd,
                           "fixture: the reader should be above the answer, inside drawn content")
+        // The row at the reader's eye: what they are reading, measured on the content rather than the offset.
+        let eyeY = reading + collection.bounds.height / 2
+        guard let eye = (0..<existing.count).map({ IndexPath(item: $0, section: TranscriptSection.transcript.rawValue) })
+            .first(where: { collection.layoutAttributesForItem(at: $0)?.frame.contains(CGPoint(x: 1, y: eyeY)) == true })
+        else { return XCTFail("fixture: no row under the reader's eye") }
+        let rowTop = { collection.layoutAttributesForItem(at: eye)?.frame.minY ?? .nan }
+        let rowOnScreen = rowTop() - reading
 
         let reply = TranscriptItem.message(UUID())
         controller.rootView = transcript(items: existing + [reply], generating: false,
                                          interrupted: true, streaming: false, tallItem: reply)
         settle(window)
 
-        XCTAssertEqual(collection.contentOffset.y, reading, accuracy: 2,
+        XCTAssertEqual(rowTop() - collection.contentOffset.y, rowOnScreen, accuracy: 2,
                        "the hand-off moved a reader who had scrolled away")
         assertNothingBlank(collection, "after the hand-off")
     }
@@ -301,6 +364,7 @@ final class TranscriptHandoffTests: XCTestCase {
         let reading = collection.contentOffset.y
         XCTAssertGreaterThan(reading + collection.bounds.height, collection.cellsEnd,
                              "fixture: the reader should be inside the streaming view")
+        let answerTopOnScreen = collection.cellsEnd - reading
 
 
         let reply = TranscriptItem.message(UUID())
@@ -318,7 +382,13 @@ final class TranscriptHandoffTests: XCTestCase {
         // it feeds every height change below them into their position (device
         // trace, 2026-08-22: it moved the reader 583pt and took the paragraph
         // they were reading off the top of the screen).
-        XCTAssertEqual(collection.contentOffset.y, reading, accuracy: 8,
+        // Measured on the answer, not the offset: a row above it re-estimated at the hand-off moves the answer, and the
+        // reader goes with it (StreamJumpReplayTests).
+        guard let last = transcriptLastMessageIndexPath(in: collection),
+              let replyTop = collection.layoutAttributesForItem(at: last)?.frame.minY else {
+            return XCTFail("the reply's cell has no layout attributes")
+        }
+        XCTAssertEqual(replyTop - collection.contentOffset.y, answerTopOnScreen, accuracy: 8,
                        "the answer moved out from under a reader standing on it")
     }
 
@@ -405,6 +475,11 @@ final class TranscriptHandoffTests: XCTestCase {
         let existing = rows(20)
         let (window, controller, collection) =
             host(transcript(items: existing, generating: true, interrupted: false, streaming: true))
+        // The open's follow glide never lands in a unit test (no display link frames): clear it, as the link would
+        // have long before the turn ends. Left in flight, the turn's end cancels it where it is (offset ~48).
+        Thread.sleep(forTimeInterval: 0.6)
+        collection.abandonGlide()
+        collection.contentOffset.y = collection.maxContentOffsetY
         settle(window)
         let reply = TranscriptItem.message(UUID())
         controller.rootView = transcript(items: existing + [reply], generating: false,
@@ -506,6 +581,10 @@ final class TranscriptHandoffTests: XCTestCase {
         let existing = rows(20)
         let (window, controller, collection) =
             host(transcript(items: existing, generating: true, interrupted: false, streaming: true))
+        // The open's follow glide never lands in a unit test (no display link frames): clear it, as the link would
+        // have long before the turn ends. Left in flight, the turn's end cancels it where it is (offset ~48).
+        Thread.sleep(forTimeInterval: 0.6)
+        collection.abandonGlide()
         collection.contentOffset.y = collection.maxContentOffsetY
         settle(window)
 
@@ -516,6 +595,58 @@ final class TranscriptHandoffTests: XCTestCase {
 
         XCTAssertEqual(collection.contentOffset.y, collection.maxContentOffsetY, accuracy: 2,
                        "a following reader should end the turn at the end of the content")
+        // A receding end is what was above the reader going away: met in the same pass, never glided.
+        XCTAssertNil(collection.glide, "the finish glided to an end that came in")
+    }
+
+    // MARK: - The finish's landing glides (the maintainer's call, 2026-12-16, as Android: 0.12 s, 0.40 s past 80 pt)
+
+    /// protects: : the reader doesn't move while a reply streams or finishes. Frame-driven: the display link never
+    /// fires in a unit test, so each frame is played with `stepGlide(at:)`.
+    func testAFinishThatGrowsTheEndGlidesThereInATenthOfASecond() {
+        assertFinishGlide(growth: 40, duration: 0.12)
+    }
+
+    func testAFinishThatGrowsTheEndPastEightyPointsGlidesThereInPointFourSeconds() {
+        assertFinishGlide(growth: 200, duration: 0.40)
+    }
+
+    /// Opening a chat keeps its snap: there is no reader position yet to glide from.
+    func testOpeningAChatStillSnapsToTheEnd() {
+        let (window, _, collection) =
+            host(transcript(items: rows(20), generating: false, interrupted: false, streaming: false))
+        settle(window)
+        XCTAssertNil(collection.glide, "opening a chat glided")
+        XCTAssertEqual(collection.contentOffset.y, collection.maxContentOffsetY, accuracy: 2)
+    }
+
+    private func assertFinishGlide(growth: CGFloat, duration: CFTimeInterval,
+                                   file: StaticString = #filePath, line: UInt = #line) {
+        let existing = rows(20)
+        let (window, controller, collection) =
+            host(transcript(items: existing, generating: true, interrupted: false, streaming: true))
+        Thread.sleep(forTimeInterval: 0.6)
+        collection.abandonGlide()
+        collection.contentOffset.y = collection.maxContentOffsetY
+        settle(window)
+
+        // The persisted reply is taller than the stream by `growth` (a footer, a sources chip): the end moves on.
+        let reply = TranscriptItem.message(UUID())
+        controller.rootView = transcript(items: existing + [reply], generating: false, interrupted: false,
+                                         streaming: false, tallItem: reply, replyHeight: streamingHeight + growth)
+        settle(window, passes: 3)
+        guard let glide = collection.glide else {
+            return XCTFail("the finish snapped \(Int(growth)) pt instead of gliding", file: file, line: line)
+        }
+        // Smoothstep at a fixed length that re-aims from where it is: an end that moves mid-ride never steps it.
+        XCTAssertEqual(glide.curve, .jump, file: file, line: line)
+        XCTAssertEqual(glide.duration, duration, accuracy: 0.001, file: file, line: line)
+        collection.stepGlide(at: glide.start + duration / 2)
+        XCTAssertGreaterThan(collection.contentOffset.y, glide.from + 0.5, "no progress at half time", file: file, line: line)
+        XCTAssertLessThan(collection.contentOffset.y, glide.to - 0.5, "landed at half time", file: file, line: line)
+        collection.stepGlide(at: glide.start + duration)
+        XCTAssertNil(collection.glide, "still gliding after its duration", file: file, line: line)
+        XCTAssertEqual(collection.contentOffset.y, collection.maxContentOffsetY, accuracy: 0.5, file: file, line: line)
     }
 }
 

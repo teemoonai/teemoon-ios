@@ -49,7 +49,7 @@ enum ExposureFilter {
         var count: Int { byChat.count }
         var filter: IncidentExposure.Filter { byChat.isEmpty ? .qualifiedEmpty : .affected(count: byChat.count) }
         /// Any published incident and a near.ai user, at any count and after the everyday period: 0 marked is the
-        /// qualified empty state. Never tie it back to `onList` or `count` (pm 2026-12-06).
+        /// qualified empty state. Never tie it back to `onList` or `count` (2026-12-06).
         func chipsShown(filtering: Bool) -> Bool { (reachableFromExpert && nearaiUser) || filtering }
         /// Never on an unmarked chat, and gone with the warning (Q1).
         func badge(_ threadID: UUID, filtering: Bool) -> Bool { (onList || filtering) && byChat[threadID] != nil }
@@ -83,7 +83,7 @@ enum ExposureFilter {
         Named(dates: IncidentNotice.dates(incident), url: IncidentNotice.url(page), open: IncidentNotice.isOpen(incident), incident: incident)
     }
 
-    /// A near.ai place or key, a sealed message, or an imported near.ai chat (the maintainer, pm 2026-12-06 12:30).
+    /// A near.ai place or key, a sealed message, or an imported near.ai chat (the maintainer, 2026-12-06 12:30).
     static func isNearAIUser(configured: Bool, sealedHistory: Bool, importedHistory: Bool) -> Bool {
         configured || sealedHistory || importedHistory
     }

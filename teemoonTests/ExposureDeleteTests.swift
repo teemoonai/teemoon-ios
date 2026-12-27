@@ -26,6 +26,7 @@ struct ExposureDeleteTests {
         await ExposureDelete.run([a, b], tellOpen: { log.add("tell \($0)") }, delete: { ids in
             log.deletedOnMain = Foundation.Thread.isMainThread
             log.add("delete \(ids.count)")
+            return ExposureDelete.Outcome()
         })
         #expect(log.events.count == 3)
         #expect(log.events.prefix(2).allSatisfy { $0.hasPrefix("tell ") })
@@ -45,7 +46,9 @@ struct ExposureDeleteTests {
             threads.append(t)
         }
         try context.save()
-        ExposureDelete.delete([threads[0].id, threads[2].id], in: container)
+        let outcome = ExposureDelete.delete([threads[0].id, threads[2].id], in: container)
+        #expect(outcome.failed.isEmpty)
+        #expect(outcome.deletedMessages.count == 4, "each deleted chat's messages are handed back for their marks")
 
         let fresh = ModelContext(container)
         let left = try fresh.fetch(FetchDescriptor<ChatThread>())

@@ -2,7 +2,7 @@
 //  TurnGapTitleTests.swift
 //  teemoonTests
 //
-//  the maintainer's phone (mochi, dark, 7bc39215, pm 2026-11-30 18:21): "Inter message Spacing is off. And title text extends past
+//  a test phone (mochi, dark, an earlier commit, 2026-11-30 18:21): "Inter message Spacing is off. And title text extends past
 //  button". About 120 pt of empty ground between a user turn and the reply under it, and under the reply's "7 sources"
 //  chip; the sticker title ran under the gear and off the screen's right edge. Measured on the shipping ChatView in a
 //  window, the way ContentView themes it, with the gaps read from the rendered transcript cells' ink.
@@ -64,8 +64,7 @@ final class TurnGapTitleTests: XCTestCase {
 
     /// A fresh chat (new message ids, so no remembered row heights) of three turns, each reply long with 7 sources.
     private func chat(turns: Int = 3, suite: String, theme: ThemeID) -> (AnyView, AppSettings) {
-        let container = try! ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try! TestStore.inMemory()
         Self.keep.append(container)
         let t = ChatThread(); t.title = Self.longTitle; container.mainContext.insert(t)
         for i in 0..<turns {
@@ -319,7 +318,7 @@ final class TurnGapTitleTests: XCTestCase {
 
     // MARK: Bug 2: the title past the gear
 
-    /// The bar places its title at the title view's own size (the maintainer's phone: the title from x 72 to past the screen's
+    /// The bar places its title at the title view's own size (a test phone: the title from x 72 to past the screen's
     /// edge, under the gear, never shrunk or cut). So the block's ideal width must already fit the slot between the two
     /// round controls (402 pt: 16 margin + 44 control + 12 gap a side, 258 pt), in every sticker theme and the default.
     func testTheTitleBlocksOwnWidthFitsTheBarSlot() {

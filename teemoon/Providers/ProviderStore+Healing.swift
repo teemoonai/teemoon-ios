@@ -33,7 +33,7 @@ extension ProviderStore {
     ///
     /// **Only rewrites a name teemoon can prove it wrote**: `<place> <model>`, where
     /// place is the host (self-hosted) or the preset's name, and model is one this
-    /// record actually carries. "ringzero local server" survives, because "local
+    /// record actually carries. "my-mac local server" survives, because "local
     /// server" is a human-typed name, not a model of that machine's.
     func healAutoLabels() {
         var healed: [String] = []
@@ -60,7 +60,7 @@ extension ProviderStore {
         if provider.isSelfHosted, let host = provider.openAIBaseURL?.host {
             return HostLabel.friendly(host).lowercased()
         }
-        if let preset = Provider.presets.first(where: {
+        if let preset = Provider.recognised.first(where: {
             endpointKey($0.endpoint) == endpointKey(provider.endpoint)
         }) {
             return preset.name.lowercased()
@@ -97,13 +97,13 @@ extension ProviderStore {
         // A machine's label names whatever it ran THAT DAY, and the most stale labels
         // name a model the box no longer serves — which is the case that matters and
         // the one "must be one of its own models" rejected. A stale self-hosted label
-        // can still say "ringzero gemma4:e2b-it-qat" after that model was deleted from
+        // can still say "my-mac gemma4:e2b-it-qat" after that model was deleted from
         // the machine.
         //
         // So for a self-hosted record, judge the SHAPE instead: a model ref is one
         // token with a tag or a namespace in it (`gemma4:e2b-it-qat`, `qwen3.5:4b`,
-        // `hf.co/user/repo`). A name someone typed has spaces — "ringzero local
-        // server", "ringzero in the closet" — and keeps its name.
+        // `hf.co/user/repo`). A name someone typed has spaces — "my-mac local
+        // server", "my-mac in the closet" — and keeps its name.
         if provider.isSelfHosted, Self.looksLikeAModelRef(suffix) { return true }
         // The label was written from whatever catalogue was on screen at the time, and
         // a LIVE cloud catalogue spells a model differently from the shipped table:
@@ -238,6 +238,11 @@ extension ProviderStore {
         providers = kept
         if let newCurrentProviderID { currentProviderID = newCurrentProviderID }
         noteMerge(of: dropped, reason: "one connection was saved more than once")
+        for loser in dropped where loser.isNearAI {
+            if let survivor = kept.first(where: { !$0.isLocal && Self.endpointKey($0.endpoint) == Self.endpointKey(loser.endpoint) }) {
+                sealedModels.moveMarks(fromSetup: loser.id, to: survivor.id)
+            }
+        }
         for loser in dropped {
             // Same endpoint means the SAME ACCOUNT now, so a survivor with a key and
             // a loser with one are reading the same secret — there is nothing left to
@@ -267,10 +272,10 @@ extension ProviderStore {
     }
 
     /// The near.ai setup a near.ai-wide action applies to: the active one
-    /// when it is near.ai, else the first configured.
+    /// when it is near.ai, else the first configured. Never a /v1/messages setup.
     var nearAIProvider: Provider? {
-        if let p = activeProvider, p.isNearAI { return p }
-        return providers.first { $0.isNearAI }
+        if let p = activeProvider, p.isSealableNearAI { return p }
+        return providers.first { $0.isSealableNearAI }
     }
 
     /// A near.ai model that left, and the one its setups move to. Only REVIEWED pairs: the gateway answering
@@ -309,7 +314,7 @@ extension ProviderStore {
         // A move off a model sent sealed carries the mark (audit 2026-12-09): TierDowngrade asks on the replacement if it
         // runs outside near.ai's enclaves. An unreadable list already asks, so it needs nothing here.
         let wasSealed: Set<String> = { if case .ids(let ids) = sealed.read { return ids }; return [] }()
-        for p in providers where p.isNearAI && !p.model.isEmpty {
+        for p in providers where p.isSealableNearAI && !p.model.isEmpty {
             var healed = p
             var notice: String?
             if !served.contains(p.model.lowercased()) {

@@ -6,7 +6,7 @@ import PackageDescription
 // The C source is vendored verbatim (VENDORING.md); only PNG, JPEG and GIF are compiled in.
 let package = Package(
     name: "WuffsDecode",
-    platforms: [.iOS(.v17), .macOS(.v14)],
+    platforms: [.iOS("26.0"), .macOS(.v14)],
     products: [
         .library(name: "WuffsDecode", targets: ["WuffsDecode"]),
     ],

@@ -30,7 +30,7 @@ final class MacUserFlowUITests: XCTestCase {
         // Fixture conversations in an in-memory store, so destructive tests
         // delete threads that never existed outside this process.
         app.launchEnvironment["UITEST_SEED_THREADS"] = "1"
-        app.launch()
+        ProductE2E.start(app)
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15),
                       "no window to drive")
     }
@@ -241,13 +241,8 @@ final class MacUserFlowUITests: XCTestCase {
         }
         wait(for: [widened], timeout: 1)
 
-        // The cap is 720pt; padding puts the field a little inside that. The
-        // bound is deliberately loose — this guards against "grows with the
-        // window", not against a few points of layout drift.
-        XCTAssertLessThan(composer.frame.width, 800,
-                          "the composer grew with the window — the readable-measure cap is gone")
-        XCTAssertGreaterThan(window.frame.width, composer.frame.width + 200,
-                             "the window is much wider than the column, so the column should not be tracking it")
+        // ChatColumn: the box follows the space, at most 1100 pt.
+        XCTAssertLessThanOrEqual(composer.frame.width, 1150, "the composer passed the chat's widest")
     }
 
     /// Help must not advertise a dead end.

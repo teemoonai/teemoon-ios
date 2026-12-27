@@ -1,6 +1,6 @@
 {
   "fixtureClass": "reply-machine",
-  "kitVersion": "0.6.6",
+  "kitVersion": "0.6.8",
   "sourceOfTruth": "teemoon-ios",
   "rule": "A reply (turn) has one explicit lifecycle. Every turn gets a generation id when it starts (send, retry, think harder, re-verify retry, auto resume); the chat has at most one live generation and the app one live reply. The transition table is the only writer of reply state and of Message.statusRaw. Any engine, gate or tool event whose generation is not the live one (a stale id, or a generation that already ended) changes nothing: ignore: stale generation. A plain turn writes its reply row with statusRaw=interrupted before the request goes out and rewrites it once, when it ends; a think-harder turn writes nothing until its outcome. A row still reading interrupted when no generation owns it (always so at launch) is a turn that did not finish: marker.didntFinish + retry, never an automatic re-ask after a launch. Markers are ids; their words are not decided here. Decided 2026-11-06.",
   "persistedFields": {
@@ -22,10 +22,10 @@
     "sentBeforeConfirmed": {
       "type": "String?",
       "schema": "TeemoonSchemaV3 Message.sentBeforeConfirmed (optional)",
-      "values": ["pending|<recordKey>", "failed|<recordKey>"],
+      "values": ["pending|<recordKey>", "unconfirmed|<recordKey>", "failed|<recordKey>"],
       "recordKey": "<attestation record fetchedAt, epoch ms>|<nonce> (Android: gatewayNonce, else gpuNonce)",
       "nil": "the send went out over a confirmed record, or unsealed",
-      "rule": "Set when the gate lets a sealed request go before its attestation record is confirmed: pending = the record's verdicts were still pending (the user confirmed at the settle timeout); failed = the user sent anyway over a soft failure that kept the seal. Written on the question and on its reply row at gatePassed/confirm. The reply machine never changes it afterwards; the trust layer resolves it per record (sentBeforeConfirmedResolution). The E2EE claim (report, counters) counts a row only when it is nil."
+      "rule": "Set when the gate lets a sealed request go before its attestation record is confirmed: pending = the record's verdicts were still pending (the user confirmed at the settle timeout); unconfirmed = the checks had ended without confirming the hardware and the user sent anyway, still sealed (0.6.7, 2026-12-24). failed is written only by the resolution. iOS 1.2.1 and earlier wrote it at that send anyway too, and nothing stored tells the two apart, so such a row stays as it is. A version that does not know unconfirmed shows no mark and does not count the row. Written on the question and on its reply row at gatePassed/confirm. The reply machine never changes it afterwards; the trust layer resolves it per record (sentBeforeConfirmedResolution). The E2EE claim (report, counters) counts a row only when it is nil."
     }
   },
   "markers": {
@@ -34,11 +34,58 @@
     "marker.cutShort": "the reply is incomplete: length / content filter / on-device cap / stream closed without [DONE]",
     "marker.decryptFailed": "a sealed field did not decrypt; nothing of the reply is shown"
   },
+  "sentBeforeConfirmedAtSend": {
+    "rule": "0.6.7: what a send that leaves writes is what was known then. A hard failure (policy block) sends nothing, so no send writes a failure.",
+    "recordKey": "1730851200000|n0",
+    "vectors": [
+      {"name": "sent-while-checking", "sealed": true, "pending": true, "policy": "allow", "value": "pending|1730851200000|n0"},
+      {"name": "sent-anyway-while-other-checks-run", "sealed": true, "pending": true, "policy": "confirm", "value": "pending|1730851200000|n0"},
+      {"name": "sent-anyway-not-confirmed", "sealed": true, "pending": false, "policy": "confirm", "value": "unconfirmed|1730851200000|n0"},
+      {"name": "sent-over-a-confirmed-record", "sealed": true, "pending": false, "policy": "allow", "value": null},
+      {"name": "sent-unsealed", "sealed": false, "pending": false, "policy": "confirm", "value": null}
+    ]
+  },
   "sentBeforeConfirmedResolution": {
-    "rule": "A trust-layer writer, not the reply machine. When the verdict of the record named by recordKey settles: pass rewrites every 'pending|<recordKey>' to nil; a hard fail rewrites it to 'failed|<recordKey>'. An unsettled or soft outcome changes nothing. Rows of other records, nil rows and 'failed|' rows are never touched. Losing the attestation capability (an unknown tier resolving to third-party) is not a verdict: it is unsettled, the mark stays pending and the reply is not counted as E2EE.",
+    "rule": "A trust-layer writer, not the reply machine. When the verdict of the record named by recordKey settles: pass rewrites every 'pending|<recordKey>' and 'unconfirmed|<recordKey>' to nil; a hard fail rewrites them to 'failed|<recordKey>'. A hard fail is evidence of a failure (sendgate.json blockFraming failed), also one that arrives after the checks had settled softly: a block worded as unconfirmed, checking or couldn't check is unsettled. An unsettled or soft outcome changes nothing. Rows of other records, nil rows and 'failed|' rows are never touched. Losing the attestation capability (an unknown tier resolving to third-party) is not a verdict: it is unsettled, the mark stays pending and the reply is not counted as E2EE.",
+    "settles": {
+      "rule": "0.6.7: which outcome a record's checks give, read when they have ended and again whenever that changes while the app holds the record. framing is sendgate.json's blockFraming, null when nothing blocks.",
+      "vectors": [
+        {"name": "green", "policy": "allow", "framing": null, "outcome": "pass"},
+        {"name": "ended-without-an-answer", "policy": "confirm", "framing": null, "outcome": "unsettled"},
+        {"name": "a-check-that-couldnt-be-done-blocks", "policy": "block", "framing": "couldntCheck", "outcome": "unsettled"},
+        {"name": "a-running-file-against-a-log-no-hardware-confirms", "policy": "block", "framing": "unconfirmed", "outcome": "unsettled"},
+        {"name": "the-same-while-the-log-is-still-read", "policy": "block", "framing": "checking", "outcome": "unsettled"},
+        {"name": "a-real-failure", "policy": "block", "framing": "failed", "outcome": "hardFail"}
+      ]
+    },
+    "counting": {
+      "rule": "0.6.8: how a session counts end-to-end encrypted messages, two for each sealed reply that ended (the question and the reply). A reply without a mark counts when it ends. One that went out marked counts once the record its own mark names passes, whether that comes after the reply ended or while it is written, and never by another record: a newer one that is green says nothing of it. The reply's end never puts back a mark its record's end changed. steps: sent = the mark at the gate; settled = a record's checks give an outcome; ended = the sealed reply ends. mark and messages are what stands after the last step.",
+      "vectors": [
+        {"name": "confirmed-at-the-send", "steps": [{"sent": null}, {"ended": true}], "mark": null, "messages": 2},
+        {"name": "sent-unconfirmed-counts-nothing-yet", "steps": [{"sent": "unconfirmed|1730851200000|n0"}, {"ended": true}], "mark": "unconfirmed|1730851200000|n0", "messages": 0},
+        {"name": "a-green-end-after-the-reply-counts-it", "steps": [{"sent": "unconfirmed|1730851200000|n0"}, {"ended": true}, {"settled": "1730851200000|n0", "outcome": "unsettled"}, {"settled": "1730851200000|n0", "outcome": "pass"}], "mark": null, "messages": 2},
+        {"name": "a-second-green-end-counts-nothing-more", "steps": [{"sent": "pending|1730851200000|n0"}, {"ended": true}, {"settled": "1730851200000|n0", "outcome": "pass"}, {"settled": "1730851200000|n0", "outcome": "pass"}], "mark": null, "messages": 2},
+        {"name": "a-green-end-while-the-reply-is-written-counts-it", "steps": [{"sent": "pending|1730851200000|n0"}, {"settled": "1730851200000|n0", "outcome": "pass"}, {"ended": true}], "mark": null, "messages": 2},
+        {"name": "a-failure-while-the-reply-is-written-stays", "steps": [{"sent": "unconfirmed|1730851200000|n0"}, {"settled": "1730851200000|n0", "outcome": "hardFail"}, {"ended": true}], "mark": "failed|1730851200000|n0", "messages": 0},
+        {"name": "a-failure-is-final", "steps": [{"sent": "unconfirmed|1730851200000|n0"}, {"ended": true}, {"settled": "1730851200000|n0", "outcome": "hardFail"}, {"settled": "1730851200000|n0", "outcome": "pass"}], "mark": "failed|1730851200000|n0", "messages": 0},
+        {"name": "a-new-green-record-while-the-reply-is-written-counts-nothing", "steps": [{"sent": "unconfirmed|1730851200000|n0"}, {"settled": "1730851300000|n1", "outcome": "pass"}, {"ended": true}], "mark": "unconfirmed|1730851200000|n0", "messages": 0},
+        {"name": "a-new-green-record-after-the-reply-counts-nothing", "steps": [{"sent": "pending|1730851200000|n0"}, {"ended": true}, {"settled": "1730851300000|n1", "outcome": "pass"}], "mark": "pending|1730851200000|n0", "messages": 0}
+      ]
+    },
+    "lines": {
+      "rule": "0.6.7: the line under a reply, by its stored value. sentUnconfirmed is a draft, the maintainer sets the final words. red is the trust screens' hard-failure colour, secondary the grey of every other marker.",
+      "vectors": [
+        {"value": null, "mark": null, "line": null, "color": null, "countsAsE2EE": true},
+        {"value": "pending|1730851200000|n0", "mark": "mark.sentWhileChecking", "line": "sent while near.ai's hardware was still being checked", "color": "secondary", "countsAsE2EE": false},
+        {"value": "unconfirmed|1730851200000|n0", "mark": "mark.sentUnconfirmed", "line": "sent without a finished hardware check. nothing failed.", "color": "secondary", "countsAsE2EE": false},
+        {"value": "failed|1730851200000|n0", "mark": "mark.checkFailedAfterSend", "line": "near.ai's hardware failed its check after this was sent. treat this reply as not private.", "color": "red", "countsAsE2EE": false},
+        {"value": "aWordFromALaterVersion|1730851200000|n0", "mark": null, "line": null, "color": null, "countsAsE2EE": false}
+      ]
+    },
     "outcomes": ["pass", "hardFail", "unsettled"],
     "marks": {
       "pending": "mark.sentWhileChecking",
+      "unconfirmed": "mark.sentUnconfirmed",
       "failed": "mark.checkFailedAfterSend",
       "nil": null
     },
@@ -62,6 +109,40 @@
         },
         "expect": ["failed|1730851200000|n0", "pending|1730851300000|n1", null, "failed|1730851200000|n0"],
         "marks": ["mark.checkFailedAfterSend", "mark.sentWhileChecking", null, "mark.checkFailedAfterSend"]
+      },
+      {
+        "name": "sent-unconfirmed-then-hard-fail-marks-the-reply",
+        "rows": ["unconfirmed|1730851200000|n0", "unconfirmed|1730851300000|n1", "failed|1730851200000|n0"],
+        "settle": {
+          "recordKey": "1730851200000|n0",
+          "outcome": "hardFail"
+        },
+        "expect": ["failed|1730851200000|n0", "unconfirmed|1730851300000|n1", "failed|1730851200000|n0"],
+        "marks": ["mark.checkFailedAfterSend", "mark.sentUnconfirmed", "mark.checkFailedAfterSend"],
+        "countsAsE2EE": [false, false, false]
+      },
+      {
+        "name": "sent-unconfirmed-then-pass-clears-the-mark",
+        "rows": ["unconfirmed|1730851200000|n0", "failed|1730851200000|n0", "failed|1730851200000|n0"],
+        "settle": {
+          "recordKey": "1730851200000|n0",
+          "outcome": "pass"
+        },
+        "expect": [null, "failed|1730851200000|n0", "failed|1730851200000|n0"],
+        "marks": [null, "mark.checkFailedAfterSend", "mark.checkFailedAfterSend"],
+        "countsAsE2EE": [true, false, false]
+      },
+      {
+        "name": "sent-unconfirmed-stays-while-nothing-failed",
+        "rows": ["unconfirmed|1730851200000|n0", "pending|1730851200000|n0"],
+        "settle": {
+          "recordKey": "1730851200000|n0",
+          "outcome": "unsettled",
+          "cause": "the check ended without an answer, or blocks without evidence of a failure"
+        },
+        "expect": ["unconfirmed|1730851200000|n0", "pending|1730851200000|n0"],
+        "marks": ["mark.sentUnconfirmed", "mark.sentWhileChecking"],
+        "countsAsE2EE": [false, false]
       },
       {
         "name": "tier-change-to-third-party-keeps-pending",
@@ -1503,12 +1584,12 @@
       }
     },
     {
-      "name": "sentBeforeConfirmed/sent-over-a-failed-soft-check",
+      "name": "sentBeforeConfirmed/sent-anyway-not-confirmed",
       "bug": "G3",
-      "summary": "send anyway (still encrypted) after the record's check failed softly: failed|<recordKey>",
+      "summary": "send anyway (still encrypted) after the record's checks ended without confirming the hardware: unconfirmed|<recordKey>",
       "events": [
         {"event": "send", "generation": 1, "place": "remote"},
-        {"event": "gatePassed", "generation": 1, "sealed": true, "sentBeforeConfirmed": "failed|1730851200000|n0"},
+        {"event": "gatePassed", "generation": 1, "sealed": true, "sentBeforeConfirmed": "unconfirmed|1730851200000|n0"},
         {"event": "firstToken", "generation": 1, "text": "Sealed"},
         {"event": "finish", "generation": 1, "reason": "stop"}
       ],
@@ -1518,7 +1599,7 @@
         "ignored": [],
         "resumeArmed": false,
         "rows": [
-          {"generation": 1, "statusRaw": "complete", "content": "Sealed", "sources": 0, "sentBeforeConfirmed": "failed|1730851200000|n0"}
+          {"generation": 1, "statusRaw": "complete", "content": "Sealed", "sources": 0, "sentBeforeConfirmed": "unconfirmed|1730851200000|n0"}
         ]
       }
     },

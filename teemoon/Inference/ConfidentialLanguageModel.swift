@@ -11,6 +11,7 @@
 
 import Foundation
 import ModelBackend
+import NearAITrust
 import os
 
 private let logger = Logger(subsystem: "ai.teemoon", category: "inference")
@@ -67,7 +68,7 @@ struct TEEContext: Sendable {
     /// derivation lives — production reaches it via
     /// `ConfidentialSession.currentTEEContext()`.
     init?(provider: Provider, apiKey: String, attestation: AttestationRecord,
-          makePeer: (Data) throws -> E2EEPeer = { try E2EEPeer(modelEd25519PubKey: $0) }) {
+          makePeer: (AttestationRecord) -> E2EEPeer? = { E2EEPeer($0) }) {
         // Completions are routed through the gateway (cloud-api.near.ai), which
         // generates and stores ECDSA signatures. Fetching signatures from the
         // gateway is reliable because it has routing-fix logic to find the
@@ -78,27 +79,16 @@ struct TEEContext: Sendable {
         self.apiKey = apiKey
         self.attestation = attestation
         self.gpuNodeURL = provider.directGPUNodeURL
-        self.e2eePeer = attestation.modelEd25519PubKey.flatMap { key in
-            do {
-                let peer = try makePeer(key)
-                logger.debug("[E2EE] peer created — client pub: \(peer.clientPubKeyHex.prefix(16))...")
-                return peer
-            } catch {
-                logger.error("[E2EE] peer creation failed: \(error)")
-                return nil
-            }
-        }
+        self.e2eePeer = makePeer(attestation)
     }
 
     /// Whether `init?` would build a peer for this record, without making a keypair (verdict reads use this).
     static func seals(provider: Provider, attestation: AttestationRecord) -> Bool {
-        guard provider.openAIBaseURL != nil, let key = attestation.modelEd25519PubKey else { return false }
-        return (try? Ed25519ToX25519.publicKey(edPub: key)) != nil
+        guard provider.openAIBaseURL != nil, attestation.modelEd25519PubKey?.count == 32 else { return false }
+        return attestation.modelCheck.map { $0.verified != nil } ?? true
     }
 
-    /// TEST SEAM (internal): a context with an explicitly supplied peer,
-    /// bypassing the derivation above. Lets the exploit suite pin transport
-    /// behavior for peers the conversion guard would now refuse to build.
+    /// Test seam: a context with a peer the caller names.
     init(baseURL: URL, model: String, apiKey: String,
          attestation: AttestationRecord, gpuNodeURL: URL?, e2eePeer: E2EEPeer?) {
         self.baseURL = baseURL
@@ -111,7 +101,7 @@ struct TEEContext: Sendable {
 }
 
 extension URLSession {
-    /// One session for chat and attestation, for the app's life. A session per
+    /// One session for chat, for the app's life; attestation opens its own per fetch (`AttestationLease`). A session per
     /// generation opened a new TCP + TLS connection every turn and was never
     /// invalidated. The long idle limit is the wait for headers; the stream's
     /// own idle limit is `StreamStallWatchdog`.
@@ -119,7 +109,7 @@ extension URLSession {
 }
 
 extension URLSessionConfiguration {
-    /// The chat session's configuration, for the sessions beside it (the gateway's capture and pinned sessions).
+    /// The chat session's configuration, for the sessions beside it.
     static var chatLike: URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = StreamStallWatchdog.headerWait
@@ -145,9 +135,9 @@ struct ConfidentialLanguageModel: LanguageModel {
     let priorMessages: [WireMessage]
     let teeContext: TEEContext?
     let events: StreamCallbacks
-    /// Injection point for tests (stub URLProtocol). Defaults to an ephemeral
-    /// session with streaming-friendly timeouts.
+    /// Injection points for tests. A sealed request goes out on `wire`, every other on `urlSession`.
     let urlSession: URLSession
+    let wire: NearWire
     let effort: ReasoningEffort?
     let affinityID: String?
     /// The images of the message being sent (its text is the prompt).
@@ -160,6 +150,7 @@ struct ConfidentialLanguageModel: LanguageModel {
         context: TEEContext? = nil,
         events: StreamCallbacks,
         urlSession: URLSession? = nil,
+        wire: NearWire = NearAI.wire,
         effort: ReasoningEffort? = nil,
         affinityID: String? = nil,
         promptImages: [WireImage] = []
@@ -172,8 +163,8 @@ struct ConfidentialLanguageModel: LanguageModel {
         self.priorMessages = priorMessages
         self.events = events
         self.teeContext = context
-        // A sealed near.ai request rides the session pinned to the gateway's attested key (C1b); everything else is unchanged.
-        self.urlSession = urlSession ?? context?.pinnedFingerprint.map(GatewayPin.session(for:)) ?? .chat
+        self.urlSession = urlSession ?? .chat
+        self.wire = wire
     }
 
     // MARK: LanguageModel
@@ -183,7 +174,7 @@ struct ConfidentialLanguageModel: LanguageModel {
             provider: provider, apiKey: apiKey, teeContext: teeContext,
             events: events, tools: session.tools,
             initialMessages: priorMessages, prompt: prompt.description,
-            urlSession: urlSession, effort: effort, affinityID: affinityID, promptImages: promptImages
+            urlSession: urlSession, wire: wire, effort: effort, affinityID: affinityID, promptImages: promptImages
         )
     }
 

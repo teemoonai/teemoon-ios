@@ -127,6 +127,28 @@ struct ProviderStoreTests {
         #expect(fired == 1)
     }
 
+    /// protects: one pick starts one check (2026-12-24): a model switch on the active setup told of itself twice, and the first check was cancelled.
+    @Test @MainActor func aPickTellsOfItselfOnce() {
+        let store = ProviderStore(inMemory: true)
+        let near = Provider(name: "near.ai", endpoint: "https://completions.near.ai/v1", model: "a"), other = Provider(name: "other", endpoint: "https://x.test/v1", model: "m")
+        store.addProvider(near)
+        store.addProvider(other)
+        store.currentProviderID = near.id.uuidString
+        var heard: [String] = []
+        store.onActiveProviderChanged = { heard.append($0?.model ?? "none") }
+        store.activate(modelID: "b", on: near)                       // another model of the active setup
+        store.activate(modelID: "m2", on: other)                     // another setup
+        store.saveAndSelect(near.equipping("c"))                     // back, edited
+        store.saveAndSelect(near.equipping("d"))                     // edited where it is
+        #expect(heard == ["b", "m2", "c", "d"])
+        // A new record for the active setup's own server folds into it, and is told of too.
+        store.saveAndSelect(Provider(name: "near.ai", endpoint: "https://completions.near.ai/v1", model: "e"))
+        #expect(heard == ["b", "m2", "c", "d", "e"] && store.currentProviderID == near.id.uuidString)
+        // A new setup.
+        store.saveAndSelect(Provider(name: "new", endpoint: "https://y.test/v1", model: "f"))
+        #expect(heard.last == "f" && heard.count == 6)
+    }
+
     @Test @MainActor func activeProviderChangeHook_fires() {
         let store = ProviderStore(inMemory: true)
         let provider = Provider(name: "Test", endpoint: "https://test.com/v1", model: "m1")
@@ -160,7 +182,7 @@ struct ConfidentialSessionTests {
     /// stamped for — so a seeded record survives the READ GATE.
     ///
     /// Do not inline `Provider.nearAI` here. Its `model` is the *current
-    /// flagship* and moves (`ac59824` took it to `z-ai/glm-5.2`), while
+    /// flagship* and moves (a dev commit took it to `z-ai/glm-5.2`), while
     /// `.preview` stays stamped for the attestable `zai-org/GLM-5.1-FP8`. When
     /// they diverge the gate does its job and nils the record — and every
     /// assertion downstream fails with no hint as to why, since the tests are
@@ -246,7 +268,7 @@ struct ConfidentialSessionTests {
         #expect(session.dcapTask != nil && session.tlsTask != nil, "a verifier was left unlaunched")
         #expect(session.verdictsPending, "an adopted record must hold the send until its checks answer")
         session.dcapTask?.cancel(); session.nrasTask?.cancel(); session.tlsTask?.cancel()
-        session.provenanceTask?.cancel()   // adopt's own pass: left running it asks GitHub (backlog #102)
+        session.provenanceTask?.cancel()   // adopt's own pass: left running it asks GitHub
     }
 
     /// A verdict that never lands is not a pass: the wait is bounded and the
@@ -323,7 +345,7 @@ struct ConfidentialSessionTests {
         #expect(session.attestationState == .ok)
     }
 
-    /// T1 (pm's state-machine sweep, 2026-11-06; also in 1.0.6): the chip went green while DCAP, the GPU
+    /// T1 (the maintainer's state-machine sweep, 2026-11-06; also in 1.0.6): the chip went green while DCAP, the GPU
     /// check or TLS was still running — only provenance had a verifying path. The send gate was never wrong
     /// (it asks `verdictsPending`); the screens were. A pending hard verdict reads as verifying everywhere.
     @Test @MainActor func aPendingHardVerdictNeverReadsAsVerified() {
@@ -382,7 +404,7 @@ struct ConfidentialSessionTests {
         }
         #expect(summary(nil).gpuRowDetail == "Checking GPU evidence with NVIDIA…")
         // Freeze A2 (the maintainer 2026-11-08) supersedes trust-blocked-chain-and-gateway-row (b): a pass is NVIDIA's.
-        #expect(summary(.verified).gpuRowDetail == "NVIDIA confirmed genuine attested GPUs for this request")
+        #expect(summary(.verified).gpuRowDetail == "NVIDIA confirmed genuine GPUs for this request.")
         // trust-hardware-fail-lines (the maintainer 2026-11-06): a failed or inconclusive check says why, not "verified via gateway".
         #expect(summary(.failed("NVIDIA rejected the evidence")).gpuRowDetail == "NVIDIA rejected the evidence")
         #expect(summary(.inconclusive("NRAS unreachable")).gpuRowDetail == "NRAS unreachable")
@@ -421,7 +443,7 @@ struct ConfidentialSessionTests {
                                     mismatchedResponseCount: 0, attestationFetchFailed: false).keyInUnverifiedQuote)
     }
 
-    /// T4 (pm's state-machine sweep): a cancelled TLS check whose directory lookup found no host wrote
+    /// T4 (the maintainer's state-machine sweep): a cancelled TLS check whose directory lookup found no host wrote
     /// `.notPerformed` over the newer check's pending verdict, ending the wait early.
     @Test @MainActor func aCancelledTLSLookupWritesNothing() async {
         let session = ConfidentialSession(providers: Self.storeMatchingPreviewRecord())
@@ -580,11 +602,9 @@ struct ConfidentialSessionTests {
         let session = ConfidentialSession(providers: Self.storeMatchingPreviewRecord())
         session.attestationTask?.cancel()
         session.attestation = .preview
-        // The old bookkeeping, for contrast: this is the poison.
         session.beginRequest(expectingE2EE: false)
-        session.finishTurn(debugInfo: nil, error: nil)
-        #expect(session.degradeIsHardFailure, "precondition: the old shape reads as a hard break")
-
+        #expect(session.lastRequestUsedE2EE == nil && !session.degradeIsHardFailure, "a turn that has sent nothing reads as one that went out")
+        session.beginRequest(expectingE2EE: true)
         session.abandonTurn(reason: "nothing was sent")
         #expect(session.lastRequestUsedE2EE == nil)
         #expect(!session.degradeIsHardFailure)
@@ -722,7 +742,16 @@ struct ConfidentialSessionTests {
         #expect(session.attestationState == .degraded)     // fail-closed
         #expect(session.degradeIsHardFailure)              // RED, not advisory
         #expect(session.requiresE2EEConfirmation)          // send actually gated
-        #expect(session.e2eeDegradedReason?.contains("recipe") == true)
+        // No trust scope yet: nothing confirms the log that pins the recipe, so the cause is named as unconfirmed
+        //. Still blocked, as above.
+        #expect(session.e2eeDegradedReason == TrustScopeText.runningMismatchUnsignedBanner)
+        #expect(session.sendPolicy == .block)
+        // Once the log is bound the cause is the signed-log line, never the unconfirmed one.
+        session.trustScope = TrustScope(binding: .bound, boot: .matches)
+        #expect(session.degradeIsHardFailure && session.sendPolicy == .block)
+        // The cause is named: the recipe against the signed log.
+        #expect(session.e2eeDegradedReason == TrustScopeText.runningMismatchSignedBanner)
+        session.trustScope = nil
 
         // Transient fetch failure: NOT tamper — must not degrade or accuse.
         session.modelLayerVerification = .fetchFailed
@@ -836,7 +865,7 @@ struct ConfidentialSessionTests {
         #expect(session.lastRequestUsedE2EE == nil)
         let ctx = await session.prepareTurn()
         #expect(ctx != nil)
-        #expect(session.lastRequestUsedE2EE == (ctx?.e2eePeer != nil))
+        #expect(session.lastRequestUsedE2EE == (ctx?.e2eePeer != nil ? true : nil))
         #expect(session.lastE2EEFailReason == nil)
     }
 
@@ -866,7 +895,7 @@ struct ConfidentialSessionTests {
         #expect(session.verifiedResponseCount == 0)
     }
 
-    /// T3 (pm's state-machine sweep): a turn's outcome was booked to whatever model was selected when it
+    /// T3 (the maintainer's state-machine sweep): a turn's outcome was booked to whatever model was selected when it
     /// finished. Switch mid-stream and model B showed "E2EE used", A's message count and A's signatures.
     @Test @MainActor func aTurnFinishingAfterASwitchCreditsNothingToTheNewProvider() {
         let store = Self.storeMatchingPreviewRecord()
@@ -939,8 +968,11 @@ struct ConfidentialSessionTests {
             (TrustScope(binding: .bound, boot: .mismatch(.rtmr3)), "the boot event log doesn't match the model's hardware quote."),
             (TrustScope(binding: .bound, boot: .matches, running: [.init(service: svc, outcome: .mismatch)]),
              "the running recipe doesn't match the signed action log, so the launched configuration is unverified."),
+            // : an unbound log's mismatch still blocks; its line says unconfirmed (UnboundRunningGateTests).
             (TrustScope(binding: .notBound, boot: .matches, running: [.init(service: svc, outcome: .mismatch)]),
-             "the running recipe doesn't match the action log, so the launched configuration is unverified."),
+             TrustScopeText.runningMismatchUnsignedBanner),
+            (TrustScope(binding: .unchecked, boot: .matches, running: [.init(service: svc, outcome: .mismatch)]),
+             TrustScopeText.runningMismatchUnsignedBanner),
         ]
         for (scope, reason) in cases {
             session.trustScope = scope

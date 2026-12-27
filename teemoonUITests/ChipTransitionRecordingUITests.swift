@@ -29,7 +29,8 @@ final class ChipTransitionRecordingUITests: XCTestCase {
     func testRecordChipToDownloading() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting-capture"]
-        app.launch()
+        try ProductE2E.useDownloadHub(app)
+        ProductE2E.start(app)
 
         // Hold on the unconfigured state. The chip's accent fill settles ~1s in
         // and it is the only lit thing on screen — the viewer needs a beat to

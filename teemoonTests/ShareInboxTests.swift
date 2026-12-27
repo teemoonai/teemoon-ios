@@ -339,7 +339,7 @@ struct ShareJumpTests {
         let shareConfigs = project.components(separatedBy: "/* Begin XCBuildConfiguration section */")[1]
             .components(separatedBy: "isa = XCBuildConfiguration;")
             .filter { $0.contains("INFOPLIST_FILE = teemoonShare/Info.plist;") }
-        #expect(shareConfigs.count == 2)
+        #expect(shareConfigs.count == 3, "Debug, Release and Play")
         for config in shareConfigs {
             #expect(config.contains("ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;"))
         }
@@ -409,7 +409,7 @@ struct ShareJumpTests {
 
 #if os(iOS)
 
-/// the maintainer 2026-11-14, device trace (iOS 27.2.1, a second share from Photos with teemoon left keyboard-up): iOS restored
+/// The maintainer 2026-11-14, device trace (iOS 27.2.1, a second share from Photos with teemoon left keyboard-up): iOS restored
 /// the old keyboard with no animation (the panel jumped up with nothing drawn under it), then hid it as the share
 /// sheet's app gave the keyboard back (the panel dropped), then UIKit refocused the field (the panel rose again).
 @Suite("Share — the keyboard on open")

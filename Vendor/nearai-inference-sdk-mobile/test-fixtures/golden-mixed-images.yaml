@@ -1,0 +1,5 @@
+services:
+  approved:
+    image: demo@sha256:abababababababababababababababababababababababababababababababab
+  unpinned:
+    image: demo:latest

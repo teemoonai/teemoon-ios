@@ -4,7 +4,8 @@
 //
 //  S32 (the maintainer 2026-11-07, seen on Android): since S30 prepareTurn can hold a send up to 15 s, and the reply
 //  placeholder read "thinking…" the whole time although nothing had been sent. While the gate holds the send it
-//  reads "waiting for verification…"; once the request leaves, "thinking…" as before. A plain-TLS or on-device turn
+//  reads "waiting for verification…"; once the request leaves, "waiting for <provider>…" until its model writes (2026-12-26,
+//  ProviderWaitTests), "thinking…" at once only on the phone's own model. A plain-TLS or on-device turn
 //  never waits at the gate and never shows the waiting label. An engine load line keeps priority.
 //  formal/ ThinkingOnlyAfterSend, WaitingOnlyWhenTheGateCanHold.
 //
@@ -14,26 +15,30 @@ import SwiftData
 import Testing
 @testable import teemoon
 
-@Suite("The reply placeholder never reads thinking before the request leaves", .serialized)
+@Suite("The reply placeholder never reads thinking before the model writes", .serialized)
 @MainActor struct PendingReplyPhaseTests {
 
     // MARK: the rule
 
     @Test func aHeldGateReadsWaitingForVerification() {
-        #expect(PendingReplyPhase.of(gateWaiting: true, loadLine: nil, thinkingHarder: false) == .waitingForVerification)
-        #expect(PendingReplyPhase.of(gateWaiting: true, loadLine: nil, thinkingHarder: true) == .waitingForVerification,
+        #expect(PendingReplyPhase.of(gateWaiting: true, loadLine: nil, awaited: "near.ai", thinkingHarder: false) == .waitingForVerification)
+        #expect(PendingReplyPhase.of(gateWaiting: true, loadLine: nil, awaited: "near.ai", thinkingHarder: true) == .waitingForVerification,
                 "a think harder waits at the gate like any send")
     }
 
-    @Test func afterTheGateItIsTodaysThinking() {
-        #expect(PendingReplyPhase.of(gateWaiting: false, loadLine: nil, thinkingHarder: false) == .thinking)
-        #expect(PendingReplyPhase.of(gateWaiting: false, loadLine: nil, thinkingHarder: true) == .thinkingHarder)
+    @Test func afterTheGateItWaitsForTheProviderThenThinks() {
+        for harder in [false, true] {
+            #expect(PendingReplyPhase.of(gateWaiting: false, loadLine: nil, awaited: "near.ai", thinkingHarder: harder)
+                    == .waitingForProvider("near.ai"), "nothing thinks before the model has written")
+        }
+        #expect(PendingReplyPhase.of(gateWaiting: false, loadLine: nil, awaited: nil, thinkingHarder: false) == .thinking)
+        #expect(PendingReplyPhase.of(gateWaiting: false, loadLine: nil, awaited: nil, thinkingHarder: true) == .thinkingHarder)
     }
 
     @Test func aModelLoadLineWins() {
         let line = EngineLoadLine.loading
-        #expect(PendingReplyPhase.of(gateWaiting: false, loadLine: line, thinkingHarder: false) == .loadingModel(line))
-        #expect(PendingReplyPhase.of(gateWaiting: true, loadLine: line, thinkingHarder: true) == .loadingModel(line))
+        #expect(PendingReplyPhase.of(gateWaiting: false, loadLine: line, awaited: "near.ai", thinkingHarder: false) == .loadingModel(line))
+        #expect(PendingReplyPhase.of(gateWaiting: true, loadLine: line, awaited: "near.ai", thinkingHarder: true) == .loadingModel(line))
     }
 
     /// The approved words (the maintainer 2026-11-07T22:37:08Z), with U+2026. No clock.
@@ -42,6 +47,7 @@ import Testing
         #expect(GenerationActivityChipView.label(for: .waitingForVerification, elapsed: 9) == "waiting for verification…")
         #expect(GenerationActivityChipView.ActivityState(.waitingForVerification) == .waitingForVerification)
         #expect(GenerationActivityChipView.ActivityState(.thinking) == .thinking)
+        #expect(GenerationActivityChipView.ActivityState(.waitingForProvider("near.ai")) == .waitingForProvider("near.ai"))
     }
 
     // MARK: through the chat
@@ -167,13 +173,13 @@ import Testing
                     "the transcript draws \"this reply didn't finish.\" under the waiting placeholder")
 
             _ = try await chat.idle()
-            #expect(chat.vm.hardwareConfirmRequested, "the settle timeout asks")
+            #expect(!chat.vm.raisedAsks.isEmpty, "the settle timeout asks")
             #expect(!chat.llm.waitingForVerification, "the label outlived the gate")
         }
     }
 
-    /// Once the gate passes and the request leaves, today's thinking.
-    @Test func afterTheRequestLeavesItReadsThinking() async throws {
+    /// Once the gate passes and the request leaves, the provider's wait, and never thinking on the way.
+    @Test func afterTheGateItWaitsForTheProvider() async throws {
         let (store, session, never) = heldSession(model: "zai-org/S32-PASSES-PROBE")
         defer { never.cancel() }
         session.tlsTask = Task { @MainActor in
@@ -186,7 +192,8 @@ import Testing
             let seen = try await chat.idle()
             #expect(chat.transport.calls.value == 1)
             #expect(seen.first == .waitingForVerification)
-            #expect(chat.atSend == [.thinking], "the request left reading \(chat.atSend)")
+            #expect(chat.atSend == [.waitingForProvider("near.ai")], "the request left reading \(chat.atSend)")
+            #expect(!seen.contains(.thinking), "nothing had been written yet: \(seen)")
         }
     }
 
@@ -200,7 +207,8 @@ import Testing
         let seen = try await chat.idle()
         #expect(chat.transport.calls.value == 1)
         #expect(!seen.contains(.waitingForVerification), "a plain-TLS turn read \(seen)")
-        #expect(chat.atSend == [.thinking])
+        #expect(chat.atSend == [.waitingForProvider(provider.canonicalName)])
+        #expect(!seen.contains(.thinking), "nothing had been written yet: \(seen)")
     }
 
     /// On-device (LiteRT): no gate wait either.
@@ -214,5 +222,6 @@ import Testing
         let seen = try await chat.idle()
         #expect(chat.transport.calls.value == 1)
         #expect(!seen.contains(.waitingForVerification), "an on-device turn read \(seen)")
+        #expect(chat.atSend == [.thinking], "the phone's own model has no provider to wait for: \(chat.atSend)")
     }
 }

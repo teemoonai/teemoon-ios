@@ -141,7 +141,7 @@ enum TeemoonSchemaV3: VersionedSchema {
     }
 }
 
-/// V3 + one optional Thread field (1.2.0 generated titles; the maintainer approved 2026-11-30, pm features/chat-titles.md):
+/// V3 + one optional Thread field (1.2.0 generated titles; the maintainer approved 2026-11-30, review features/chat-titles.md):
 /// `titleSourceRaw` (nil = no title, or one the importer wrote before V4). The live models.
 enum TeemoonSchemaV4: VersionedSchema {
     static var versionIdentifier: Schema.Version { Schema.Version(4, 0, 0) }

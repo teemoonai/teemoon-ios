@@ -2,7 +2,7 @@
 //  ExpertRung111LayoutTests.swift
 //  teemoonTests
 //
-//  The expert rung keeps 1.1.1's structure (the maintainer, pm 2026-11-28: "i didnt want attestation expert to
+//  The expert rung keeps 1.1.1's structure (the maintainer, 2026-11-28: "i didnt want attestation expert to
 //  change"): the chain, known code, genuine hardware, the TLS probe card, disclosed limits, what you still trust and
 //  the self-verify script, in that order, each drawn in full. The near.ai incidents card is the one section 1.1.2 adds
 //  (the maintainer, "Yes to all three", 2026-11-25), after the chain and before known code, as android's PLAN.md places it. 1.1.2's 2A rung (near.ai's

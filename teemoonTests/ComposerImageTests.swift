@@ -31,12 +31,12 @@ struct ComposerImageTests {
         #expect(ChatViewModel.imagesPerSend(localModelID: nil) == 10)
         #expect(ChatViewModel.imagesPerSend(localModelID: "litert-community/gemma-4-E4B-it-litert-lm") == 4)
         #expect(ChatGeneration.maxImagesPerRequest == 10 && ChatGeneration.maxImageBytesPerRequest == 8 * 1024 * 1024)
-        let cloud = ChatViewModel()
+        let cloud = ChatViewModel.offline()
         cloud.addImages((1...11).map { .success(Self.kept($0)) }, limit: 10)
         #expect(cloud.pendingImages.count == 10)
         #expect(cloud.imageNote == "up to 10 images per message")
 
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         vm.addImages([.success(Self.kept(1)), .success(Self.kept(2)), .success(Self.kept(3))], limit: 4)
         #expect(vm.pendingImages.count == 3 && vm.imageNote == nil)
         vm.addImages([.success(Self.kept(4)), .success(Self.kept(5))], limit: 4)
@@ -50,7 +50,7 @@ struct ComposerImageTests {
     }
 
     @Test func anImageAloneIsSomethingToSendButNotToAModelThatCantSeeIt() {
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         #expect(vm.hasNothingToSend)
         vm.addImages([.success(Self.kept())], limit: 10)
         #expect(!vm.hasNothingToSend)
@@ -64,7 +64,7 @@ struct ComposerImageTests {
 
     /// Android 888d0c88 cleared the draft before refusing, so "choose an image-capable model" carried nothing.
     @Test func aRefusedSendLeavesTheTextAndImagesExactlyAsTheyWere() {
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         vm.prompt = "what is this"
         vm.addImages([.success(Self.kept()), .success(Self.kept())], limit: 10)
         let before = vm.pendingImages.map(\.data)
@@ -87,7 +87,7 @@ struct ComposerImageTests {
         llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: Echo(), priorMessages: prior, events: events)
         }
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         vm.prompt = "what is this?"
         vm.addImages([.success(Self.kept(1)), .success(Self.kept(2))], limit: 10)
         var thread: ChatThread?
@@ -113,7 +113,7 @@ struct ComposerImageTests {
         llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: Echo(), priorMessages: prior, events: events)
         }
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         vm.prompt = "hi"
         var finish: (([Result<ImageIntake.Image, ImageIntake.Failure>]) -> Void)?
         vm.loadImages(count: 1, limit: 10) { finish = $0 }
@@ -143,7 +143,7 @@ struct ComposerImageTests {
     }
 
     @Test func aFailedLoadDropsItsPlaceholderAndSaysItCouldNotBeRead() throws {
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         vm.prompt = "hi"
         var finish: (([Result<ImageIntake.Image, ImageIntake.Failure>]) -> Void)?
         vm.loadImages(count: 2, limit: 10) { finish = $0 }
@@ -159,7 +159,7 @@ struct ComposerImageTests {
     #if os(iOS)
     /// A data: URL paste counts from the moment it is taken, before its decode starts.
     @Test func aPastedDataURLCountsAsLoadingUntilItDecodes() async throws {
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         vm.prompt = "hi data:image/png;base64,AAAA"
         let task = vm.takeDataURLPaste(before: "hi ", limit: 10)
         #expect(task != nil)
@@ -171,7 +171,7 @@ struct ComposerImageTests {
     #endif
 
     #if os(iOS)
-    /// the maintainer 2026-11-14 (Claude dims send while a photo loads): with text typed, a send during a pasted photo's decode
+    /// The maintainer 2026-11-14 (Claude dims send while a photo loads): with text typed, a send during a pasted photo's decode
     /// went out as the text alone and the photo landed afterwards in the emptied composer.
     @Test func aSendDuringAPhotosDecodeNeverGoesWithoutIt() async throws {
         let container = try TestStore.inMemory()
@@ -187,7 +187,7 @@ struct ComposerImageTests {
         let png = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 30)).pngData { ctx in
             UIColor.systemOrange.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 40, height: 30))
         }
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         vm.prompt = "hi data:image/png;base64," + png.base64EncodedString()
         let decoding = try #require(vm.takeDataURLPaste(before: "hi", limit: 10))
         var thread: ChatThread?

@@ -4,7 +4,7 @@
 //
 //  The picked mocks' gaps and sizes (3A / 1B / 4A / D1), byte for byte android TrustUi112LayoutTest. A change here is
 //  a design change: re-render the variants first. iOS keeps capsule chips (no corner radius to pin). 2A's expert rows
-//  are gone: the expert rung keeps 1.1.1's layout (the maintainer, pm 2026-11-28).
+//  are gone: the expert rung keeps 1.1.1's layout (the maintainer, 2026-11-28).
 //
 
 import CoreGraphics

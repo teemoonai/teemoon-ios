@@ -463,7 +463,7 @@ struct EndpointKeyedCredentialTests {
 struct AutoLabelHealingTests {
 
     private func machine(_ name: String, model: String, models: [String]) -> Provider {
-        var p = Provider(name: name, endpoint: "https://ringzero.tailnet-name.ts.net:11434/v1",
+        var p = Provider(name: name, endpoint: "https://my-mac.tailnet-name.ts.net:11434/v1",
                          model: model, requiresAPIKey: false)
         p.equippedModels = models
         return p
@@ -472,11 +472,11 @@ struct AutoLabelHealingTests {
     /// The case on the screenshot: a machine named after a model it no longer runs.
     @Test func aMachineIsRenamedToItsHost() {
         let store = ProviderStore(inMemory: true)
-        store.providers = [machine("ringzero gemma4:e2b-it-qat",
+        store.providers = [machine("my-mac gemma4:e2b-it-qat",
                                    model: "gemma4:e4b",
                                    models: ["gemma4:e4b", "gemma4:e2b-it-qat"])]
         store.healAutoLabelsForTesting()
-        #expect(store.providers[0].name == "ringzero")
+        #expect(store.providers[0].name == "my-mac")
     }
 
     /// And the cloud half, which surfaced next. The words come from what the
@@ -516,17 +516,17 @@ struct AutoLabelHealingTests {
     @Test func aTypedNameSurvives() {
         let store = ProviderStore(inMemory: true)
         store.providers = [
-            machine("ringzero local server", model: "gemma4:e4b", models: ["gemma4:e4b"]),
+            machine("my-mac local server", model: "gemma4:e4b", models: ["gemma4:e4b"]),
             machine("the loud one", model: "gemma4:e4b", models: ["gemma4:e4b"]),
-            machine("RINGZERO", model: "gemma4:e4b", models: ["gemma4:e4b"]),
+            machine("MY-MAC", model: "gemma4:e4b", models: ["gemma4:e4b"]),
         ]
         store.healAutoLabelsForTesting()
-        #expect(store.providers.map(\.name) == ["ringzero local server", "the loud one", "RINGZERO"])
+        #expect(store.providers.map(\.name) == ["my-mac local server", "the loud one", "MY-MAC"])
     }
 
     /// THE CASE THAT SHIPPED WRONG. A machine keeps the label it was given, and the
     /// stalest labels name a model that has since been DELETED from the box — one real record
-    /// was still "ringzero gemma4:e2b-it-qat" after that model was removed.
+    /// was still "my-mac gemma4:e2b-it-qat" after that model was removed.
     ///
     /// The first rule required the suffix to be a model the record still carries,
     /// which rejected exactly the labels most in need of renaming. A self-hosted
@@ -535,12 +535,12 @@ struct AutoLabelHealingTests {
     @Test func aMachineNamedAfterADeletedModelIsStillRenamed() {
         let store = ProviderStore(inMemory: true)
         store.providers = [
-            machine("ringzero gemma4:e2b-it-qat", model: "gemma4:e4b", models: ["gemma4:e4b"]),
-            machine("ringzero llama3:70b", model: "gemma4:e4b", models: ["gemma4:e4b"]),
-            machine("ringzero hf.co/bartowski/repo", model: "gemma4:e4b", models: ["gemma4:e4b"]),
+            machine("my-mac gemma4:e2b-it-qat", model: "gemma4:e4b", models: ["gemma4:e4b"]),
+            machine("my-mac llama3:70b", model: "gemma4:e4b", models: ["gemma4:e4b"]),
+            machine("my-mac hf.co/bartowski/repo", model: "gemma4:e4b", models: ["gemma4:e4b"]),
         ]
         store.healAutoLabelsForTesting()
-        #expect(store.providers.map(\.name) == ["ringzero", "ringzero", "ringzero"])
+        #expect(store.providers.map(\.name) == ["my-mac", "my-mac", "my-mac"])
     }
 
     /// And the shape test is what keeps a typed name: a phrase has spaces, a model ref
@@ -562,11 +562,11 @@ struct AutoLabelHealingTests {
                               model: "gpt-4", requiresAPIKey: true)
         custom.equippedModels = ["gpt-4"]
         store.providers = [
-            machine("ringzero", model: "gemma4:e4b", models: ["gemma4:e4b"]),
+            machine("my-mac", model: "gemma4:e4b", models: ["gemma4:e4b"]),
             custom,      // custom cloud endpoint — teemoon generated no prefix for it
         ]
         store.healAutoLabelsForTesting()
-        #expect(store.providers.map(\.name) == ["ringzero", "my proxy gpt-4"])
+        #expect(store.providers.map(\.name) == ["my-mac", "my proxy gpt-4"])
     }
 
     /// The live catalogue spells a model differently from the shipped table — the

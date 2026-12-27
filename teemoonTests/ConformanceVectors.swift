@@ -166,7 +166,7 @@ enum ConformanceVectors {
 
     static let kitVersion = "0.5.5"
     /// A file whose bytes change gets its own bump, so a vendored copy can't drift under an unchanged number.
-    static let kitVersionByClass: [String: String] = ["sendgate": "0.9.7", "loading": "0.5.6", "catalogs": "0.5.7", "rowtitle": "0.1.0", "strikethrough": "0.1.0", "chattitles": "0.2.0", "chatfilter": "0.2.0", "exposure": "0.4.0", "exposurescope": "0.3.1", "incidentwarning": "0.5.0", "tls": "0.7.2", "designtokens": "0.3.0"]
+    static let kitVersionByClass: [String: String] = ["sendgate": "0.9.15", "loading": "0.5.6", "catalogs": "0.5.7", "rowtitle": "0.1.0", "strikethrough": "0.1.0", "chattitles": "0.2.1", "chatfilter": "0.2.0", "exposure": "0.4.0", "exposurescope": "0.3.1", "incidentwarning": "0.5.0", "tls": "0.7.2", "designtokens": "0.3.0"]
     static func kitVersion(for fixtureClass: String) -> String { kitVersionByClass[fixtureClass] ?? kitVersion }
 
     static func crypto(file: String = #filePath) throws -> CryptoVectors {

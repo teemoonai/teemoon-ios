@@ -1,0 +1,1815 @@
+{
+ "name": "intel-cpu-verifier",
+ "op": "intel_cpu_verifier",
+ "about": "Upstream go/quote.go CreateDefaultIntelCPUVerifier on a TDX quote from a fixture, against a scripted PCCS or PCS: replies in order per URL (a body, and a header value that starts with @, is a fixture file; the files under verifier-fixtures/derived/intel-pcs are written by workbench/tools/make-intel-pcs-fixtures.py from upstream's own test data). A fresh cache per case; each step is one verification at the Unix time `now`. A step's result is the authenticated fields as hex, or the error's code and retryable flag (details are the bindings' own and not compared), and the requests that left during the step, in order. `quote` is a file with the raw quote; `quote_hex` is the text handed to upstream's verifier, where 0x@path stands for 0x and the file's hex.",
+ "cases": [
+  {
+   "id": "pccs-serves-everything",
+   "note": "The PCK CRL, the TCB info, the QE identity and the root CA CRL (as hex) from one PCCS, in upstream's order.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "mr_config_id": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "mr_td": "91eb2b44d141d4ece09f0c75c2c53d247a3c68edd7fafe8a3520c942a604a407de03ae6dc5f87f27428b2538873118b7",
+      "ok": true,
+      "report_data": "9a9d48e7f6799642d3d1b34e1e5e1742d4bb02dd6ddd551862c1211d35c304f9eca3efdbb481601c163cf52493d6e44aed55d51ec39b7e518fadb92c2b523f20",
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "rtmr0": "44c0197b39157fdd7a4dcc44767f9d6b0bb3977c7a8e347b8492f827fe9d9e5c48aca29b220b80b6a540cf994b9bc9c0",
+      "rtmr1": "0084452c01668329d4bc06acdf58a7205c26743304509973949e5619bf81a6a7aea8c323c173019b3093d54e579e9378",
+      "rtmr2": "d833feef2cd945148aa38ead2c53e9b7f138190aaaebfc551dccd829fc207aa3ba80b70870d7330733642e01d48c3132",
+      "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     }
+    ]
+   }
+  },
+  {
+   "id": "intel-pcs-takes-the-root-crl-from-the-certificate-service",
+   "note": "Intel's own PCS: the root CA CRL is fetched from the distribution point of the root certificate in the QE identity's issuer chain.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "http": {
+    "https://api.trustedservices.intel.com/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://api.trustedservices.intel.com/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://api.trustedservices.intel.com/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://certificates.trustedservices.intel.com/IntelSGXRootCA.der": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.der"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "mr_config_id": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "mr_td": "91eb2b44d141d4ece09f0c75c2c53d247a3c68edd7fafe8a3520c942a604a407de03ae6dc5f87f27428b2538873118b7",
+      "ok": true,
+      "report_data": "9a9d48e7f6799642d3d1b34e1e5e1742d4bb02dd6ddd551862c1211d35c304f9eca3efdbb481601c163cf52493d6e44aed55d51ec39b7e518fadb92c2b523f20",
+      "requests": [
+       "GET https://api.trustedservices.intel.com/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://api.trustedservices.intel.com/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://api.trustedservices.intel.com/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://certificates.trustedservices.intel.com/IntelSGXRootCA.der"
+      ],
+      "rtmr0": "44c0197b39157fdd7a4dcc44767f9d6b0bb3977c7a8e347b8492f827fe9d9e5c48aca29b220b80b6a540cf994b9bc9c0",
+      "rtmr1": "0084452c01668329d4bc06acdf58a7205c26743304509973949e5619bf81a6a7aea8c323c173019b3093d54e579e9378",
+      "rtmr2": "d833feef2cd945148aa38ead2c53e9b7f138190aaaebfc551dccd829fc207aa3ba80b70870d7330733642e01d48c3132",
+      "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     }
+    ]
+   }
+  },
+  {
+   "id": "pccs-without-a-root-crl-falls-back-to-intel",
+   "note": "A PCCS that answers 404 for the root CA CRL: Intel's copy is fetched instead.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 404
+     }
+    ],
+    "https://certificates.trustedservices.intel.com/IntelSGXRootCA.der": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.der"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "mr_config_id": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "mr_td": "91eb2b44d141d4ece09f0c75c2c53d247a3c68edd7fafe8a3520c942a604a407de03ae6dc5f87f27428b2538873118b7",
+      "ok": true,
+      "report_data": "9a9d48e7f6799642d3d1b34e1e5e1742d4bb02dd6ddd551862c1211d35c304f9eca3efdbb481601c163cf52493d6e44aed55d51ec39b7e518fadb92c2b523f20",
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl",
+       "GET https://certificates.trustedservices.intel.com/IntelSGXRootCA.der"
+      ],
+      "rtmr0": "44c0197b39157fdd7a4dcc44767f9d6b0bb3977c7a8e347b8492f827fe9d9e5c48aca29b220b80b6a540cf994b9bc9c0",
+      "rtmr1": "0084452c01668329d4bc06acdf58a7205c26743304509973949e5619bf81a6a7aea8c323c173019b3093d54e579e9378",
+      "rtmr2": "d833feef2cd945148aa38ead2c53e9b7f138190aaaebfc551dccd829fc207aa3ba80b70870d7330733642e01d48c3132",
+      "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     }
+    ]
+   }
+  },
+  {
+   "id": "pccs-root-crl-that-is-not-hex-falls-back-to-intel",
+   "note": "A PCCS that serves the root CA CRL as DER, not hex: not usable, so Intel's copy is fetched.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.der"
+     }
+    ],
+    "https://certificates.trustedservices.intel.com/IntelSGXRootCA.der": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.der"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "mr_config_id": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "mr_td": "91eb2b44d141d4ece09f0c75c2c53d247a3c68edd7fafe8a3520c942a604a407de03ae6dc5f87f27428b2538873118b7",
+      "ok": true,
+      "report_data": "9a9d48e7f6799642d3d1b34e1e5e1742d4bb02dd6ddd551862c1211d35c304f9eca3efdbb481601c163cf52493d6e44aed55d51ec39b7e518fadb92c2b523f20",
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl",
+       "GET https://certificates.trustedservices.intel.com/IntelSGXRootCA.der"
+      ],
+      "rtmr0": "44c0197b39157fdd7a4dcc44767f9d6b0bb3977c7a8e347b8492f827fe9d9e5c48aca29b220b80b6a540cf994b9bc9c0",
+      "rtmr1": "0084452c01668329d4bc06acdf58a7205c26743304509973949e5619bf81a6a7aea8c323c173019b3093d54e579e9378",
+      "rtmr2": "d833feef2cd945148aa38ead2c53e9b7f138190aaaebfc551dccd829fc207aa3ba80b70870d7330733642e01d48c3132",
+      "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     }
+    ]
+   }
+  },
+  {
+   "id": "form-encoded-chains-and-other-header-names",
+   "note": "Issuer chains encoded as a form (spaces as +), header names in another case, and the TCB info's second header name.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "sgx-pck-crl-issuer-chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.form.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.form.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-ENCLAVE-IDENTITY-ISSUER-CHAIN": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.form.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "mr_config_id": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "mr_td": "91eb2b44d141d4ece09f0c75c2c53d247a3c68edd7fafe8a3520c942a604a407de03ae6dc5f87f27428b2538873118b7",
+      "ok": true,
+      "report_data": "9a9d48e7f6799642d3d1b34e1e5e1742d4bb02dd6ddd551862c1211d35c304f9eca3efdbb481601c163cf52493d6e44aed55d51ec39b7e518fadb92c2b523f20",
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "rtmr0": "44c0197b39157fdd7a4dcc44767f9d6b0bb3977c7a8e347b8492f827fe9d9e5c48aca29b220b80b6a540cf994b9bc9c0",
+      "rtmr1": "0084452c01668329d4bc06acdf58a7205c26743304509973949e5619bf81a6a7aea8c323c173019b3093d54e579e9378",
+      "rtmr2": "d833feef2cd945148aa38ead2c53e9b7f138190aaaebfc551dccd829fc207aa3ba80b70870d7330733642e01d48c3132",
+      "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     }
+    ]
+   }
+  },
+  {
+   "id": "pccs-url-with-the-api-suffix-and-slashes",
+   "note": "The base URL may end in /tdx/certification/v4 and slashes; the requests are the same.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example/tdx/certification/v4//",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "mr_config_id": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "mr_td": "91eb2b44d141d4ece09f0c75c2c53d247a3c68edd7fafe8a3520c942a604a407de03ae6dc5f87f27428b2538873118b7",
+      "ok": true,
+      "report_data": "9a9d48e7f6799642d3d1b34e1e5e1742d4bb02dd6ddd551862c1211d35c304f9eca3efdbb481601c163cf52493d6e44aed55d51ec39b7e518fadb92c2b523f20",
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "rtmr0": "44c0197b39157fdd7a4dcc44767f9d6b0bb3977c7a8e347b8492f827fe9d9e5c48aca29b220b80b6a540cf994b9bc9c0",
+      "rtmr1": "0084452c01668329d4bc06acdf58a7205c26743304509973949e5619bf81a6a7aea8c323c173019b3093d54e579e9378",
+      "rtmr2": "d833feef2cd945148aa38ead2c53e9b7f138190aaaebfc551dccd829fc207aa3ba80b70870d7330733642e01d48c3132",
+      "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     }
+    ]
+   }
+  },
+  {
+   "id": "remembered-for-thirty-seconds-and-verified-each-time",
+   "note": "The second call, 29 s later, uses the remembered collateral. The third, after 60 s, finds memory empty and downloads again.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     },
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     },
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     },
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    },
+    {
+     "now": 1751328029
+    },
+    {
+     "now": 1751328060
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "mr_config_id": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "mr_td": "91eb2b44d141d4ece09f0c75c2c53d247a3c68edd7fafe8a3520c942a604a407de03ae6dc5f87f27428b2538873118b7",
+      "ok": true,
+      "report_data": "9a9d48e7f6799642d3d1b34e1e5e1742d4bb02dd6ddd551862c1211d35c304f9eca3efdbb481601c163cf52493d6e44aed55d51ec39b7e518fadb92c2b523f20",
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "rtmr0": "44c0197b39157fdd7a4dcc44767f9d6b0bb3977c7a8e347b8492f827fe9d9e5c48aca29b220b80b6a540cf994b9bc9c0",
+      "rtmr1": "0084452c01668329d4bc06acdf58a7205c26743304509973949e5619bf81a6a7aea8c323c173019b3093d54e579e9378",
+      "rtmr2": "d833feef2cd945148aa38ead2c53e9b7f138190aaaebfc551dccd829fc207aa3ba80b70870d7330733642e01d48c3132",
+      "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     },
+     {
+      "mr_config_id": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "mr_td": "91eb2b44d141d4ece09f0c75c2c53d247a3c68edd7fafe8a3520c942a604a407de03ae6dc5f87f27428b2538873118b7",
+      "ok": true,
+      "report_data": "9a9d48e7f6799642d3d1b34e1e5e1742d4bb02dd6ddd551862c1211d35c304f9eca3efdbb481601c163cf52493d6e44aed55d51ec39b7e518fadb92c2b523f20",
+      "requests": [],
+      "rtmr0": "44c0197b39157fdd7a4dcc44767f9d6b0bb3977c7a8e347b8492f827fe9d9e5c48aca29b220b80b6a540cf994b9bc9c0",
+      "rtmr1": "0084452c01668329d4bc06acdf58a7205c26743304509973949e5619bf81a6a7aea8c323c173019b3093d54e579e9378",
+      "rtmr2": "d833feef2cd945148aa38ead2c53e9b7f138190aaaebfc551dccd829fc207aa3ba80b70870d7330733642e01d48c3132",
+      "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     },
+     {
+      "mr_config_id": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "mr_td": "91eb2b44d141d4ece09f0c75c2c53d247a3c68edd7fafe8a3520c942a604a407de03ae6dc5f87f27428b2538873118b7",
+      "ok": true,
+      "report_data": "9a9d48e7f6799642d3d1b34e1e5e1742d4bb02dd6ddd551862c1211d35c304f9eca3efdbb481601c163cf52493d6e44aed55d51ec39b7e518fadb92c2b523f20",
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "rtmr0": "44c0197b39157fdd7a4dcc44767f9d6b0bb3977c7a8e347b8492f827fe9d9e5c48aca29b220b80b6a540cf994b9bc9c0",
+      "rtmr1": "0084452c01668329d4bc06acdf58a7205c26743304509973949e5619bf81a6a7aea8c323c173019b3093d54e579e9378",
+      "rtmr2": "d833feef2cd945148aa38ead2c53e9b7f138190aaaebfc551dccd829fc207aa3ba80b70870d7330733642e01d48c3132",
+      "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     }
+    ]
+   }
+  },
+  {
+   "id": "tampered-tcb-info",
+   "note": "A TCB level's status raised under the old signature.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.tampered.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "tampered-qe-identity",
+   "note": "One field of the QE identity changed under the old signature.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.tampered.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "tampered-pck-crl",
+   "note": "One bit of the PCK CRL's signature flipped.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.tampered.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "tampered-quote-report-data",
+   "note": "One bit of the quote's report data flipped: the quote's own signature no longer covers it. The collateral is good, and is downloaded again for the second call because nothing verified with it.",
+   "quote": "@verifier-fixtures/derived/intel-pcs/tdx_quote.tampered-report-data",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     },
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     },
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     },
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    },
+    {
+     "now": 1751328005
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "retryable": false
+     },
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "tampered-quote-signature",
+   "note": "One bit of the quote's signature flipped.",
+   "quote": "@verifier-fixtures/derived/intel-pcs/tdx_quote.tampered-signature",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "one-second-before-the-pck-crl-expires-then-expired",
+   "note": "Verified one second before the PCK CRL's nextUpdate and remembered. Two seconds later the remembered collateral is refused as expired and evicted (upstream's rule), and one second after that it is downloaded again, and refused again.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     },
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     },
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     },
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     },
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1752919234
+    },
+    {
+     "now": 1752919236
+    },
+    {
+     "now": 1752919237
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "mr_config_id": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "mr_td": "91eb2b44d141d4ece09f0c75c2c53d247a3c68edd7fafe8a3520c942a604a407de03ae6dc5f87f27428b2538873118b7",
+      "ok": true,
+      "report_data": "9a9d48e7f6799642d3d1b34e1e5e1742d4bb02dd6ddd551862c1211d35c304f9eca3efdbb481601c163cf52493d6e44aed55d51ec39b7e518fadb92c2b523f20",
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "rtmr0": "44c0197b39157fdd7a4dcc44767f9d6b0bb3977c7a8e347b8492f827fe9d9e5c48aca29b220b80b6a540cf994b9bc9c0",
+      "rtmr1": "0084452c01668329d4bc06acdf58a7205c26743304509973949e5619bf81a6a7aea8c323c173019b3093d54e579e9378",
+      "rtmr2": "d833feef2cd945148aa38ead2c53e9b7f138190aaaebfc551dccd829fc207aa3ba80b70870d7330733642e01d48c3132",
+      "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     },
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [],
+      "retryable": false
+     },
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "expired-collateral",
+   "note": "Past the nextUpdate of the PCK CRL, the TCB info and the QE identity.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1752921148
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "tcb-info-issued-in-the-future",
+   "note": "One second before the TCB info's issueDate: collateral that is not valid yet.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1750328162
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "documents-out-of-order",
+   "note": "The TCB info request is answered with the QE identity document and the other way round, each under its own chain.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "chains-out-of-order",
+   "note": "The PCK CRL arrives under the TCB signing chain: a CRL its issuer chain did not issue.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "mr_config_id": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "mr_td": "91eb2b44d141d4ece09f0c75c2c53d247a3c68edd7fafe8a3520c942a604a407de03ae6dc5f87f27428b2538873118b7",
+      "ok": true,
+      "report_data": "9a9d48e7f6799642d3d1b34e1e5e1742d4bb02dd6ddd551862c1211d35c304f9eca3efdbb481601c163cf52493d6e44aed55d51ec39b7e518fadb92c2b523f20",
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "rtmr0": "44c0197b39157fdd7a4dcc44767f9d6b0bb3977c7a8e347b8492f827fe9d9e5c48aca29b220b80b6a540cf994b9bc9c0",
+      "rtmr1": "0084452c01668329d4bc06acdf58a7205c26743304509973949e5619bf81a6a7aea8c323c173019b3093d54e579e9378",
+      "rtmr2": "d833feef2cd945148aa38ead2c53e9b7f138190aaaebfc551dccd829fc207aa3ba80b70870d7330733642e01d48c3132",
+      "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     }
+    ]
+   }
+  },
+  {
+   "id": "missing-issuer-chain-header",
+   "note": "The PCK CRL without its issuer chain: nothing else is asked for.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "may_also_ask": [
+    "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+    "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+    "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.collateral_unavailable",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der"
+      ],
+      "retryable": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "tcb-info-server-error",
+   "note": "500 for the TCB info: the QE identity and the root CA CRL are not asked for.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 500
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "may_also_ask": [
+    "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+    "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.collateral_unavailable",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000"
+      ],
+      "retryable": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "tcb-info-429",
+   "note": "429 for the TCB info: upstream sends each Intel request once, and so do the bindings.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 429,
+      "headers": {
+       "Retry-After": "1"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "may_also_ask": [
+    "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+    "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.collateral_unavailable",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000"
+      ],
+      "retryable": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "redirect-is-not-followed",
+   "note": "A redirect for the PCK CRL is an answer without a chain, not a place to go.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 302,
+      "headers": {
+       "Location": "https://elsewhere.example/pckcrl"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "may_also_ask": [
+    "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+    "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+    "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.collateral_unavailable",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der"
+      ],
+      "retryable": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "tcb-info-that-is-not-json",
+   "note": "A TCB info body that is not JSON is found when the collateral is put together, after every download.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.collateral_unavailable",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "retryable": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "root-crl-url-outside-intels-certificate-service",
+   "note": "The QE identity's issuer chain ends in a certificate whose CRL distribution point is on another host (here the PCK leaf, which names api.trustedservices.intel.com): refused, and nothing is fetched from it.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_leaf_as_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 404
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.collateral_unavailable",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "retryable": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "pccs-url-with-a-query-is-invalid-input",
+   "note": "Upstream's validateVerifierURL.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example/proxy?route=one",
+   "http": {},
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "input.invalid",
+      "ok": false,
+      "requests": [],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "pccs-url-with-a-fragment-is-invalid-input",
+   "note": "Upstream's validateVerifierURL.",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example/proxy#section",
+   "http": {},
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "input.invalid",
+      "ok": false,
+      "requests": [],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "a-quote-that-is-not-a-quote",
+   "note": "Two bytes: refused by the module's parser before any request.",
+   "quote_hex": "ffff",
+   "pccs_url": "https://pccs.example",
+   "http": {},
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "a-quote-that-is-not-hex",
+   "note": "Upstream takes the quote as hex.",
+   "quote_hex": "zz",
+   "pccs_url": "https://pccs.example",
+   "http": {},
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "an-empty-quote",
+   "note": "Upstream's unhex refuses an empty string.",
+   "quote_hex": "",
+   "pccs_url": "https://pccs.example",
+   "http": {},
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "a-quote-with-a-0x-prefix",
+   "note": "Upstream's unhex accepts 0x.",
+   "quote_hex": "0x@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "mr_config_id": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "mr_td": "91eb2b44d141d4ece09f0c75c2c53d247a3c68edd7fafe8a3520c942a604a407de03ae6dc5f87f27428b2538873118b7",
+      "ok": true,
+      "report_data": "9a9d48e7f6799642d3d1b34e1e5e1742d4bb02dd6ddd551862c1211d35c304f9eca3efdbb481601c163cf52493d6e44aed55d51ec39b7e518fadb92c2b523f20",
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "rtmr0": "44c0197b39157fdd7a4dcc44767f9d6b0bb3977c7a8e347b8492f827fe9d9e5c48aca29b220b80b6a540cf994b9bc9c0",
+      "rtmr1": "0084452c01668329d4bc06acdf58a7205c26743304509973949e5619bf81a6a7aea8c323c173019b3093d54e579e9378",
+      "rtmr2": "d833feef2cd945148aa38ead2c53e9b7f138190aaaebfc551dccd829fc207aa3ba80b70870d7330733642e01d48c3132",
+      "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+     }
+    ]
+   }
+  },
+  {
+   "id": "encrypted-ppid-quote-fetches-its-pck-certificate",
+   "note": "A quote without a PCK chain: the certificate is asked for with the quote's encrypted PPID, and the rest follows from that certificate. The PCCS answers with a real Intel PCK certificate that is not this platform's, so the module refuses the quote.",
+   "quote": "@test-fixtures/tdx-quote-encrypted-ppid",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json"
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/pckcert?qeid=00000000000000000000000000000000&encrypted_ppid=000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000&cpusvn=000102030405060708090A0B0C0D0E0F&pcesvn=1234&pceid=0000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-Certificate-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_issuer_chain.txt",
+       "SGX-TCBm": "000102030405060708090a0b0c0d0e0f1234"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_leaf.pem"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.verification_failed",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcert?qeid=00000000000000000000000000000000&encrypted_ppid=000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000&cpusvn=000102030405060708090A0B0C0D0E0F&pcesvn=1234&pceid=0000",
+       "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+       "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000",
+       "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+       "GET https://pccs.example/sgx/certification/v4/rootcacrl"
+      ],
+      "retryable": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "encrypted-ppid-certificate-for-another-tcb",
+   "note": "The PCCS says, in SGX-TCBm, that the certificate is for other CPU versions than the quote's: refused before anything else is asked for.",
+   "quote": "@test-fixtures/tdx-quote-encrypted-ppid",
+   "pccs_url": "https://pccs.example",
+   "http": {
+    "https://pccs.example/sgx/certification/v4/pckcert?qeid=00000000000000000000000000000000&encrypted_ppid=000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000&cpusvn=000102030405060708090A0B0C0D0E0F&pcesvn=1234&pceid=0000": [
+     {
+      "status": 200,
+      "headers": {
+       "SGX-PCK-Certificate-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_issuer_chain.txt",
+       "SGX-TCBm": "ff0102030405060708090a0b0c0d0e0f1234"
+      },
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_leaf.pem"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "now": 1751328000
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "code": "quote.collateral_unavailable",
+      "ok": false,
+      "requests": [
+       "GET https://pccs.example/sgx/certification/v4/pckcert?qeid=00000000000000000000000000000000&encrypted_ppid=000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000&cpusvn=000102030405060708090A0B0C0D0E0F&pcesvn=1234&pceid=0000"
+      ],
+      "retryable": true
+     }
+    ]
+   }
+  }
+ ]
+}

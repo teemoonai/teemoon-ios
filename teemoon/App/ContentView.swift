@@ -45,6 +45,65 @@ struct ContentView: View {
     /// The store-open failure banner: shown once at launch when the app is
     /// running on the in-memory fallback (see `TeemoonApp.storeOpenFailure`).
     @State private var showStoreFailure = TeemoonApp.storeOpenFailure != nil
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// The sidebar shown or folded by the system's sidebar button ( A2), and what was last chosen for it.
+    @State private var columns: SidebarColumns
+    /// How often the person has asked for the list.
+    @State private var listAsks = 0
+    /// One chat model across both shells: unfolding or folding must not drop a draft or a reply in flight.
+    @State private var chatModel = ChatView.makeViewModel()
+    /// The whole window, safe areas and keyboard included; zero before the first layout. Its width sets the sidebar's
+    /// (375 from 900, call 3).
+    @State private var measuredWindow: CGSize = .zero
+    private var window: CGSize { measuredWindow == .zero ? WindowSize.ofScene : measuredWindow }
+    @State private var windowContentWidth: CGFloat = 0
+    #if os(iOS)
+    /// Where the list's column ends on screen; the split view's own divider follows it (ListEdgeCover).
+    @State private var listEdge: CGFloat = 0
+    #endif
+
+    init(columnVisibility: NavigationSplitViewVisibility = .all, currentThread: Thread? = nil) {
+        _columns = State(initialValue: SidebarColumns(columnVisibility))
+        _currentThread = State(initialValue: currentThread)
+    }
+
+    private var layout: WindowLayout {
+        WindowLayout.resolve(horizontalSizeClass: horizontalSizeClass, window: window, device: DeviceLayout.current)
+    }
+
+    /// `showSettings` on the one surface this width uses (SurfaceRoute).
+    private func settingsShown(as presentation: SettingsPresentation) -> Binding<Bool> {
+        Binding(get: { SurfaceRoute.shows(showSettings, route: layout.settingsPresentation, as: presentation) },
+                set: { showSettings = $0 })
+    }
+
+    private func settingsView(_ presentation: SettingsPresentation) -> some View {
+        SettingsView(currentThread: $currentThread, openToProviders: $showSettingsProviders,
+                     openToSearch: $showSettingsSearch, presentation: presentation)
+            .environment(llm)
+            .environment(chatImport)
+    }
+
+    private func settingsDismissed() {
+        if chatImport.showChatsRequested {
+            chatImport.showChatsRequested = false
+            revealChats()
+        }
+    }
+
+    private func revealChats() {
+        switch layout.chatsReveal {
+        case .sheet: showChats = true
+        case .sidebar: personShowsList()
+        }
+    }
+
+    /// The list brought up by the person, not by the layout: it wins over an open inspector (WhereInspector.step).
+    private func personShowsList() {
+        PaneSlide.begin()
+        withAnimation { columns.choose(.all) }
+        listAsks += 1
+    }
 
     #if DEBUG
     /// Once-per-process guard for UI-test seeding — see the .task below.
@@ -61,26 +120,62 @@ struct ContentView: View {
         guard var seeded = seedPresets[preset.lowercased()] else { return nil }
         let override = env["UITEST_SEED_MODEL"] ?? (seeded.isNearAI ? env["UITEST_SEED_NEARAI_MODEL"] : nil)
         if let override, !seeded.isFixedAnswerService { seeded.model = override }
+        // 's send rig: a model that reads photos, as near.ai's live list would say, so a photo send goes out.
+        if env["UITEST_SEED_SEES_IMAGES"] == "1" { seeded.modelCapabilities = [.vision] }
         return seeded
     }
     #endif
 
     var body: some View {
         Group {
-            if DeviceLayout.current == .pad || DeviceLayout.current == .mac || DeviceLayout.current == .vision {
-                // iPad
-                NavigationSplitView {
+            switch layout {
+            case .split:
+                NavigationSplitView(columnVisibility: $columns.shown) {
                     ChatsListView(currentThread: $currentThread, isPromptFocused: $isPromptFocused)
+                    #if os(iOS)
+                    .background {
+                        Color.clear.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { listEdge = $0 }
+                            .ignoresSafeArea()
+                            .accessibilityHidden(true)
+                    }
+                    #endif
                     #if os(macOS)
                     .navigationSplitViewColumnWidth(min: 240, ideal: 240, max: 320)
+                    #else
+                    .navigationSplitViewColumnWidth(WindowLayout.sidebarWidth(window: window.width))
                     #endif
                 } detail: {
-                    ChatView(currentThread: $currentThread, isPromptFocused: $isPromptFocused, showChats: $showChats, showSettings: $showSettings, showSettingsProviders: $showSettingsProviders, showSettingsSearch: $showSettingsSearch)
+                    ChatView(currentThread: $currentThread, isPromptFocused: $isPromptFocused, showChats: $showChats, showSettings: $showSettings, showSettingsProviders: $showSettingsProviders, showSettingsSearch: $showSettingsSearch, viewModel: chatModel)
                 }
-            } else {
-                // iPhone
-                ChatView(currentThread: $currentThread, isPromptFocused: $isPromptFocused, showChats: $showChats, showSettings: $showSettings, showSettingsProviders: $showSettingsProviders, showSettingsSearch: $showSettingsSearch)
+                #if os(iOS)
+                // Side by side at the Duo's 951 pt, never the list over the chat.
+                .navigationSplitViewStyle(.balanced)
+                .modifier(ListEdgeCover(shown: columns.shown != .detailOnly, edge: listEdge, chat: Themes.of(settings.appTheme)))
+                #endif
+            case .stack:
+                ChatView(currentThread: $currentThread, isPromptFocused: $isPromptFocused, showChats: $showChats, showSettings: $showSettings, showSettingsProviders: $showSettingsProviders, showSettingsSearch: $showSettingsSearch, viewModel: chatModel)
             }
+        }
+        // Behind every safe area, the keyboard's too: the keyboard must never change the layout.
+        .background {
+            Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { measuredWindow = $0 }
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowContentWidth = $0 }
+        .environment(\.windowLayout, layout)
+        .environment(\.windowWidth, window.width)
+        .environment(\.windowContentWidth, windowContentWidth)
+        .environment(\.sidebarShown, layout == .stack || columns.shown != .detailOnly)
+        .environment(\.sidebarToggle, SidebarToggle(
+            show: { shown in
+                PaneSlide.begin()
+                withAnimation { columns.choose(shown ? .all : .detailOnly) }
+            },
+            ask: { personShowsList() },
+            asks: listAsks))
+        .onChange(of: layout) { _, now in
+            columns.layoutChanged(to: now)
         }
         .environment(llm)
         .environment(exposureWatch)
@@ -102,7 +197,8 @@ struct ContentView: View {
         }
         // Q1: the trust sheet dismisses itself first; the list opens once it has gone.
         .onChange(of: exposureWatch.openFilteredRequested) { _, requested in
-            guard requested, DeviceLayout.current == .phone else { return }
+            guard requested else { return }
+            if layout.chatsReveal == .sidebar { personShowsList(); return }
             Task {
                 try? await Task.sleep(for: .milliseconds(450))
                 showChats = true
@@ -118,6 +214,16 @@ struct ContentView: View {
             isPromptFocused = true
         }
         #endif
+        // A tapped reply notice: its chat, over whatever was open.
+        .onChange(of: ReadyNoticeCenter.shared.openRequest, initial: true) { _, id in
+            guard let id else { return }
+            ReadyNoticeCenter.shared.openRequest = nil
+            guard let thread = try? modelContext.fetch(FetchDescriptor<Thread>(predicate: #Predicate { $0.id == id }))
+                .first, !thread.isDeleted else { return }
+            showSettings = false
+            showChats = false
+            currentThread = thread
+        }
         .alert("couldn't open your conversations", isPresented: $showStoreFailure) {
             Button("ok", role: .cancel) {}
         } message: {
@@ -222,13 +328,14 @@ struct ContentView: View {
                         } catch {
                             os_log(.error, "[uitest] could not write %{public}@ key from host file", presetName)
                         }
-                    } else if env["UITEST_SEED_ATTESTATION"] != nil {
+                    } else if env["UITEST_SEED_ATTESTATION"] != nil || env["UITEST_SEED_PLACEHOLDER_KEY"] == "1" {
                         // An OFFLINE trust seed never reaches a server, so the
                         // key's value is irrelevant — but the no-key send gate
                         // runs before the trust gate, and on a machine with no
                         // key file (the GitHub runner) it answered first:
                         // "no api key" where the test expected "sending blocked"
-                        // (2026-09-10). A placeholder keeps the trust gate under test.
+                        // (2026-09-10). A placeholder keeps the trust gate under test. A catalogue served from
+                        // the no-live-net fixtures asks for one too: keyless, the preset row opens the key form.
                         try? providerStore.setCredential("uitest-offline-seed",
                                                          forEndpoint: seeded.endpoint, legacyID: seeded.id)
                         os_log(.error, "[uitest] seeded %{public}@ with a placeholder key (offline trust seed)", presetName)
@@ -335,7 +442,7 @@ struct ContentView: View {
                 // near.ai key an earlier test seeded made near.ai read "52 models" instead of "add key" in the next
                 // test's where sheet (2026-10-04).
                 let seededEndpoints = Set(providerStore.providers.map(\.endpoint))
-                for preset in Provider.presets where !seededEndpoints.contains(preset.endpoint) {
+                for preset in Provider.recognised where !seededEndpoints.contains(preset.endpoint) {
                     try? providerStore.setCredential("", forEndpoint: preset.endpoint, legacyID: preset.id)
                 }
             }
@@ -377,7 +484,7 @@ struct ContentView: View {
         #if os(iOS)
         .environment(composerFocus)
         #endif
-        .gesture(DeviceLayout.current == .phone ?
+        .gesture(layout == .stack && DeviceLayout.current == .phone ?
             DragGesture()
                 .onChanged { gesture in
                     if !showChats && gesture.startLocation.x < 20 && gesture.translation.width > 100 {
@@ -400,6 +507,7 @@ struct ContentView: View {
             ChatsListView(currentThread: $currentThread, isPromptFocused: $isPromptFocused)
                 // a sheet does not inherit .environment set inside the view it hangs on; without this the list has no filter
                 .environment(exposureWatch)
+                .environment(\.windowLayout, WindowLayout.stack)
                 // Same reason as the settings sheet below: the composer chips
                 // are directly behind every sheet this app presents, and the
                 // default material is translucent enough to show them.
@@ -425,22 +533,15 @@ struct ContentView: View {
             guard isShown else { return }
             settingsDetent = (showSettingsSearch || showSettingsProviders) ? .large : .medium
         }
-        .sheet(isPresented: $showSettings, onDismiss: {
-            if chatImport.showChatsRequested {
-                chatImport.showChatsRequested = false
-                showChats = true
-            }
-        }) {
-            SettingsView(currentThread: $currentThread, openToProviders: $showSettingsProviders,
-                         openToSearch: $showSettingsSearch)
-                .environment(llm)
-                .environment(chatImport)
+        .sheet(isPresented: settingsShown(as: .sheet), onDismiss: settingsDismissed) {
+            settingsView(.sheet)
                 // OPAQUE. The default sheet material is translucent, and the
                 // composer chips sat right behind this one — the Where chip
                 // bled through as an orange smear across "places & keys" and
                 // the web chip showed at the bottom edge. Exactly the bug
-                // WhereSheetView already fixed this way; settings never got it.
-                .presentationBackground(PlatformColors.background)
+                // WhereSheetView already fixed this way; settings never got it. The pages' own ground: the sheet
+                // grows for a form's page.
+                .themeSheetGround()
                 .presentationDragIndicator(.hidden)
                 // Both detents offered on phone, so a user who lands on the
                 // index can still drag up — the selection just picks the right
@@ -448,7 +549,15 @@ struct ContentView: View {
                 .presentationDetents(DeviceLayout.current == .phone
                                      ? [.medium, .large] : [.large],
                                      selection: $settingsDetent)
+                .growsForSheetForms($settingsDetent)
         }
+        #if os(iOS)
+        // At regular width settings take the window as two columns, nothing dimmed behind a card ( V2).
+        .fullScreenCover(isPresented: settingsShown(as: .columns), onDismiss: settingsDismissed) {
+            settingsView(.columns)
+                .presentationBackground(PlatformColors.background)
+        }
+        #endif
         // "show chats" on the done step: Settings (or the sheet below) closes, then the chats list opens.
         .onChange(of: chatImport.showChatsRequested) { _, requested in
             guard requested else { return }
@@ -458,7 +567,7 @@ struct ContentView: View {
                 chatImport.showChatsRequested = false
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(450))
-                    showChats = true
+                    revealChats()
                 }
             }
         }
@@ -525,3 +634,76 @@ struct ContentView: View {
 #Preview {
     ContentView()
 }
+
+#if os(iOS)
+/// A2 at the Duo's unfolded size (951 × 669 pt, regular width): chats from today back to last month, one long
+/// chat with code. `opensLongChat` opens it; otherwise the chat is new.
+@MainActor private func duoUnfolded(_ columns: NavigationSplitViewVisibility, dark: Bool,
+                                    opensLongChat: Bool = false) -> some View {
+    let container = try! ModelContainer(for: Thread.self, Message.self, ImageAttachment.self,
+                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    let day: TimeInterval = 86_400
+    let chats: [(title: String, age: TimeInterval, reply: String)] = [
+        ("lisbon in march", 0.1 * day, "Pack layers: mornings are cool, afternoons warm."),
+        ("what is a trusted execution environment", 0.3 * day, "A TEE is hardware that runs code sealed off from the host."),
+        ("sourdough starter", 2.5 * day, "Feed it twice a day at room temperature."),
+        ("explain zero-knowledge proofs", 4 * day, "You prove you know a value without revealing it."),
+        ("tax letter", 12 * day, "Start with the reference number at the top."),
+    ]
+    var longChat: Thread?
+    for chat in chats {
+        let thread = Thread()
+        thread.title = chat.title
+        thread.timestamp = Date.now.addingTimeInterval(-chat.age)
+        container.mainContext.insert(thread)
+        container.mainContext.insert(Message(role: .user, content: chat.title, thread: thread))
+        container.mainContext.insert(Message(role: .assistant, content: chat.reply, thread: thread))
+        if longChat == nil, chat.title.hasPrefix("what is") { longChat = thread }
+    }
+    if let longChat {
+        let answer = (1...6).map { n in
+            "Step \(n): the enclave measures what it runs, signs the measurement with a key fused into the chip, and "
+                + "anyone can check that signature against the vendor's root before sending a word.\n\n"
+                + "```swift\nlet quote = try await enclave.attest(nonce: nonce)\nguard quote.verifies(against: root) "
+                + "else { throw TrustError.unverified }\n```"
+        }.joined(separator: "\n\n")
+        container.mainContext.insert(Message(role: .user, content: "and how do i check one?", thread: longChat))
+        container.mainContext.insert(Message(role: .assistant, content: answer, thread: longChat))
+    }
+    let store = ProviderStore(inMemory: true)
+    store.providers = [.nearAI]
+    store.currentProviderID = Provider.nearAI.id.uuidString
+    return ContentView(columnVisibility: columns, currentThread: opensLongChat ? longChat : nil)
+        .environment(AppSettings())
+        .environment(store)
+        .environment(ConfidentialSession(providers: store))
+        .environment(ChatGeneration())
+        .modelContainer(container)
+        .environment(\.horizontalSizeClass, .regular)
+        .preferredColorScheme(dark ? .dark : .light)
+}
+
+#Preview("A2 · sidebar shown · light", traits: .fixedLayout(width: 951, height: 669)) {
+    duoUnfolded(.all, dark: false)
+}
+
+#Preview("A2 · sidebar shown · dark", traits: .fixedLayout(width: 951, height: 669)) {
+    duoUnfolded(.all, dark: true)
+}
+
+#Preview("A2 · folded · light", traits: .fixedLayout(width: 951, height: 669)) {
+    duoUnfolded(.detailOnly, dark: false, opensLongChat: true)
+}
+
+#Preview("A2 · folded · dark", traits: .fixedLayout(width: 951, height: 669)) {
+    duoUnfolded(.detailOnly, dark: true, opensLongChat: true)
+}
+
+#Preview("A2 · long chat beside the list · light", traits: .fixedLayout(width: 951, height: 669)) {
+    duoUnfolded(.all, dark: false, opensLongChat: true)
+}
+
+#Preview("A2 · long chat beside the list · dark", traits: .fixedLayout(width: 951, height: 669)) {
+    duoUnfolded(.all, dark: true, opensLongChat: true)
+}
+#endif

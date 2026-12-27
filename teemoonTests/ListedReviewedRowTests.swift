@@ -7,7 +7,7 @@
 //  glm-5.3-flash lists three enclaves under one key on three composes; one host (gpu13) also runs LEAKS-conditional
 //  software and a private third-party image no one can review. Decided 2026-11-19: each listed enclave is
 //  scoped by everything its host runs, with an off-path LEAKS page not LEAKS for this chat (expected.json chat_path),
-//  and anything unreviewable reads "not everything here has been reviewed yet". The row is the worst across them
+//  and anything unreviewable reads "fable miniaudit incomplete". The row is the worst across them
 //  all: leaks > incomplete > reviewedWithCaveat > reviewed. Display only: the send gate never reads the audits index.
 //
 
@@ -95,6 +95,14 @@ struct ListedReviewedRowTests {
         #expect(try Self.row(nil, nil).state == .reviewed, "precondition: no list, the read enclave's row as before")
     }
 
+    /// protects: reviews of the tagged services say nothing of one that may be missing from the tags (a proxy's address that isn't read).
+    @Test func aServiceThatMayBeMissingFromTheTagsIsNotReviewed() throws {
+        let audit = try Self.audit()
+        var group = try Self.readGroup(audit)
+        group.seesAll = false
+        #expect(ModelNodeAudit.state(groups: [group], hasAttestation: true, trace: .pending, host: nil, audit: audit).state == .incomplete)
+    }
+
     @Test func everyListedEnclaveReviewedIsReviewed() throws {
         let r = try Self.row([Self.enclave(Self.composeA), Self.enclave(Self.composeB)], [Self.scope(), Self.scope()])
         #expect(r.state == .reviewed)
@@ -122,7 +130,7 @@ struct ListedReviewedRowTests {
         #expect(AuditIndex.VerdictClass(rawValue: "private") == .privateReview, "the index token, not an English word")
     }
 
-    /// a8a25faab3 on 2026-12-11 (backlog #7): the log never attributes nginx, so the path is ambiguous and FLUX's
+    /// a8a25faab3 on 2026-12-11: the log never attributes nginx, so the path is ambiguous and FLUX's
     /// recipe page counts (the colour stays). Its sentence is about FLUX, so the row shows the honest copy instead.
     @Test func anAmbiguousPathShowsTheHonestCopyNotTheFinding() throws {
         let flux = Self.row("model-flux", Self.smallFile, Self.smallSHA)

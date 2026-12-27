@@ -3,8 +3,8 @@
 //  teemoonTests
 //
 //  appearance-plain-values (2026-11-07): a Settings menu Picker's value and its chevrons are secondary, not the
-//  tint; the row's glyph is ink, as every row icon is (pm 2026-11-29 pick 4, android 779f17d7). The value is the theme's
-//  ink2, light and dark (pm 2026-11-30: the system's grey read 3.6:1; InkContrastPinnedTests measures it).
+//  tint; the row's glyph is ink, as every row icon is (2026-11-29 pick 4, android 779f17d7). The value is the theme's
+//  ink2, light and dark (2026-11-30: the system's grey read 3.6:1; InkContrastPinnedTests measures it).
 //
 
 import SwiftUI

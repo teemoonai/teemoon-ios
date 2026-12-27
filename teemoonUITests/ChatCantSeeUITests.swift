@@ -85,7 +85,7 @@ final class ChatCantSeeUITests: XCTestCase {
         XCTAssertTrue(filter.label.contains("reads images"), "the where sheet is not filtered: \(filter.label)")
     }
 
-    /// the maintainer 2026-11-12 (device): "choose an image-capable model" showed the composer, then the where sheet. The sheet
+    /// The maintainer 2026-11-12 (device): "choose an image-capable model" showed the composer, then the where sheet. The sheet
     /// rises straight from the alert: no keyboard coming back up on the way.
     private func assertNoKeyboardUntilWhere(_ app: XCUIApplication, _ route: String) {
         let filter = app.buttons["where.showOnly"]

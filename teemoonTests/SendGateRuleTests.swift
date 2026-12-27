@@ -8,6 +8,8 @@
 //
 
 import Foundation
+@testable import NearAIInferenceSDK
+@testable import NearAITrust
 import Testing
 import TDXQuoteVerifier
 @testable import teemoon
@@ -81,11 +83,23 @@ struct SendGateRuleTests {
             struct Incident: Decodable { let kind: String; let id: String }
             let pair: String; let name: String; let scope: String; let kind: String
             var change: [String: String]? = nil; var mismatches: Int? = nil; var switched: Bool? = nil
+            var reverified: Bool? = nil; var mismatchesAfter: Int? = nil
             var page: Page? = nil; var chatPath: String? = nil; var incident: Incident? = nil
             var hero: String? = nil; var lock: String? = nil; var historical: String? = nil
         }
         let lockNode: LockNode
         let lockScope: [LockVector]
+        /// 0.9.10 unboundCasesRule: the unbound-log rule cell by cell; run by UnboundRunningGateTests.
+        struct UnboundCase: Decodable {
+            let name: String; let binding: String
+            var boot: String? = nil; var running: String? = nil; var recipe: String? = nil; var listed: String? = nil
+            var beside: String? = nil; var landsAfterSend: Bool? = nil; var known: String? = nil; var after: String? = nil
+            /// 0.9.11: the binding of the log that found a known file (default: `binding`).
+            var foundUnder: String? = nil
+            let policy: String; let ask: String; let reason: String?
+        }
+        let unboundCases: [UnboundCase]
+        let unboundReasonLines: [String: String]
     }
 
     static func vectors(file: String = #filePath) throws -> Vectors? {
@@ -95,9 +109,8 @@ struct SendGateRuleTests {
         return try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url))
     }
 
-    /// The path each kit endpoint name stands for, as URL.path gives it.
-    static let pcsPath = ["tcb": "/tdx/certification/v4/tcb", "pckcrl": "/sgx/certification/v4/pckcrl",
-                          "qeIdentity": "/tdx/certification/v4/qe/identity", "rootCrl": "/IntelSGXRootCA.der"]
+    /// The SDK's name for the document each kit endpoint serves.
+    static let pcsPiece = ["tcb": "tcb_info", "pckcrl": "pck_crl", "qeIdentity": "qe_identity", "rootCrl": "root_ca_crl"]
     static let pcsURLMark = ["tcb": "/tcb?", "pckcrl": "/pckcrl?", "qeIdentity": "/qe/identity", "rootCrl": "RootCA.der"]
 
     static let upToDate = DCAPVerification.verified(tcbStatus: .upToDate, mrConfigIdHex: "", reportDataHex: "")
@@ -124,9 +137,9 @@ struct SendGateRuleTests {
             case ("dcap", "failed"): dcap.model = .failed("signature invalid")
             case ("pcs", let answer):
                 let parts = answer.split(separator: ":").map(String.init)
-                let error = CollateralHTTPError(status: Int(parts[1])!, host: "api.trustedservices.intel.com",
-                                                path: Self.pcsPath[parts[0]]!)
-                dcap.model = DCAPVerifier.couldntCheck(error) ? .unchecked("collateral: \(error)") : .failed("collateral: \(error)")
+                let error = NearAIError(.quoteCollateralUnavailable, details: ["service": "intel_pcs", "reason": "http_status", "status": .int(Int(parts[1])!),
+                                                                               "collateral": .string(Self.pcsPiece[parts[0]]!)])
+                dcap.model = DCAPVerification(.refused(error, on: .hardware), quoteHex: "")
             case ("listedDcap", "failed"): dcap.listed = [Self.upToDate, .failed("signature invalid")]
             case ("listedDcap", "unchecked"): dcap.listed = [Self.upToDate, .unchecked("collateral: pcs unreachable")]
             case ("listedDcap", "tcbRelaunchAdvised"):
@@ -183,6 +196,8 @@ struct SendGateRuleTests {
             case ("tls", "malformed"): session.tlsAttestation = .failed("attestation response missing TLS fields")
             case ("tls", "teemoon"): session.tlsAttestation = .inconclusive(NRASVerification.teemoonFault)
             case ("binding", "unchecked"): scope.binding = .unchecked
+            // 0.9.9: no compose-manager quote. UnboundRunningGateTests feeds these vectors through TrustScope.run.
+            case ("binding", "notBound"): scope.binding = .notBound
             case ("binding", "mismatch"): scope.binding = .mismatch(.actionsHash)
             case ("boot", "mismatch"): scope.boot = .mismatch(.rtmr3)
             case ("boot", "absent"): scope.boot = .absent
@@ -262,12 +277,19 @@ struct SendGateRuleTests {
                 record.modelCandidates = listed
                 record.gpuNodeReportJSON = Self.readReport(kind == "entryClaimsTheReadID" ? elsewhere : listed?.enclaves.first?.instanceID)
                 session.attestation = record
-            // The direct GPU-node leg gave no report (fetchGPUData nil) beside a loaded list: no read trust scope either.
-            case ("readInstance", "unreached"):
+            // The direct GPU-node leg gave no report beside a loaded list: no read trust scope either. 0.9.9: whatever
+            // the kind it kept, the gate and the line are unreached's.
+            case ("readInstance", let kind) where kind.hasPrefix("unreached"):
                 var record = AttestationRecord.preview
                 record.modelCandidates = ModelCandidatesGateTests.listed([.clean, .clean, .clean])
                 record.gpuNodeReportJSON = nil
                 record.gpuIntelQuote = nil
+                switch kind {
+                case "unreached": record.gpuLegFailure = .unreachable
+                case "unreachedRejected": record.gpuLegFailure = .rejected(status: 404)
+                case "unreachedMisrouted": record.gpuLegFailure = .misrouted
+                default: Issue.record("unknown readInstance \(kind)")
+                }
                 session.attestation = record
                 noReadScope = true
             case ("readInstance", let kind) where kind.hasSuffix("BesideEmptyListed") || kind.hasSuffix("BesideBlankListed"):
@@ -292,7 +314,7 @@ struct SendGateRuleTests {
             // C3: the listed enclaves (ModelCandidatesTests runs the checks themselves on the live list).
             case ("candidates", let kind):
                 var record = AttestationRecord.preview
-                // An empty or over-cap list is a list that didn't load (CandidateListFetchTests runs the fetch).
+                // An empty or over-cap list is a list that didn't load (Packages/NearAITrust NearFetchTests).
                 if ["listFailed", "listEmpty", "listOverCap"].contains(kind) { record.modelCandidatesListFailed = true } else {
                     let bad = ModelCandidates.Mismatch(rawValue: kind) ?? .mrConfig   // "mismatch": any check
                     record.modelCandidates = ModelCandidatesGateTests.listed([.clean, .mismatch(bad), .clean])
@@ -355,7 +377,7 @@ struct SendGateRuleTests {
     static func applyNearFetch(_ value: String, to session: ConfidentialSession) {
         let parts = value.split(separator: ":").map(String.init)
         guard parts.count == 3, let status = Int(parts[1]) else { Issue.record("bad nearFetch \(value)"); return }
-        let rejected = AttestationFetchFailure(status: status, keyed: parts[2] == "keyed") == .keyRejected
+        let rejected = NearReports.rejectsKey(status: status, keyed: parts[2] == "keyed")
         switch parts[0] {
         case "all":
             session.attestation = nil
@@ -389,8 +411,8 @@ struct SendGateRuleTests {
         label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? label : Data(label.utf8).hexString
     }
 
-    /// The read record's GPU-node report as dstack serves it: an RTMR3 `instance-id` event for `instanceID` (hex; none when
-    /// nil, blank or not hex) in `info.tcb_info.event_log`, the node quote (`intel_quote`) whose RTMR3 the log replays to
+    /// The read record's GPU-node report as dstack serves it: an RTMR3 `instance-id` event for `instanceID` and `system-ready`
+    /// after it (hex; no event when nil, blank or not hex) in `info.tcb_info.event_log`, the node quote (`intel_quote`) whose RTMR3 the log replays to
     /// unless `replays` is false (none when `quote` is false), and the unsigned `info.instance_id` (`claimed`, by default
     /// `instanceID` itself).
     nonisolated static func readReport(_ instanceID: String?, claimed: String?? = .none, replays: Bool = true,
@@ -403,6 +425,8 @@ struct SendGateRuleTests {
             events.append(.init(imr: 3, eventType: type, digest: digest, event: "instance-id", payload: payload))
             rows.append(["imr": 3, "event_type": Int(type), "digest": digest.hexString, "event": "instance-id",
                          "event_payload": payload.hexString])
+            events.append(.init(imr: 3, eventType: type, digest: Data(), event: "system-ready", payload: Data()))
+            rows.append(["imr": 3, "event_type": Int(type), "digest": "", "event": "system-ready", "event_payload": ""])
         }
         var body = Data(count: 584)
         let rtmr3 = replays ? BootLogReplay.replay(events) : Data(repeating: 0xEE, count: 48)
@@ -625,13 +649,27 @@ struct SendGateRuleTests {
                 if let want = vector.choices {
                     #expect(choices.map(Self.id) == want, "\(vector.name): \(choices.map(Self.id))")
                 }
+                // 0.9.14 endedAskRule: these checks have ended, so a tap on send never says "still checking" (2026-12-24).
+                if vector.alert == "stillChecking", s.e2eeAskGatewayUnchecked == nil {
+                    let ask = ChatViewModel().e2eeAsk(session: s), cause = try #require(s.e2eeDegradedReason, "\(vector.name)")
+                    #expect(ask.title == "couldn't check near.ai's hardware", "\(vector.name): \(ask.title)")
+                    #expect(ask.message == "\(cause) if you send now, your message is locked to the model's key, but the hardware behind that key isn't confirmed.",
+                            "\(vector.name): \(ask.message)")
+                    #expect(ask.choices.map(\.label) == ["send anyway", "don't send"], "\(vector.name)")
+                }
+                // 0.9.9 unboundRunningRule: the same block, said as unconfirmed evidence.
+                if vector.ask == "unconfirmed" {
+                    let ask = ChatViewModel().e2eeAsk(session: s)
+                    #expect(!ask.title.contains("check failed") && !ask.message.contains("tampered"),
+                            "\(vector.name): \(ask.title) / \(ask.message)")
+                }
             }
         }
     }
 
     // MARK: 0.9.6 lockScope: the locks take a warning colour only from this chat's model or route
 
-    /// 1.2.0 retro (the maintainer 2026-12-13), after #8 (an incident), #7 (a FLUX finding on a shared node) and #44 (a caveat
+    /// 1.2.0 retro (the maintainer 2026-12-13), after (an incident), (a FLUX finding on a shared node) and (a caveat
     /// naming other models) each turned a lock orange. Every lockScope vector, by the loop: own gives its lock and hero,
     /// other and none read as their kind's baseline. formal/TeemoonTrust.tla LockOnlyForOwnRoute.
     @Test func everyLockVectorTakesItsColourOnlyFromItsOwnRoute() throws {
@@ -652,6 +690,14 @@ struct SendGateRuleTests {
                     if vector.switched == true {
                         s.clearDerivedState(resetCounts: true)
                         Self.adoptBaseline(s)
+                    }
+                    // 0.9.8: a same-model re-verify. Frozen, so adopt() keeps the planted verdicts and asks no network.
+                    if vector.reverified == true {
+                        s.freezeAttestationFixtures = true
+                        let record = try #require(s.attestation, "\(vector.name)")
+                        let provider = try #require(s.activeProvider, "\(vector.name)")
+                        s.adopt(record, for: provider)
+                        if let n = vector.mismatchesAfter { s.mismatchedResponseCount = n }
                     }
                     got = lockAndHero(s, audit: Self.emptyAudit()); baseline = sessionBaseline
                 case "audit":
@@ -677,7 +723,7 @@ struct SendGateRuleTests {
                 let scopes = Set(v.lockScope.filter { $0.pair == pair }.map(\.scope))
                 #expect(scopes.contains("own") && (scopes.contains("other") || scopes.contains("none")), "\(pair): \(scopes)")
             }
-            #expect(Set(v.lockScope.compactMap(\.historical)) == ["#7", "#8", "#44"])
+            #expect(Set(v.lockScope.compactMap(\.historical)) == ["case 7", "case 8", "case 44"])
             #expect(Set(v.lockScope.compactMap(\.chatPath)) == ["path", "ambiguous", "untraceable"], "pending is no lockScope value")
         }
     }
@@ -803,11 +849,7 @@ struct SendGateRuleTests {
             for row in v.modelName {
                 var report: [String: Any] = ["signing_public_key": String(repeating: "ab", count: 32)]
                 if let name = row.reportModelName { report["model_name"] = name }
-                let http = OneReportHTTP(body: try JSONSerialization.data(withJSONObject: report))
-                let got = await AttestationService.fetchModelAttestation(
-                    from: URL(string: "https://cloud-api.near.ai/v1")!, includeModelParam: true, expectedModel: row.requestedModel,
-                    apiKey: "sk", maxAttempts: 1, label: "gateway", http: http)
-                #expect((got?.ed25519PubKey == nil ? "absent" : "present") == row.key, "\(row.name)")
+                #expect((ModelCandidates.sealedKey([report], model: row.requestedModel) == nil ? "absent" : "present") == row.key, "\(row.name)")
             }
         }
     }
@@ -890,7 +932,7 @@ struct SendGateRuleTests {
             for vector in v.vectors where vector.policy == "confirm" {
                 let s = session(vector.change)
                 if s.currentTEEContext()?.e2eePeer != nil {
-                    #expect(alert(s) != "unavailable", "\(vector.name) reached 'end-to-end encryption unavailable'")
+                    #expect(alert(s) != "unavailable", "\(vector.name) reached 'couldn't lock this message'")
                 } else {
                     // No key: nothing can be sent, so the ask never offers to send without encryption (0.9.3).
                     #expect(vector.alert == "unavailable", "\(vector.name): an unsealed confirm is the unavailable ask")
@@ -912,6 +954,9 @@ struct SendGateRuleTests {
                                                     verdictsPending: row.gate.pending, sealed: row.gate.sealed)
                 let name: String = switch got { case .proceed: "proceed"; case .confirmPending: "confirmPending"; case .refuse: "refuse" }
                 #expect(name == row.outcome, "\(row.name): \(name)")
+                // The chat raises a soft reason's question itself, over the held message; it never turns a refusal or a question into a send.
+                let chat = ChatViewModel.askingNow(got, policy: policy, sealed: row.gate.sealed)
+                #expect(chat == (name == "refuse" && policy == .confirm && row.gate.sealed ? .confirmPending : got), "\(row.name)")
             }
         }
     }
@@ -1009,23 +1054,11 @@ struct SendGateRuleTests {
     /// with an unregistered FMSPC never reaches "send anyway". Every status is pinned so android agrees.
     @Test func everyIntelStatusHasItsClass() async throws {
         guard let v = try Self.vectors() else { return }
-        let snapshot = try CollateralServiceTests.loadSnapshot()
-        /// The snapshot answers every request except the one endpoint, which gets the status.
-        struct OneFails: CollateralHTTPClient {
-            let ok: CollateralServiceTests.StubHTTP
-            let mark: String
-            let status: Int
-            func get(_ url: URL) async throws -> (body: Data, headers: [String: String]) {
-                guard url.absoluteString.contains(mark) else { return try await ok.get(url) }
-                if status < 0 { throw URLError(.timedOut) }
-                throw CollateralHTTPError(status: status, host: url.host ?? "", path: url.path)
-            }
-        }
+        let snapshot = try CollateralSnapshot.load()
         #expect(v.pcsStatus.contains { $0.endpoint == "tcb" && $0.status == 404 && $0.class == "hard" })
         for row in v.pcsStatus {
-            let http = OneFails(ok: .init(responses: snapshot.responses), mark: Self.pcsURLMark[row.endpoint]!, status: row.status)
-            let verifier = DCAPVerifier(collateral: IntelPCSCollateralProvider(http: http))
-            let result = await verifier.verify(quoteHex: snapshot.quoteHex, nowSecs: snapshot.nowSecs)
+            // The snapshot answers every request except the one endpoint.
+            let result = await DCAPService(services: .intel(snapshot, failing: (Self.pcsURLMark[row.endpoint]!, row.status))).check(snapshot.quoteHex)
             let got = result.isUnchecked ? "unchecked" : result.isHardFailure ? "hard" : "\(result)"
             #expect(got == row.class, "\(row.endpoint) \(row.status): \(got)")
         }
@@ -1042,9 +1075,7 @@ struct SendGateRuleTests {
             case "nras-unreachable":
                 return await nras.service(response: nil).verify(payloadJSON: nras.nvidiaPayload, expectedNonceHex: nras.requestNonce)
             case "jwks-unreachable":
-                let when = Date(timeIntervalSince1970: nras.verifiedAt)
-                return await NRASService(http: NRASServiceTests.StubHTTP(response: nras.responseData),
-                                         keys: NRASServiceTests.StaticKeys(data: nil), now: { when })
+                return await nras.service(response: nras.responseData, keysReachable: false)
                     .verify(payloadJSON: nras.nvidiaPayload, expectedNonceHex: nras.requestNonce)
             case "payload-unparseable":
                 return await nras.service(response: nras.responseData).verify(payloadJSON: "not json", expectedNonceHex: nras.requestNonce)
@@ -1054,12 +1085,8 @@ struct SendGateRuleTests {
                 return await nras.service(response: Data(#"[["JWT","not-a-token"],{}]"#.utf8))
                     .verify(payloadJSON: nras.nvidiaPayload, expectedNonceHex: nras.requestNonce)
             case "signing-key-unknown-after-refetch":
-                let when = Date(timeIntervalSince1970: nras.verifiedAt)
-                let keys = CountingKeys(data: Data(#"{"keys":[]}"#.utf8))
-                let r = await NRASService(http: NRASServiceTests.StubHTTP(response: nras.responseData), keys: keys, now: { when })
+                return await nras.service(response: nras.responseData, jwks: Data(#"{"keys":[]}"#.utf8))
                     .verify(payloadJSON: nras.nvidiaPayload, expectedNonceHex: nras.requestNonce)
-                #expect(keys.refreshes.value == 1, "NVIDIA's key set is refetched once before giving up")
-                return r
             case "nonce-not-recorded":
                 return await nras.service(response: nras.responseData).verify(payloadJSON: nras.nvidiaPayload, expectedNonceHex: nil)
             case "payload-absent":
@@ -1112,13 +1139,6 @@ struct SendGateRuleTests {
         }
     }
 
-    final class CountingKeys: NRASKeySource, @unchecked Sendable {
-        let data: Data
-        let refreshes = LockedBox(0)
-        init(data: Data) { self.data = data }
-        func jwks(refresh: Bool) async throws -> Data { if refresh { refreshes.value += 1 }; return data }
-    }
-
     /// trust-caption-sealed (the maintainer 2026-11-06): a seal-holding soft state titles "encrypted · hardware not
     /// confirmed" with the closed lock; a hard break and a missing key keep their own words.
     @Test func aSealHoldingSoftStateTitlesEncryptedHardwareNotConfirmed() async throws {
@@ -1132,7 +1152,7 @@ struct SendGateRuleTests {
                     == "encrypted · hardware not confirmed")
             #expect(TrustVerdict.chipCaption(mode: .softDegrade, state: .degraded) == "not end-to-end encrypted")
             #expect(TrustVerdict.chipCaption(mode: .hardBlock, state: .degraded, hardwareUnconfirmedButSealed: true)
-                    == "verification failed — sending blocked")
+                    == "check failed, sending blocked")
             let unsent = session(["dcap": "unchecked"])
             unsent.lastRequestUsedE2EE = false
             #expect(!unsent.sealedButHardwareUnconfirmed, "a request that went out plain is never titled encrypted")
@@ -1164,13 +1184,5 @@ struct SendGateRuleTests {
                         "\(path) reads the audits index")
             }
         }
-    }
-}
-
-/// Answers every request with one 200 body.
-private struct OneReportHTTP: HTTPClient {
-    let body: Data
-    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
 }

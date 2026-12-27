@@ -1,0 +1,2542 @@
+{
+ "name": "verifier-callbacks",
+ "op": "verifier_callbacks",
+ "about": "Upstream go/verification.go and go/model_hardware.go with verifiers of the caller's (VerificationOptions.CPU and .GPU). `attestation`, `binding`, `policy` and `deployment_verifier` are as in attestation-verify.json. `intel` is a CPU.Intel callback that answers each quote by its text, `amd` a CPU.AMD callback, `gpu` a GPU.NVIDIA callback; each returns the given result, or throws: `throws` has the `code` of an SDK error, or the `text` of a plain one. A callback the case does not have is not given. `collateral` gives the call empty Intel collateral as well. Nothing may be fetched. The answer: a few of the verified attestation's fields, or the error's code and retryable flag (\"\" for an error without a code), and what each callback was asked: the quotes, sorted; the report with its certificates; the payload.",
+ "cases": [
+  {
+   "id": "intel-up-to-date",
+   "call": "verify_model_attestation",
+   "note": "the callback's result passes every check",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "ok": true,
+    "result": {
+     "advisory_ids": [],
+     "compose_manager": null,
+     "deployment_provenance": "not_checked",
+     "gpu_evidence": "not_provided",
+     "snp_launch_measurement": "",
+     "tcb_status": "UpToDate"
+    }
+   }
+  },
+  {
+   "id": "intel-gateway",
+   "call": "verify_gateway_attestation",
+   "note": "the same for a gateway",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "ok": true,
+    "result": {
+     "advisory_ids": [],
+     "compose_manager": null,
+     "deployment_provenance": "not_checked",
+     "gpu_evidence": "",
+     "snp_launch_measurement": "",
+     "tcb_status": "UpToDate"
+    }
+   }
+  },
+  {
+   "id": "intel-out-of-date-by-default",
+   "call": "verify_model_attestation",
+   "note": "accepted by the default policy, with its advisories",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "OutOfDate",
+     "advisory_ids": [
+      "INTEL-SA-00001"
+     ],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "ok": true,
+    "result": {
+     "advisory_ids": [
+      "INTEL-SA-00001"
+     ],
+     "compose_manager": null,
+     "deployment_provenance": "not_checked",
+     "gpu_evidence": "not_provided",
+     "snp_launch_measurement": "",
+     "tcb_status": "OutOfDate"
+    }
+   }
+  },
+  {
+   "id": "intel-out-of-date-under-uptodate-only",
+   "call": "verify_model_attestation",
+   "note": "the caller's policy refuses what the callback returned",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "OutOfDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "policy": {
+    "accepted_tcb_statuses": [
+     "UpToDate"
+    ]
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "policy.tcb_status_not_allowed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-revoked-by-default",
+   "call": "verify_model_attestation",
+   "note": "a callback cannot get a revoked platform past the default policy",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "Revoked",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "policy.tcb_status_not_allowed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-revoked-gateway",
+   "call": "verify_gateway_attestation",
+   "note": "nor a gateway's",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "Revoked",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "policy.tcb_status_not_allowed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-revoked-accepted-by-name",
+   "call": "verify_model_attestation",
+   "note": "only the policy can",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "Revoked",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "policy": {
+    "accepted_tcb_statuses": [
+     "Revoked"
+    ]
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "ok": true,
+    "result": {
+     "advisory_ids": [],
+     "compose_manager": null,
+     "deployment_provenance": "not_checked",
+     "gpu_evidence": "not_provided",
+     "snp_launch_measurement": "",
+     "tcb_status": "Revoked"
+    }
+   }
+  },
+  {
+   "id": "intel-policy-that-accepts-nothing",
+   "call": "verify_model_attestation",
+   "note": "an empty list accepts nothing",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "policy": {
+    "accepted_tcb_statuses": []
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "policy.tcb_status_not_allowed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-debug",
+   "call": "verify_model_attestation",
+   "note": "a debug enclave is refused whoever verified it",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": true,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "policy.debug_enabled",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-debug-under-every-status",
+   "call": "verify_model_attestation",
+   "note": "whatever the policy accepts",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": true,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "policy": {
+    "accepted_tcb_statuses": [
+     "Unknown",
+     "UpToDate",
+     "OutOfDate",
+     "Revoked",
+     "ConfigurationNeeded",
+     "SWHardeningNeeded",
+     "ConfigurationAndSWHardeningNeeded",
+     "OutOfDateConfigurationNeeded",
+     "TDRelaunchAdvised",
+     "TDRelaunchAdvisedConfigurationNeeded"
+    ]
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "policy.debug_enabled",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-unknown-status",
+   "call": "verify_model_attestation",
+   "note": "a status nobody knows is an invalid result, also when the policy names it",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "Fine",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "policy": {
+    "accepted_tcb_statuses": [
+     "Fine"
+    ]
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "quote.invalid_result",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-short-report-data",
+   "call": "verify_model_attestation",
+   "note": "63 bytes",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "quote.invalid_result",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-short-mrconfigid",
+   "call": "verify_model_attestation",
+   "note": "47 bytes",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f0000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "quote.invalid_result",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-short-rtmr3",
+   "call": "verify_model_attestation",
+   "note": "47 bytes",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c9"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "quote.invalid_result",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-result-of-another-request",
+   "call": "verify_model_attestation",
+   "note": "an authentic result for another nonce",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaacdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "binding.nonce_mismatch",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-result-of-another-signer",
+   "call": "verify_model_attestation",
+   "note": "an authentic result for another signing key",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "binding.report_data_mismatch",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-result-of-another-compose",
+   "call": "verify_model_attestation",
+   "note": "an authentic result for another deployment",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "0144136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "measurement.app_compose_mrconfigid_mismatch",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-throws-an-sdk-error",
+   "call": "verify_model_attestation",
+   "note": "TestIntelCPUVerifierPreservesSDKError: passed on as it is",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c",
+     "throws": {
+      "code": "quote.collateral_unavailable",
+      "retryable": true
+     }
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "quote.collateral_unavailable",
+    "ok": false,
+    "retryable": true
+   }
+  },
+  {
+   "id": "intel-throws-a-plain-error",
+   "call": "verify_model_attestation",
+   "note": "anything else is a failed verification",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c",
+     "throws": {
+      "text": "untrusted"
+     }
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "quote.verification_failed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-throws-for-a-gateway",
+   "call": "verify_gateway_attestation",
+   "note": "the same for a gateway",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c",
+     "throws": {
+      "text": "untrusted"
+     }
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "quote.verification_failed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "manager-by-the-same-callback",
+   "call": "verify_model_attestation",
+   "note": "one callback answers both quotes",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "compose_manager": {
+     "actions_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+     "nonce": "abababababababababababababababababababababababababababababababab",
+     "quote": "bb",
+     "event_log": [
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "event": "system-ready",
+       "event_payload": "",
+       "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+      }
+     ]
+    }
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    },
+    "bb": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945abababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "bb",
+      "ff"
+     ]
+    },
+    "ok": true,
+    "result": {
+     "advisory_ids": [],
+     "compose_manager": "UpToDate",
+     "deployment_provenance": "not_checked",
+     "gpu_evidence": "not_provided",
+     "snp_launch_measurement": "",
+     "tcb_status": "UpToDate"
+    }
+   }
+  },
+  {
+   "id": "manager-revoked",
+   "call": "verify_model_attestation",
+   "note": "the policy applies to its answer for the manager too",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "compose_manager": {
+     "actions_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+     "nonce": "abababababababababababababababababababababababababababababababab",
+     "quote": "bb",
+     "event_log": [
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "event": "system-ready",
+       "event_payload": "",
+       "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+      }
+     ]
+    }
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    },
+    "bb": {
+     "tcb_status": "Revoked",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945abababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "bb",
+      "ff"
+     ]
+    },
+    "code": "policy.tcb_status_not_allowed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "manager-of-the-same-boot",
+   "call": "verify_model_attestation",
+   "note": "the registers the callback authenticated are the same for both quotes",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "compose_manager": {
+     "actions_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+     "nonce": "abababababababababababababababababababababababababababababababab",
+     "quote": "bb",
+     "event_log": [
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "event": "system-ready",
+       "event_payload": "",
+       "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+      }
+     ]
+    }
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c",
+     "boot": {
+      "mr_td": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+      "rtmr0": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+      "rtmr1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+      "rtmr2": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+     }
+    },
+    "bb": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945abababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c",
+     "boot": {
+      "mr_td": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+      "rtmr0": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+      "rtmr1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+      "rtmr2": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+     }
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "bb",
+      "ff"
+     ]
+    },
+    "ok": true,
+    "result": {
+     "advisory_ids": [],
+     "compose_manager": "UpToDate",
+     "deployment_provenance": "not_checked",
+     "gpu_evidence": "not_provided",
+     "snp_launch_measurement": "",
+     "tcb_status": "UpToDate"
+    }
+   }
+  },
+  {
+   "id": "manager-of-another-boot",
+   "call": "verify_model_attestation",
+   "note": "a callback cannot get a Compose Manager of another boot past the check",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "compose_manager": {
+     "actions_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+     "nonce": "abababababababababababababababababababababababababababababababab",
+     "quote": "bb",
+     "event_log": [
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "event": "system-ready",
+       "event_payload": "",
+       "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+      }
+     ]
+    }
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c",
+     "boot": {
+      "mr_td": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+      "rtmr0": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+      "rtmr1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+      "rtmr2": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+     }
+    },
+    "bb": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945abababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c",
+     "boot": {
+      "mr_td": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+      "rtmr0": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "rtmr1": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+      "rtmr2": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+     }
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "bb",
+      "ff"
+     ]
+    },
+    "code": "binding.compose_manager_boot_mismatch",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "manager-throws",
+   "call": "verify_model_attestation",
+   "note": "and so does the rule for what it throws",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "compose_manager": {
+     "actions_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+     "nonce": "abababababababababababababababababababababababababababababababab",
+     "quote": "bb",
+     "event_log": [
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "event": "system-ready",
+       "event_payload": "",
+       "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+      }
+     ]
+    }
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    },
+    "bb": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c",
+     "throws": {
+      "text": "untrusted"
+     }
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "bb",
+      "ff"
+     ]
+    },
+    "code": "quote.verification_failed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "amd-ok",
+   "call": "verify_model_attestation",
+   "note": "the callback is given the report and its certificates, and its result passes the deployment check",
+   "attestation": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+    "signing_algo": "ecdsa",
+    "signing_address": "2222222222222222222222222222222222222222",
+    "dstack": "@test-fixtures/custom-snp.scale",
+    "app_compose": "{}"
+   },
+   "binding": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111"
+   },
+   "amd": {
+    "report_data": "22222222222222222222222222222222222222220000000000000000000000001111111111111111111111111111111111111111111111111111111111111111",
+    "host_data": "6d00cf01d35d97b0f842f5332daa76e58b4ecb353b85be06935ed204db5d9ad6",
+    "measurement": "424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242"
+   },
+   "expect": {
+    "calls": {
+     "amd": [
+      "010203,aabb,cc"
+     ],
+     "gpu": [],
+     "intel": []
+    },
+    "ok": true,
+    "result": {
+     "advisory_ids": [],
+     "compose_manager": null,
+     "deployment_provenance": "not_checked",
+     "gpu_evidence": "not_provided",
+     "snp_launch_measurement": "424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242",
+     "tcb_status": "UpToDate"
+    }
+   }
+  },
+  {
+   "id": "amd-and-intel",
+   "call": "verify_model_attestation",
+   "note": "an SEV-SNP model with a TDX Compose Manager: each vendor's callback is asked once",
+   "attestation": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+    "signing_algo": "ecdsa",
+    "signing_address": "2222222222222222222222222222222222222222",
+    "dstack": "@test-fixtures/custom-snp.scale",
+    "app_compose": "{}",
+    "compose_manager": {
+     "actions_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+     "nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+     "quote": "bb",
+     "event_log": [
+      {
+       "imr": 3,
+       "event_type": 134217729,
+       "event": "system-ready",
+       "event_payload": "",
+       "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+      }
+     ]
+    }
+   },
+   "binding": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111"
+   },
+   "intel": {
+    "bb": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b9451111111111111111111111111111111111111111111111111111111111111111",
+     "mr_config_id": "0144136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "amd": {
+    "report_data": "22222222222222222222222222222222222222220000000000000000000000001111111111111111111111111111111111111111111111111111111111111111",
+    "host_data": "6d00cf01d35d97b0f842f5332daa76e58b4ecb353b85be06935ed204db5d9ad6",
+    "measurement": "424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242"
+   },
+   "expect": {
+    "calls": {
+     "amd": [
+      "010203,aabb,cc"
+     ],
+     "gpu": [],
+     "intel": [
+      "bb"
+     ]
+    },
+    "ok": true,
+    "result": {
+     "advisory_ids": [],
+     "compose_manager": "UpToDate",
+     "deployment_provenance": "not_checked",
+     "gpu_evidence": "not_provided",
+     "snp_launch_measurement": "424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242",
+     "tcb_status": "UpToDate"
+    }
+   }
+  },
+  {
+   "id": "amd-throws-an-sdk-error",
+   "call": "verify_model_attestation",
+   "note": "passed on as it is",
+   "attestation": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+    "signing_algo": "ecdsa",
+    "signing_address": "2222222222222222222222222222222222222222",
+    "dstack": "@test-fixtures/custom-snp.scale",
+    "app_compose": "{}"
+   },
+   "binding": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111"
+   },
+   "amd": {
+    "report_data": "22222222222222222222222222222222222222220000000000000000000000001111111111111111111111111111111111111111111111111111111111111111",
+    "host_data": "6d00cf01d35d97b0f842f5332daa76e58b4ecb353b85be06935ed204db5d9ad6",
+    "measurement": "424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242",
+    "throws": {
+     "code": "quote.collateral_unavailable",
+     "retryable": true
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [
+      "010203,aabb,cc"
+     ],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "quote.collateral_unavailable",
+    "ok": false,
+    "retryable": true
+   }
+  },
+  {
+   "id": "amd-throws-a-plain-error",
+   "call": "verify_model_attestation",
+   "note": "a failed verification",
+   "attestation": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+    "signing_algo": "ecdsa",
+    "signing_address": "2222222222222222222222222222222222222222",
+    "dstack": "@test-fixtures/custom-snp.scale",
+    "app_compose": "{}"
+   },
+   "binding": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111"
+   },
+   "amd": {
+    "report_data": "22222222222222222222222222222222222222220000000000000000000000001111111111111111111111111111111111111111111111111111111111111111",
+    "host_data": "6d00cf01d35d97b0f842f5332daa76e58b4ecb353b85be06935ed204db5d9ad6",
+    "measurement": "424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242",
+    "throws": {
+     "text": "untrusted report"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [
+      "010203,aabb,cc"
+     ],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "quote.verification_failed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "amd-short-report-data",
+   "call": "verify_model_attestation",
+   "note": "one byte short",
+   "attestation": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+    "signing_algo": "ecdsa",
+    "signing_address": "2222222222222222222222222222222222222222",
+    "dstack": "@test-fixtures/custom-snp.scale",
+    "app_compose": "{}"
+   },
+   "binding": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111"
+   },
+   "amd": {
+    "report_data": "222222222222222222222222222222222222220000000000000000000000001111111111111111111111111111111111111111111111111111111111111111",
+    "host_data": "6d00cf01d35d97b0f842f5332daa76e58b4ecb353b85be06935ed204db5d9ad6",
+    "measurement": "424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242"
+   },
+   "expect": {
+    "calls": {
+     "amd": [
+      "010203,aabb,cc"
+     ],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "quote.invalid_result",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "amd-short-host-data",
+   "call": "verify_model_attestation",
+   "note": "one byte short",
+   "attestation": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+    "signing_algo": "ecdsa",
+    "signing_address": "2222222222222222222222222222222222222222",
+    "dstack": "@test-fixtures/custom-snp.scale",
+    "app_compose": "{}"
+   },
+   "binding": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111"
+   },
+   "amd": {
+    "report_data": "22222222222222222222222222222222222222220000000000000000000000001111111111111111111111111111111111111111111111111111111111111111",
+    "host_data": "00cf01d35d97b0f842f5332daa76e58b4ecb353b85be06935ed204db5d9ad6",
+    "measurement": "424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242"
+   },
+   "expect": {
+    "calls": {
+     "amd": [
+      "010203,aabb,cc"
+     ],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "quote.invalid_result",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "amd-short-measurement",
+   "call": "verify_model_attestation",
+   "note": "one byte short",
+   "attestation": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+    "signing_algo": "ecdsa",
+    "signing_address": "2222222222222222222222222222222222222222",
+    "dstack": "@test-fixtures/custom-snp.scale",
+    "app_compose": "{}"
+   },
+   "binding": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111"
+   },
+   "amd": {
+    "report_data": "22222222222222222222222222222222222222220000000000000000000000001111111111111111111111111111111111111111111111111111111111111111",
+    "host_data": "6d00cf01d35d97b0f842f5332daa76e58b4ecb353b85be06935ed204db5d9ad6",
+    "measurement": "4242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242"
+   },
+   "expect": {
+    "calls": {
+     "amd": [
+      "010203,aabb,cc"
+     ],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "quote.invalid_result",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "amd-result-of-another-signer",
+   "call": "verify_model_attestation",
+   "note": "report data for another key",
+   "attestation": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+    "signing_algo": "ecdsa",
+    "signing_address": "2222222222222222222222222222222222222222",
+    "dstack": "@test-fixtures/custom-snp.scale",
+    "app_compose": "{}"
+   },
+   "binding": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111"
+   },
+   "amd": {
+    "report_data": "23222222222222222222222222222222222222220000000000000000000000001111111111111111111111111111111111111111111111111111111111111111",
+    "host_data": "6d00cf01d35d97b0f842f5332daa76e58b4ecb353b85be06935ed204db5d9ad6",
+    "measurement": "424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242"
+   },
+   "expect": {
+    "calls": {
+     "amd": [
+      "010203,aabb,cc"
+     ],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "binding.report_data_mismatch",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "amd-result-of-another-host",
+   "call": "verify_model_attestation",
+   "note": "host data the deployment was not measured into",
+   "attestation": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+    "signing_algo": "ecdsa",
+    "signing_address": "2222222222222222222222222222222222222222",
+    "dstack": "@test-fixtures/custom-snp.scale",
+    "app_compose": "{}"
+   },
+   "binding": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111"
+   },
+   "amd": {
+    "report_data": "22222222222222222222222222222222222222220000000000000000000000001111111111111111111111111111111111111111111111111111111111111111",
+    "host_data": "6c00cf01d35d97b0f842f5332daa76e58b4ecb353b85be06935ed204db5d9ad6",
+    "measurement": "424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242"
+   },
+   "expect": {
+    "calls": {
+     "amd": [
+      "010203,aabb,cc"
+     ],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "quote.verification_failed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "amd-policy-without-uptodate",
+   "call": "verify_model_attestation",
+   "note": "an SEV-SNP report counts as UpToDate, and the policy is asked before the callback",
+   "attestation": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+    "signing_algo": "ecdsa",
+    "signing_address": "2222222222222222222222222222222222222222",
+    "dstack": "@test-fixtures/custom-snp.scale",
+    "app_compose": "{}"
+   },
+   "binding": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111"
+   },
+   "amd": {
+    "report_data": "22222222222222222222222222222222222222220000000000000000000000001111111111111111111111111111111111111111111111111111111111111111",
+    "host_data": "6d00cf01d35d97b0f842f5332daa76e58b4ecb353b85be06935ed204db5d9ad6",
+    "measurement": "424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242"
+   },
+   "policy": {
+    "accepted_tcb_statuses": [
+     "OutOfDate"
+    ]
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "policy.tcb_status_not_allowed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "amd-deployment-verifier-rejects",
+   "call": "verify_model_attestation",
+   "note": "the caller's deployment verifier still decides",
+   "attestation": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111",
+    "signing_algo": "ecdsa",
+    "signing_address": "2222222222222222222222222222222222222222",
+    "dstack": "@test-fixtures/custom-snp.scale",
+    "app_compose": "{}"
+   },
+   "binding": {
+    "nonce": "1111111111111111111111111111111111111111111111111111111111111111"
+   },
+   "amd": {
+    "report_data": "22222222222222222222222222222222222222220000000000000000000000001111111111111111111111111111111111111111111111111111111111111111",
+    "host_data": "6d00cf01d35d97b0f842f5332daa76e58b4ecb353b85be06935ed204db5d9ad6",
+    "measurement": "424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242"
+   },
+   "deployment_verifier": "reject",
+   "expect": {
+    "calls": {
+     "amd": [
+      "010203,aabb,cc"
+     ],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "provenance.verification_failed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "gpu-returns",
+   "call": "verify_model_attestation",
+   "note": "it returned, so the result says verified and the policy is met",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "nvidia_payload": "{\"nonce\": \"abababababababababababababababababababababababababababababababab\", \"evidence\": \"a\"}"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "gpu": {},
+   "policy": {
+    "require_gpu_evidence": true
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [
+      "{\"nonce\": \"abababababababababababababababababababababababababababababababab\", \"evidence\": \"a\"}"
+     ],
+     "intel": [
+      "ff"
+     ]
+    },
+    "ok": true,
+    "result": {
+     "advisory_ids": [],
+     "compose_manager": null,
+     "deployment_provenance": "not_checked",
+     "gpu_evidence": "verified",
+     "snp_launch_measurement": "",
+     "tcb_status": "UpToDate"
+    }
+   }
+  },
+  {
+   "id": "gpu-throws-an-sdk-error",
+   "call": "verify_model_attestation",
+   "note": "passed on as it is",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "nvidia_payload": "{\"nonce\": \"abababababababababababababababababababababababababababababababab\", \"evidence\": \"a\"}"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "gpu": {
+    "throws": {
+     "code": "gpu.attestation_rejected"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [
+      "{\"nonce\": \"abababababababababababababababababababababababababababababababab\", \"evidence\": \"a\"}"
+     ],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "gpu.attestation_rejected",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "gpu-throws-a-plain-error",
+   "call": "verify_model_attestation",
+   "note": "passed on as it is too: it has no code",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "nvidia_payload": "{\"nonce\": \"abababababababababababababababababababababababababababababababab\", \"evidence\": \"a\"}"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "gpu": {
+    "throws": {
+     "text": "no"
+    }
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [
+      "{\"nonce\": \"abababababababababababababababababababababababababababababababab\", \"evidence\": \"a\"}"
+     ],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "gpu-without-evidence",
+   "call": "verify_model_attestation",
+   "note": "no evidence: the callback is not asked and the result does not say verified",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "gpu": {},
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "ok": true,
+    "result": {
+     "advisory_ids": [],
+     "compose_manager": null,
+     "deployment_provenance": "not_checked",
+     "gpu_evidence": "not_provided",
+     "snp_launch_measurement": "",
+     "tcb_status": "UpToDate"
+    }
+   }
+  },
+  {
+   "id": "gpu-required-without-evidence",
+   "call": "verify_model_attestation",
+   "note": "a callback does not stand in for missing evidence",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "gpu": {},
+   "policy": {
+    "require_gpu_evidence": true
+   },
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "policy.gpu_evidence_required",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "gpu-evidence-for-another-nonce",
+   "call": "verify_model_attestation",
+   "note": "refused before the callback is asked",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "nvidia_payload": "{\"nonce\": \"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "gpu": {},
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "binding.nonce_mismatch",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "gpu-evidence-not-json",
+   "call": "verify_model_attestation",
+   "note": "refused before the callback is asked",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "nvidia_payload": "evidence"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "gpu": {},
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "binding.nonce_mismatch",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "gpu-after-a-refused-quote",
+   "call": "verify_model_attestation",
+   "note": "the callback is not asked about a report that already failed",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "nvidia_payload": "{\"nonce\": \"abababababababababababababababababababababababababababababababab\", \"evidence\": \"a\"}"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": true,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "gpu": {},
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "policy.debug_enabled",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "gpu-after-a-refused-deployment",
+   "call": "verify_model_attestation",
+   "note": "nor after the deployment verifier refused",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "nvidia_payload": "{\"nonce\": \"abababababababababababababababababababababababababababababababab\", \"evidence\": \"a\"}"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "gpu": {},
+   "deployment_verifier": "reject",
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "provenance.verification_failed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "gpu-before-a-swapped-public-key",
+   "call": "verify_model_attestation",
+   "note": "the public key is judged after it",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "1111111111111111111111111111111111111111111111111111111111111111",
+    "nvidia_payload": "{\"nonce\": \"abababababababababababababababababababababababababababababababab\", \"evidence\": \"a\"}"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "gpu": {},
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [
+      "{\"nonce\": \"abababababababababababababababababababababababababababababababab\", \"evidence\": \"a\"}"
+     ],
+     "intel": [
+      "ff"
+     ]
+    },
+    "code": "binding.model_public_key_mismatch",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "collateral-with-an-intel-callback",
+   "call": "verify_model_attestation",
+   "note": "refused, and the callback is not asked",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "collateral": {},
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "input.invalid",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "collateral-with-an-amd-callback",
+   "call": "verify_model_attestation",
+   "note": "refused for a TDX report as well",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "amd": {
+    "report_data": "22222222222222222222222222222222222222220000000000000000000000001111111111111111111111111111111111111111111111111111111111111111",
+    "host_data": "6d00cf01d35d97b0f842f5332daa76e58b4ecb353b85be06935ed204db5d9ad6",
+    "measurement": "424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242"
+   },
+   "collateral": {},
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "input.invalid",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "collateral-with-a-gpu-callback",
+   "call": "verify_model_attestation",
+   "note": "refused although the report has no GPU evidence",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "gpu": {},
+   "collateral": {},
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "input.invalid",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "collateral-with-a-callback-gateway",
+   "call": "verify_gateway_attestation",
+   "note": "refused for a gateway",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}"
+   },
+   "binding": {
+    "nonce": "abababababababababababababababababababababababababababababababab"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "collateral": {},
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "input.invalid",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "collateral-with-a-callback-and-another-nonce",
+   "call": "verify_model_attestation",
+   "note": "the nonce is judged first",
+   "attestation": {
+    "nonce": "abababababababababababababababababababababababababababababababab",
+    "signing_algo": "ed25519",
+    "signing_address": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "intel_quote": "ff",
+    "event_log": [
+     {
+      "imr": 3,
+      "event_type": 134217729,
+      "event": "system-ready",
+      "event_payload": "",
+      "digest": "1a76b2a80a0be71eae59f80945d876351a7a3fb8e9fd1ff1cede5734aa84ea11fd72b4edfbb6f04e5a85edd114c751bd"
+     }
+    ],
+    "app_compose": "{\"docker_compose_file\":\"services: {}\"}",
+    "signing_public_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "binding": {
+    "nonce": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+   },
+   "intel": {
+    "ff": {
+     "tcb_status": "UpToDate",
+     "advisory_ids": [],
+     "debug_enabled": false,
+     "report_data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababababababababababababababababababababababababababab",
+     "mr_config_id": "01709b9af82099344db6028407746e139faea5582b847817b5787c9d13764faf5f000000000000000000000000000000",
+     "rtmr3": "83968406b478abf002ba6bfeb2bcbf6cad31d8eca408a11804b0da8003c64bab39a843bb50d124ba34336b22d7a4c97c"
+    }
+   },
+   "collateral": {},
+   "expect": {
+    "calls": {
+     "amd": [],
+     "gpu": [],
+     "intel": []
+    },
+    "code": "binding.nonce_mismatch",
+    "ok": false,
+    "retryable": false
+   }
+  }
+ ]
+}

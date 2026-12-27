@@ -138,7 +138,7 @@ final class ReplyBackgroundLease {
     }
 }
 
-/// The real APIs. Continued processing exists on iOS 26+ only; below that `continuedProcessingAvailable` is false.
+/// The real APIs. Continued processing is iOS only; elsewhere `continuedProcessingAvailable` is false.
 @MainActor
 final class SystemReplyBackgroundScheduler: ReplyBackgroundScheduling {
     static let shared = SystemReplyBackgroundScheduler()
@@ -147,41 +147,40 @@ final class SystemReplyBackgroundScheduler: ReplyBackgroundScheduling {
 
     var continuedProcessingAvailable: Bool {
         #if os(iOS)
-        if #available(iOS 26.0, *) { return true }
-        #endif
+        return true
+        #else
         return false
+        #endif
     }
 
     func submitContinued(identifier: String, title: StaticString, subtitle: StaticString,
                          launched: @escaping @MainActor (any ContinuedReplyTask) -> Void,
                          refused: @escaping @MainActor (Error?) -> Void) {
         #if os(iOS)
-        if #available(iOS 26.0, *) {
-            let scheduler = BGTaskScheduler.shared
-            // Continued-processing registrations may happen after launch; each turn's identifier is new, so once each.
-            let registered = scheduler.register(forTaskWithIdentifier: identifier, using: .main) { task in
-                guard let task = task as? BGContinuedProcessingTask else { return task.setTaskCompleted(success: false) }
-                MainActor.assumeIsolated { launched(SystemContinuedReplyTask(task)) }
-            }
-            guard registered else { return refused(nil) }
-            let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: "\(title)", subtitle: "\(subtitle)")
-            request.strategy = .fail
-            // Keep the compiler gate: Xcode 26.x (Swift 6.3) has no async submit and fails the build on this name.
-            #if compiler(>=6.4)
-            if #available(iOS 27.0, *) {
-                Task.detached {
-                    do { try await scheduler.submitTaskRequest(request) } catch {
-                        await MainActor.run { refused(error) }
-                    }
+        let scheduler = BGTaskScheduler.shared
+        // Continued-processing registrations may happen after launch; each turn's identifier is new, so once each.
+        let registered = scheduler.register(forTaskWithIdentifier: identifier, using: .main) { task in
+            guard let task = task as? BGContinuedProcessingTask else { return task.setTaskCompleted(success: false) }
+            MainActor.assumeIsolated { launched(SystemContinuedReplyTask(task)) }
+        }
+        guard registered else { return refused(nil) }
+        let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: "\(title)", subtitle: "\(subtitle)")
+        request.strategy = .fail
+        // Keep the compiler gate: Xcode 26.x (Swift 6.3) has no async submit and fails the build on this name.
+        #if compiler(>=6.4)
+        if #available(iOS 27.0, *) {
+            Task.detached {
+                do { try await scheduler.submitTaskRequest(request) } catch {
+                    await MainActor.run { refused(error) }
                 }
-                return
             }
-            #endif
-            do { try scheduler.submit(request) } catch { refused(error) }
             return
         }
         #endif
+        do { try scheduler.submit(request) } catch { refused(error) }
+        #else
         refused(nil)
+        #endif
     }
 
     func beginGrace(name: String, onExpire: @escaping @MainActor () -> Void) -> Int? {
@@ -224,7 +223,6 @@ final class SystemReplyBackgroundScheduler: ReplyBackgroundScheduling {
 }
 
 #if os(iOS)
-@available(iOS 26.0, *)
 @MainActor
 private final class SystemContinuedReplyTask: ContinuedReplyTask {
     private let task: BGContinuedProcessingTask

@@ -108,7 +108,7 @@ enum ChatSearchHighlight {
     }
 
     /// The one search-highlight style, for titles and snippets alike: matched runs bold in the primary label colour
-    /// (the maintainer 2026-11-12: no tint), everything else inherited (a snippet's secondary).
+    /// (The maintainer 2026-11-12: no tint), everything else inherited (a snippet's secondary).
     static func attributed(_ snippet: String) -> AttributedString {
         var result = AttributedString()
         for segment in segments(snippet) {

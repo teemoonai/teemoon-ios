@@ -443,8 +443,10 @@ struct TagPinnedExtractionTests {
                 == ["nvcr.io/nvidia/k8s/dcgm-exporter:4.5.2-4.8.1-distroless"])
     }
 
-    /// Flood guards: digest-pinned refs belong to `imageRefs`, `:local` builds
-    /// to the local-engine row — neither may emit a tag-pinned ref.
+    /// Flood guards: digest-pinned refs belong to `imageRefs`, a `:local` engine built in the
+    /// enclave to the local-engine row — neither may emit a tag-pinned ref. Since an earlier commit only a
+    /// `:local` image that is built here is left out; one with no `build:` is a row like the rest
+    /// (`ComposeFile.tagPinned`), so the engine here is built here.
     @Test func digestPinnedAndLocalBuildsAreExcluded() {
         let yaml = """
         services:
@@ -452,6 +454,10 @@ struct TagPinnedExtractionTests {
             image: nearaidev/vllm-proxy-rs@sha256:\(String(repeating: "a", count: 64))
           engine:
             image: glm51-sgl-awq-tp4-patched:local
+            build:
+              dockerfile_inline: |
+                FROM alpine
+            command: vllm serve x
           nginx:
             image: nginx:1.25
         """
@@ -472,7 +478,7 @@ struct TagPinnedExtractionTests {
                 == ["nvcr.io/nvidia/k8s/dcgm-exporter:4.5.2"])
     }
 
-    /// `${VAR:-default}` unwraps to the default, like `shortImageName`.
+    /// `${VAR:-default}` unwraps to the default.
     @Test func shellDefaultSyntaxUnwraps() {
         let yaml = """
         services:

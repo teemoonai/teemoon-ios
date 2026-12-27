@@ -45,7 +45,7 @@ struct WhereReasoningBar: View {
         .buttonStyle(.plain)
         .padding(.vertical, 8)
         // Chrome, not a list row: a band one step off the sheet's ground, a hairline on top, no card.
-        .background(PlatformColors.sheetBand)
+        .background(PaneCardFill(elsewhere: PlatformColors.sheetBand))
         .overlay(alignment: .top) { Divider() }
         .onReceive(UserDefaults.standard.publisher(for: \.reasoningLevels).dropFirst()) { _ in picks += 1 }
         .accessibilityElement(children: .combine)
@@ -96,12 +96,17 @@ struct ReasoningLevelsPage: View {
                 Text(row.pageFooter(stored: stored))
             }
             .textCase(.lowercase)
+            .paneRows()
         }
         .groupedListStyle()
         .themePage()
-        .navigationTitle("reasoning")
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .systemBar { page in
+            page
+                .navigationTitle("reasoning")
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+        }
+        .inspectorPage("reasoning")
     }
 }

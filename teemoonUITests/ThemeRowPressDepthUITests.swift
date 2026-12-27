@@ -2,10 +2,10 @@
 //  ThemeRowPressDepthUITests.swift
 //  teemoonUITests
 //
-//  The theme row follows the finger's x only, at any height from the row down (pm 2026-12-06, the maintainer: "if i long press
+//  The theme row follows the finger's x only, at any height from the row down (2026-12-06, the maintainer: "if i long press
 //  i have to also shift up to see the selections bounce"). Each test holds the character at one height and slides
 //  sideways at that same height, never up; the lift must save the theme under the finger. Seeded thread, `--uitesting`.
-//  Also the theme row's proof clip (pm 2026-11-27): each slide prints a TAPLOG line per finger point (epoch seconds,
+//  Also the theme row's proof clip (2026-11-27): each slide prints a TAPLOG line per finger point (epoch seconds,
 //  points) so a recording can be cut and the finger drawn.
 //
 
@@ -27,7 +27,7 @@ final class ThemeRowPressDepthUITests: XCTestCase {
     /// A thumb's press lands low: just below the composer's top edge, under the character's feet.
     @MainActor func testSlideFromJustBelowTheComposerEdge() throws { try slide { _, composer in composer.minY + 6 } }
 
-    /// The row-feel clip (pm 2026-12-06): a short hold, then one fast slide from the character's end of the row across all
+    /// The row-feel clip (2026-12-06): a short hold, then one fast slide from the character's end of the row across all
     /// seven to teemoon; the row must take the finger at the hold.
     @MainActor func testShortHoldSlidesAcrossAllSeven() throws {
         try slide(hold: 0.3, speed: 280, target: { _ in 0 }) { c, _ in c.minY + c.height * 0.3 }
@@ -58,7 +58,7 @@ final class ThemeRowPressDepthUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting", "-appColorScheme", "light"]
         app.launchEnvironment["UITEST_SEED_LONG_THREAD"] = "2"
-        app.launch()
+        ProductE2E.start(app)
         let chats = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chats.waitForExistence(timeout: 20), "chats-list button never appeared")
         chats.tap()

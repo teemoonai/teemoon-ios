@@ -31,6 +31,23 @@ enum TestFixture {
         try Data(contentsOf: try url(name, file: file))
     }
 
+    /// A fixture stored gzipped (`name` ends in ".gz"), unpacked. Written with `gzip -n`: a ten-byte header, the
+    /// deflate stream, crc and length. The length is checked; a header with extra fields is refused.
+    static func gunzipped(_ name: String, file: String = #filePath) throws -> Data {
+        let packed = try data(name, file: file)
+        guard packed.count > 18, packed.prefix(4).elementsEqual([0x1f, 0x8b, 8, 0]) else { throw NotGzip(name: name) }
+        let body = packed.subdata(in: packed.startIndex + 10 ..< packed.endIndex - 8)
+        let whole = try (body as NSData).decompressed(using: .zlib) as Data
+        let length = packed.suffix(4).reversed().reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+        guard UInt32(truncatingIfNeeded: whole.count) == length else { throw NotGzip(name: name) }
+        return whole
+    }
+
+    struct NotGzip: Error, CustomStringConvertible {
+        let name: String
+        var description: String { "fixture '\(name)' is not a plain gzip file, or is cut short" }
+    }
+
     static func string(_ name: String, file: String = #filePath) throws -> String {
         try String(contentsOf: try url(name, file: file), encoding: .utf8)
     }
@@ -62,6 +79,12 @@ enum TestFixture {
     /// failing with a path from someone else's Mac.
     static func sourceTreeAvailable(file: String = #filePath) -> Bool {
         FileManager.default.fileExists(atPath: file)
+    }
+
+    /// A shared table of `conformance/`, which no bundle carries. A missing one throws: a test that reads none must fail, not pass with no rows
+    /// (2026-12-24). Where there is no source tree at all the test is skipped, in the open: `.enabled(if: TestFixture.sourceTreeAvailable())`.
+    static func conformance(_ name: String, file: String = #filePath) throws -> Data {
+        try Data(contentsOf: URL(fileURLWithPath: file).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("conformance/\(name)"))
     }
 
     /// Every bundled fixture with this extension. Replaces directory walks,

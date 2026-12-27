@@ -23,6 +23,10 @@ struct ChatComposer: View {
     var rowChips: AnyView? = nil
     /// Lines the text grows to before it scrolls (`ComposerPanelPolicy.maxLines`).
     var maxLines = 6
+    /// The wide layout: attach opens above + there, not as a sheet. The box is the same panel in every layout.
+    var wide = false
+    /// The room the wide field may grow in; nil: its lines alone.
+    var room: ComposerRoom? = nil
     @Environment(ChatGeneration.self) private var llm
     @Environment(ProviderStore.self) private var providerStore: ProviderStore?
     @State private var choosingPhotos = false
@@ -56,7 +60,7 @@ struct ChatComposer: View {
 
     let platformBackgroundColor = PlatformColors.secondaryBackground
 
-    /// The composer's placeholder, both platforms' fields. the maintainer's go 2026-11-30 in pm (pm features/design-system.md ~174,
+    /// The composer's placeholder, both platforms' fields. the maintainer's go 2026-11-30 in review (review features/design-system.md ~174,
     /// WORDING GO): a change here is a new go (ApprovedComposerPlaceholder120Tests).
     static let placeholder = "ask anything"
 
@@ -123,7 +127,7 @@ struct ChatComposer: View {
         ChatViewModel.imagesPerSend(localModelID: providerStore?.activeProvider?.localModelID)
     }
 
-    /// One thing on every model: the attach sheet (§4d). Ink in both modes, as all chrome is (pm 2026-11-29 pick 1,
+    /// One thing on every model: the attach sheet (§4d). Ink in both modes, as all chrome is (2026-11-29 pick 1,
     /// android dc229f5c); never the secondary: a muted + read as disabled. First in the panel's bottom row (the maintainer
     /// 2026-11-12, "One panel").
     private var attachButton: some View {
@@ -156,6 +160,34 @@ struct ChatComposer: View {
             return PhoneImageMemory.permanentLine(model: name.lowercased())
         }
         return AttachSheet.cantSee(name)
+    }
+
+    private func attachShown(as presentation: AnchoredPresentation) -> Binding<Bool> {
+        Binding(get: { SurfaceRoute.shows(showingAttach, route: wide ? .popover : .sheet, as: presentation) },
+                set: { showingAttach = $0 })
+    }
+
+    private var attachCard: some View {
+        AttachSheet(cantSeeLine: cantSeeLine,
+                    fullNote: viewModel.pendingImages.count >= imageLimit
+                        ? ChatViewModel.tooManyImagesMessage(limit: imageLimit) : nil,
+                    cameraAvailable: CameraPicker.isAvailable) { pick in
+            attachPick = pick
+            showingAttach = false
+        }
+    }
+
+    /// The card above + at regular width ( V2): no dim; a tap outside or a swipe down closes it. The pick runs once
+    /// the popover has gone, as the sheet's onDismiss does, never on top of it.
+    private var attachPopover: some View {
+        attachCard
+            .frame(width: AttachSheet.popoverWidth)
+            .presentationCompactAdaptation(.popover)
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { drag in
+                if AttachSheet.swipeCloses(translation: drag.translation) { showingAttach = false }
+            })
+            .onDisappear(perform: runAttachPick)
     }
 
     private func runAttachPick() {
@@ -195,15 +227,7 @@ struct ChatComposer: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("chat.composerCard")
         #if os(iOS)
-        .sheet(isPresented: $showingAttach, onDismiss: runAttachPick) {
-            AttachSheet(cantSeeLine: cantSeeLine,
-                        fullNote: viewModel.pendingImages.count >= imageLimit
-                            ? ChatViewModel.tooManyImagesMessage(limit: imageLimit) : nil,
-                        cameraAvailable: CameraPicker.isAvailable) { pick in
-                attachPick = pick
-                showingAttach = false
-            }
-        }
+        .sheet(isPresented: attachShown(as: .sheet), onDismiss: runAttachPick) { attachCard }
         .sheet(isPresented: $choosingPhotos) {
             PhotoPicker(limit: imageLimit - viewModel.pendingImages.count - viewModel.imagesLoading) {
                 viewModel.loadImages(count: $0, limit: imageLimit, $1)
@@ -238,7 +262,8 @@ struct ChatComposer: View {
                                  PastedImage.load(from: board, completion: $0)
                              }
                          },
-                         maxLines: maxLines)
+                         maxLines: maxLines,
+                         room: fieldRoom)
             // A send drops the keyboard, as the TextField's FocusState did: the reply starting, or the app asking.
             .onChange(of: llm.running) { _, running in if running { resignToken += 1 } }
             .onChange(of: isPromptFocused) { was, now in if was && !now { resignToken += 1 } }
@@ -254,8 +279,41 @@ struct ChatComposer: View {
         #endif
     }
 
+    @ViewBuilder
     private var inputRow: some View {
         #if os(iOS)
+        panelRow
+        #else
+        otherRow
+        #endif
+    }
+
+    #if os(iOS)
+    /// Reads the live room, so a frame of the keyboard redraws the composer alone, never the chat.
+    private var fieldRoom: CGFloat? {
+        guard wide, let available = room?.available else { return nil }
+        return ComposerGrowth.fieldRoom(available: available,
+                                        photos: !viewModel.pendingImages.isEmpty || viewModel.imagesLoading > 0,
+                                        note: (viewModel.imageNote ?? viewModel.overLimitNote) != nil)
+    }
+    #endif
+
+    #if os(iOS)
+    @ViewBuilder
+    private var attachControl: some View {
+        if wide {
+            attachButton
+                .popover(isPresented: attachShown(as: .popover), attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                    attachPopover
+                }
+        } else {
+            attachButton
+        }
+    }
+    #endif
+
+    #if os(iOS)
+    private var panelRow: some View {
         // The panel: the text above, one row below (+ · chips … send), the row pinned as the text grows.
         VStack(alignment: .leading, spacing: 0) {
             // 17 above the first line is the text view's own top inset (it scrolls with the text); 17 down to the row
@@ -267,18 +325,20 @@ struct ChatComposer: View {
             // 34 tall items, 8 apart and 8 from the panel's edges; each in a 44 hit area that reaches 5 past it.
             // Not an HStack with a Spacer: it handed the slack to the chips' Menu, which centred the where chip in it.
             ComposerRowLayout {
-                attachButton
+                attachControl
                 if let rowChips { rowChips }
                 // One container, so send and stop ride the row's motion; stop drew beside the photo on its own.
                 // Stop takes send's place on the send frame, with no crossfade (tools/measure_send_motion.py).
                 ZStack {
-                    if llm.running { stopButton.transition(.identity) } else { generateButton.transition(.identity) }
+                    if llm.isWriting { stopButton.transition(.identity) } else { generateButton.transition(.identity) }
                 }
             }
             .padding(.horizontal, 4)
             .padding(.bottom, 4)
         }
-        #else
+    }
+    #else
+    private var otherRow: some View {
         HStack(alignment: .bottom, spacing: 0) {
             fieldWithBehaviour
             #if os(visionOS)
@@ -295,14 +355,14 @@ struct ChatComposer: View {
                 .frame(minHeight: 32)
             #endif
 
-            if llm.running {
+            if llm.isWriting {
                 stopButton
             } else {
                 generateButton
             }
         }
-        #endif
     }
+    #endif
 
     @ViewBuilder
     private var fieldWithBehaviour: some View {
@@ -428,7 +488,7 @@ struct ChatComposer: View {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle((lift != nil ? theme.light : theme.dark).stopGlyph.color)
                 .frame(width: 34, height: 34)
-                // Dark: the token's fill (pm 2026-11-30, android's), never a system fill: it must read 1.3:1 off the panel.
+                // Dark: the token's fill (2026-11-30, android's), never a system fill: it must read 1.3:1 off the panel.
                 .background(Circle().fill((lift != nil ? theme.light : theme.dark).stopFill.color))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -487,7 +547,7 @@ private struct PendingImageThumbnail: View {
                 .frame(width: 64, height: 64)
                 .accessibilityElement()
                 .accessibilityIdentifier("chat.pendingImage")
-                .overlay { ThumbnailImage(data: image.thumbnail).accessibilityHidden(true) }
+                .overlay { ThumbnailImage(source: .held(image.thumbnail)).accessibilityHidden(true) }
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             Button(action: remove) {
                 Image(systemName: "xmark")
@@ -530,7 +590,7 @@ private extension View {
 
 }
 
-/// The send's looks: ready is the tint's fill under its ink in both modes (pm 2026-11-29 pick 3, android a304ec7e;
+/// The send's looks: ready is the tint's fill under its ink in both modes (2026-11-29 pick 3, android a304ec7e;
 /// orange fills accent.fill, the maintainer's "C"). Dark idles on that fill at 30 % under the same ink; light on a quiet ink disc.
 enum SendLook {
     static func fill(_ theme: ThemeTokens, dark: Bool, ready: Bool) -> Color {
@@ -563,17 +623,20 @@ struct ComposerSurface<S: Shape>: ViewModifier {
     @Environment(\.composerGlass) private var glass
 
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            // A tinted surface under the glass, so nothing reads through the panel; Reduce Transparency gets the opaque
-            // plate (card ios-composer-glass).
-            content
-                .glassEffect(lift != nil || !glass ? .identity : .regular, in: shape)
-                .background(shape.fill(lift != nil ? theme.light.surface.color
-                                       : reduceTransparency ? Color(.systemBackground)
-                                       : Color(.secondarySystemBackground).opacity(ChatGlassFade.panelFill)))
-        } else {
-            content.background(shape.fill(fallback))
-        }
+        // A tinted surface under the glass, so nothing reads through the panel; Reduce Transparency gets the opaque
+        // plate (card ios-composer-glass).
+        // Behind the content, never on it: glass on the panel itself became the container of everything in it, and with a photo
+        // attached in dark the system's own hit test answered with the glass at send's place, so VoiceOver could not reach send
+        // though a tap could (found 2026-12-14, filmed again 2026-12-26). Drawn behind, it takes no touch and is no element.
+        content
+            .background {
+                if lift == nil, glass {
+                    Color.clear.glassEffect(.regular, in: shape).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .background(shape.fill(lift != nil ? theme.light.surface.color
+                                   : reduceTransparency ? Color(.systemBackground)
+                                   : Color(.secondarySystemBackground).opacity(ChatGlassFade.panelFill)))
     }
 }
 #endif

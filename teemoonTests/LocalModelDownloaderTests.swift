@@ -211,11 +211,24 @@ struct LocalModelDownloaderTests {
     @Test func httpErrorIsAFailureNotAnInstall() async throws {
         let rig = Rig()
         defer { rig.cleanUp() }
+        var stopped: [String] = []
+        rig.downloader.onStopped = { stopped.append($0) }
         DownloadStub.reset(.init(body: Data(), status: 404))
         rig.downloader.start(rig.model)
         try await rig.waitUntilIdle()
         #expect(rig.downloader.failure(rig.model.id)?.contains("404") == true)
         #expect(!LocalModelStorage.isInstalled(rig.model))
+        #expect(stopped.contains(rig.model.id), "a failed download says so: questions held for it stop waiting")
+    }
+
+    /// Cancel (the Where sheet's cancel, and the first step of deleting weights) says the download stopped.
+    @Test @MainActor func cancelSaysTheDownloadStopped() {
+        let model = LocalModelCatalog.all[0]
+        let downloader = LocalModelDownloader.previewing([(model, 0.4)])
+        var stopped: [String] = []
+        downloader.onStopped = { stopped.append($0) }
+        downloader.cancel(model.id)
+        #expect(stopped == [model.id])
     }
 
     /// The user's case: cancel mid-way (what a kill or a network change does to a
@@ -436,9 +449,12 @@ struct LocalModelDownloaderTests {
         try await waitFor { DownloadStub.recordedRequests().count == 1 }
         try await Task.sleep(for: .milliseconds(200))   // the delegate has delivered by now
 
+        var stopped: [String] = []
+        rig.downloader.onStopped = { stopped.append($0) }   // wired before reconnect(), as teemoonApp.init does
         await rig.downloader.reconnect()
         try await rig.waitUntilIdle()
         #expect(rig.downloader.failure(rig.model.id)?.contains("404") == true)
+        #expect(stopped == [rig.model.id], "a failure a relaunch delivers, before any screen exists, ends its holds")
 
         let relaunched = LocalModelDownloader(sessions: [.any: rig.session], catalog: [rig.model],
                                               hub: URL(string: "https://stub.invalid")!)
@@ -510,6 +526,149 @@ struct LocalModelDownloaderTests {
         #expect(LocalModelStorage.restartIntent(for: rig.model.id) == nil)
     }
 
+    /// security review: a force-quit takes an adopted transfer, and the daemon ends it cancelled at relaunch. That
+    /// cancel is not the app's own (cancel, park and replace all change the run's token first): it is a stop, and the
+    /// questions held for the model stop waiting.
+    @Test func anAdoptedTransferThatEndsCancelledReportsTheStop() async throws {
+        let rig = Rig(payloadSize: 256 * 1024)
+        defer { rig.cleanUp() }
+        DownloadStub.reset(.init(body: rig.payload, stallAfter: 100 * 1024))
+        let task = rig.session.makeTask(url: rig.downloader.url(for: rig.model), resumeData: nil,
+                                        repoID: rig.model.id, network: .any)
+        task.resume()
+        try await waitFor { DownloadStub.recordedRequests().count == 1 }
+
+        let suite = "downloader-adopted-cancel"
+        UserDefaults(suiteName: suite)!.removePersistentDomain(forName: suite)
+        let held = HeldSendStore(testDefaults: UserDefaults(suiteName: suite)!)
+        held.hold(messageID: UUID(), threadID: UUID(), modelID: rig.model.id)
+        let stops = HeldSendStops(store: held)
+        var stopped: [String] = []
+        rig.downloader.onStopped = { stopped.append($0); stops.stopped(modelID: $0) }   // as teemoonApp.init wires it
+        await rig.downloader.reconnect()
+        #expect(rig.downloader.isDownloading(rig.model.id), "the transfer was adopted")
+
+        task.cancel()   // the system ends the transfer the last process left
+        try await rig.waitUntilIdle()
+        #expect(stopped == [rig.model.id])
+        #expect(held.all.isEmpty, "the hold still waited for a transfer that was gone")
+    }
+
+    /// The app's own cancel is reported once, by cancel(), not again by the dying run.
+    @Test func theAppsOwnCancelOfAnAdoptedTransferIsReportedOnce() async throws {
+        let rig = Rig(payloadSize: 256 * 1024)
+        defer { rig.cleanUp() }
+        DownloadStub.reset(.init(body: rig.payload, stallAfter: 100 * 1024))
+        let task = rig.session.makeTask(url: rig.downloader.url(for: rig.model), resumeData: nil,
+                                        repoID: rig.model.id, network: .any)
+        task.resume()
+        try await waitFor { DownloadStub.recordedRequests().count == 1 }
+        var stopped: [String] = []
+        rig.downloader.onStopped = { stopped.append($0) }
+        await rig.downloader.reconnect()
+        rig.downloader.cancel(rig.model.id)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(stopped == [rig.model.id])
+    }
+
+    /// An expired link the catalog starts over itself is not a stop: the hold keeps waiting while the download
+    /// carries on, and the launch sweep counts it as arriving.
+    @Test func anExpiredLinkTheCatalogRestartsReportsNoStop() async throws {
+        let rig = Rig()
+        defer { rig.cleanUp() }
+        DownloadStub.reset(.init(body: Data(), status: 401))
+        rig.downloader.scenePhaseChanged(isActive: true)
+        let task = rig.session.makeTask(url: URL(string: "https://stub.invalid/x")!, resumeData: nil,
+                                        repoID: rig.model.id, network: .any)
+        task.resume()
+        try await waitFor { DownloadStub.recordedRequests().count == 1 }
+        try await Task.sleep(for: .milliseconds(200))
+
+        var stopped: [String] = []
+        rig.downloader.onStopped = { stopped.append($0) }
+        DownloadStub.reset(.init(body: rig.payload))   // the fresh link works
+        await rig.downloader.reconnect()
+        try await rig.waitUntilIdle()
+        #expect(LocalModelStorage.isInstalled(rig.model), "the restart landed")
+        #expect(stopped.isEmpty, "a restart the catalog ran itself ended the questions held for it")
+    }
+
+    /// In a background relaunch the restart waits for the next active scene: not a stop, and still arriving.
+    @Test func anExpiredLinkWaitingForTheSceneStillArrives() async throws {
+        let rig = Rig()
+        defer { rig.cleanUp() }
+        DownloadStub.reset(.init(body: Data(), status: 403))
+        let task = rig.session.makeTask(url: URL(string: "https://stub.invalid/x")!, resumeData: nil,
+                                        repoID: rig.model.id, network: .any)
+        task.resume()
+        try await waitFor { DownloadStub.recordedRequests().count == 1 }
+        try await Task.sleep(for: .milliseconds(200))
+        var stopped: [String] = []
+        rig.downloader.onStopped = { stopped.append($0) }
+        await rig.downloader.reconnect()            // scene not active
+        try await rig.waitUntilIdle()
+        #expect(stopped.isEmpty)
+        #expect(rig.downloader.willArrive(rig.model.id), "the launch sweep would drop a hold its restart still serves")
+        LocalModelStorage.clearRestartIntent(for: rig.model.id)
+    }
+
+    /// F8 (the send-path review of the held send, 2026-12-18): a restart intent the catalog will never act on, for a model no longer in
+    /// it, is not "arriving". Counted, the launch sweep kept a hold for that model waiting forever.
+    @Test func aRestartIntentForARetiredModelDoesNotArrive() throws {
+        let rig = Rig()
+        defer { rig.cleanUp() }
+        let retired = "test/retired-\(UUID().uuidString.prefix(8))"
+        LocalModelStorage.saveRestartIntent(.any, for: retired)
+        defer {
+            try? FileManager.default.removeItem(at: LocalModelStorage.restartIntentFile(for: retired).deletingLastPathComponent())
+        }
+        #expect(!rig.downloader.willArrive(retired), "no restart will ever run for a model the catalog no longer has")
+        LocalModelStorage.saveRestartIntent(.any, for: rig.model.id)
+        #expect(rig.downloader.willArrive(rig.model.id), "control: the catalog's own model with an intent still arrives")
+        LocalModelStorage.clearRestartIntent(for: rig.model.id)
+
+        let suite = "f8-sweep-retired"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        let store = HeldSendStore(testDefaults: defaults)
+        store.hold(messageID: UUID(), threadID: UUID(), modelID: retired)
+        HeldSendStops(store: store).sweep(installed: { _ in false }, downloading: { rig.downloader.willArrive($0) })
+        #expect(store.all.isEmpty, "the sweep ended a hold for a model that will never arrive")
+    }
+
+    /// F8, the live-task half (the send-path review of round 4, 2026-12-18): restartExpiredLinks skips a model with a
+    /// live task, so its intent is not "arriving" either; a running job still is, whatever else holds.
+    @Test func aRestartIntentBehindALiveTaskDoesNotArrive() {
+        let intent = { true }
+        #expect(!LocalModelDownloader.willArrive(downloading: false, inCatalog: true, hasTask: true, restartIntent: intent),
+                "a live task: the restart never runs for it")
+        #expect(LocalModelDownloader.willArrive(downloading: false, inCatalog: true, hasTask: false, restartIntent: intent),
+                "control: no task, the catalog's model, an intent")
+        #expect(!LocalModelDownloader.willArrive(downloading: false, inCatalog: true, hasTask: false, restartIntent: { false }))
+        #expect(LocalModelDownloader.willArrive(downloading: true, inCatalog: false, hasTask: true, restartIntent: { false }),
+                "a running job arrives")
+    }
+
+    /// The restart met the same expiry: now it is a stop, reported once.
+    @Test func anExpiredLinkWhoseRestartFailsReportsTheStop() async throws {
+        let rig = Rig()
+        defer { rig.cleanUp() }
+        DownloadStub.reset(.init(body: Data(), status: 401))
+        rig.downloader.scenePhaseChanged(isActive: true)
+        let task = rig.session.makeTask(url: URL(string: "https://stub.invalid/x")!, resumeData: nil,
+                                        repoID: rig.model.id, network: .any)
+        task.resume()
+        try await waitFor { DownloadStub.recordedRequests().count == 1 }
+        try await Task.sleep(for: .milliseconds(200))
+
+        var stopped: [String] = []
+        rig.downloader.onStopped = { stopped.append($0) }
+        await rig.downloader.reconnect()
+        try await rig.waitUntilIdle()
+        #expect(DownloadStub.recordedRequests().count == 2)
+        #expect(stopped == [rig.model.id])
+    }
+
     /// The user's own tap, or abandoning the model, supersedes a pending
     /// restart — otherwise going active later would re-home a running
     /// download onto the old network policy.
@@ -565,7 +724,7 @@ struct LocalModelDownloaderTests {
         #expect(downloader.progress(e2b.id) == 0.5)
     }
 
-    // MARK: Free space (#68)
+    // MARK: Free space
 
     /// One byte short of the bytes still to come plus 500 MB: the download is
     /// not started, nothing is requested, and the row carries the reason.

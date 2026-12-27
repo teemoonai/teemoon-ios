@@ -8,7 +8,7 @@
 //  evidence, disclosed at the reader's chosen rung (everyday / expert).
 //
 //  Everyday (1B): the ladder from `TrustVerdict.everydayLadder` and one slot under it. Expert: 1.1.1's layout (the
-//  maintainer, pm 2026-11-28): the full chain, incidents, known code, hardware, transport, limits, trust, re-verify.
+//  maintainer, 2026-11-28): the full chain, incidents, known code, hardware, transport, limits, trust, re-verify.
 //  Do not regroup the expert rung or fold its sections behind taps. Same verdict at both rungs.
 //
 //  Presentation pieces (TrustRung, ChainNode, ChainRailView, RungPicker) live
@@ -25,6 +25,7 @@ struct TrustLadderView: View {
     @Environment(ProviderStore.self) var providerStore
     @Environment(\.dismiss) var dismiss
     @Environment(\.dynamicTypeSize) var typeSize
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     /// Phones open on `everyday` (the plain-language front door); the reader can
     /// flip up to `expert`. The verdict is identical at every rung — only the
@@ -58,8 +59,13 @@ struct TrustLadderView: View {
     /// inspector window, where both rungs actually fit.
     let showsRungPicker: Bool
 
-    @MainActor init(initialRung: TrustRung? = nil, initialScroll: String? = nil, showsRungPicker: Bool = true, audit: AuditIndex = .shared) {
+    /// Set in the regular-width inspector, whose close is InspectorHeader (ChatView owns its flag); nil: a sheet.
+    let onClose: (() -> Void)?
+
+    @MainActor init(initialRung: TrustRung? = nil, initialScroll: String? = nil, showsRungPicker: Bool = true, audit: AuditIndex = .shared,
+                    onClose: (() -> Void)? = nil) {
         self.showsRungPicker = showsRungPicker
+        self.onClose = onClose
         self.audit = audit
         #if os(iOS) && DEBUG
         _rung = State(initialValue: initialRung ?? DesignTour.initialRung ?? .everyday)
@@ -69,7 +75,9 @@ struct TrustLadderView: View {
         self.initialScroll = initialScroll
     }
 
-    var summary: AttestationSummary { TrustHero.summary(session, provider: providerStore.activeProvider, timedOut: timedOut) }
+    var summary: AttestationSummary {
+        TrustHero.summary(session, provider: providerStore.activeProvider, timedOut: session.firstCheckStuck(waited: timedOut))
+    }
 
     /// Everyday claims live on `TrustVerdict`. This view renders them.
     var verdict: TrustVerdict {
@@ -94,6 +102,10 @@ struct TrustLadderView: View {
     }
 
     var body: some View {
+        setupPages(ladder)
+    }
+
+    private var ladder: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 // EAGER, AND IT MUST STAY THAT WAY. A LazyVStack estimates the
@@ -146,22 +158,28 @@ struct TrustLadderView: View {
             // on the async scroll. Production (nil) keeps the natural top anchor.
             .defaultScrollAnchor(initialScroll == nil ? .top : .bottom)
             .themeGroupedGround()
-            .navigationTitle("who can read this?")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            #if os(iOS)
-            // The Mac shows this in its own window, which carries a close
-            // control already — an in-content ✕ beside it is the same mistake
-            // the Where picker and the settings window both had removed.
-            .toolbar {
-                ToolbarItem(placement: .barLeading) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
-                        .accessibilityIdentifier("attestation.close")
-                        .sheetControl()
-                }
+            .systemBar { page in
+                page
+                    .navigationTitle("who can read this?")
+                    #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                    #endif
+                    #if os(iOS)
+                    // The Mac shows this in its own window, which carries a close
+                    // control already — an in-content ✕ beside it is the same mistake
+                    // the Where picker and the settings window both had removed.
+                    .toolbar {
+                        // In the inspector (onClose set) the close is InspectorHeader; a toolbar item lands in the chat's bar.
+                        if onClose == nil {
+                            ToolbarItem(placement: .barLeading) {
+                                Button { dismiss() } label: { Image(systemName: "xmark") }
+                                    .accessibilityIdentifier("attestation.close")
+                                    .sheetControl()
+                            }
+                        }
+                    }
+                    #endif
             }
-            #endif
             .task { refreshNearAIKey() }
             .task(id: session.firstRecordWaitID) {
                 timedOut = false
@@ -188,8 +206,9 @@ struct TrustLadderView: View {
                 #endif
                 guard let target else { return }
                 try? await Task.sleep(nanoseconds: 900_000_000)
-                withAnimation { proxy.scrollTo(target, anchor: .top) }
+                withAnimation(Motion.scroll(reduceMotion: reduceMotion)) { proxy.scrollTo(target, anchor: .top) }
             }
         }
+        .modifier(InspectorHeaderBar(pane: .trust, applies: onClose != nil, onClose: { onClose?() }))
     }
 }

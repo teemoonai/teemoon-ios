@@ -107,14 +107,14 @@ enum IncidentNoticeCopy {
     static func title(_ n: IncidentNotice.Notice) -> String { n.open ? titleOpen(since: n.dates) : title(dates: n.dates) }
     static let expertSection = "incidents"
     static let showAffected = "show chats that may have been exposed"
-    /// The card's X, read by VoiceOver only (#60).
+    /// The card's X, read by VoiceOver only.
     static let dismiss = "dismiss"
 
     static let sampleDates = "6\u{2013}8 november"
     static let all = [title(dates: sampleDates), titleOpen(since: "6 november"), expertSection, showAffected, dismiss]
 }
 
-/// The one-time incident sheet. Approved: the maintainer 2026-11-27 in pm ("Approve").
+/// The one-time incident sheet. Approved: the maintainer 2026-11-27 in review ("Approve").
 /// The summary, "what happened" and showAffected are approved elsewhere. A change here is a new go.
 enum IncidentSheetCopy {
     static func title(dates: String) -> String { "near.ai had a security incident, \(dates)" }

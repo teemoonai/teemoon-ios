@@ -79,7 +79,7 @@ final class RemoteDriverUITests: XCTestCase {
             app.terminate()
             app.launchArguments = (cmd["args"] as? [String]) ?? []
             if let env = cmd["env"] as? [String: String] { app.launchEnvironment = env }
-            app.launch()
+            ProductE2E.start(app, liveBecause: "the driver loop drives the app as a person would (TEEMOON_DRIVER=1)")
             return "launched"
 
         case "tap":

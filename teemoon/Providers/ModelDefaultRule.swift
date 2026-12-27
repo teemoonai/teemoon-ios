@@ -4,8 +4,9 @@
 //
 //  How a provider chooses its default / highlighted model from the LIVE catalogue.
 //  Per-provider, resolved against live data, so each provider expresses its own
-//  notion of "the right default" and nothing is version-pinned (glm 5.2 → 5.3 just
-//  works). Cloud users reach for the biggest model they can't run locally, so a
+//  notion of "the right default". Three name the model the maintainer chose
+//  (`preferring`), and take it only while the live list has it; the rule after it
+//  is never version-pinned (glm 5.2 → 5.3 just works). Cloud users reach for the biggest model they can't run locally, so a
 //  capability-forward pick (most expensive) is the sensible cloud default; local
 //  providers favour what fits instead.
 //
@@ -15,7 +16,7 @@
 
 import Foundation
 
-enum ModelDefaultRule: Equatable {
+indirect enum ModelDefaultRule: Equatable {
     /// No /models endpoint — pin this id and skip the fetch entirely (Brave).
     case fixed(String)
     /// Most expensive by input+output rate (ties → most recent). `e2eeOnly` restricts
@@ -32,6 +33,9 @@ enum ModelDefaultRule: Equatable {
     /// explainable proxy, not a quality measurement. Falls back to the
     /// catalog's first model when nothing is marked open.
     case strongestOpenWeight
+    /// The maintainer's pick for a provider (2026-12-27, the same on both phones: conformance/startingmodels.json) while its
+    /// live list has it, else `otherwise`. Under a rule for sealed models only, the pick counts only while it is one of them.
+    case preferring(String, otherwise: ModelDefaultRule)
     /// Whatever the catalogue returns first — generic fallback (Grok / unknown).
     case first
 
@@ -41,19 +45,33 @@ enum ModelDefaultRule: Equatable {
         return true
     }
 
+    /// The rule takes only what teemoon can seal (near.ai).
+    private var sealedOnly: Bool {
+        switch self {
+        case .mostExpensive(let e2eeOnly), .newest(let e2eeOnly): e2eeOnly
+        default: false
+        }
+    }
+
     /// Resolve to a model id against a catalogue that is already recency-sorted
     /// (newest first within each family). Returns nil only for an empty catalogue.
-    func resolve(from models: [KnownModel]) -> String? {
+    /// Never an abliterated model while the rule has another to take (the maintainer, 2026-12-27): only the user picks one.
+    func resolve(from listed: [KnownModel]) -> String? {
+        let models = Self.notAbliterated(listed)
         func pool(_ e2eeOnly: Bool) -> [KnownModel] {
             // `.teeOwn` only. Attested third-party (Chutes) hardware has no
             // confidential endpoint via near.ai, so recommending one under an
             // e2ee-only rule would name a model teemoon cannot seal.
-            e2eeOnly ? models.filter { NearAIModelCatalog.confidentiality(forID: $0.id) == .teeOwn }
+            // From the whole list: with nothing else to seal, an abliterated one comes before a model that isn't sealed.
+            e2eeOnly ? Self.notAbliterated(listed.filter { NearAIModelCatalog.confidentiality(forID: $0.id) == .teeOwn })
                      : models
         }
         switch self {
         case .fixed(let id):
             return id
+        case .preferring(let id, let otherwise):
+            let from = otherwise.sealedOnly ? pool(true) : listed
+            return from.first { $0.id.lowercased() == id.lowercased() }?.id ?? otherwise.resolve(from: listed)
         case .first:
             return models.first?.id
         case .newest(let e2eeOnly):
@@ -82,6 +100,14 @@ enum ModelDefaultRule: Equatable {
                 return Self.contextValue(m.contextWindow) > Self.contextValue(best.contextWindow) ? m : best
             }?.id
         }
+    }
+
+    /// The models without the ones whose refusals were taken out, as their id or name says; all of them when there are no others.
+    static func notAbliterated(_ models: [KnownModel]) -> [KnownModel] {
+        let others = models.filter { model in
+            ![model.id, model.displayName].contains { $0.range(of: "abliterated", options: .caseInsensitive) != nil }
+        }
+        return others.isEmpty ? models : others
     }
 
     /// input + output per-1M rates from "$1.40/$4.40".

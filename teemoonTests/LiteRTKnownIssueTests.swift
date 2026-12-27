@@ -12,7 +12,7 @@
 //                   E4B is in the shipping catalog, so if this reproduces it is
 //                   a crash in the product, not a benchmark footnote.
 //
-//    gallery #692   Gemma 4 E2B "Failed to allocate tensors" /
+//    gallery Gemma 4 E2B "Failed to allocate tensors" /
 //                   "DYNAMIC_UPDATE_SLICE failed to prepare" — reported on an
 //                   iPhone 16 Pro, which is this phone.
 //
@@ -91,7 +91,7 @@ struct LiteRTKnownIssueTests {
         print("[known-issue] #6765 did NOT reproduce at 8192: \(reply.prefix(120))")
     }
 
-    // MARK: - #692 — E2B tensor allocation on an iPhone 16 Pro
+    // MARK: - — E2B tensor allocation on an iPhone 16 Pro
 
     /// The reporter's device is this device. If engine creation is broken for
     /// our bundle, this is where it surfaces — as a thrown load failure rather

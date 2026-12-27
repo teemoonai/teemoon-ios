@@ -31,7 +31,7 @@ final class MacAccessibilityAuditUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["--uitesting"]
         app.launchEnvironment["UITEST_SEED_THREADS"] = "1"
-        app.launch()
+        ProductE2E.start(app)
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15), "no window")
     }
 

@@ -79,6 +79,9 @@ struct Server: Codable, Identifiable, Equatable, Sendable {
     /// §2.3, the silent revert of a removed home model.
     var servedModels: [String]?
 
+    /// The custom server's API as the user chose it (`ServerAPI.Choice`); nil is automatic. Optional: old JSON decodes.
+    var apiChoice: String?
+
     init(
         id: UUID,
         name: String,
@@ -94,8 +97,10 @@ struct Server: Codable, Identifiable, Equatable, Sendable {
         activeModelID: String? = nil,
         presetDescription: String? = nil,
         signupURL: String? = nil,
-        servedModels: [String]? = nil
+        servedModels: [String]? = nil,
+        apiChoice: String? = nil
     ) {
+        self.apiChoice = apiChoice
         self.id = id
         self.name = name
         self.endpoint = endpoint
@@ -178,6 +183,9 @@ struct ConfigSnapshot: Codable, Equatable, Sendable {
     var servers: [Server]
     var equipped: [EquippedModel]
     var currentEquippedID: UUID?
+    /// The chosen setup while it has no model, and so no row for `currentEquippedID` to name; nil in every other file.
+    /// Optional and additive: an older version reads the file as before and has nothing chosen, as it always did here.
+    var currentServerID: UUID?
 
     static let empty = ConfigSnapshot()
 
@@ -187,8 +195,10 @@ struct ConfigSnapshot: Codable, Equatable, Sendable {
         version: Int = ConfigSnapshot.currentVersion,
         servers: [Server] = [],
         equipped: [EquippedModel] = [],
-        currentEquippedID: UUID? = nil
+        currentEquippedID: UUID? = nil,
+        currentServerID: UUID? = nil
     ) {
+        self.currentServerID = currentServerID
         self.version = version
         self.servers = servers
         self.equipped = equipped
@@ -207,7 +217,7 @@ struct ConfigSnapshot: Codable, Equatable, Sendable {
     ///
     /// - drops rows whose server is gone, loudly;
     /// - collapses duplicate (server, model) rows, keeping the first;
-    /// - clears a `currentEquippedID` that points at neither;
+    /// - clears a `currentEquippedID` that points at neither, and a `currentServerID` beside one or with no server;
     /// - forces each server's `activeModelID` to be a model it actually has, and
     ///   the CURRENT server's to be the current row — so the pair that is live
     ///   cannot disagree with itself.
@@ -239,6 +249,7 @@ struct ConfigSnapshot: Codable, Equatable, Sendable {
             logger.error("[config] cleared a selection pointing at a model that is no longer equipped")
             copy.currentEquippedID = nil
         }
+        if copy.currentEquippedID != nil || copy.currentServerID.map({ !serverIDs.contains($0) }) == true { copy.currentServerID = nil }
 
         copy.servers = copy.servers.map { server in
             var server = server

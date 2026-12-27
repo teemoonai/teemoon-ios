@@ -41,12 +41,17 @@ struct LiveGLM53Reports {
         set { gateway["gateway_attestation"] = newValue }
     }
 
-    /// The record `AttestationService.fetch` builds from these reports.
+    /// The record `AttestationService.fetch` builds from these reports: the model's is the list's one entry. No check came
+    /// with them, so every quote is asked about on its own (`dcap`), which is what these tests read.
     func fetch() async throws -> AttestationRecord {
-        let bodies = try [gateway, model, gpu].map { try JSONSerialization.data(withJSONObject: $0) }
-        let http = LegRouter(gateway: bodies[0], model: bodies[1], gpu: bodies[2])
-        return try await AttestationService.fetch(baseURL: Self.gateway, apiKey: "", model: Self.model,
-                                                  providerID: UUID(), gpuNodeURL: Self.node, http: http)
+        let node = PlantedNode(body: try JSONSerialization.data(withJSONObject: gpu))
+        let list = try JSONSerialization.data(withJSONObject: ["model_attestations": [(model["model_attestations"] as? [[String: Any]])?.first ?? model]])
+        var record = try await AttestationService.fetch(baseURL: Self.gateway, apiKey: "", model: Self.model, providerID: UUID(),
+                                                        node: NodeHost(saved: Self.node, current: { nil }),
+                                                        near: PlantedReports(gateway: try JSONSerialization.data(withJSONObject: gateway), list: list), http: node)
+        record.gatewayCheck = nil
+        record.modelCandidates = record.modelCandidates.map { .init(enclaves: $0.enclaves.map { var e = $0; e.check = nil; return e }, nonce: $0.nonce) }
+        return record
     }
 
     /// The quote hex with TDATTRIBUTES byte 0 bit 0 (TUD.DEBUG) set: header 48 + body offset 120.
@@ -62,26 +67,17 @@ struct LiveGLM53Reports {
     }
 }
 
-/// Serves each leg its report: ed25519 is the model leg, ecdsa on the gateway host the gateway, the rest the GPU node.
-private struct LegRouter: HTTPClient {
-    let gateway: Data, model: Data, gpu: Data
+private struct PlantedNode: HTTPClient {
+    let body: Data
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        let url = request.url!
-        let algo = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-            .first { $0.name == "signing_algo" }?.value
-        let body = algo == "ed25519" ? model : url.host == LiveGLM53Reports.gateway.host ? gateway : gpu
-        return (body, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
-}
-
-/// Intel PCS unreachable: a quote teemoon's own checks pass reads `.unchecked`.
-struct IntelUnreachable: CollateralProvider {
-    func collateralJSON(forQuote rawQuote: Data) async throws -> Data { throw URLError(.notConnectedToInternet) }
 }
 
 @Suite("near.ai quote policy: debug TD, advertised report_data, model mr_config, GPU evidence")
 struct NearAIQuotePolicyTests {
-    let dcap = DCAPService(collateral: IntelUnreachable())
+    /// Intel is out of reach: a quote teemoon's own checks pass reads `.unchecked`.
+    let dcap = DCAPService(services: .offline)
 
     private func isFailed(_ v: DCAPVerification?) -> Bool { if case .failed = v { return true }; return false }
 
@@ -115,7 +111,7 @@ struct NearAIQuotePolicyTests {
         let live = try LiveGLM53Reports.load()
         let cm = try #require(live.gpu["compose_manager_attestation"] as? [String: Any])
         let quote = try #require(cm["quote"] as? String)
-        let outcome = await dcap.verify(quoteHex: LiveGLM53Reports.withDebugBit(quote), label: "compose-manager", nowSecs: 0)
+        let outcome = await dcap.verify(quoteHex: LiveGLM53Reports.withDebugBit(quote), label: "compose-manager")
         #expect(isFailed(outcome), "\(String(describing: outcome))")
         #expect(TrustScope.hardware(outcome) == .failed)
     }
@@ -147,11 +143,11 @@ struct NearAIQuotePolicyTests {
         #expect(await dcap.verify(record: record).model?.isUnchecked == true)
     }
 
-    /// With Intel answering, the advertised value is held to the quote dcap-qvl authenticated.
+    /// With Intel answering, the advertised value is held to the quote near.ai's module authenticated.
     @Test func anAuthenticatedQuoteIsHeldToItsAdvertisedReportData() async throws {
-        let snapshot = try CollateralServiceTests.loadSnapshot()
+        let snapshot = try CollateralSnapshot.load()
         let parse = try TDXQuoteVerifier.verify(quoteHex: snapshot.quoteHex)
-        let service = DCAPService(collateral: CollateralServiceTests.provider(snapshot))
+        let service = DCAPService(services: .intel(snapshot))
         var record = DCAPServiceTests.record(from: snapshot, swiftParse: parse)
         record.gatewayAdvertisedReportData = parse.measurements.reportData.hexString
         #expect(await service.verify(record: record).gateway?.isVerified == true)
@@ -197,7 +193,7 @@ struct NearAIQuotePolicyTests {
         let session = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord())
         session.attestationTask?.cancel()
         session.verifyGPU(for: record)
-        #expect(session.nrasTask == nil, "nothing left pending")
+        await session.nrasTask?.value   // the listed enclave with none answers on the same task
         guard case .inconclusive? = session.gpuAttestation else {
             Issue.record("expected couldn't-check, got \(String(describing: session.gpuAttestation))")
             return
@@ -215,7 +211,7 @@ struct NearAIQuotePolicyTests {
                                          mismatchedResponseCount: 0, attestationFetchFailed: false,
                                          nrasVerification: .inconclusive(NRASVerification.evidenceAbsent))
         #expect(summary.nrasState == .unchecked)
-        #expect(summary.gpuRowDetail == "no nvidia evidence in this attestation")
+        #expect(summary.gpuRowDetail == "no NVIDIA evidence in this attestation")
     }
 
     // MARK: today's record
@@ -229,20 +225,16 @@ struct NearAIQuotePolicyTests {
             #expect(outcome?.isUnchecked == true, "\(leg): \(String(describing: outcome))")
         }
         let cm = try #require(reports.gpu["compose_manager_attestation"] as? [String: Any])
-        let cmOutcome = await dcap.verify(quoteHex: try #require(cm["quote"] as? String), label: "compose-manager", nowSecs: 0)
+        let cmOutcome = await dcap.verify(quoteHex: try #require(cm["quote"] as? String), label: "compose-manager")
         #expect(cmOutcome?.isUnchecked == true, "\(String(describing: cmOutcome))")
         #expect(record.codeIdentityVerified == true)
         #expect(record.modelNodesBootedTheirCompose == true, "both model-node quotes were compared")
         #expect(record.nvidiaPayload?.isEmpty == false)
         let session = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
-                                          nrasService: NRASService(http: NRASUnreachable()))
+                                          nrasService: NRASService(services: .offline))
         session.attestationTask?.cancel()
         session.verifyGPU(for: record)
         #expect(session.nrasTask != nil, "the evidence goes to NVIDIA")
         session.nrasTask?.cancel()
     }
-}
-
-private struct NRASUnreachable: NRASHTTPClient {
-    func post(_ url: URL, body: Data) async throws -> Data { throw URLError(.notConnectedToInternet) }
 }

@@ -1,0 +1,194 @@
+{
+ "about": "Written by TestCrossCheckGenerateSigstore (workbench/cross-check/high-level/reference/go/crosscheck_sigstore_test.go). Test keys, made as it ran and not kept. sigstore_go_says is a note, not compared.",
+ "artifact": "a file somebody signed\n",
+ "bundles": [
+  {
+   "name": "good",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": ""
+  },
+  {
+   "name": "good-timestamp",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": ""
+  },
+  {
+   "name": "timestamp-after-the-certificate",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "timestamp-before-the-certificate",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "timestamp-after-the-authority",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "timestamp-before-the-authority",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "good-timestamp-within-the-authority",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": ""
+  },
+  {
+   "name": "timestamp-of-a-stranger",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": ""
+  },
+  {
+   "name": "timestamp-over-another-signature",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": ""
+  },
+  {
+   "name": "stricter-timestamp-of-a-stranger-after-the-certificate",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": ""
+  },
+  {
+   "name": "stricter-broken-timestamp-after-the-certificate",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": ""
+  },
+  {
+   "name": "stricter-timestamp-that-is-none",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": ""
+  },
+  {
+   "name": "stricter-two-timestamps",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": ""
+  },
+  {
+   "name": "good-only-a-timestamp",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": ""
+  },
+  {
+   "name": "no-time-at-all",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: %!w(\u003cnil\u003e)"
+  },
+  {
+   "name": "digest-of-something-else",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: transparency log hashedrekord entry digest e340b7bb64f7440eae64441535aa31d66673143f315d25da6d6a79b6023640a0 does not match artifact 39797388b7617ec5dd7ecb65128f21127b87ca6a9f1265df24091b332d095ce4"
+  },
+  {
+   "name": "no-digest",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: validation error: missing verification material"
+  },
+  {
+   "name": "digest-by-another-name",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: transparency log hashedrekord entry digest algorithm mismatch: SHA2_512 != sha256"
+  },
+  {
+   "name": "signed-by-another-key",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "validation error: entry body is not a recognizable Rekor v1 or Rekor v2 type: verifying signature: invalid signature when validating ASN.1 encoded signature"
+  },
+  {
+   "name": "an-envelope-as-well",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "proto: (line 12:2): error parsing \"messageSignature\", oneof dev.sigstore.bundle.v1.Bundle.content is already set"
+  },
+  {
+   "name": "entry-names-another-signature",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "validation error: entry body is not a recognizable Rekor v1 or Rekor v2 type: verifying signature: invalid signature when validating ASN.1 encoded signature"
+  },
+  {
+   "name": "entry-names-another-certificate",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "validation error: entry body is not a recognizable Rekor v1 or Rekor v2 type: verifying signature: invalid signature when validating ASN.1 encoded signature"
+  },
+  {
+   "name": "entry-names-another-file",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "validation error: entry body is not a recognizable Rekor v1 or Rekor v2 type: verifying signature: invalid signature when validating ASN.1 encoded signature"
+  },
+  {
+   "name": "entry-for-an-envelope",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: transparency log entry is not a hashedrekord or missing digest"
+  },
+  {
+   "name": "entry-body-for-an-envelope",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: transparency log entry is not a hashedrekord or missing digest"
+  },
+  {
+   "name": "entry-with-a-stray-character-in-the-certificate",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "validation error: entry body is not a recognizable Rekor v1 or Rekor v2 type: invalid public key: failure decoding PEM"
+  },
+  {
+   "name": "stricter-entry-with-text-before-the-certificate",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": ""
+  },
+  {
+   "name": "expired-certificate",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: integrated time outside certificate validity"
+  },
+  {
+   "name": "another-authority",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "no-certificate-timestamp",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify signed certificate timestamp: only able to verify 0 SCT entries; unable to meet threshold of 1"
+  },
+  {
+   "name": "promise-for-another-time",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: not enough verified log entries from transparency log: 0 \u003c 1"
+  },
+  {
+   "name": "proof-for-another-entry",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: calculated root:\n[12 141 231 50 62 83 101 227 233 35 225 10 120 38 192 213 164 214 97 240 6 85 249 149 41 90 58 103 77 183 128 21]\n does not match expected root:\n[53 124 35 214 188 177 66 199 102 29 54 168 253 154 8 21 6 75 209 198 230 155 184 185 209 137 86 216 102 86 103 183]"
+  },
+  {
+   "name": "checkpoint-by-another-key",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: signature on checkpoint did not verify"
+  },
+  {
+   "name": "unknown-log",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: not enough verified log entries from transparency log: 0 \u003c 1"
+  },
+  {
+   "name": "unknown-field",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "proto: (line 10:2): unknown field \"somethingNew\""
+  },
+  {
+   "name": "statement",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": ""
+  },
+  {
+   "name": "statement-entry-with-a-stray-character-in-the-certificate",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: transparency log certificate does not match"
+  }
+ ],
+ "identity": "https://github.com/example/app/.github/workflows/release.yml@refs/tags/v1.2.3",
+ "issuer": "https://token.actions.githubusercontent.com",
+ "statement_digest": "5f6d0f3b4c1e2a9d8b7c6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b"
+}

@@ -1,7 +1,7 @@
 import Testing
 @testable import teemoon
 
-/// "end-to-end" never breaks across the pill's two caption lines (pm 2026-12-05: U+2011, same visible text).
+/// "end-to-end" never breaks across the pill's two caption lines (2026-12-05: U+2011, same visible text).
 @MainActor
 struct CaptionNoBreakTests {
     @Test func theDrawnCaptionKeepsEndToEndWhole() {

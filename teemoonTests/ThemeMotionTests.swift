@@ -2,7 +2,7 @@
 //  ThemeMotionTests.swift
 //  teemoonTests
 //
-//  Per-theme motion, 1.2.0 (pm 2026-11-30, after the maintainer saw the feel clips: "I honestly cant tell much difference"):
+//  Per-theme motion, 1.2.0 (2026-11-30, after the maintainer saw the feel clips: "I honestly cant tell much difference"):
 //  every theme ships teemoon's set, and teemoon's set IS the motion the app had before themes. Each token is pinned
 //  here against the literal animation its call sites wrote before slice B (`Motion.fade`, `.swap`, `.spatial`,
 //  `.playful`, `.grow`, the paragraph fade and the request card's disclosure), so moving a site onto `\.themeMotion`

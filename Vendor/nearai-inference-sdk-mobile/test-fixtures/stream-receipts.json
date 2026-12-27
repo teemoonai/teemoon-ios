@@ -1,0 +1,138 @@
+{
+  "chat": [
+    {
+      "name": "normal_eof",
+      "ending": "data: {\"id\":\"chat-1\",\"choices\":[]}\n\n",
+      "error": null
+    },
+    {
+      "name": "done_with_trailing_bytes",
+      "ending": "data: [DONE]\n\ndata: not-json\n\n",
+      "error": null
+    },
+    {
+      "name": "conflicting_response_id",
+      "ending": "data: {\"id\":\"other\",\"choices\":[]}\n\n",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "invalid_json",
+      "ending": "data: not-json\n\n",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "malformed_error",
+      "ending": "event: error\ndata: not-json\n\n",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "stream_error",
+      "ending": "event: error\ndata: {\"type\":\"error\",\"error\":{\"message\":\"failed\"}}\n\n",
+      "error": "api.invalid_response"
+    }
+  ],
+  "responses": [
+    {
+      "name": "normal_eof",
+      "ending": "",
+      "error": null
+    },
+    {
+      "name": "completed_without_response",
+      "ending": "event: response.completed\ndata: {\"type\":\"response.completed\"}\n\n",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "incomplete_without_response",
+      "ending": "event: response.incomplete\ndata: {\"type\":\"response.incomplete\"}\n\n",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "failed_without_response",
+      "ending": "event: response.failed\ndata: {\"type\":\"response.failed\"}\n\n",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "completed_without_done",
+      "ending": "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_fixture\",\"status\":\"completed\"}}\n\n",
+      "error": null
+    },
+    {
+      "name": "output_limit",
+      "ending": "event: response.incomplete\ndata: {\"type\":\"response.incomplete\",\"response\":{\"id\":\"resp_fixture\",\"status\":\"incomplete\",\"incomplete_details\":{\"reason\":\"max_output_tokens\"}}}\n\n",
+      "error": null
+    },
+    {
+      "name": "failed_response",
+      "ending": "event: response.failed\ndata: {\"type\":\"response.failed\",\"response\":{\"id\":\"resp_fixture\",\"status\":\"failed\",\"error\":{\"code\":\"server_error\",\"message\":\"failed\"}}}\n\n",
+      "error": null
+    },
+    {
+      "name": "done_with_trailing_bytes",
+      "ending": "data: [DONE]\n\n",
+      "error": null
+    },
+    {
+      "name": "conflicting_response_id",
+      "ending": "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"other\",\"status\":\"completed\"}}\n\n",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "invalid_json",
+      "ending": "data: not-json\n\n",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "malformed_error",
+      "ending": "event: error\ndata: not-json\n\n",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "stream_error",
+      "ending": "event: error\ndata: {\"type\":\"error\",\"error\":{\"message\":\"failed\"}}\n\n",
+      "error": "api.invalid_response"
+    }
+  ],
+  "messages": [
+    {
+      "name": "message_stop",
+      "ending": "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+      "error": null
+    },
+    {
+      "name": "data_only_stop",
+      "ending": "data: {\"type\":\"message_stop\"}\n\n",
+      "error": null
+    },
+    {
+      "name": "missing_message_stop",
+      "ending": "",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "truncated_stop",
+      "ending": "event: message_stop\ndata: {\"type\":\"message_stop\"}",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "second_message_id",
+      "ending": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"other\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "invalid_json",
+      "ending": "data: not-json\n\n",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "malformed_error",
+      "ending": "event: error\ndata: not-json\n\n",
+      "error": "api.invalid_response"
+    },
+    {
+      "name": "stream_error",
+      "ending": "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"overloaded\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+      "error": "api.invalid_response"
+    }
+  ]
+}

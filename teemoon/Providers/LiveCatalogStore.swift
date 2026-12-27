@@ -65,14 +65,18 @@ final class LiveCatalogStore {
     /// Every file is in `entries` once set; `record` and `forget` keep them in step. Never re-scan per read.
     private var scannedAll = false
 
-    /// Test seam; production lists through `ModelCatalog.liveCatalog`.
-    var list: (EndpointModelCatalog.Source, URL, String, String?) async -> EndpointModelCatalog.ProbeResult = {
-        source, base, key, header in
-        await ModelCatalog.liveCatalog(for: source, baseURL: base, apiKey: key, authHeaderName: header)
-    }
+    typealias Lister = (EndpointModelCatalog.Source, URL, String, String?) async -> EndpointModelCatalog.ProbeResult
+    /// Fixed at init: nothing may swap how the shared store lists. Never `.shared` with a test's lister: in a unit-test
+    /// host `publicHostSession` is the offline one, so a sheet's refresh lists nobody.
+    private let list: Lister
 
-    init(directory: URL? = LiveCatalogStore.defaultDirectory) {
+    /// `list` is the test seam; nil (production) lists through `ModelCatalog.liveCatalog`.
+    init(directory: URL? = LiveCatalogStore.defaultDirectory, list: Lister? = nil) {
         self.directory = directory
+        self.list = list ?? { source, base, key, header in
+            await ModelCatalog.liveCatalog(for: source, baseURL: base, apiKey: key, authHeaderName: header,
+                                           session: SessionNetwork.publicHostSession)
+        }
     }
 
     /// nonisolated so it can be a default argument, which is evaluated in
@@ -88,7 +92,18 @@ final class LiveCatalogStore {
     /// Cheap on repeat: a file is decoded once per process.
     func models(for provider: Provider, apiKey: String) -> [KnownModel] {
         guard let key = Self.key(for: provider, apiKey: apiKey) else { return [] }
-        return entry(key)?.models ?? []
+        return Self.asServed(entry(key)?.models ?? [], by: provider)
+    }
+
+    /// The Messages wire seals nothing, so a near.ai row's tier note ("end-to-end encrypted") is not true over it:
+    /// those rows say nothing. Every read of a saved list passes through here.
+    nonisolated static func asServed(_ models: [KnownModel], by provider: Provider) -> [KnownModel] {
+        guard provider.wireFormat == .anthropicMessages else { return models }
+        return models.map { model in
+            var plain = model
+            plain.confidentialityNote = nil
+            return plain
+        }
     }
 
     func count(for provider: Provider, apiKey: String) -> Int? {
@@ -135,9 +150,9 @@ final class LiveCatalogStore {
               let source = WhereProviderPresentation.liveCatalogSource(for: provider),
               let base = provider.openAIBaseURL else { return nil }
         if let entry = entry(key), Date().timeIntervalSince(entry.fetchedAt) < maxAge {
-            return entry.models
+            return Self.asServed(entry.models, by: provider)
         }
-        if let running = inFlight[key] { return await running.value }
+        if let running = inFlight[key] { return await running.value.map { Self.asServed($0, by: provider) } }
 
         // A public list is read without a key: counting OpenRouter's catalogue
         // must not hand it a credential it did not ask for.
@@ -153,7 +168,21 @@ final class LiveCatalogStore {
         inFlight[key] = task
         let models = await task.value
         inFlight[key] = nil
-        return models
+        return models.map { Self.asServed($0, by: provider) }
+    }
+
+    /// The list a key opens before it is saved: handed back, never kept here. A list recorded for a key that is then not
+    /// saved would replace the saved account's (`pruneOtherScopes`). For a keyed list; a public one is `refresh`'s.
+    func listBeforeSaving(_ provider: Provider, apiKey: String) async -> [KnownModel]? {
+        guard let source = WhereProviderPresentation.liveCatalogSource(for: provider), let base = provider.openAIBaseURL,
+              case .connected(let models) = await list(source, base, apiKey, provider.authHeaderName),
+              !models.isEmpty else { return nil }
+        return Self.asServed(models, by: provider)
+    }
+
+    /// Whether this provider lists its models for anyone: its list is then asked for with no key.
+    nonisolated static func listsForAnyone(_ provider: Provider) -> Bool {
+        WhereProviderPresentation.liveCatalogSource(for: provider).map(listIsPublic) ?? false
     }
 
     /// Brings every configured server's list up to date, at most one fetch
@@ -228,7 +257,7 @@ final class LiveCatalogStore {
     nonisolated static func listIsPublic(_ source: EndpointModelCatalog.Source) -> Bool {
         switch source {
         case .nearAI, .openRouter, .nvidia: return true
-        case .xAI, .fireworks, .generic:    return false
+        case .xAI, .fireworks, .anthropic, .generic: return false
         }
     }
 
@@ -261,7 +290,7 @@ final class LiveCatalogStore {
                 at: directory, includingPropertiesForKeys: nil) else { return }
         for file in files where file.pathExtension == "json" {
             guard let data = try? Data(contentsOf: file), let entry = decode(data) else { continue }
-            let key = Key(endpoint: entry.endpoint, scope: entry.scope)
+            let key = Key(endpoint: Provider.presetMatchKey(entry.endpoint), scope: entry.scope)
             guard !loaded.contains(key) else { continue }
             loaded.insert(key)
             entries[key] = entry
@@ -292,7 +321,7 @@ final class LiveCatalogStore {
     /// The server's file holds one account's list; another key's is not this one's.
     private func read(at key: Key) -> Entry? {
         guard let url = fileURL(for: key), let data = try? Data(contentsOf: url),
-              let entry = decode(data), entry.endpoint == key.endpoint, entry.scope == key.scope else { return nil }
+              let entry = decode(data), Provider.presetMatchKey(entry.endpoint) == key.endpoint, entry.scope == key.scope else { return nil }
         return entry
     }
 
@@ -325,7 +354,8 @@ final class LiveCatalogStore {
     }
 
     /// Lists saved before 1.1.1 were named hex(endpoint|scope). Once per store: a readable one moves to its
-    /// server's name (offline counts survive the upgrade), any other is deleted. Unreadable files are left.
+    /// server's name (offline counts survive the upgrade), any other is deleted. Unreadable files are left. So does a list
+    /// saved when Anthropic's address bare or as /v1 had a name of its own.
     private func renameOldFiles() {
         guard !renamedOldFiles, let directory else { return }
         renamedOldFiles = true
@@ -334,7 +364,7 @@ final class LiveCatalogStore {
         for file in files where file.pathExtension == "json" {
             guard let data = try? Data(contentsOf: file),
                   let raw = try? JSONDecoder().decode(Entry.self, from: data),
-                  let target = fileURL(for: Key(endpoint: raw.endpoint, scope: raw.scope)),
+                  let target = fileURL(for: Key(endpoint: Provider.presetMatchKey(raw.endpoint), scope: raw.scope)),
                   target.lastPathComponent != file.lastPathComponent else { continue }
             if raw.serves, !fm.fileExists(atPath: target.path), (try? fm.moveItem(at: file, to: target)) != nil { continue }
             try? fm.removeItem(at: file)

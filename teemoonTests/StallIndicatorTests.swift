@@ -5,7 +5,7 @@
 //  The trailing chip for a reply that has started and gone quiet (the maintainer, 2026-10-25: "with near … the thinking
 //  chip shows up every few second and looks horrible"). near.ai streams 24-character deltas with silences that
 //  reach 1.1-1.6 s on a phone; the old 1 s rule mounted a "thinking…" row on each one, five times in 12 s on the
-//  stream rig (pm/evidence/1.1-ui/ios/stream/7b-*). The rule: nothing until 3 s of silence, then shown at least
+//  stream rig (the maintainer's evidence captures). The rule: nothing until 3 s of silence, then shown at least
 //  1 s, and hidden only after 0.5 s of text flowing again.
 //
 

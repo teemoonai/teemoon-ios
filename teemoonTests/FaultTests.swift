@@ -5,176 +5,6 @@ import os
 import TDXQuoteVerifier
 @testable import teemoon
 
-// MARK: - E2EE Fault Tests
-
-@Suite("E2EE Faults")
-struct E2EEFaultTests {
-
-    // MARK: Session creation failures
-
-    @Test func sessionCreation_invalidKeyLength_throws() {
-        #expect(throws: E2EEError.invalidKeyLength) {
-            _ = try E2EEPeer(modelEd25519PubKey: Data(count: 16))
-        }
-    }
-
-    @Test func sessionCreation_emptyKey_throws() {
-        #expect(throws: E2EEError.invalidKeyLength) {
-            _ = try E2EEPeer(modelEd25519PubKey: Data())
-        }
-    }
-
-    @Test func sessionCreation_oversizedKey_throws() {
-        #expect(throws: E2EEError.invalidKeyLength) {
-            _ = try E2EEPeer(modelEd25519PubKey: Data(count: 64))
-        }
-    }
-
-    @Test func sessionCreation_validKey_succeeds() throws {
-        let edKey = Curve25519.Signing.PrivateKey()
-        let session = try E2EEPeer(modelEd25519PubKey: edKey.publicKey.rawRepresentation)
-        #expect(session.clientPubKeyHex.count == 64)
-    }
-
-    // MARK: Decryption failures
-
-    @Test func decrypt_invalidHex_throws() throws {
-        let edKey = Curve25519.Signing.PrivateKey()
-        let session = try E2EEPeer(modelEd25519PubKey: edKey.publicKey.rawRepresentation)
-        #expect(throws: E2EEError.invalidHex) {
-            _ = try session.decrypt("not_valid_hex_string_zzzz")
-        }
-    }
-
-    @Test func decrypt_truncatedWireFormat_throws() throws {
-        let edKey = Curve25519.Signing.PrivateKey()
-        let session = try E2EEPeer(modelEd25519PubKey: edKey.publicKey.rawRepresentation)
-        let shortHex = Data(count: 50).hexString
-        #expect(throws: E2EEError.decryptionFailed) {
-            _ = try session.decrypt(shortHex)
-        }
-    }
-
-    @Test func decrypt_tamperedCiphertext_throws() throws {
-        let modelEdKey = Curve25519.Signing.PrivateKey()
-        let session = try E2EEPeer(modelEd25519PubKey: modelEdKey.publicKey.rawRepresentation)
-
-        let wire = try E2EEEnvelope.seal(
-            plaintext: Data("secret message".utf8),
-            recipientPubKey: session.agreementKey.publicKey
-        )
-        var tampered = wire
-        tampered[wire.count - 1] ^= 0xFF
-
-        #expect(throws: (any Error).self) {
-            _ = try session.decrypt(tampered.hexString)
-        }
-    }
-
-    @Test func decrypt_wrongRecipientKey_throws() throws {
-        let modelEdKey = Curve25519.Signing.PrivateKey()
-        let session = try E2EEPeer(modelEd25519PubKey: modelEdKey.publicKey.rawRepresentation)
-
-        let wrongRecipient = Curve25519.KeyAgreement.PrivateKey()
-        let wire = try E2EEEnvelope.seal(
-            plaintext: Data("secret".utf8),
-            recipientPubKey: wrongRecipient.publicKey
-        )
-
-        #expect(throws: (any Error).self) {
-            _ = try session.decrypt(wire.hexString)
-        }
-    }
-
-    @Test func decrypt_emptyHex_throwsDecryptionFailed() throws {
-        let edKey = Curve25519.Signing.PrivateKey()
-        let session = try E2EEPeer(modelEd25519PubKey: edKey.publicKey.rawRepresentation)
-        #expect(throws: E2EEError.decryptionFailed) {
-            _ = try session.decrypt("")
-        }
-    }
-
-    @Test func decrypt_allZeroWireFormat_throws() throws {
-        let edKey = Curve25519.Signing.PrivateKey()
-        let session = try E2EEPeer(modelEd25519PubKey: edKey.publicKey.rawRepresentation)
-        let zeros = Data(count: 32 + 24 + 16 + 10).hexString
-        #expect(throws: (any Error).self) {
-            _ = try session.decrypt(zeros)
-        }
-    }
-
-    // MARK: Request body encryption faults
-
-    @Test func encryptRequestBody_noMessagesKey_returnsOriginal() throws {
-        let edKey = Curve25519.Signing.PrivateKey()
-        let session = try E2EEPeer(modelEd25519PubKey: edKey.publicKey.rawRepresentation)
-        let body: [String: Any] = ["model": "test"]
-        let data = try JSONSerialization.data(withJSONObject: body)
-        let result = try session.encryptRequestBody(data)
-        #expect(result == data)
-    }
-
-    @Test func encryptRequestBody_messagesNotArray_returnsOriginal() throws {
-        let edKey = Curve25519.Signing.PrivateKey()
-        let session = try E2EEPeer(modelEd25519PubKey: edKey.publicKey.rawRepresentation)
-        let body: [String: Any] = ["messages": "not an array"]
-        let data = try JSONSerialization.data(withJSONObject: body)
-        let result = try session.encryptRequestBody(data)
-        #expect(result == data)
-    }
-
-    @Test func encryptRequestBody_messageWithNilContent_preserved() throws {
-        let edKey = Curve25519.Signing.PrivateKey()
-        let session = try E2EEPeer(modelEd25519PubKey: edKey.publicKey.rawRepresentation)
-        let body: [String: Any] = [
-            "messages": [
-                ["role": "assistant", "tool_calls": []] as [String: Any]
-            ]
-        ]
-        let data = try JSONSerialization.data(withJSONObject: body)
-        let result = try session.encryptRequestBody(data)
-        let parsed = try JSONSerialization.jsonObject(with: result) as! [String: Any]
-        let msgs = parsed["messages"] as! [[String: Any]]
-        #expect(msgs[0]["content"] == nil)
-    }
-
-    /// A numeric content has no sealed form: the request is refused, never passed through
-    /// in the clear (0b9df2c; it used to be left as is).
-    @Test func encryptRequestBody_numericContent_refused() throws {
-        let edKey = Curve25519.Signing.PrivateKey()
-        let session = try E2EEPeer(modelEd25519PubKey: edKey.publicKey.rawRepresentation)
-        let body: [String: Any] = [
-            "messages": [
-                ["role": "user", "content": 42] as [String: Any]
-            ]
-        ]
-        let data = try JSONSerialization.data(withJSONObject: body)
-        #expect(throws: E2EEError.unsealableContent) { try session.encryptRequestBody(data) }
-    }
-
-    @Test func hexString_singleByte() throws {
-        let data = try Data(hexString: "ff")
-        #expect(data == Data([0xFF]))
-    }
-
-    @Test func hexString_mixedCase() throws {
-        let data = try Data(hexString: "DeAdBeEf")
-        #expect(data == Data([0xDE, 0xAD, 0xBE, 0xEF]))
-    }
-
-    // MARK: Key conversion edge cases
-
-    @Test func ed25519PubToX25519_degenerateKey_isRejected() {
-        // y = 1 sits on the map's singularity and converts to u = 0, a
-        // low-order point — rejected at conversion, fail-closed.
-        var zeroKey = Data(count: 32)
-        zeroKey[0] = 1
-        #expect(throws: E2EEError.self) {
-            _ = try Ed25519ToX25519.publicKey(edPub: zeroKey)
-        }
-    }
-}
-
 // MARK: - Attestation Record Fault Tests
 
 @Suite("Attestation Record Faults")
@@ -726,8 +556,8 @@ struct ProviderFaultTests {
     @Test func capabilities_nearAI_includesAttestationAndE2EE() {
         let provider = Provider(name: "near.ai", endpoint: "https://cloud-api.near.ai/v1/chat/completions", model: "z-ai/glm-5.3-flash")
         #expect(provider.capabilities.contains([.attestation, .endToEndEncryption]))
-        // An id no rule names claims no e2ee until the catalogue says own-fleet (gardener #7), but its send still
-        // goes through the attested gate, never plain without asking (2026-10-31, pm's option A).
+        // An id no rule names claims no e2ee until the catalogue says own-fleet (gardener ), but its send still
+        // goes through the attested gate, never plain without asking (2026-10-31, the maintainer's option A).
         let unlisted = Provider(name: "near.ai", endpoint: "https://cloud-api.near.ai/v1/chat/completions", model: "test")
         #expect(!unlisted.claimsEndToEndEncryption)
         #expect(unlisted.capabilities.contains(.attestation))
@@ -1123,16 +953,6 @@ struct E2EEErrorDescriptionTests {
         #expect(error.errorDescription?.isEmpty == false)
     }
 
-    @Test func invalidUTF8_hasDescription() {
-        let error = E2EEError.invalidUTF8
-        #expect(error.errorDescription?.isEmpty == false)
-    }
-
-    @Test func invalidKeyLength_hasDescription() {
-        let error = E2EEError.invalidKeyLength
-        #expect(error.errorDescription?.isEmpty == false)
-    }
-
     @Test func decryptionFailed_hasDescription() {
         let error = E2EEError.decryptionFailed
         #expect(error.errorDescription?.isEmpty == false)
@@ -1386,7 +1206,7 @@ struct WireFormatFaultTests {
 
     @Test func decrypt_oneByteShort_throws() {
         let key = Curve25519.KeyAgreement.PrivateKey()
-        #expect(throws: E2EEError.decryptionFailed) {
+        #expect(throws: ReferenceE2EEError.decryptionFailed) {
             _ = try E2EEEnvelope.open(wireFormat: Data(count: 71), privateKey: key)
         }
     }

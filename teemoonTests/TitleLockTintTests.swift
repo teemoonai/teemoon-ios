@@ -2,10 +2,10 @@
 //  TitleLockTintTests.swift
 //  teemoonTests
 //
-//  The title lock is green when verified (the maintainer 2026-12-08 via pm: "Yes lock green on title"; android d8c563d8,
+//  The title lock is green when verified (the maintainer 2026-12-08 via review: "Yes lock green on title"; android d8c563d8,
 //  TitleLockTintTest). Verifying breathes grey, a failure red. Audit's 1.2.0 pre-cut LOW (2026-12-09): the lock is
 //  green only when the trust page's hero is green; the hero's orange (a warning review, unchecked provenance, a flagged
-//  run) and red (a failed run) carry to it. the maintainer 2026-12-12 (backlog #8, "the hack notice is inforrmational and
+//  run) and red (a failed run) carry to it. the maintainer 2026-12-12 ("the hack notice is inforrmational and
 //  shouldnt change to orange. the attestation lock and the title lock should have same color"): the near.ai incident
 //  is no input to either; IncidentInformationalTests pins it.
 //
@@ -49,15 +49,15 @@ struct TitleLockTintTests {
         #expect(TitleLockTint.of(chip: .verified, state: .ok, hero: hero) == .warningMark, "\(c.0)")
     }
 
-    /// A flagged run is the hero's orange (the warningMark token, backlog #9), a failed run its red, on a session whose
+    /// A flagged run is the hero's orange (the warningMark token), a failed run its red, on a session whose
     /// attestation state is ok.
     @Test func aFlaggedRunIsOrangeAndAFailedRunRed() {
         #expect(TitleLockTint.of(chip: .verified, state: .ok, hero: .advisory) == .warningMark)
         #expect(TitleLockTint.of(chip: .verified, state: .ok, hero: .failed) == .red)
     }
 
-    /// The verified lock is the trust hero's own colour, drawn from one mapping: never two oranges (backlog #9), and a
-    /// neutral hero's grey, not the label (pm 2026-12-12 on the maintainer's "same color").
+    /// The verified lock is the trust hero's own colour, drawn from one mapping: never two oranges, and a
+    /// neutral hero's grey, not the label (2026-12-12 on the maintainer's "same color").
     @Test(arguments: [AttestationSummary.HeaderSeverity.ok, .advisory, .failed, .neutral])
     func theVerifiedLockIsTheHero(_ hero: AttestationSummary.HeaderSeverity) {
         #expect(TitleLockTint.of(chip: .verified, state: .ok, hero: hero) == TitleLockTint.hero(hero), "\(hero)")

@@ -2,8 +2,8 @@
 //  ConformanceChatFilterVectors.swift
 //  teemoonTests
 //
-//  The chats list's filters as data (1.2.0 chat filter; pm evidence/design-system/chat-filter/chatfilter-kit-proposal.md,
-//  android ChatFilter.kt at 72931a3c): which filters show, which is active, which chats the list keeps. A predicate is
+//  The chats list's filters as data (1.2.0 chat filter; review private notes,
+//  android ChatFilter.kt at a dev commit): which filters show, which is active, which chats the list keeps. A predicate is
 //  not serialisable, so a vector states it by the thread ids it keeps. Expected values are written by hand from the rule.
 //
 
@@ -99,7 +99,7 @@ enum ConformanceChatFilterVectors {
         "deleteOffered": "deleteOffered: the resolved active filter has offersDeleteAll and count > 0.",
         "link": "link: the resolved active filter's link when it has a qualifier, else null. The list draws it after the qualifier, at any count, word for word.",
         "emptyResult": "emptyResult: the resolved active filter has a qualifier and listed is empty. The list draws the qualifier and its link as the result, never a plain \"no results\".",
-        "exposureShown": "exposureShown: the exposure filter's shownWhen[filtering] is (incidentPublished and (nearaiConfigured or sealedHistory or importedHistory)) or filtering. everyday and marked do not change it (the maintainer, pm 2026-12-06).",
+        "exposureShown": "exposureShown: the exposure filter's shownWhen[filtering] is (incidentPublished and (nearaiConfigured or sealedHistory or importedHistory)) or filtering. everyday and marked do not change it (the maintainer, 2026-12-06).",
     ]
 
     // The approved strings, word for word (IncidentExposureCopy; the maintainer 2026-11-26 / 2026-11-28) for the closed
@@ -135,7 +135,7 @@ enum ConformanceChatFilterVectors {
               expected: .init(resolvedActiveId: "exposed", shownIds: ["exposed"], rowShown: true, listed: ["t1"],
                               qualifier: qualifier, link: whatHappened, emptyResult: false, deleteOffered: true)),
         .init(number: 2, name: "exposed-not-nearai-user",
-              note: "not a near.ai user (the maintainer, pm 2026-12-06): the filter is not offered and the row is hidden",
+              note: "not a near.ai user (the maintainer, 2026-12-06): the filter is not offered and the row is hidden",
               threads: threads, filters: [exposedNone], activeId: nil,
               expected: .init(resolvedActiveId: nil, shownIds: [], rowShown: false, listed: threads,
                               qualifier: nil, link: nil, emptyResult: false, deleteOffered: false)),
@@ -155,7 +155,7 @@ enum ConformanceChatFilterVectors {
               expected: .init(resolvedActiveId: "fixture-b", shownIds: ["exposed", "fixture-b"], rowShown: true,
                               listed: ["t2", "t3"], qualifier: nil, link: nil, emptyResult: false, deleteOffered: false)),
         .init(number: 6, name: "exposed-nearai-user-none-marked-inactive",
-              note: "a near.ai user with nothing marked: the filter is offered, so they can ask whether a chat was exposed (pm 2026-12-06)",
+              note: "a near.ai user with nothing marked: the filter is offered, so they can ask whether a chat was exposed (2026-12-06)",
               threads: threads, filters: [exposedNoneNearAI], activeId: nil,
               expected: .init(resolvedActiveId: nil, shownIds: ["exposed"], rowShown: true, listed: threads,
                               qualifier: nil, link: nil, emptyResult: false, deleteOffered: false)),
@@ -214,7 +214,7 @@ enum ConformanceChatFilterVectors {
     }
 
     /// The committed file's sha256. A change to chatfilter.json moves this and `kitVersionByClass["chatfilter"]` together.
-    static let sha256 = "ab666a0da187379f64fdc5295479073522aad3c95da80a87da731591e8cfa02f"
+    static let sha256 = "443797a187e63b9c1f377dfc94d9fcb50a8285858249a2f6ab0421d9411fae53"
 }
 
 @MainActor
@@ -264,7 +264,7 @@ struct ConformanceChatFilterTests {
         }
     }
 
-    /// The exposure filter's offer, per the kit's exposureShown table (the maintainer, pm 2026-12-06 12:30).
+    /// The exposure filter's offer, per the kit's exposureShown table (the maintainer, 2026-12-06 12:30).
     @Test(arguments: ConformanceChatFilterVectors.exposureShown.indices)
     func theExposureFilterIsOfferedAsTheKitSays(_ i: Int) throws {
         let c = ConformanceChatFilterVectors.exposureShown[i]

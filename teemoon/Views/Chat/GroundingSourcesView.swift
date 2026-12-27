@@ -174,7 +174,7 @@ private let previewSources = [
 
 // MARK: - SourceStackChipView
 
-/// The sources chip is the QUIET chip (1.2.0, pm 2026-11-29; android d2e45b7f): the fill, the secondary ink for the
+/// The sources chip is the QUIET chip (1.2.0, 2026-11-29; android d2e45b7f): the fill, the secondary ink for the
 /// words, the ink for the globe, one capsule. A count of sources is information, not an action: never blue, no stack.
 enum SourcesChipColors {
     static func fill(_ t: ColorTokens) -> LiftRGB { t.fill }

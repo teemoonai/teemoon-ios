@@ -9,7 +9,7 @@
     }
   ],
   "defaultOptions" : {
-
+    "codeCoverage" : false
   },
   "testTargets" : [
     {
@@ -33,6 +33,7 @@
         "ProcessThinkingContentTests\/noThinkTag_returnsContentAsAnswer()",
         "ProcessThinkingContentTests\/openBlock_noCloseTag_returnsThinkingOnly()",
         "ProcessThinkingContentTests\/whitespaceIsTrimmed()",
+        "PanelToneRenderedTests",
         "SheetContrastPinnedTests",
         "SheetContrastTests",
         "SheetControlContrastTests"

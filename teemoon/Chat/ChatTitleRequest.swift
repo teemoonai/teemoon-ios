@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import NearAITrust
 
 /// The turn's provider, model and key on their own transport call. Never `ChatGeneration.generate` (it owns the chat's
 /// error and last-request card), and never `ConfidentialSession.finishTurn`/`recordRequestOutcome` (not a message).
@@ -36,15 +37,15 @@ enum ChatTitleRequest {
 
     /// The turn's own path: LiteRT for an on-device model, else HTTP, sealed when `teeContext` carries a peer.
     static func liveTransport(provider: Provider, apiKey: String, teeContext: TEEContext?,
-                              urlSession: URLSession? = nil) -> (any GenerationTransport)? {
+                              urlSession: URLSession? = nil, wire: NearWire = NearAI.wire) -> (any GenerationTransport)? {
         if let localModelID = provider.localModelID {
             guard let ref = LocalModelStorage.ref(for: localModelID) else { return nil }
             return LiteRTTransport(modelPath: ref.bundleFile, estimatedSizeMB: ref.sizeMB, tools: [], events: nil,
                                    maxAnswerTokens: ChatTitlePrompt.maxTokens, thinking: false)
         }
         return HTTPTransport(provider: provider, apiKey: apiKey, teeContext: teeContext, tools: [],
-                             urlSession: urlSession ?? teeContext?.pinnedFingerprint.map(GatewayPin.session(for:)) ?? .chat,
-                             effort: .fast, maxTokens: ChatTitlePrompt.maxTokens, lowestEffort: true)
+                             urlSession: urlSession ?? .chat,
+                             effort: .fast, maxTokens: ChatTitlePrompt.maxTokens, lowestEffort: true, wire: wire)
     }
 
     /// Sends the request once. Never throws: a failure is an outcome with no reply, and its card says what went out.
@@ -64,7 +65,9 @@ enum ChatTitleRequest {
                 outputTokens: out.completionTokens, engineTimings: r.engineTimings, onDeviceRun: r.onDeviceRun,
                 isE2EEActive: r.isE2EEActive, teeVerification: nil)
             let whole = out.finish != .endedWithoutDone && out.finish != .contentFilter
-            return Outcome(reply: whole ? out.content : nil, debugInfo: info)
+            // A provider that writes its sources and cost into the text does so here too: the card keeps what came.
+            let said = provider.capabilities.contains(.builtInGrounding) ? BraveAnswersFormat.split(out.content, isFinal: true).visible : out.content
+            return Outcome(reply: whole ? said : nil, debugInfo: info)
         } catch {
             let e = error as? LLMError
             let info = LastRequestDebugInfo(

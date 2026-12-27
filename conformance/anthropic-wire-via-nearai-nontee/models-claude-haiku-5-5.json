@@ -1,0 +1,71 @@
+{
+ "id": "anthropic/claude-haiku-5-5",
+ "object": "model",
+ "created": 1791548494,
+ "owned_by": "anthropic",
+ "name": "Claude Haiku 5.5",
+ "pricing": {
+  "input": 0.1,
+  "output": 0.5,
+  "prompt": "0.0000001",
+  "completion": "0.0000005",
+  "image": "0",
+  "request": "0",
+  "input_cache_read": "0.00000001"
+ },
+ "textPricing": {
+  "version": 1,
+  "currency": "USD",
+  "unit": "million_tokens",
+  "longContextThreshold": 100000,
+  "tiers": {
+   "default": {
+    "short": {
+     "uncachedInput": "0.10",
+     "cachedInput": "0.01",
+     "cacheWrite": "0.125",
+     "output": "0.50"
+    },
+    "long": {
+     "uncachedInput": "0.50",
+     "cachedInput": "0.05",
+     "cacheWrite": "0.625",
+     "output": "2.50"
+    }
+   }
+  }
+ },
+ "context_length": 1000000,
+ "max_output_length": 128000,
+ "architecture": {
+  "inputModalities": [
+   "text",
+   "image"
+  ],
+  "outputModalities": [
+   "text"
+  ]
+ },
+ "input_modalities": [
+  "text",
+  "image"
+ ],
+ "output_modalities": [
+  "text"
+ ],
+ "supported_sampling_parameters": [
+  "max_tokens",
+  "stop"
+ ],
+ "supported_features": [
+  "tools",
+  "structured_outputs",
+  "reasoning"
+ ],
+ "description": "Anthropic's fastest and most cost-efficient model for high-volume work such as classification, extraction, routing, and sub-agent tasks, with adaptive reasoning and a 1M-token context window. Prompts over 100K tokens are billed at a higher rate.",
+ "top_provider": {
+  "context_length": 1000000,
+  "max_completion_tokens": 128000,
+  "is_moderated": false
+ }
+}

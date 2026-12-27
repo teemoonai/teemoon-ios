@@ -1,0 +1,31 @@
+{
+ "about": "What a check does while Intel, AMD or near.ai's directory is slow, busy or silent. Both apps hold every row; `swift` names the test that does on iOS. Kept copies and their ages: a document is asked for again after an hour, AMD's certificates after thirty days.",
+ "patienceSeconds": 6,
+ "quietSeconds": 30,
+ "silence": [
+  {"name": "a service that says nothing", "given": "a copy of each document, all past their age; Intel takes every request and never answers", "then": "each copy stands in after 6 s; the root list, asked for only after the others, stands in at once: the whole check has waited 6 s", "swift": "NearKeptTests.aSilentServiceHoldsAWholeCheckOnce"},
+  {"name": "the next check in the same outage", "given": "as above, within 30 s of the copy that waited", "then": "every copy of that service stands in at once, nobody is asked", "swift": "NearKeptTests.aSilentServiceHoldsAWholeCheckOnce"},
+  {"name": "one silent document", "given": "Intel answers for some documents and leaves others without an answer", "then": "answers are used, copies stand in for the others, one wait of 6 s", "swift": "NearKeptTests.oneSilentDocumentHoldsACheckOnce"},
+  {"name": "a failure that comes at once", "given": "no connection, then a connection again", "then": "the copy stands in at once and starts no silence: the next check asks", "swift": "NearKeptTests.aFailureThatCameAtOnceSilencesNobody"},
+  {"name": "no copy", "given": "nothing kept for a document", "then": "neither time holds: the SDK's own limit does", "swift": "NearKeptTests.withNoCopyTheSDKsOwnLimitHolds"},
+  {"name": "two hosts, one service", "given": "Intel's certificate service and its collateral service", "then": "silence at one is silence at both; AMD's is its own", "swift": "NearKeptTests.aSilentServiceHoldsAWholeCheckOnce"}
+ ],
+ "busy": [
+  {"name": "refused, and stored meanwhile by another part", "given": "nothing kept; AMD refuses one part's request with 429 while another part of the same check gets and stores the certificate", "then": "on the 429 the files are read once more: the first part is handed the new copy; it is no outage copy, and nobody is asked again. With nothing stored it hears the 429", "swift": "NearKeptTests.aRefusedPartIsHandedWhatAnotherPartStoredMeanwhile"},
+  {"name": "held by now", "given": "AMD answers 429 twice for one chip's certificate and the list's check ends busy; the node's check then gets the certificate", "then": "before the record is finished the list's check is made once more with what is held, and passes; AMD is not asked", "swift": "NearAMDTests.aCheckThatEndedBusyIsMadeAgainWithWhatIsHeldByNow"},
+  {"name": "stored while it was refused", "given": "a check ends busy and all its documents are held when it does", "then": "it is made once more at once", "swift": "NearKeptTests.aBusyCheckLooksAtWhatIsHeldNow"},
+  {"name": "still missing", "given": "a check ends busy and a document it needs is not held", "then": "it stays busy, nobody is asked, the timer asks later", "swift": "NearAMDTests.aCheckThatEndedBusyIsMadeAgainWithWhatIsHeldByNow"},
+  {"name": "a refusal stays", "given": "an entry whose evidence was refused, beside documents that are all held", "then": "it is not made again and stays a refusal", "swift": "NearAMDTests.aCheckThatEndedBusyIsMadeAgainWithWhatIsHeldByNow"},
+  {"name": "two parts at once", "given": "two checks of one chip run at once with nothing kept", "then": "each document is asked for once", "swift": "NearAMDTests.twoChecksOfOneChipAskAMDOnce"}
+ ],
+ "refused": [
+  {"name": "a kept copy nobody can read", "given": "a kept document that is spoiled: the SDK can't read it, or it is too long, and no check reaches the module", "then": "it is removed and asked for once more; the check passes with the new one, and that one is kept", "swift": "NearKeptTests.aKeptCopyTheSDKCantReadIsAskedForAgain"},
+  {"name": "a quote whose own fields name no request", "given": "the SDK says a quote's own fields are invalid and names no document", "then": "nothing is removed and nobody is asked", "swift": "NearKeptTests.onlyADocumentsOwnFaultEmptiesTheShelf"},
+  {"name": "refused in one check, used by another", "given": "a document arrives while two checks that use it run; one is refused with it, the other passes", "then": "it is not written: no check can say it passed with it alone", "swift": "NearKeptTests.aDocumentOneCheckWasRefusedWithIsNotKeptByAnother"}
+ ],
+ "directory": [
+  {"name": "lookups at once", "given": "a cold start: the TLS probe and the fetch both look the model's host up", "then": "one request for near.ai's directory, both get its answer", "swift": "EndpointDirectorySharedLoadTests.twoLookupsAtOnceAskOnce"},
+  {"name": "a reload during a request", "given": "re-verify asks for the directory anew while a request is out", "then": "a second request, and its answer is the one that counts", "swift": "EndpointDirectorySharedLoadTests.aReloadDuringARequestAsksAgain"},
+  {"name": "one caller gives up", "given": "two callers wait and one is cancelled", "then": "the other gets the answer; with nobody waiting the request ends and is no failure", "swift": "EndpointDirectorySharedLoadTests.oneCallerGivingUpEndsNobodyElsesRequest"}
+ ]
+}

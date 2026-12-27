@@ -1,0 +1,99 @@
+{
+  "request": "{\"model\":\"canonical-model\"}",
+  "response": "data: hello\n\n",
+  "invalidModelRequests": [
+    {"request": "{", "reason": "invalid_json"},
+    {"request": "{}", "reason": "missing_model"},
+    {"request": "{\"model\":\"\"}", "reason": "missing_model"},
+    {"request": "{\"model\":1}", "reason": "missing_model"},
+    {"request": "{\"Model\":\"canonical-model\"}", "reason": "missing_model"},
+    {"request": "[]", "reason": "missing_model"}
+  ],
+  "signerCases": [
+    {
+      "name": "receipt malformed address", "target": "receipt", "code": "signature.format_invalid",
+      "ed25519": {"signingAlgo": "ed25519", "signingAddress": "gg"},
+      "ecdsa": {"signingAlgo": "ecdsa", "signingAddress": "gg"}
+    },
+    {
+      "name": "receipt short address", "target": "receipt", "code": "signature.format_invalid",
+      "ed25519": {"signingAlgo": "ed25519", "signingAddress": "00"},
+      "ecdsa": {"signingAlgo": "ecdsa", "signingAddress": "00"}
+    },
+    {
+      "name": "receipt different address", "target": "receipt", "code": "signature.invalid",
+      "ed25519": {"signingAlgo": "ed25519", "signingAddress": "1111111111111111111111111111111111111111111111111111111111111111"},
+      "ecdsa": {"signingAlgo": "ecdsa", "signingAddress": "1111111111111111111111111111111111111111"}
+    },
+    {
+      "name": "receipt different algorithm", "target": "receipt", "code": "signature.format_invalid",
+      "ed25519": {"signingAlgo": "ecdsa", "signingAddress": "1111111111111111111111111111111111111111"},
+      "ecdsa": {"signingAlgo": "ed25519", "signingAddress": "1111111111111111111111111111111111111111111111111111111111111111"}
+    },
+    {
+      "name": "attestation different address", "target": "attestation", "code": "signature.signer_mismatch",
+      "ed25519": {"signingAlgo": "ed25519", "signingAddress": "1111111111111111111111111111111111111111111111111111111111111111"},
+      "ecdsa": {"signingAlgo": "ecdsa", "signingAddress": "1111111111111111111111111111111111111111"}
+    },
+    {
+      "name": "attestation different algorithm", "target": "attestation", "code": "signature.signer_mismatch",
+      "ed25519": {"signingAlgo": "ecdsa", "signingAddress": "1111111111111111111111111111111111111111"},
+      "ecdsa": {"signingAlgo": "ed25519", "signingAddress": "1111111111111111111111111111111111111111111111111111111111111111"}
+    }
+  ],
+  "ecdsaRecoveryBytes": [
+    {"value": 0, "equivalentTo": 27},
+    {"value": 1, "equivalentTo": 28},
+    {"value": 27, "equivalentTo": 27},
+    {"value": 28, "equivalentTo": 28},
+    {"value": 35, "equivalentTo": 27},
+    {"value": 36, "equivalentTo": 28},
+    {"value": 37, "equivalentTo": 27},
+    {"value": 254, "equivalentTo": 28},
+    {"value": 255, "equivalentTo": 27},
+    {"value": 2, "equivalentTo": null},
+    {"value": 3, "equivalentTo": null},
+    {"value": 4, "equivalentTo": null},
+    {"value": 26, "equivalentTo": null},
+    {"value": 29, "equivalentTo": null},
+    {"value": 34, "equivalentTo": null}
+  ],
+  "signatures": [
+    {
+      "kind": "gateway",
+      "signedText": "69213aa4aa607bcf333ce926b6e456a35340be95a3a0513fd6a3e48e78958a04:2caab218b37f6dcd699177d2e18c7f78347dc52ecd7f60ee1b19dee66aa6803b",
+      "signature": "f3f3f879cfd5dff1b2b4971da16e1b3a684d7c9ed073ff9a100e8440f1f6ea119f8fd2e9d69198c4929234d1472f5005f699db49a1e8b9e422b71c8accfeb80e",
+      "signer": {
+        "signingAlgo": "ed25519",
+        "signingAddress": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      }
+    },
+    {
+      "kind": "provider_tee",
+      "signedText": "canonical-model:69213aa4aa607bcf333ce926b6e456a35340be95a3a0513fd6a3e48e78958a04:2caab218b37f6dcd699177d2e18c7f78347dc52ecd7f60ee1b19dee66aa6803b",
+      "signature": "aacd6e5538d5ef82bb157e1626d2d2afbcb2562e88774a56f0c0f998a55c8437aba98ee7b10665f9b264f6cbc7f7000276b933d84aea8bf9bded7447a73b850e",
+      "signer": {
+        "signingAlgo": "ed25519",
+        "signingAddress": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+      }
+    },
+    {
+      "kind": "gateway",
+      "signedText": "69213aa4aa607bcf333ce926b6e456a35340be95a3a0513fd6a3e48e78958a04:2caab218b37f6dcd699177d2e18c7f78347dc52ecd7f60ee1b19dee66aa6803b",
+      "signature": "0aece02bc008abb12b712a5b336e6c04edbc73130040e7a1cf0f7c1694e7dd960d7b002c01f44bff1bc9410d78b416335547b0e0b9e6547f13ac685acbf64ab11b",
+      "signer": {
+        "signingAlgo": "ecdsa",
+        "signingAddress": "0x4a62316623ad457F02cDC5D997deD67a383EC569"
+      }
+    },
+    {
+      "kind": "provider_tee",
+      "signedText": "canonical-model:69213aa4aa607bcf333ce926b6e456a35340be95a3a0513fd6a3e48e78958a04:2caab218b37f6dcd699177d2e18c7f78347dc52ecd7f60ee1b19dee66aa6803b",
+      "signature": "47efad83e6d948c4fc3add565c54e6817228b2d8636b6f12979a539753fc80c8325e9f235e077ae3f6c568692c5f48a221b0d995171c4436432b296efa3ec3711c",
+      "signer": {
+        "signingAlgo": "ecdsa",
+        "signingAddress": "0x5050A4F4b3f9338C3472dcC01A87C76A144b3c9c"
+      }
+    }
+  ]
+}

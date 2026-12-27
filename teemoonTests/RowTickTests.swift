@@ -2,7 +2,7 @@
 //  RowTickTests.swift
 //  teemoonTests
 //
-//  the maintainer 2026-12-07 (in pm): "haptic each pass over a character, so many haptics as someone chooses on the row". He
+//  The maintainer 2026-12-07 (in review): "haptic each pass over a character, so many haptics as someone chooses on the row". He
 //  felt nothing from `.sensoryFeedback(.selection)` on the device; it also ignored the app's haptics setting. One soft
 //  tick per character the finger crosses, never a buzz, and nothing with the setting off.
 //

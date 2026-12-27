@@ -40,7 +40,7 @@ import PackageDescription
 let package = Package(
     name: "LiteRTLM",
     platforms: [
-        .iOS(.v15),
+        .iOS("26.0"),
         .macOS(.v13),
     ],
     products: [

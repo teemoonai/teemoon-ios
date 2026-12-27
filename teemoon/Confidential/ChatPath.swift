@@ -4,7 +4,7 @@
 //
 //  Which running services a chat's request passes through on a CVM, per the HOST the app connected to
 //  (audit 2026-11-06, conformance/nearai-trust expected.json chat_path): nginx's server_name → its
-//  `location /` proxy_pass → the proxy's VLLM_BACKEND_URLS / VLLM_BASE_URL → a pd router's engines, named on its command
+//  `location /` proxy_pass (`NginxText`) → the proxy's VLLM_BACKEND_URLS / VLLM_BASE_URL → a pd router's engines, named on its command
 //  line (kit exposurescope walkRule). Never per model id: two proxies
 //  on one node can declare the same MODEL_NAME. Anything it can't pin down is `.ambiguous`, and the
 //  caller then counts every LEAKS page on the CVM.
@@ -13,7 +13,7 @@
 import Foundation
 
 /// Where a record's chat-path trace stands. `.pending` only while this attempt will still walk it; a record it can't be
-/// walked from is `.untraceable`, never pending, and a path-scoped finding then applies (pm 2026-12-16).
+/// walked from is `.untraceable`, never pending, and a path-scoped finding then applies (2026-12-16).
 enum PathTrace: Equatable, Sendable {
     case pending
     case untraceable
@@ -55,16 +55,12 @@ enum ChatPath {
         // (1) Ingress: a running service with published ports whose mounted nginx config serves HOST.
         var matches: [(ingress: String, target: String)] = []
         for source in Set(bySource.values) {
-            guard let text = body(source) else { return .ambiguous("a running revision's file is unread") }
-            let compose = Compose(text)
-            for (name, block) in compose.services where bySource[name] == source && block.hasPorts {
-                for config in block.configSources {
-                    guard let conf = compose.configs[config] else { continue }
-                    // Chat may hit a more specific location than `/`: one that proxies anywhere makes `/` unproven.
-                    if Nginx.otherLocationProxies(in: conf, host: host) {
-                        return .ambiguous("another location in the server block for \(host) proxies")
-                    }
-                    if let target = Nginx.proxyTarget(in: conf, host: host) { matches.append((name, target)) }
+            guard let file = body(source).flatMap(ComposeText.file) else { return .ambiguous("a running revision's file is unread") }
+            for service in file.services where bySource[service.name] == source && service.isReached {
+                switch ingress(file, service, host: host) {
+                case .notServed: break
+                case .to(let target): matches.append((service.name, target))
+                case .unread(let why): return .ambiguous(why)
                 }
             }
         }
@@ -75,7 +71,7 @@ enum ChatPath {
         guard matches.allSatisfy({ $0.target == first.target && $0.ingress == first.ingress }) else {
             return .ambiguous("several server blocks match \(host)")
         }
-        guard let proxy = serviceName(fromURL: first.target) else { return .ambiguous("unresolvable proxy_pass") }
+        guard let proxy = called(first.target, bySource) else { return .ambiguous("unresolvable proxy_pass") }
 
         // (2) Engines: each hop's backend list (a literal or a ${VAR:-literal} default), followed through routers
         // (3) to an engine; every hop wears its OWN attributing revision and the image it runs.
@@ -83,6 +79,8 @@ enum ChatPath {
             return .ambiguous("\(first.ingress) has no attributed revision")
         }
         var hops = [ingress]
+        let names = Names(bySource: bySource, body: body)
+        if let why = names.trouble(from: first.ingress, [proxy]) { return .ambiguous(why) }
         var seen: Set<String> = [first.ingress, proxy]
         var frontier = [proxy]
         var depth = 1
@@ -93,17 +91,22 @@ enum ChatPath {
                     return .ambiguous("\(name) has no attributed revision")
                 }
                 hops.append(h)
+                // What it is told there could be another program, or another file with one.
+                if !block.start.isRead { return .ambiguous("\(name)'s command has a value that isn't known") }
                 switch backends {
                 case .none where name == proxy: return .ambiguous("the proxy has no backend list")
                 case .none:
                     // A router: the services its command line names are hops. Match its own file's services too, never
                     // only attributed ones: an engine the log doesn't attribute must make the path ambiguous.
-                    let declared = body(h.source).map { Array(Compose($0).services.keys) } ?? []
-                    next += commandNamed(block, among: Set(bySource.keys).union(declared)).filter { seen.insert($0).inserted }
+                    let declared = body(h.source).flatMap(ComposeText.file)?.services.map(\.name) ?? []
+                    let named = commandNamed(block, among: Set(bySource.keys).union(declared))
+                    if let why = names.trouble(from: name, named) { return .ambiguous(why) }
+                    next += named.filter { seen.insert($0).inserted }
                 case .unreadable: return .ambiguous("\(name)'s backend list isn't a literal")
                 case .urls(let urls):
-                    let upstream = urls.compactMap(serviceName(fromURL:))
+                    let upstream = called(urls, bySource)
                     guard !upstream.isEmpty, upstream.count == urls.count else { return .ambiguous("unreadable backend URL") }
+                    if let why = names.trouble(from: name, upstream) { return .ambiguous(why) }
                     next += upstream.filter { seen.insert($0).inserted }
                 }
             }
@@ -119,18 +122,139 @@ enum ChatPath {
         return .path(hops)
     }
 
+    /// The files the official nginx image reads: its main file, and what that one includes.
+    private static let nginxFile = whole("/etc/nginx/(?:nginx|conf\\.d/[A-Za-z0-9_-]+)\\.conf")
+
+    /// Where `service`'s nginx passes a chat for `host`. Its configuration is the one config mounted where nginx reads it: a
+    /// second one beside it, or one the service doesn't show in full, could be the one that decides, so then the path isn't read.
+    private static func ingress(_ file: ComposeFile, _ service: ComposeFile.Service, host: String) -> NginxText.Read {
+        var read: [Said] = [], others: [String] = []
+        for mount in service.configs {
+            guard let target = mount.target.text, let source = mount.source?.text else { return .unread("a service's configs in a form that isn't read") }
+            let content = file.configs.first { $0.name.isExactly(source) }?.content
+            if matches(nginxFile, target) {
+                guard let content else { return .unread("an nginx configuration whose text isn't in the file") }
+                read.append(content)
+            } else if target.contains("nginx") || content?.raw.contains("server_name") == true { return .unread("an nginx configuration in a place that isn't read") }
+            else { others.append(target) }
+        }
+        guard let conf = read.first else { return service.mayBeNginx ? .unread("an nginx whose configuration isn't in the file") : .notServed }
+        if read.count > 1 { return .unread("several nginx configurations in one service") }
+        if let why = otherFiles(service, others) { return .unread(why) }
+        return NginxText.read(filledIn(conf.raw), host: host)
+    }
+
+    /// Compose's `$$` is a `$`; any other `$` it replaces with a variable's value, which stays marked (`NginxText.filledIn`).
+    static func filledIn(_ raw: String) -> String {
+        var out = String.UnicodeScalarView(), escaped = false
+        let all = Array(raw.unicodeScalars)
+        for (i, c) in all.enumerated() {
+            if escaped { escaped = false } else if c == "$" {
+                if i + 1 < all.count, all[i + 1] == "$" { escaped = true; continue }
+                out.append(NginxText.filledIn)
+            }
+            out.append(c)
+        }
+        return String(out)
+    }
+
+    /// Whether anything in `service` can make nginx read another file than its one config: nil when nothing can. Its keys are the
+    /// ones known to leave that alone; its command is one near.ai's recorded files have, whole; every place something is mounted
+    /// is written out and away from nginx.
+    private static func otherFiles(_ service: ComposeFile.Service, _ configs: [String]) -> String? {
+        let changes = "a service that changes its nginx files", started = "an nginx started in a way that isn't read"
+        func words(_ said: [Said]) -> [String] { said.map { $0.text ?? "?" } }
+        guard service.keys.list.allSatisfy({ plainKeys.contains($0.name) || readKeys.contains($0.name) }) else { return changes }
+        if let command = service.command, !commands.contains(words(command)) { return started }
+        // near.ai's relay has the same words as its entrypoint; any other is refused.
+        if let entrypoint = service.entrypoint, words(entrypoint) != nginxAlone { return started }
+        // A volume without a source is one the image fills or Docker makes empty.
+        guard service.volumes.allSatisfy({ $0.source != nil }) else { return changes }
+        let places = configs + words(service.volumes.map(\.target)) + words(service.tmpfs).map { String($0.prefix { $0 != ":" }) }
+        let named = service.secrets.map { $0.target.text.map { $0.hasPrefix("/run/secrets/") ? String($0.dropFirst("/run/secrets/".count)) : "?" } ?? "?" }
+        guard places.allSatisfy(isAwayFromNginx), named.allSatisfy({ matches(plainName, $0) }), service.environment.allSatisfy({ name, _ in
+            matches(variableName, name) && !["PATH", "ENV"].contains(name) && !name.hasPrefix("NGINX") && !name.hasPrefix("LD_")
+        }) else { return changes }
+        return nil
+    }
+
+    private static let plainName = whole("[A-Za-z0-9_-]+")
+    private static let variableName = whole("[A-Z][A-Z0-9_]*")
+    private static let place = whole("(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)+/?")
+    private static let nginxsOwn: Set<String> = ["etc", "usr", "bin", "sbin", "lib", "lib32", "lib64", "libx32", "proc", "sys", "dev"]
+    private static func isAwayFromNginx(_ target: String) -> Bool {
+        guard matches(place, target) else { return false }
+        if ["/etc/letsencrypt/", "/etc/ssl/"].contains(where: "\(target)/".hasPrefix) { return true }
+        let top = String(target.dropFirst().prefix { $0 != "/" })
+        return !nginxsOwn.contains(top) && !top.hasPrefix("docker-entrypoint")
+    }
+
+    /// Keys of an nginx service that change neither what it runs nor what it reads. One that isn't here or in `readKeys` is
+    /// refused, so a new one is not missed.
+    private static let plainKeys: Set<String> = [
+        "image", "ports", "expose", "container_name", "restart", "labels", "logging", "depends_on", "profiles", "runtime", "platform", "pull_policy", "init",
+        "cap_add", "cap_drop", "security_opt", "read_only", "ulimits", "cpus", "cpuset", "mem_limit", "memswap_limit", "pids_limit", "shm_size", "deploy",
+        "stop_grace_period", "stop_signal", "configs",
+    ]
+    private static let readKeys: Set<String> = ["command", "entrypoint", "volumes", "tmpfs", "secrets", "networks", "environment"]
+    private static let nginxAlone = ["nginx", "-g", "daemon off;"]
+    /// The commands of near.ai's recorded files, word for word: nginx on its own files, alone or told to read them again when the
+    /// certificate changes.
+    private static let commands: Set<[String]> = {
+        let reloads = #"while :; do sleep 6h; nginx -s reload; done & nginx -g "daemon off;""#
+        let watches = "while :; do sleep 60; cur=", changed = #"if [ -n "$cur" ] && [ "$cur" != "$last" ]; then last=$cur; echo ""#
+        let cert = "/etc/letsencrypt/live/completions.near.ai/fullchain.pem"
+        let one = #"$(stat -L -c %Y "$cert" 2>/dev/null); "#, all = "$(stat -L -c %Y $certs 2>/dev/null); "
+        let end = #"changed, reloading nginx"; nginx -s reload; fi; done & "#
+        return Set([
+            reloads,
+            "cert=\(cert); last=\(one)\(watches)\(one)\(changed)$cert \(end)\(reloads)",
+            "certs=\"\(cert)\"; last=\(all)\(watches)\(all)\(changed)certs \(end)\(reloads)",
+        ].map { ["/bin/sh", "-c", $0] } + [nginxAlone])
+    }()
+
+    /// Whether a program's name leads to that program from another service. Docker answers a name with the service of that name,
+    /// and with any container that has it as its own name or as an alias; a service may also be told another address for it, or
+    /// not ask Docker at all.
+    private struct Names {
+        private let bySource: [String: ActionLogReading.Source]
+        private let files: [ActionLogReading.Source: ComposeFile]
+        init(bySource: [String: ActionLogReading.Source], body: (ActionLogReading.Source) -> String?) {
+            self.bySource = bySource
+            files = Dictionary(uniqueKeysWithValues: Set(bySource.values).compactMap { source in body(source).flatMap(ComposeText.file).map { (source, $0) } })
+        }
+        private func service(_ name: String) -> ComposeFile.Service? { bySource[name].flatMap { files[$0]?.service(name) } }
+
+        /// Why one of `names` may be another program to the service `from`; nil when none is.
+        func trouble(from: String, _ names: [String]) -> String? {
+            guard let asker = service(from), !names.isEmpty else { return nil }   // the walk says so itself when the service isn't there
+            let why = "\(from) may know another program by a name on this path"
+            if !asker.links.isEmpty || asker.otherNetwork != nil { return why }
+            for name in names {
+                let asked = name.lowercased(), mode = service(name)?.otherNetwork
+                func isAsked(_ said: Said) -> Bool { said.text.map { $0.lowercased() == asked } ?? true }
+                // near.ai's engines on the machine's own network are reached this way, and Docker has no name for them.
+                if asker.hosts.contains(where: { $0.name.lowercased() == asked && !($0.address.text == "host-gateway" && mode == "host") }) { return why }
+                for other in files.values.flatMap(\.services) where !other.name.isExactly(name) {
+                    if other.name.lowercased() == asked || other.containerName.map(isAsked) == true || other.hostname.map(isAsked) == true { return why }
+                    // A service inside another's network has no name of its own: the alias on that one is how it is reached.
+                    if mode == "service:\(other.name)" { continue }
+                    if other.networks.flatMap(\.aliases).contains(where: isAsked) { return why }
+                }
+            }
+            return nil
+        }
+    }
+
     /// A service with ports in a running revision's file whose nginx config serves `host`, though the log attributes it to
     /// no revision (or another): the walk can't start there, and the reason must say so, not "no server_name matches".
     static func unattributedIngress(serving host: String, files: Set<ActionLogReading.Source>,
                                     bySource: [String: ActionLogReading.Source],
                                     body: (ActionLogReading.Source) -> String?) -> String? {
         for source in files.sorted(by: { $0.fileSHA256 < $1.fileSHA256 }) {
-            guard let text = body(source) else { continue }
-            let compose = Compose(text)
-            for (name, block) in compose.services.sorted(by: { $0.key < $1.key }) where bySource[name] != source && block.hasPorts {
-                if block.configSources.contains(where: { compose.configs[$0].flatMap { Nginx.proxyTarget(in: $0, host: host) } != nil }) {
-                    return name
-                }
+            guard let file = body(source).flatMap(ComposeText.file) else { continue }
+            for service in file.services.sorted(by: { $0.name < $1.name }) where bySource[service.name] != source && service.isReached {
+                if case .to = ingress(file, service, host: host) { return service.name }
             }
         }
         return nil
@@ -144,13 +268,13 @@ enum ChatPath {
         var visited: Set<String> = [start]
         var work = [start]
         while let name = work.popLast() {
-            guard let source = bySource[name], let text = body(source), let block = Compose(text).services[name] else {
+            guard let service = bySource[name].flatMap(body).flatMap(ComposeText.file)?.service(name) else {
                 if name != start { images.append(nil) }
                 continue
             }
-            if name != start { images.append(block.image) }
-            for other in bySource.keys.sorted() where !onPath.contains(other) && !visited.contains(other)
-                && names(other, in: block.text) {
+            if name != start { images.append(service.runs) }
+            let text = service.texts.joined(separator: "\n")
+            for other in bySource.keys.sorted() where !onPath.contains(other) && !visited.contains(other) && names(other, in: text) {
                 visited.insert(other)
                 work.append(other)
             }
@@ -167,8 +291,8 @@ enum ChatPath {
     }
 
     /// The services among `names` that a block's command line names, in the order it names them.
-    static func commandNamed(_ block: Compose.Service, among names: Set<String>) -> [String] {
-        let line = block.commandLine
+    static func commandNamed(_ service: ComposeFile.Service, among names: Set<String>) -> [String] {
+        let line = service.commandLine
         return names.compactMap { name in firstMention(of: name, in: line).map { (name, $0) } }
             .sorted { $0.1 < $1.1 }.map { $0.0 }
     }
@@ -177,336 +301,78 @@ enum ChatPath {
     static let maxDepth = 4
 
     private static func hop(_ name: String, bySource: [String: ActionLogReading.Source],
-                            body: (ActionLogReading.Source) -> String?) -> (Hop, Compose.Service.Backends, Compose.Service)? {
-        guard let source = bySource[name], let text = body(source), let block = Compose(text).services[name] else { return nil }
-        return (Hop(service: name, source: source, image: block.image), block.backends, block)
+                            body: (ActionLogReading.Source) -> String?) -> (Hop, ComposeFile.Service.Backends, ComposeFile.Service)? {
+        guard let source = bySource[name], let service = body(source).flatMap(ComposeText.file)?.service(name) else { return nil }
+        return (Hop(service: name, source: source, image: service.runs), service.backends, service)
     }
 
-    /// "http://proxy-qwen38-27b:8000/v1" → "proxy-qwen38-27b".
+    /// "http://proxy-qwen38-27b:8000/v1" → "proxy-qwen38-27b": the host a client connects to, as the platform's URL parser finds it, told not
+    /// to repair anything. In `engine:pw@other` that is `other`, where a person reads `engine`. nil without a host, for another scheme,
+    /// for an address the parser doesn't take, and for a host with a `%`: clients don't agree what it names. In lower case and without the dot a
+    /// full name may end in, as a client asks for it and Docker answers. nil for a number or an IPv6 address too: whose it is the file doesn't say.
     static func serviceName(fromURL url: String) -> String? {
-        guard let comps = URLComponents(string: url.trimmingCharacters(in: .whitespaces)),
-              comps.scheme == "http" || comps.scheme == "https", let host = comps.host, !host.isEmpty else { return nil }
+        guard let host = host(ofURL: url), !host.contains(":"), let last = host.split(separator: ".", omittingEmptySubsequences: false).last,
+              !last.utf8.allSatisfy({ (0x30...0x39).contains($0) }), !last.hasPrefix("0x") else { return nil }
         return host
     }
 
-    // MARK: Compose, as far as the path needs it
-
-    struct Compose {
-        struct Service {
-            let text: String
-            var hasPorts: Bool { text.range(of: "(?m)^\\s+ports:", options: .regularExpression) != nil }
-            var configSources: [String] {
-                matches(of: "(?m)^\\s*-\\s*source:\\s*([A-Za-z0-9_.-]+)", in: text)
-            }
-            enum Backends: Equatable { case none, unreadable, urls([String]) }
-            /// VLLM_BACKEND_URLS, else VLLM_BASE_URL. `.unreadable` when only an unrecorded override.
-            var backends: Backends {
-                for key in ["VLLM_BACKEND_URLS", "VLLM_BASE_URL"] {
-                    guard let raw = envValue(key) else { continue }
-                    guard let value = literal(raw) else { return .unreadable }
-                    return .urls(value.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) })
-                }
-                return .none
-            }
-            var backendURLs: [String]? { if case .urls(let u) = backends { u } else { nil } }
-            /// `command:` and `entrypoint:`, each with its deeper-indented continuation lines.
-            var commandLine: String {
-                var out: [String] = []
-                var keyIndent: Int?
-                for line in text.components(separatedBy: "\n") {
-                    let indent = line.prefix { $0 == " " }.count
-                    let trimmed = line.trimmingCharacters(in: .whitespaces)
-                    if let k = keyIndent, trimmed.isEmpty || indent > k || (indent == k && trimmed.hasPrefix("- ")) {
-                        out.append(line); continue
-                    }
-                    keyIndent = nil
-                    if trimmed.hasPrefix("command:") || trimmed.hasPrefix("entrypoint:") { keyIndent = indent; out.append(line) }
-                }
-                return out.joined(separator: "\n")
-            }
-            var image: ProvenanceService.ImageRef? {
-                if let line = text.components(separatedBy: "\n").first(where: {
-                    $0.trimmingCharacters(in: .whitespaces).hasPrefix("image:")
-                }), let ref = ProvenanceService.imageRefs(inManifest: line).first { return ref }
-                let froms = text.components(separatedBy: "\n").filter {
-                    $0.trimmingCharacters(in: .whitespaces).uppercased().hasPrefix("FROM ")
-                }
-                return froms.last.flatMap { ProvenanceService.imageRefs(inManifest: $0).first }
-            }
-            /// The MODEL_NAME a proxy declares, when it's a literal.
-            var modelName: String? { envValue("MODEL_NAME").flatMap(literal) }
-            private func envValue(_ key: String) -> String? {
-                let pattern = "(?m)^\\s*(?:-\\s*)?\(key)\\s*[=:]\\s*(.+?)\\s*$"
-                return matches(of: pattern, in: text).first.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"'")) }
-            }
-            /// "x" → x; "${VAR:-x}" → x; "${VAR}" → nil (an override the log doesn't record).
-            private func literal(_ value: String) -> String? {
-                guard value.contains("${") else { return value }
-                guard let r = value.range(of: "^\\$\\{[A-Za-z0-9_]+:-(.*)\\}$", options: .regularExpression) else { return nil }
-                let inner = String(value[r])
-                guard let dash = inner.range(of: ":-") else { return nil }
-                let v = String(inner[dash.upperBound...].dropLast())
-                return v.contains("${") ? nil : v
-            }
-        }
-
-        let services: [String: Service]
-        let configs: [String: String]
-
-        init(_ input: String) {
-            let yaml = PlaintextExposure.dockerComposeYAML(from: input)
-            let anchors = PlaintextExposure.anchorBlocks(in: yaml)
-            var services: [String: Service] = [:]
-            for block in PlaintextExposure.serviceBlocks(in: yaml) {
-                let header = block.prefix { $0 != "\n" }.trimmingCharacters(in: .whitespaces)
-                guard header.hasSuffix(":") else { continue }
-                services[String(header.dropLast())] = Service(text: Self.expandFully(block, anchors: anchors))
-            }
-            self.services = services
-            configs = Self.configContents(in: yaml)
-        }
-
-        /// Anchors can merge anchors: expand until nothing new appears.
-        static func expandFully(_ block: String, anchors: [String: String]) -> String {
-            var text = block
-            for _ in 0..<8 {
-                let next = PlaintextExposure.expand(text, anchors: anchors)
-                if next == text { break }
-                text = next
-            }
-            return text
-        }
-
-        /// Top-level `configs:` → name → its `content: |` text, compose's `$$` unescaped.
-        static func configContents(in yaml: String) -> [String: String] {
-            let lines = yaml.components(separatedBy: "\n")
-            guard let start = lines.firstIndex(where: { $0.hasPrefix("configs:") }) else { return [:] }
-            var out: [String: String] = [:]
-            var name: String?
-            var body: [String] = []
-            var contentIndent: Int?
-            func flush() {
-                if let name, !body.isEmpty { out[name] = body.joined(separator: "\n").replacingOccurrences(of: "$$", with: "$") }
-                body = []; contentIndent = nil
-            }
-            for line in lines[(start + 1)...] {
-                let indent = line.prefix { $0 == " " }.count
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                if !trimmed.isEmpty, indent == 0 { break }
-                if indent == 2, trimmed.hasSuffix(":"), !trimmed.hasPrefix("#") {
-                    flush(); name = String(trimmed.dropLast()); continue
-                }
-                if contentIndent == nil {
-                    if trimmed.hasPrefix("content:") { contentIndent = indent + 2 }
-                    continue
-                }
-                if let ci = contentIndent, trimmed.isEmpty || indent >= ci { body.append(String(line.dropFirst(min(ci, indent)))) }
-            }
-            flush()
-            return out
-        }
+    /// The host of `url` as `serviceName` reads it, a number or an IPv6 address (without its brackets) among them.
+    static func host(ofURL url: String) -> String? {
+        guard let parts = URLComponents(string: url.trimmingCharacters(in: .whitespacesAndNewlines), encodingInvalidCharacters: false),
+              ["http", "https"].contains(parts.scheme?.lowercased()), var host = parts.percentEncodedHost?.lowercased(), !host.contains("%") else { return nil }
+        if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
+        // Brackets are an IPv6 address's; the parser takes a name in them too, which no client does.
+        if url.contains("[") || host.contains(":") { return host.contains(":") && host.utf8.allSatisfy("0123456789abcdef:.".utf8.contains) ? host : nil }
+        if host.hasSuffix(".") { host.removeLast() }
+        return host.isEmpty || host.hasSuffix(".") ? nil : host
     }
 
-    // MARK: nginx, as far as the path needs it
+    /// Whether `host` is the machine or container that asks.
+    static func isLoopback(_ host: String) -> Bool {
+        let bare = host.hasPrefix("[") && host.hasSuffix("]") ? String(host.dropFirst().dropLast()) : host
+        return ["localhost", "::1", "::", "0.0.0.0"].contains(bare) || matches(loopback, bare)
+    }
+    private static let loopback = whole("127(?:\\.[0-9]{1,3}){3}")
 
-    enum Nginx {
-        /// The `location /` target of the server block nginx picks for `host`, if any.
-        static func proxyTarget(in conf: String, host: String) -> String? {
-            guard let server = server(for: host, in: conf) else { return nil }
-            for location in blocks(named: "location /", in: server) {
-                guard let pass = directive("proxy_pass", in: location) else { continue }
-                if pass.hasPrefix("$") {
-                    let variable = NSRegularExpression.escapedPattern(for: pass)
-                    let set = ChatPath.matches(of: "set\\s+\(variable)\\s+([^;\\s]+)\\s*;", in: location + "\n" + server)
-                    return set.first
-                }
-                return pass
-            }
-            return nil
-        }
+    /// The service `url` names, as its file writes it: Docker answers in any case.
+    private static func called(_ url: String, _ bySource: [String: ActionLogReading.Source]) -> String? {
+        serviceName(fromURL: url).map { host in bySource[host] != nil ? host : bySource.keys.sorted().first { $0.lowercased() == host } ?? host }
+    }
+    private static func called(_ urls: [String], _ bySource: [String: ActionLogReading.Source]) -> [String] { urls.compactMap { called($0, bySource) } }
 
-        /// A location other than the bare `/` in HOST's server block that passes requests on (any `*_pass`
-        /// directive). A `return` or static answer doesn't count (audit 2026-12-09: live recipes have only those).
-        static func otherLocationProxies(in conf: String, host: String) -> Bool {
-            guard let server = server(for: host, in: conf) else { return false }
-            for (argument, body) in locations(in: server) where argument != "/" {
-                if body.range(of: "(?m)(^|[;{\\s])[a-z]+_pass\\s", options: .regularExpression) != nil { return true }
-            }
-            return false
-        }
+    /// The white space nginx and YAML know, for a character class: ASCII's. A pattern's `\s` is every script's space on a phone.
+    private static let blanks = " \\t\\r\\n"
 
-        /// The server block nginx picks for `host`: an exact name, then the longest leading wildcard, then the longest
-        /// trailing wildcard, then the first regex in file order. nil when none matches: never assume a default_server.
-        static func server(for host: String, in conf: String) -> String? {
-            let host = host.lowercased()
-            var best: (rank: Int, length: Int, server: String)?
-            for server in blocks(named: "server", in: decommented(conf)) {
-                for name in serverNames(server) {
-                    guard let rank = rank(name, host) else { continue }
-                    guard let b = best else { best = (rank, name.count, server); continue }
-                    let longer = (rank == 1 || rank == 2) && rank == b.rank && name.count > b.length
-                    if rank < b.rank || longer { best = (rank, name.count, server) }
-                }
-            }
-            return best?.server
-        }
+    /// A pattern for a whole text.
+    private static func whole(_ pattern: String) -> NSRegularExpression { try! NSRegularExpression(pattern: "\\A(?:\(pattern))\\z") }
+    private static func matches(_ re: NSRegularExpression, _ text: String) -> Bool { re.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil }
+}
 
-        /// 0 exact, 1 leading wildcard (`*.x`, `.x`), 2 trailing wildcard (`x.*`), 3 regex; nil when `name` doesn't match.
-        static func rank(_ name: String, _ host: String) -> Int? {
-            let host = host.lowercased()
-            if name.hasPrefix("~") {
-                let pattern = String(name.dropFirst()).trimmingCharacters(in: .whitespaces)
-                guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
-                return re.firstMatch(in: host, range: NSRange(location: 0, length: (host as NSString).length)) != nil ? 3 : nil
-            }
-            let name = name.lowercased()
-            if name.hasPrefix("*.") { return host.hasSuffix(String(name.dropFirst())) ? 1 : nil }
-            if name.hasPrefix(".") { return host == String(name.dropFirst()) || host.hasSuffix(name) ? 1 : nil }
-            if name.hasSuffix(".*") {
-                let prefix = String(name.dropLast())
-                return host.hasPrefix(prefix) && host.count > prefix.count ? 2 : nil
-            }
-            return name == host ? 0 : nil
-        }
+// MARK: - What the path asks of a service
 
-        static func matches(_ name: String, _ host: String) -> Bool { rank(name, host) != nil }
+extension ComposeFile.Service {
+    /// `network_mode:`, as far as it is another network's; what can't be read counts as one.
+    var otherNetwork: String? { networkMode.map { $0.text ?? "?" }.flatMap { $0 == "bridge" || $0 == "none" ? nil : $0 } }
+    /// Published ports, or another network than its own: the machine's, on which every port is open, or another container's.
+    var isReached: Bool { hasPorts || otherNetwork != nil }
+    var mayBeNginx: Bool { shortImage == "nginx" || texts.contains { $0.contains("/etc/nginx") } }
 
-        /// Every `location <argument> {…}` in a block: its argument, whitespace-collapsed, and its body.
-        static func locations(in text: String) -> [(argument: String, body: String)] {
-            guard let re = try? NSRegularExpression(pattern: "(?m)(^|[;{\\s])location\\s+([^{;]+?)\\s*\\{") else { return [] }
-            let ns = text as NSString
-            var out: [(String, String)] = []
-            for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-                let open = m.range.location + m.range.length - 1
-                guard let close = closingBrace(in: ns, open: open) else { continue }
-                let argument = ns.substring(with: m.range(at: 2)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                out.append((argument, ns.substring(with: NSRange(location: open + 1, length: close - open - 1))))
-            }
-            return out
-        }
-
-        /// The `{…}` bodies of every `name {` at any depth, braces balanced. "location /" matches only the
-        /// bare prefix location, never `location ^~ /x` or `location = /x`.
-        static func blocks(named name: String, in text: String) -> [String] {
-            let pattern = "(?m)(^|[;{\\s])" + NSRegularExpression.escapedPattern(for: name).replacingOccurrences(of: " ", with: "\\s+") + "\\s*\\{"
-            guard let re = try? NSRegularExpression(pattern: pattern) else { return [] }
-            let ns = text as NSString
-            var out: [String] = []
-            for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-                let open = m.range.location + m.range.length - 1
-                guard let close = closingBrace(in: ns, open: open) else { continue }
-                out.append(ns.substring(with: NSRange(location: open + 1, length: close - open - 1)))
-            }
-            return out
-        }
-
-        /// The `}` closing the `{` at `open`. Braces inside quotes or comments are text, as nginx reads them.
-        static func closingBrace(in ns: NSString, open: Int) -> Int? {
-            var depth = 0
-            var lexer = Lexer()
-            for i in open..<ns.length {
-                let c = ns.character(at: i)
-                guard lexer.isSyntax(c) else { continue }
-                if c == 123 { depth += 1 } else if c == 125 { depth -= 1; if depth == 0 { return i } }
-            }
-            return nil
-        }
-
-        /// nginx's lexer, as far as braces and comments need it: a quote or `#` counts only at the start of a token.
-        struct Lexer {
-            private var quote: unichar?
-            private var escaped = false
-            private var comment = false
-            private var tokenStart = true
-            var inComment: Bool { comment }
-
-            /// Feeds one UTF-16 unit; true when it is syntax (not inside a quote or a comment, and not a quote mark).
-            mutating func isSyntax(_ c: unichar) -> Bool {
-                if comment { if c == 10 { comment = false; tokenStart = true }; return false }
-                if let q = quote {
-                    if escaped { escaped = false } else if c == 92 { escaped = true } else if c == q { quote = nil; tokenStart = false }
-                    return false
-                }
-                let starts = tokenStart
-                tokenStart = c == 32 || c == 9 || c == 10 || c == 13 || c == 59 || c == 123 || c == 125
-                if starts && c == 35 { comment = true; return false }
-                if starts && (c == 34 || c == 39) { quote = c; return false }
-                return true
-            }
-        }
-
-        /// `text` with nginx comments removed; quoted `#` stays.
-        static func decommented(_ text: String) -> String {
-            var lexer = Lexer()
-            var out: [unichar] = []
-            let ns = text as NSString
-            for i in 0..<ns.length {
-                let c = ns.character(at: i)
-                _ = lexer.isSyntax(c)
-                if !lexer.inComment { out.append(c) }
-            }
-            return String(utf16CodeUnits: out, count: out.count)
-        }
-
-        static func serverNames(_ server: String) -> [String] {
-            guard let value = directive("server_name", in: server, topLevelOnly: true) else { return [] }
-            return tokens(value)
-        }
-
-        /// Whitespace-separated words, a quoted one unquoted (`"~^a{12}$"` → `~^a{12}$`).
-        static func tokens(_ value: String) -> [String] {
-            var out: [String] = []
-            var word = ""
-            var quote: Character?
-            var escaped = false
-            for c in value {
-                if let q = quote {
-                    if escaped {
-                        if c == q || c == "\\" { word.removeLast() }   // nginx unescapes \" \' \\ and keeps \d, \.
-                        word.append(c); escaped = false
-                    } else if c == "\\" { word.append(c); escaped = true }
-                    else if c == q { quote = nil } else { word.append(c) }
-                } else if c.isWhitespace {
-                    if !word.isEmpty { out.append(word); word = "" }
-                } else if (c == "\"" || c == "'") && word.isEmpty {
-                    quote = c
-                } else {
-                    word.append(c)
-                }
-            }
-            if !word.isEmpty { out.append(word) }
-            return out
-        }
-
-        /// A directive's value up to its `;`, comments dropped, across lines; quotes kept.
-        static func directive(_ name: String, in block: String, topLevelOnly: Bool = false) -> String? {
-            var text = decommented(block)
-            if topLevelOnly { text = stripNestedBlocks(text) }
-            let found = ChatPath.matches(of: "(?:^|[;{\\s])\(name)\\s+([^;]+);", in: text)
-            return found.first?.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-        }
-
-        private static func stripNestedBlocks(_ text: String) -> String {
-            var out: [unichar] = []
-            var depth = 0
-            var lexer = Lexer()
-            let ns = text as NSString
-            for i in 0..<ns.length {
-                let c = ns.character(at: i)
-                let syntax = lexer.isSyntax(c)
-                if syntax && c == 123 { depth += 1; continue }
-                if syntax && c == 125 { depth -= 1; continue }
-                if depth == 0 { out.append(c) }
-            }
-            return String(utf16CodeUnits: out, count: out.count)
-        }
+    /// The image it runs by its digest: its own, or what its build ends on. A digest beside a build is of nothing that runs.
+    var runs: ProvenanceService.ImageRef? {
+        let own = image?.text.flatMap(ImageName.init)
+        if isBuilt, own?.digest != nil { return nil }
+        return (own?.digest == nil ? base : own).map { ProvenanceService.ImageRef(image: $0.name, digest: $0.digest!) }
     }
 
-    static func matches(of pattern: String, in text: String) -> [String] {
-        guard let re = try? NSRegularExpression(pattern: pattern) else { return [] }
-        let ns = text as NSString
-        return re.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap {
-            $0.numberOfRanges > 1 && $0.range(at: 1).location != NSNotFound ? ns.substring(with: $0.range(at: 1)) : nil
-        }
+    enum Backends: Equatable { case none, unreadable, urls([String]) }
+    /// VLLM_BACKEND_URLS, else VLLM_BASE_URL. `.unreadable` when a file outside or an unrecorded override may say it.
+    var backends: Backends {
+        if hasEnvFile { return .unreadable }
+        guard let said = variable("VLLM_BACKEND_URLS") ?? variable("VLLM_BASE_URL") else { return .none }
+        guard let text = said?.text else { return .unreadable }
+        return .urls(text.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) })
     }
+    var backendURLs: [String]? { if case .urls(let u) = backends { u } else { nil } }
+    /// The MODEL_NAME a proxy declares, when it's a literal.
+    var modelName: String? { (variable("MODEL_NAME") ?? nil)?.text }
 }

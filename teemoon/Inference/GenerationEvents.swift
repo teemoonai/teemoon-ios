@@ -42,6 +42,8 @@ struct RequestResult: Sendable {
     var effortLevels: [String?] = []
     /// How the final request's stream ended.
     var finish: TurnEnd? = nil
+    /// TurnReport.historyKept of the turn's first request; nil: unknown.
+    var historyKept: Int? = nil
 }
 
 /// All callbacks the generation engine uses to communicate with ChatGeneration.
@@ -73,10 +75,42 @@ struct StreamCallbacks: Sendable {
     /// when they arrive or the turn ends. Same turn-index rule as above.
     var onAwaitingResponse: @Sendable (_ turn: Int, _ sentAt: Date?) -> Void = { _, _ in }
 
+    /// The model of the request in flight wrote its first text (`ModelText`). Display only: what the activity chip says.
+    /// `onAwaitingModel` can't carry it: that one clears on VISIBLE text, and most servers' reasoning never is.
+    var onModelText: @Sendable (ModelText) -> Void = { _ in }
+
+    /// The reply is over for the user: its finish_reason came and no tool call stands in it. The turn itself ends a moment later, with
+    /// the sealed end, [DONE] and usage, or without them (StreamStallWatchdog.Limits.afterFinish).
+    var onReplyOver: @Sendable () -> Void = {}
+
     /// When set, the reply-signature check runs AFTER the turn ends and its
     /// verdict arrives here, so the composer is not held for it (it sleeps 2 s
     /// before fetching). nil keeps the old shape: verdict inside `onSuccess`.
     var onVerified: (@Sendable (ResponseVerification) -> Void)? = nil
+
+    /// The turn's setup, with its model, address and key, is still saved as it was: read again before the reply's signature is asked for,
+    /// which can be minutes after the turn (HTTPTransport.doneWait).
+    var placeStands: @Sendable () async -> Bool = { true }
+
+    /// The transport is starting a request (each one, a resend included). Before any byte: a count, not proof.
+    var onRequestSent: @Sendable () -> Void = {}
+
+    /// Asked before each follow-up request of a turn (after a tool round), never before the first, as often as the one below. True: the turn
+    /// stops here as a stream that ended early, and no further request leaves. RoundGateTests.
+    var stopsBeforeNextRound: (@Sendable () async -> Bool)? = nil
+
+    /// Asked before the turn's first request, and for a sealed one again once its pinned connection stands, before the first
+    /// byte. True: nothing is sent (`SendWithdrawn`).
+    var stopsBeforeFirstRequest: (@Sendable () async -> Bool)? = nil
+
+    /// The turn's side of a wait for a busy near.ai.
+    var busy: BusyTurn? = nil
+
+    /// What the turn's requests are sealed to; the two gates above keep it on the record they read. nil: the context given.
+    var seal: TurnSeal? = nil
+
+    /// The turn's link to its transport's publish gate: a stop keeps pending text, the card knows text arrived.
+    var gateLink: StreamGateLink? = nil
 }
 
 /// Minimal lock-guarded box for handing a value out of a @Sendable callback.
@@ -92,3 +126,8 @@ final class LockedBox<Value>: @unchecked Sendable {
     func withValue<R>(_ body: (inout Value) -> R) -> R { lock.withLock { body(&_value) } }
 }
 
+/// The turn's last gate refused it before any request left.
+struct SendWithdrawn: Error {}
+
+/// The turn's gate stopped it before a request went out a second time.
+struct SendStopped: Error {}

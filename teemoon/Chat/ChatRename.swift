@@ -3,7 +3,7 @@
 //  teemoon
 //
 //  Renaming a chat (docs/CHAT_TITLES.md, "Setting and rename"): the list row's menu and a long-press on the chat's title
-//  open one sheet. Words final (the maintainer via pm, 2026-11-30).
+//  open one sheet. Words final (the maintainer via 2026-11-30).
 //
 
 import Foundation
@@ -15,7 +15,7 @@ enum ChatRename {
     static let cancel = "cancel"
     static let save = "save"
 
-    /// The field opens on the title the chat shows (pm 2026-11-30), all of it selected so typing replaces it.
+    /// The field opens on the title the chat shows (2026-11-30), all of it selected so typing replaces it.
     /// The rule's own word for an image-only chat ("image") is not a name: the field opens empty for it.
     static func initialText(for thread: Thread) -> String {
         if let title = thread.title, ChatTitleTrigger.hasText(title) { return title }

@@ -168,7 +168,7 @@ enum OllamaAdapter {
             return OllamaModelMeta(caps: nil, contextWindow: "")   // unknown
         }
         let caps = ModelCapabilities.fromOllama(obj["capabilities"] as? [String] ?? [])
-        let quant = (obj["details"] as? [String: Any])?["quantization_level"] as? String
+        let quant = ModelCatalog.plainLabel((obj["details"] as? [String: Any])?["quantization_level"] as? String)
         var ctxLen: Int64?
         if let mi = obj["model_info"] as? [String: Any],
            let (_, v) = mi.first(where: { $0.key.hasSuffix(".context_length") }) {

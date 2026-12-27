@@ -116,19 +116,49 @@ struct ChatPathTests {
         let override = """
         services:
           proxy:
+            image: proxy
             environment:
               - VLLM_BACKEND_URLS=${VLLM_BACKEND_URLS}
         """
-        #expect(ChatPath.Compose(override).services["proxy"]?.backendURLs == nil, "an override the log can't show")
+        #expect(ComposeText.file(override)?.service("proxy")?.backendURLs == nil, "an override the log can't show")
         let defaulted = override.replacingOccurrences(of: "${VLLM_BACKEND_URLS}", with: "${VLLM_BACKEND_URLS:-http://e1:8000,http://e2:8000}")
-        #expect(ChatPath.Compose(defaulted).services["proxy"]?.backendURLs == ["http://e1:8000", "http://e2:8000"])
+        #expect(ComposeText.file(defaulted)?.service("proxy")?.backendURLs == ["http://e1:8000", "http://e2:8000"])
     }
 
-    /// The same pins as android (26858d9a): underscores and case are kept; only http(s) names a service.
+    /// The same pins as android: underscores and case are kept; only http(s) names a service.
     @Test func aBackendURLNamesItsServiceExactly() {
         #expect(ChatPath.serviceName(fromURL: "http://model_sg_x:8000") == "model_sg_x")
-        #expect(ChatPath.serviceName(fromURL: "http://Model.Engine_2:9000") == "Model.Engine_2")
+        #expect(ChatPath.serviceName(fromURL: "HTTP://Model.Engine_2.:9000") == "model.engine_2", "as a client asks for it, and Docker answers in any case")
+        for nobody in ["http://10.0.0.2:8000", "http://engine.0x1f", "http://[::1]:8000", "http://[engine]:8000", "http://engine..:8000"] { #expect(ChatPath.serviceName(fromURL: nobody) == nil, "\(nobody)") }
         #expect(ChatPath.serviceName(fromURL: "unix:///run/engine.sock") == nil)
+    }
+
+    /// protects: a program teemoon names on a chat's path is where the chat goes. A damaged address names no program; one with a user
+    /// before the host names the host, as a client reads it.
+    @Test func aDamagedBackendAddressMakesThePathUnproven() {
+        let source = ActionLogReading.Source(commit: "c", file: "prod/x.yaml", fileSHA256: "f")
+        func walk(_ address: String) -> Set<String>? {
+            let image = "    image: x/y@sha256:\(String(repeating: "aa", count: 32))\n"
+            let compose = "services:\n  nginx:\n\(image)    ports:\n      - \"443:443\"\n    configs:\n      - source: c\n        target: /etc/nginx/conf.d/default.conf\n"
+                + "  proxy:\n\(image)    environment:\n      - VLLM_BACKEND_URLS=\(address)\n  router:\n\(image)"
+                + "configs:\n  c:\n    content: |\n      server { listen 443 ssl; server_name a.near.ai; location / { proxy_pass http://proxy:8000; } }\n"
+            let running = ["nginx", "proxy", "router"].map { ActionLogReading.RunningService(service: $0, source: source, tag: nil, since: nil) }
+            return ChatPath.resolve(host: "a.near.ai", running: running) { _ in compose }.services
+        }
+        for address in ["http://router:8000", "http://router", "https://router:8000/v1", "${URLS:-http://router:8000}", "http://router:8000/v1 # the router", "http://proxy:8000@router:8000", "http://a@router"] {
+            #expect(walk(address) == ["nginx", "proxy", "router"], "\(address)")
+        }
+        for address in ["http://router:80x0", "http://router:8000x", "http://router:x", "http://router:8000:8000", "http://router:-1", "http://router:80 00",
+                        "http://router:8000 http://proxy:8000", "http://router:8000;http://proxy:8000", "http://router:8000\\v1",
+                        "http://router:8000\u{A0}/v1", "http://router:\u{661}", "http://router /v1", "http://rou ter:8000", "http:/router:8000", "http//router:8000",
+                        "http://:8000", "\"http://router:8000/v1\"", "\"http://router:8000\" x", "http://router:8000,http://router:80x0"] {
+            #expect(walk(address) == nil, "\(address)")
+        }
+    }
+
+    /// Where nginx passes a chat for `host`; nil when no server names it, or when it isn't read.
+    private static func target(_ conf: String, _ host: String) -> String? {
+        if case .to(let target) = NginxText.read(conf, host: host) { target } else { nil }
     }
 
     @Test func serverNamesMatchExactlyOrByRegex() {
@@ -141,25 +171,28 @@ struct ChatPathTests {
             location / { set $up http://proxy-a:8000; proxy_pass $up; }
         }
         """
-        #expect(ChatPath.Nginx.proxyTarget(in: conf, host: "a.completions.near.ai") == "http://proxy-a:8000")
-        #expect(ChatPath.Nginx.proxyTarget(in: conf, host: "a-i3.completions-stg.near.ai") == "http://proxy-a:8000")
-        #expect(ChatPath.Nginx.proxyTarget(in: conf, host: "b.completions.near.ai") == nil)
+        #expect(Self.target(conf, "a.completions.near.ai") == "http://proxy-a:8000")
+        #expect(Self.target(conf, "a-i3.completions-stg.near.ai") == "http://proxy-a:8000")
+        #expect(Self.target(conf, "b.completions.near.ai") == nil)
     }
 
-    /// nginx's server_name forms (pm 2026-12-12, backlog #7): exact (case-insensitive), `*.suffix`, `.suffix`, `prefix.*`,
+    /// nginx's server_name forms (2026-12-12): exact (case-insensitive), `*.suffix`, `.suffix`, `prefix.*`,
     /// and `~regex`, caseless; `_` is no name at all.
     @Test func serverNamesFollowNginxRules() {
-        #expect(ChatPath.Nginx.matches("*.example.org", "www.example.org"))
-        #expect(ChatPath.Nginx.matches("*.example.org", "a.b.example.org"))
-        #expect(!ChatPath.Nginx.matches("*.example.org", "example.org"))
-        #expect(ChatPath.Nginx.matches(".example.org", "example.org"))
-        #expect(ChatPath.Nginx.matches(".example.org", "www.example.org"))
-        #expect(!ChatPath.Nginx.matches(".example.org", "badexample.org"))
-        #expect(ChatPath.Nginx.matches("mail.*", "mail.example.com"))
-        #expect(!ChatPath.Nginx.matches("mail.*", "webmail.example.com"))
-        #expect(ChatPath.Nginx.matches("GLM.Example.org", "glm.example.org"))
-        #expect(!ChatPath.Nginx.matches("_", "glm.example.org"))
-        #expect(ChatPath.Nginx.matches("~^GLM-\\d+\\.example\\.org$", "glm-5.example.org"))
+        func named(_ name: String, _ host: String) -> Bool {
+            Self.target("server { server_name \(name); location / { proxy_pass http://p:8000; } }", host) != nil
+        }
+        #expect(named("*.example.org", "www.example.org"))
+        #expect(named("*.example.org", "a.b.example.org"))
+        #expect(!named("*.example.org", "example.org"))
+        #expect(named(".example.org", "example.org"))
+        #expect(named(".example.org", "www.example.org"))
+        #expect(!named(".example.org", "badexample.org"))
+        #expect(named("mail.*", "mail.example.com"))
+        #expect(!named("mail.*", "webmail.example.com"))
+        #expect(named("GLM.Example.org", "glm.example.org"))
+        #expect(!named("_", "glm.example.org"))
+        #expect(named("~^GLM-\\d+\\.example\\.org$", "glm-5.example.org"))
     }
 
     /// pack-small-models on main (2026-12-12) names its per-backend hosts with a quoted regex whose `{12}` is part of it.
@@ -172,10 +205,8 @@ struct ChatPathTests {
             location / { proxy_pass http://proxy-glm53:8000; }
         }
         """#
-        let server = ChatPath.Nginx.blocks(named: "server", in: conf).first ?? ""
-        #expect(ChatPath.Nginx.serverNames(server).last == #"~^glm-5-3-flash-b[0-9a-f]{12}\.completions(-stg)?\.near\.ai$"#)
-        #expect(ChatPath.Nginx.proxyTarget(in: conf, host: "glm-5-3-flash-b0123456789ab.completions.near.ai") == "http://proxy-glm53:8000")
-        #expect(ChatPath.Nginx.proxyTarget(in: conf, host: "glm-5-3-flash-b0.completions.near.ai") == nil, "{12} is twelve")
+        #expect(Self.target(conf, "glm-5-3-flash-b0123456789ab.completions.near.ai") == "http://proxy-glm53:8000")
+        #expect(Self.target(conf, "glm-5-3-flash-b0.completions.near.ai") == nil, "{12} is twelve")
     }
 
     /// nginx picks exact, then the longest leading wildcard, then the longest trailing one, then the first regex.
@@ -185,7 +216,7 @@ struct ChatPathTests {
         let regex = block("~^glm", "by-regex"), trailing = block("glm.completions.*", "by-trailing")
         let shortLead = block("*.near.ai", "by-short-lead"), longLead = block("*.completions.near.ai", "by-long-lead")
         let exact = block(host, "by-exact")
-        let target = { (conf: String) in ChatPath.Nginx.proxyTarget(in: conf, host: host) }
+        let target = { (conf: String) in Self.target(conf, host) }
         #expect(target(regex + trailing + shortLead + longLead + exact) == "http://by-exact:8000")
         #expect(target(regex + trailing + shortLead + longLead) == "http://by-long-lead:8000")
         #expect(target(regex + trailing) == "http://by-trailing:8000")
@@ -202,7 +233,7 @@ struct ChatPathTests {
             location / { proxy_pass http://proxy-a:8000; }
         }
         """
-        #expect(ChatPath.Nginx.proxyTarget(in: conf, host: "a.completions.near.ai") == "http://proxy-a:8000")
+        #expect(Self.target(conf, "a.completions.near.ai") == "http://proxy-a:8000")
     }
 
     /// The Mac on 2026-12-12 read "no server_name matches" for glm-5-3-flash; that is also what an ingress the log never
@@ -229,7 +260,7 @@ struct ChatPathTests {
             location / { proxy_pass http://proxy-a:8000; }
         }
         """
-        #expect(!ChatPath.Nginx.otherLocationProxies(in: staticOnly, host: "a.completions.near.ai"))
+        #expect(Self.target(staticOnly, "a.completions.near.ai") == "http://proxy-a:8000")
         let proxied = """
         server {
             server_name a.completions.near.ai;
@@ -237,8 +268,8 @@ struct ChatPathTests {
             location / { proxy_pass http://proxy-a:8000; }
         }
         """
-        #expect(ChatPath.Nginx.otherLocationProxies(in: proxied, host: "a.completions.near.ai"))
-        #expect(!ChatPath.Nginx.otherLocationProxies(in: proxied, host: "b.completions.near.ai"), "another host's block")
+        #expect(NginxText.read(proxied, host: "a.completions.near.ai") == .unread("another location in the server block for a.completions.near.ai proxies"))
+        #expect(NginxText.read(proxied, host: "b.completions.near.ai") == .notServed, "another host's block")
     }
 
     /// 1.2.1 (decided 2026-12-09): the walk follows a pd router to the engines its command line names, and each

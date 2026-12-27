@@ -30,7 +30,7 @@ final class LocalCatalogCaptureUITests: XCTestCase {
     func testCapturesTheOnDeviceCatalog() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting"]
-        app.launch()
+        ProductE2E.start(app)
 
         let settings = app.buttons["chat.settings"].firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: 25), "settings button missing")

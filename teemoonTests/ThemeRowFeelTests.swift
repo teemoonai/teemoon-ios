@@ -2,14 +2,15 @@
 //  ThemeRowFeelTests.swift
 //  teemoonTests
 //
-//  the maintainer 2026-12-06 on the dev app (via pm): "the char selector row is broken. It takes a long time to see the row then
-//  selection isnt smooth", and his recording (pm/evidence/1.2.0-ui/maintainer/2026-12-06-1511-recording.mp4): the row came
+//  The maintainer 2026-12-06 on the dev app (via review): "the char selector row is broken. It takes a long time to see the row then
+//  selection isnt smooth", and his recording (the maintainer's evidence captures): the row came
 //  ~1.3 s after the hold's start, slides before then did nothing, and each slot change re-themed fonts too, so the
 //  transcript re-wrapped under a 0.2 s dissolve (ghosted double text; "they shouldt distort the screen", 12-03).
-//  pm's targets: the row takes the finger at the hold and is fully up ~0.5 s after touch-down; a slide previews
+//  The maintainer's targets: the row takes the finger at the hold and is fully up ~0.5 s after touch-down; a slide previews
 //  colours only, the fonts and shape change once on release; a move inside one slot invalidates nothing on screen.
 //
 
+#if os(iOS)
 import CoreGraphics
 import Foundation
 import Observation
@@ -25,7 +26,7 @@ struct ThemeRowFeelTests {
                                         characters: Themes.shown.compactMap(\.jumpCharacter),
                                         homeSizes: Themes.shown.compactMap { $0.jumpCharacter?.peek })
 
-    /// pm 2026-12-06: the row takes the finger at the hold, never at the end of the crouch or wave; a slide during the
+    /// 2026-12-06: the row takes the finger at the hold, never at the end of the crouch or wave; a slide during the
     /// opening is tracked.
     @Test func aSlideDuringTheOpeningPicks() {
         var p = ThemeRowPicker(start: 2, layout: layout, reduceMotion: false, fingerX: layout.x(2))
@@ -88,7 +89,7 @@ struct ThemeRowFeelTests {
         #expect(s.shownTokens.type == other.type && s.shownTokens.shape == other.shape, "the release applies the fonts")
     }
 
-    /// the maintainer 2026-12-06 on the 16 Pro: "low frame rate and slow and unresponsive"; 2026-12-07: "hard to believe this simple
+    /// The maintainer 2026-12-06 on the 16 Pro: "low frame rate and slow and unresponsive"; 2026-12-07: "hard to believe this simple
     /// interaction cant be 120hz". The phone trace (Animation Hitches, Release dev app, 2026-12-07): the main thread busy
     /// every frame, ~15 commits/s, CoreSVG in ~40% of its samples under SwiftUI's `ImageLayer.update` →
     /// `CachedVectorImageContents.image(size:)` — a TimelineView re-ran the row's body each frame and resized seven vector
@@ -145,3 +146,4 @@ struct ThemeRowFeelTests {
         #expect(JumpArtRaster.renders == drawings, "30 idle frames rendered the home drawing \(JumpArtRaster.renders) times")
     }
 }
+#endif

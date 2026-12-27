@@ -42,7 +42,7 @@ struct E2EELiveSmokeTests {
         // 1. Real attestation — must carry the model's Ed25519 key for E2EE.
         let record = try await AttestationService.fetch(
             baseURL: baseURL, apiKey: apiKey, model: provider.model,
-            providerID: provider.id, gpuNodeURL: nil
+            providerID: provider.id
         )
         try #require(record.modelEd25519PubKey != nil,
                      "attestation has no model Ed25519 key — E2EE unavailable server-side")

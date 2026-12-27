@@ -2,7 +2,7 @@
 //  ComposerThumbnailIDsTests.swift
 //  teemoonTests
 //
-//  the maintainer 2026-11-12: x-ing out a composer image snapped instead of animating away. Thumbnails were identified by
+//  The maintainer 2026-11-12: x-ing out a composer image snapped instead of animating away. Thumbnails were identified by
 //  position, so removing one renamed every one after it and SwiftUI had nothing to animate.
 //
 

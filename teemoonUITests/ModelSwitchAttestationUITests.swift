@@ -14,22 +14,23 @@ import XCTest
 final class ModelSwitchAttestationUITests: XCTestCase {
 
     override func setUpWithError() throws {
+        // No offline quote verifies: the record, Intel's and NVIDIA's legs are live.
+        try XCTSkipUnless(ProductE2E.isLiveRun, "near.ai's live attestation: TEEMOON_LIVE=1 (TEST_RUNNER_TEEMOON_LIVE=1) only")
         continueAfterFailure = false
     }
 
     func testSwitchingModelNeverShowsOldAttestation() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["--uitesting"]
+        app.launchArguments += ["--uitesting"] + ProductE2E.noReviewAsk
         app.launchEnvironment["UITEST_SEED_NEARAI_MODEL"] = "z-ai/glm-5.3-flash"
-        app.launch()
+        ProductE2E.start(app)
 
         // 1. Open the attestation sheet via the title chip and wait until the
         //    5.2 record actually loads (hero mentions the model, not verifying).
         let chip = ProductE2E.titleBlock(app)
         XCTAssertTrue(chip.waitForExistence(timeout: 10), "title chip not found")
         chip.tap()
-        let sheetTitle = app.staticTexts["who can read this?"]
-        XCTAssertTrue(sheetTitle.waitForExistence(timeout: 5), "attestation sheet did not open")
+        XCTAssertTrue(Self.trustSheetOpened(app), "attestation sheet did not open")
         let heroMentions52 = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "glm-5.3")).firstMatch
         XCTAssertTrue(heroMentions52.waitForExistence(timeout: 25),
@@ -48,7 +49,12 @@ final class ModelSwitchAttestationUITests: XCTestCase {
         XCTAssertTrue(browse.exists, "no near.ai row to browse from")
         browse.tap()
         let search = app.searchFields["search models"].firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 20), "the model browser did not open")
+        let browser = app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "near.ai, models")).firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 20) || search.exists,
+                      "the model browser did not open (an add-key form means the seeded near.ai has no key on this runner)")
+        // The list's search field sits collapsed under the bar until the list is pulled down.
+        if !search.waitForExistence(timeout: 2) { app.swipeDown() }
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "the model browser shows no search field")
         search.tap(); search.typeText("qwen 3.6")
         let pick = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "qwen 3.6")).firstMatch
         XCTAssertTrue(pick.waitForExistence(timeout: 30), "the browser offers no Qwen 3.6")
@@ -60,7 +66,7 @@ final class ModelSwitchAttestationUITests: XCTestCase {
         //    reported bug shows the old model immediately or races back in.
         XCTAssertTrue(chip.waitForExistence(timeout: 10), "title chip missing after switch")
         chip.tap()
-        XCTAssertTrue(sheetTitle.waitForExistence(timeout: 5), "sheet did not reopen")
+        XCTAssertTrue(Self.trustSheetOpened(app), "sheet did not reopen")
         takeShot(app, name: "3-sheet-after-switch")
         let mentions52 = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "glm-5.3"))
@@ -87,15 +93,14 @@ final class ModelSwitchAttestationUITests: XCTestCase {
     /// live record lands. Network, no completion spend.
     func testEverydayLadderOpensAndNamesTheModel() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["--uitesting"]
+        app.launchArguments += ["--uitesting"] + ProductE2E.noReviewAsk
         app.launchEnvironment["UITEST_SEED_NEARAI_MODEL"] = "z-ai/glm-5.3-flash"
-        app.launch()
+        ProductE2E.start(app)
 
         let chip = ProductE2E.titleBlock(app)
         XCTAssertTrue(chip.waitForExistence(timeout: 15), "title chip not found")
         chip.tap()
-        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 5),
-                      "everyday sheet did not open")
+        XCTAssertTrue(Self.trustSheetOpened(app), "everyday sheet did not open")
         let hero = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "glm-5.3")).firstMatch
         XCTAssertTrue(hero.waitForExistence(timeout: 40),
@@ -109,16 +114,15 @@ final class ModelSwitchAttestationUITests: XCTestCase {
     /// on live near.ai data (the thing the simulator fixture can't reproduce).
     func testCaptureExpertKnownCodeTiers() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["--uitesting"]
+        app.launchArguments += ["--uitesting"] + ProductE2E.noReviewAsk
         app.launchEnvironment["UITEST_SEED_NEARAI_MODEL"] =
             ProcessInfo.processInfo.environment["TIER_SEED_MODEL"] ?? "z-ai/glm-5.3-flash"
-        app.launch()
+        ProductE2E.start(app)
 
         let chip = ProductE2E.titleBlock(app)
         XCTAssertTrue(chip.waitForExistence(timeout: 15), "title chip not found")
         chip.tap()
-        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 5),
-                      "attestation sheet did not open")
+        XCTAssertTrue(Self.trustSheetOpened(app), "attestation sheet did not open")
         // Wait for the live attestation record to load (hero names the model).
         let hero = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "glm-5")).firstMatch
@@ -151,15 +155,14 @@ final class ModelSwitchAttestationUITests: XCTestCase {
     /// regardless of model, so the wrong model-layer YAML → wrong artifact/name.
     func testGlm53FlashSheetNamesOnlyGlm() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["--uitesting"]
+        app.launchArguments += ["--uitesting"] + ProductE2E.noReviewAsk
         app.launchEnvironment["UITEST_SEED_NEARAI_MODEL"] = "z-ai/glm-5.3-flash"   // DeepSeek V4 Flash left near.ai (2026-10)
-        app.launch()
+        ProductE2E.start(app)
 
         let chip = ProductE2E.titleBlock(app)
         XCTAssertTrue(chip.waitForExistence(timeout: 15), "title chip not found")
         chip.tap()
-        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 5),
-                      "attestation sheet did not open")
+        XCTAssertTrue(Self.trustSheetOpened(app), "attestation sheet did not open")
 
         // Poll up to 45s for the record to name a model (deepseek or qwen).
         let deadline = Date().addingTimeInterval(45)
@@ -189,15 +192,14 @@ final class ModelSwitchAttestationUITests: XCTestCase {
     /// of the other own-fleet models. (Written for Gemma 4 31B, which near.ai served beside DeepSeek/Qwen until 2026-10.)
     func testQwen38SheetShowsItsOwnImage() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["--uitesting"]
+        app.launchArguments += ["--uitesting"] + ProductE2E.noReviewAsk
         app.launchEnvironment["UITEST_SEED_NEARAI_MODEL"] = "Qwen/Qwen3.8-27B"   // Gemma 4 31B left near.ai (2026-10)
-        app.launch()
+        ProductE2E.start(app)
 
         let chip = ProductE2E.titleBlock(app)
         XCTAssertTrue(chip.waitForExistence(timeout: 15), "title chip not found")
         chip.tap()
-        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 5),
-                      "attestation sheet did not open")
+        XCTAssertTrue(Self.trustSheetOpened(app), "attestation sheet did not open")
 
         // Wait for the live record to load and name the model in the hero.
         let hero = app.staticTexts.matching(
@@ -242,6 +244,14 @@ final class ModelSwitchAttestationUITests: XCTestCase {
         XCTAssertNil(other, "the Qwen3.8 sheet names another model of the fleet — \(other ?? ""): …\(context)…")
     }
 
+    /// The trust sheet's title is a navigation title: a bar, not always a static text.
+    static func trustSheetOpened(_ app: XCUIApplication, timeout: TimeInterval = 10) -> Bool {
+        let title = "who can read this?"
+        let shown = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label ==[c] %@ OR identifier ==[c] %@", title, title)).firstMatch
+        return shown.waitForExistence(timeout: timeout)
+    }
+
     /// One tree read: `debugDescription` carries every label. Never read `allElementsBoundByIndex` labels one by one
     /// here (about 1.2 s each on the expert sheet; the Qwen3.6 run stalled past 65 min).
     static func haystack(_ app: XCUIApplication) -> String { app.debugDescription.lowercased() }
@@ -254,15 +264,14 @@ final class ModelSwitchAttestationUITests: XCTestCase {
     /// sglang engine and must NOT surface the co-located Gemma vLLM image.
     func testQwen36ShowsSglangNotVllm() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["--uitesting"]
+        app.launchArguments += ["--uitesting"] + ProductE2E.noReviewAsk
         app.launchEnvironment["UITEST_SEED_NEARAI_MODEL"] = "Qwen/Qwen3.6-35B-A3B-FP8"   // the 27B left near.ai (2026-10)
-        app.launch()
+        ProductE2E.start(app)
 
         let chip = ProductE2E.titleBlock(app)
         XCTAssertTrue(chip.waitForExistence(timeout: 15), "title chip not found")
         chip.tap()
-        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 5),
-                      "attestation sheet did not open")
+        XCTAssertTrue(Self.trustSheetOpened(app), "attestation sheet did not open")
         let hero = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "qwen")).firstMatch
         XCTAssertTrue(hero.waitForExistence(timeout: 45), "attestation never named Qwen")
@@ -302,14 +311,13 @@ final class ModelSwitchAttestationUITests: XCTestCase {
     /// audit surface.
     func testCaptureGLM51EngineRow() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["--uitesting"]
+        app.launchArguments += ["--uitesting"] + ProductE2E.noReviewAsk
         app.launchEnvironment["UITEST_SEED_NEARAI_MODEL"] = "z-ai/glm-5.3-flash"
-        app.launch()
+        ProductE2E.start(app)
         let chip = ProductE2E.titleBlock(app)
         XCTAssertTrue(chip.waitForExistence(timeout: 15), "title chip not found")
         chip.tap()
-        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 5),
-                      "attestation sheet did not open")
+        XCTAssertTrue(Self.trustSheetOpened(app), "attestation sheet did not open")
         let hero = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "glm-5")).firstMatch
         XCTAssertTrue(hero.waitForExistence(timeout: 45), "attestation never named GLM")

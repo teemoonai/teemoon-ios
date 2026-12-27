@@ -53,13 +53,14 @@ enum ImageActions {
 
     /// The transcript's long-press items for one image; `denied` runs when Photos access is refused.
     @MainActor
-    static func menu(_ data: Data, denied: @escaping @MainActor () -> Void) -> [ReplyAction] {
-        [ReplyAction(id: "image.copy", title: "copy", systemImage: "doc.on.doc") { copy(data) },
+    /// `data` is read when an action runs, never when the menu is built: a bubble builds it at every redraw.
+    static func menu(_ data: @escaping @MainActor () -> Data, denied: @escaping @MainActor () -> Void) -> [ReplyAction] {
+        [ReplyAction(id: "image.copy", title: "copy", systemImage: "doc.on.doc") { MainActor.assumeIsolated { copy(data()) } },
          ReplyAction(id: "image.save", title: "save", systemImage: "square.and.arrow.down") {
-             Task { @MainActor in if await save(data) == .denied { denied() } }
+             Task { @MainActor in if await save(data()) == .denied { denied() } }
          },
          ReplyAction(id: "image.share", title: "share", systemImage: "square.and.arrow.up") {
-             MainActor.assumeIsolated { share(data) }   // UIKit runs menu actions on main
+             MainActor.assumeIsolated { share(data()) }   // UIKit runs menu actions on main
          }]
     }
     #endif

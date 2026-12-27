@@ -2,8 +2,8 @@
 //  ThemeMotion.swift
 //  teemoon
 //
-//  A theme's motion (the maintainer in pm, 2026-11-30: "Yes include motion settings"). 1.2.0 ships ONE set: every theme moves
-//  with teemoon's, and teemoon's set is exactly the motion the app had before themes (pm 2026-11-30, after the feel
+//  A theme's motion (the maintainer in 2026-11-30: "Yes include motion settings"). 1.2.0 ships ONE set: every theme moves
+//  with teemoon's, and teemoon's set is exactly the motion the app had before themes (2026-11-30, after the feel
 //  clips: "I honestly cant tell much difference"). A theme sets `ThemeTokens.motion` in a later release; call sites
 //  ask for a job (docs/MOTION.md), never for a theme. The follow, jump, shake, breath and bob stay fixed constants.
 //

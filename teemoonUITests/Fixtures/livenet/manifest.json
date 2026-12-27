@@ -1,0 +1,10 @@
+{
+ "cloud-api.near.ai/v1/models": "nearai_models.json",
+ "completions.near.ai/endpoints": "nearai_endpoints.json",
+ "api.fireworks.ai/v1/accounts/fireworks/models": "fireworks_models.json",
+ "api.x.ai/v1/models": "xai_models.json",
+ "api.x.ai/v1/language-models": "xai_language_models.json",
+ "integrate.api.nvidia.com/v1/models": "nvidia_models.json",
+ "openrouter.ai/api/v1/models": "openrouter_models.json",
+ "raw.githubusercontent.com/teemoonai/audits/main/index.json": "audits_index.json"
+}

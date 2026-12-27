@@ -33,6 +33,8 @@ extension ChatGeneration {
         var imagesLeftOutForModel = 0
         /// Earlier images not sent to keep the request small.
         var imagesLeftOutForSize = 0
+        /// The earlier messages `messages` carries, oldest first (one wire message each, after the system prompt).
+        var priorIDs: [UUID] = []
     }
 
     /// `buildWireMessages`, with each earlier message's stored images attached while the request's
@@ -91,7 +93,8 @@ extension ChatGeneration {
                 break
             }
         }
-        return Transcript(messages: wire, imagesLeftOutForModel: leftOutForModel, imagesLeftOutForSize: leftOutForSize)
+        return Transcript(messages: wire, imagesLeftOutForModel: leftOutForModel, imagesLeftOutForSize: leftOutForSize,
+                          priorIDs: priorToInclude.filter { $0.role != .system }.map(\.id))
     }
 
     /// `{{date}}` (and the older `{{datetime}}`, same meaning) resolves to the DAY, never the minute: the system prompt

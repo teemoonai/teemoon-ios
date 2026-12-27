@@ -4,7 +4,7 @@
 //
 //  The follow across a mid-stream tool round.
 //
-//  The suppression fixes (b364fad, d3cabe9) are pinned at the parser: prose
+//  The suppression fixes (an earlier commit, an earlier commit) are pinned at the parser: prose
 //  before a marker streams, the markup region is elided, prose after resumes
 //  streaming instead of arriving in one batch. What nothing exercised is the
 //  TRANSCRIPT during that sequence — a tool round is the one place mid-stream
@@ -46,7 +46,7 @@ final class ToolRoundFollowUITests: XCTestCase {
         app.launchEnvironment["UITEST_SEED_LONG_THREAD"] = String(Self.turns)
         app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = endpoint
         app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = "fake-model"
-        app.launch()
+        ProductE2E.start(app)
 
         let chatsButton = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chatsButton.waitForExistence(timeout: 20))

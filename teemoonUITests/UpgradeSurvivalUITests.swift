@@ -38,7 +38,12 @@ final class UpgradeSurvivalUITests: XCTestCase {
     // none of these is a 1.0.6 default (orange, medium, haptics on, developer mode off)
     private static let tint = "teal"
     private static let tintAsTheme = "teemoon"   // a ThemeID raw value: the grid cell is theme.grid.<id>
+    private static let theme = "pond"            // seeded where the old build has theme cards: not the default
     private static let size = "small"
+
+    /// Whose key the seed adds. 1.2.1 and before have no network guard: they ask the provider, and fireworks rejects a made-up
+    /// key. There UPGRADE_KEY_AT=nvidia, which has no key check.
+    private static let keyedAt = ProcessInfo.processInfo.environment["UPGRADE_KEY_AT"] ?? "fireworks"
 
     private var phase: String? { ProcessInfo.processInfo.environment["UPGRADE_PHASE"] }
 
@@ -70,7 +75,7 @@ final class UpgradeSurvivalUITests: XCTestCase {
         server.replies = [Self.reply]
         defer { server.stop() }
         let app = XCUIApplication()
-        app.launch()   // plain: the store and Keychain an update must keep
+        ProductE2E.start(app)   // plain: the store and Keychain an update must keep
         // an earlier seed already wrote it all (the chip names its computer): the old build's data is there to verify
         if ProductE2E.whereChip(app).waitForExistence(timeout: 8), ProductE2E.whereChip(app).label.contains("fake-model") {
             throw XCTSkip("already seeded by an earlier run — the old build's data is in place")
@@ -79,14 +84,27 @@ final class UpgradeSurvivalUITests: XCTestCase {
         // a computer, by the user's own steps
         openWhere(app)
         element(app, "connect a computer").tap()
-        let label = app.textFields["label"].firstMatch
-        if label.waitForExistence(timeout: 5) { label.tap(); label.typeText(Self.place) }
-        let endpoint = app.textFields["api.example.com/v1"].firstMatch
-        XCTAssertTrue(endpoint.waitForExistence(timeout: 5), "the endpoint field is missing")
-        endpoint.tap(); endpoint.typeText(server.baseURL.replacingOccurrences(of: "http://", with: ""))
-        app.staticTexts["model"].firstMatch.tap()
-        let fetch = app.buttons["fetch models"].firstMatch
-        if fetch.waitForExistence(timeout: 4) { fetch.tap() }
+        let endpoint = app.textFields["setup.host"].firstMatch
+        let address = server.baseURL.replacingOccurrences(of: "http://", with: "")
+        if endpoint.waitForExistence(timeout: 5) {
+            endpoint.tap(); endpoint.typeText(address)
+            app.buttons["setup.connect"].firstMatch.tap()
+            app.buttons["setup.advanced"].firstMatch.tap()
+            let label = app.textFields["setup.label"].firstMatch
+            XCTAssertTrue(label.waitForExistence(timeout: 5), "advanced has no label")
+            label.tap()
+            label.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (label.value as? String ?? "").count) + Self.place)
+        } else {
+            // 1.2.1 and before: one form with a label, an address and a model row that fetches the list.
+            let label = app.textFields["label"].firstMatch
+            if label.waitForExistence(timeout: 3) { label.tap(); label.typeText(Self.place) }
+            let old = app.textFields["api.example.com/v1"].firstMatch
+            XCTAssertTrue(old.waitForExistence(timeout: 5), "the address field is missing")
+            old.tap(); old.typeText(address)
+            app.staticTexts["model"].firstMatch.tap()
+            let fetch = app.buttons["fetch models"].firstMatch
+            if fetch.waitForExistence(timeout: 4) { fetch.tap() }
+        }
         let model = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "fake-model")).firstMatch
         XCTAssertTrue(model.waitForExistence(timeout: 30), "the server's model never appeared")
         model.tap()
@@ -99,29 +117,54 @@ final class UpgradeSurvivalUITests: XCTestCase {
 
         // a cloud key
         openWhere(app)
-        let fireworks = cloudRow(app, "fireworks")
-        XCTAssertTrue(fireworks.waitForExistence(timeout: 10), "the cloud filter has no fireworks row")
-        fireworks.tap()
+        let provider = cloudRow(app, Self.keyedAt)
+        XCTAssertTrue(provider.waitForExistence(timeout: 10), "the cloud filter has no \(Self.keyedAt) row")
+        provider.tap()
         let key = app.secureTextFields.firstMatch
-        XCTAssertTrue(key.waitForExistence(timeout: 10), "fireworks' key form did not open")
+        XCTAssertTrue(key.waitForExistence(timeout: 10), "\(Self.keyedAt)'s key form did not open")
         key.tap(); key.typeText("uitest-upgrade-key")
         app.buttons["save"].firstMatch.tap()
+        // 1.2.0 and later ask the provider first; with no answer the key is saved only on this second tap.
+        let unchecked = app.buttons["save without checking"].firstMatch
+        // 1.2.1 saves it at once and says so in an alert.
+        let said = app.alerts.buttons["ok"].firstMatch
+        for _ in 0..<20 where !unchecked.exists && !said.exists && key.exists { sleep(1) }
+        if said.exists { said.tap() } else if unchecked.exists { unchecked.tap() }
+        XCTAssertTrue(key.waitForNonExistence(timeout: 10), "the key form stayed open: the key was not saved")
+        // A key that never landed would read as lost in the verify phase.
+        // The save ends in the chat in some builds and back on the where sheet in others.
+        // A sheet on its way has a button with no place to tap, and asking about it then fails the test.
+        sleep(2)
+        if !app.buttons["cloud"].firstMatch.exists || !app.buttons["cloud"].firstMatch.isHittable { openWhere(app) }
+        let saved = cloudRow(app, Self.keyedAt)
+        XCTAssertTrue(saved.waitForExistence(timeout: 10), "the cloud filter has no \(Self.keyedAt) row after the save")
+        XCTAssertFalse(saved.label.contains("add key"), "the old build did not save the \(Self.keyedAt) key: \(saved.label)")
         sleep(2)
         app.terminate()   // let SwiftData write through before the install
 
         // settings a 1.0.6 user can change that 1.1.0 still has
-        app.launch()
+        ProductE2E.start(app)
         XCTAssertTrue(ProductE2E.composer(app).waitForExistence(timeout: 20), "the old build did not reopen")
         ProductE2E.openSettings(app)
         let developer = developerSwitch(app)
         if developer.value as? String != "1" { developer.switches.firstMatch.exists ? developer.switches.firstMatch.tap() : developer.tap() }
         XCTAssertEqual(developer.value as? String, "1", "developer mode did not turn on")
         openSection(app, "appearance")
-        pick(app, "appearance.color", Self.tint)
+        // 1.2.0 and later: theme cards in place of the colour row.
+        if app.descendants(matching: .any)["appearance.theme"].firstMatch.waitForExistence(timeout: 3) {
+            let cell = app.descendants(matching: .any)["theme.grid.\(Self.theme)"].firstMatch
+            for _ in 0..<6 where !(cell.exists && cell.isHittable) { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(cell.exists, "no theme card \(Self.theme)")
+            cell.tap()
+            XCTAssertTrue(cell.isSelected, "the theme card did not take the tap")
+            try Self.theme.write(toFile: try Self.notePath() + ".theme", atomically: true, encoding: .utf8)
+        } else {
+            pick(app, "appearance.color", Self.tint)
+        }
         pick(app, "appearance.size", Self.size)
         back(app, from: "appearance", to: "settings")
         openSection(app, "chats")
-        // 1.1.0 edits the prompt inline on "chats"; 1.1.1 (65) and later open it from a row (UI audit #10).
+        // 1.1.0 edits the prompt inline on "chats"; 1.1.1 (65) and later open it from a row (UI audit ).
         let editor = Self.promptEditor(app)
         var onPromptScreen = false
         if !editor.waitForExistence(timeout: 3) {
@@ -198,7 +241,10 @@ final class UpgradeSurvivalUITests: XCTestCase {
 
     /// A navigation-link picker: open its list, tap the option; the list pops itself.
     private func pick(_ app: XCUIApplication, _ id: String, _ option: String) {
-        app.descendants(matching: .any)[id].firstMatch.tap()
+        let opener = app.descendants(matching: .any)[id].firstMatch
+        // the form is lazy: below the theme cards the row is not there until scrolled to
+        for _ in 0..<8 where !(opener.exists && opener.isHittable) { app.swipeUp(velocity: .slow) }
+        opener.tap()
         func row() -> XCUIElement { app.buttons[option].firstMatch.exists ? app.buttons[option].firstMatch : app.staticTexts[option].firstMatch }
         _ = app.staticTexts[option].firstMatch.waitForExistence(timeout: 3)
         for _ in 0..<6 where !(row().exists && row().isHittable) { app.swipeUp(velocity: .slow) }
@@ -222,7 +268,7 @@ final class UpgradeSurvivalUITests: XCTestCase {
     func testEverythingTheOldBuildWroteSurvivesTheUpdate() throws {
         guard phase == "verify" else { throw XCTSkip("run by the I8 upgrade flow (UPGRADE_PHASE=verify)") }
         let app = XCUIApplication()
-        app.launch()
+        ProductE2E.start(app)
         XCTAssertTrue(ProductE2E.composer(app).waitForExistence(timeout: 20), "the updated app did not reach the chat")
 
         // the saved setup the chat was on
@@ -238,9 +284,12 @@ final class UpgradeSurvivalUITests: XCTestCase {
         // 1.2.0: theme cards replace the colour picker; a saved 1.1.1 tint arrives as teemoon (ThemeEngine's tint map;
         // blue never shipped, pinned in HiddenThemesMigrationTests). A build before 1.2.0 still shows the colour row.
         if app.descendants(matching: .any)["appearance.theme"].firstMatch.waitForExistence(timeout: 3) {
-            let cell = app.descendants(matching: .any)["theme.grid.\(Self.tintAsTheme)"].firstMatch
+            // An old build with theme cards left its pick in the note; an older one's tint arrives as a theme.
+            let expected = (try? String(contentsOfFile: try Self.notePath() + ".theme", encoding: .utf8)) ?? Self.tintAsTheme
+            let cell = app.descendants(matching: .any)["theme.grid.\(expected)"].firstMatch
+            for _ in 0..<6 where !cell.exists { app.swipeUp(velocity: .slow) }
             XCTAssertTrue(cell.waitForExistence(timeout: 5) && cell.isSelected,
-                          "the color did not arrive as its theme (\(Self.tintAsTheme) selected=\(cell.isSelected))")
+                          "the saved look did not survive the update (\(expected) selected=\(cell.exists && cell.isSelected))")
         } else {
             XCTAssertTrue(shows(app, "appearance.color", Self.tint), "the color did not survive the update")
         }
@@ -262,17 +311,19 @@ final class UpgradeSurvivalUITests: XCTestCase {
 
         // the chat
         ProductE2E.openChats(app)
-        let thread = element(app, Self.probe)
+        // Its title is the question's words or, when the server answered the title request, the reply's.
+        let thread = element(app, "upgrade-survival-")
         XCTAssertTrue(thread.waitForExistence(timeout: 10), "the chat from the old build is gone")
         thread.tap()
         XCTAssertTrue(element(app, Self.reply).waitForExistence(timeout: 10), "the chat survived without its reply")
+        XCTAssertTrue(element(app, Self.probe).exists, "the chat survived without its question")
 
         // the place and the key
         openWhere(app)
         XCTAssertTrue(element(app, Self.place).waitForExistence(timeout: 10) || element(app, "127.0.0.1").exists, "the computer from the old build is gone")
-        let fireworks = cloudRow(app, "fireworks")
-        XCTAssertTrue(fireworks.waitForExistence(timeout: 10), "the cloud filter has no fireworks row")
-        XCTAssertFalse(fireworks.label.contains("add key"), "the fireworks key did not survive the update: \(fireworks.label)")
+        let provider = cloudRow(app, Self.keyedAt)
+        XCTAssertTrue(provider.waitForExistence(timeout: 10), "the cloud filter has no \(Self.keyedAt) row")
+        XCTAssertFalse(provider.label.contains("add key"), "the \(Self.keyedAt) key did not survive the update: \(provider.label)")
     }
 
     // MARK: the store's location (docs/DATA_MODEL.md "Where the store lives")
@@ -282,7 +333,7 @@ final class UpgradeSurvivalUITests: XCTestCase {
     func testBuild61AddsAnImageChatAndDeletesTheOldOne() throws {
         guard phase == "on61" else { throw XCTSkip("run by the store-location upgrade flow (UPGRADE_PHASE=on61)") }
         let app = XCUIApplication()
-        app.launch()
+        ProductE2E.start(app)
         XCTAssertTrue(ProductE2E.composer(app).waitForExistence(timeout: 20), "build 61 did not reach the chat")
         let png = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 16)).pngData { ctx in
             UIColor.systemTeal.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 24, height: 16))
@@ -314,7 +365,7 @@ final class UpgradeSurvivalUITests: XCTestCase {
     func testDeletingTheOldChatOnThisBuild() throws {
         guard phase == "delete" else { throw XCTSkip("run by the store-location upgrade flow (UPGRADE_PHASE=delete)") }
         let app = XCUIApplication()
-        app.launch()
+        ProductE2E.start(app)
         XCTAssertTrue(ProductE2E.composer(app).waitForExistence(timeout: 20), "the app did not reach the chat")
         Self.deleteChat(app, Self.probe)
     }
@@ -324,7 +375,7 @@ final class UpgradeSurvivalUITests: XCTestCase {
     func testBuild61sChatsSurviveTheMoveBack() throws {
         guard phase == "verify61" else { throw XCTSkip("run by the store-location upgrade flow (UPGRADE_PHASE=verify61)") }
         let app = XCUIApplication()
-        app.launch()
+        ProductE2E.start(app)
         XCTAssertTrue(ProductE2E.composer(app).waitForExistence(timeout: 20), "the updated app did not reach the chat")
         ProductE2E.openChats(app)
         let chat = element(app, Self.made61)

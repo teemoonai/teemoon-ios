@@ -85,7 +85,7 @@ struct AuditLinkGateTests {
     }
 
     @Test func noVerdictMeansNoReassuringSubtitle() {
-        #expect(FableAuditCopy.unrecordedLine(verdict: nil) == "verdict not recorded — open the review")
+        #expect(FableAuditCopy.unrecordedLine(verdict: nil) == "verdict not recorded — open the fable miniaudit")
         #expect(FableAuditCopy.unrecordedLine(verdict: "PRIVATE at deployed flags") == nil)
     }
 }

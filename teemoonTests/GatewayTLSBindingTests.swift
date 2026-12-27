@@ -8,6 +8,8 @@
 
 import CryptoKit
 import Foundation
+import NearAIInferenceSDK
+@testable import NearAITrust
 import Testing
 import TDXQuoteVerifier
 @testable import teemoon
@@ -19,6 +21,14 @@ enum LiveGatewayTLS {
         let peerSPKI: String
         let peerLeafDER: Data
         let body: Data
+
+        /// The record a fetch makes of it.
+        func record() async throws -> AttestationRecord { try await LiveGatewayTLS.record(body: body, nonce: nonce, peer: peerSPKI) }
+    }
+
+    static func record(body: Data, nonce: String, peer: String?) async throws -> AttestationRecord {
+        try await AttestationService.fetch(baseURL: URL(string: "https://cloud-api.near.ai/v1")!, apiKey: "", providerID: UUID(),
+                                           near: PlantedReports(gateway: body, gatewayNonce: nonce, peer: peer))
     }
 
     static func load() throws -> Capture {
@@ -51,6 +61,37 @@ struct GatewayTLSBindingTests {
         #expect(try LiveGatewayTLS.check(c) == .bound)
     }
 
+    /// protects: the API key goes only to a gateway teemoon's own checks pass too, on a key save as on a check (security review,
+    /// 2026-12-23). The live capture passes; another connection's key, another boot log, no fingerprint or no quote doesn't.
+    @Test func theKeyNeedsTeemoonsOwnReadingOfTheGateway() throws {
+        let c = try LiveGatewayTLS.load()
+        func edited(_ edit: (inout [String: Any]) throws -> Void) throws -> Data {
+            var leg = c.leg
+            try edit(&leg)
+            return try JSONSerialization.data(withJSONObject: ["gateway_attestation": leg])
+        }
+        #expect(GatewayOwnCheck.takes(report: c.body, peerSPKI: c.peerSPKI))
+        #expect(!GatewayOwnCheck.takes(report: c.body, peerSPKI: String(repeating: "ab", count: 32)))
+        let otherLog = try edited { leg in
+            var info = try #require(leg["info"] as? [String: Any])
+            let served = info["tcb_info"]
+            var tcb = try #require(served as? [String: Any] ?? (served as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] })
+            let list = tcb["event_log"]
+            var log = try #require(list as? [[String: Any]] ?? (list as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [[String: Any]] })
+            let at = try #require(log.lastIndex { $0["imr"] as? Int == 3 })
+            log[at]["digest"] = String(repeating: "ab", count: 48)
+            log[at]["event_payload"] = "abab"
+            tcb["event_log"] = log
+            info["tcb_info"] = tcb
+            leg["info"] = info
+        }
+        #expect(!GatewayOwnCheck.takes(report: otherLog, peerSPKI: c.peerSPKI))
+        for key in ["tls_cert_fingerprint", "intel_quote", "signing_address"] {
+            #expect(!GatewayOwnCheck.takes(report: try edited { $0[key] = nil }, peerSPKI: c.peerSPKI), "\(key)")
+        }
+        #expect(!GatewayOwnCheck.takes(report: Data("{}".utf8), peerSPKI: c.peerSPKI))
+    }
+
     @Test func anotherPeerKeyIsAMismatch() throws {
         let c = try LiveGatewayTLS.load()
         #expect(try LiveGatewayTLS.check(c, peer: String(repeating: "ab", count: 32)) == .mismatch(.peerDiffers))
@@ -80,20 +121,11 @@ struct GatewayTLSBindingTests {
         #expect(try LiveGatewayTLS.check(c, reportData: rd, peer: .some(nil)) == .mismatch(.notInReportData))
     }
 
-    @Test func theGatewayLegAsksForItsTLSFingerprint() throws {
-        let (request, _) = try #require(AttestationService.makeAttestationRequest(
-            baseURL: URL(string: "https://cloud-api.near.ai/v1")!, apiKey: "", includeTLSFingerprint: true))
-        let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        #expect(items.contains(URLQueryItem(name: "include_tls_fingerprint", value: "true")))
-    }
-
     /// The live leg through fetch: the record keeps the fingerprint, and the signer stays bound under the TLS layout
     /// (report_data[0:32] = SHA256(signer ‖ fingerprint)), so reply signatures still verify against the gateway key.
     @Test func aFetchedTLSLegKeepsItsFingerprintAndItsSigner() async throws {
         let c = try LiveGatewayTLS.load()
-        let record = try await AttestationService.fetch(
-            baseURL: URL(string: "https://cloud-api.near.ai/v1")!, apiKey: "", model: "", providerID: UUID(),
-            http: PlantedHTTP(body: c.body))
+        let record = try await c.record()
         #expect(record.gatewayTLS?.fingerprint == (c.leg["tls_cert_fingerprint"] as? String))
         #expect(record.gatewayTLSBinding == .bound)
         #expect(record.signingKeyBoundToHardware == true)
@@ -124,6 +156,21 @@ struct GatewayBootLogTests {
         #expect(GatewayBootLog.check(leg: c.leg) == .matches)
     }
 
+    /// protects: a gateway report near.ai's SDK verified is read as the SDK measured it, and its own list may not say something else.
+    @Test func aVerifiedGatewaysLogIsReadAsTheSDKMeasuredIt() throws {
+        let leg = try LiveGatewayTLS.load().leg, info = try #require(leg["info"] as? [String: Any])
+        let own = try #require(BootLogReplay.read(info: info, nodeQuoteHex: leg["intel_quote"] as? String).measured)
+        func check(_ os: String?, _ compose: String?) -> BootLogReplay.Result {
+            GatewayBootLog.check(leg: leg, sdk: .signing("0x" + String(repeating: "11", count: 20), .ecdsa, gateway: true,
+                                                         measured: ["os_image_hash": os, "compose_hash": compose, "instance_id": own.instanceID, "mr_kms": own.mrKMS].compactMapValues { $0 }))
+        }
+        #expect(check(own.osImageHash, own.composeHash) == .matches)
+        #expect(check(own.osImageHash.map { "0x" + $0.uppercased() }, own.composeHash) == .matches)
+        #expect(check(String(repeating: "ab", count: 32), own.composeHash) == .mismatch(.otherReading), "the app's own list is there")
+        #expect(check(own.osImageHash, nil) == .mismatch(.otherReading))
+        #expect(GatewayBootLog.check(leg: leg, sdk: NearReportCheck()) == .matches, "one the SDK didn't verify is read here")
+    }
+
     @Test func aComposeTheLogDoesNotRecordIsAMismatch() throws {
         let c = try LiveGatewayTLS.load()
         var leg = c.leg
@@ -147,17 +194,7 @@ struct GatewayBootLogTests {
 
     @Test func aFetchKeepsTheGatewayBootLogResult() async throws {
         let c = try LiveGatewayTLS.load()
-        let record = try await AttestationService.fetch(
-            baseURL: URL(string: "https://cloud-api.near.ai/v1")!, apiKey: "", model: "", providerID: UUID(),
-            http: PlantedHTTP(body: c.body))
+        let record = try await c.record()
         #expect(record.gatewayBootLog == .matches)
-    }
-}
-
-/// Serves one planted body to every request.
-struct PlantedHTTP: HTTPClient {
-    let body: Data
-    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
 }

@@ -55,6 +55,56 @@ struct SendPrepTests {
                 == .ready)
     }
 
+    /// protects: a setup saved before its list was known has no model. Its first message waits for one to be picked instead of
+    /// going out without; a missing key is said first.
+    @Test func noModelBlocksBeforeAnythingIsSent() {
+        let vm = ChatViewModel()
+        vm.prompt = "hi"
+        for trust in [TrustSendPolicy.allow, .confirm, .block] {
+            #expect(vm.prepareSend(hasProvider: true, hasKey: true, isDownloading: false, trust: trust, seesImages: false,
+                                   hasModel: false) == .blockedNoModel)
+        }
+        #expect(vm.prepareSend(hasProvider: true, hasKey: false, isDownloading: false, trust: .allow, hasModel: false) == .blockedNoKey)
+        #expect(vm.prepareSend(hasProvider: false, hasKey: true, isDownloading: false, trust: .allow, hasModel: false) == .blockedNoProvider)
+        #expect(vm.prepareSend(hasProvider: true, hasKey: true, isDownloading: false, trust: .allow, requirePrompt: false,
+                               hasModel: false) == .blockedNoModel, "a retry too")
+    }
+
+    /// protects: the turn asks for the model itself, for one that went while the gate's question was up (formal/NoModelSend.tla,
+    /// `prepOnly`), and Shortcuts by the same rule.
+    @Test func aTurnWithNoModelIsRefused() {
+        var place = Provider(name: "openai", endpoint: "https://api.openai.com/v1/chat/completions", model: "gpt")
+        #expect(!ChatViewModel.mustRefuseMissingModel(provider: place))
+        for none in ["", " "] {
+            place.model = none
+            #expect(ChatViewModel.mustRefuseMissingModel(provider: place))
+        }
+        #expect(SetupCopy.chooseModelInApp("OpenAI") == "choose a model for openai in teemoon first.")
+    }
+
+    /// protects: Shortcuts refuses a place with no key or no model before it starts or waits for any check. After them, near.ai
+    /// with nothing checked was refused for its checks instead.
+    @Test @MainActor func shortcutsRefusesBeforeTheChecks() async {
+        for (keyed, words) in [(false, "near.ai needs an API key — open teemoon to add one."), (true, "choose a model for near.ai in teemoon first.")] {
+            var place = Provider.nearAI
+            place.id = UUID()
+            place.name = "near.ai"
+            // Spelled as no other test spells it: the Keychain is one for all of them.
+            place.endpoint = "https://shortcuts-guard.near.ai/v1/chat/completions"
+            place.requiresAPIKey = !keyed
+            place.model = ""
+            let store = ProviderStore(inMemory: true)
+            store.addProvider(place)
+            store.currentProviderID = place.id.uuidString
+            let session = ConfidentialSession(providers: store)
+            session.attestationTask?.cancel()
+            let said = await RequestLLMIntent.answer(prompt: "hi", in: ChatThread(), systemPrompt: "", maxCharacters: nil,
+                                                     llm: ChatGeneration(), settings: AppSettings(), providers: store, saved: store,
+                                                     session: session)
+            #expect(said == .refusal(words))
+        }
+    }
+
     @Test func retryIgnoresEmptyPrompt() {
         let vm = ChatViewModel()
         vm.prompt = ""

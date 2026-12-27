@@ -40,7 +40,7 @@ struct OllamaModelDownloadView: View {
     /// False when pushed inside another stack (the where sheet, §4e): no stack of its own, the back arrow, no cancel.
     var embedsNavigationStack = true
 
-    @Environment(\.dismiss) private var dismiss
+    @PageDismiss() private var dismiss
     @Environment(OllamaDownloadCenter.self) private var center
 
     @State private var ref: String
@@ -93,7 +93,7 @@ struct OllamaModelDownloadView: View {
 
     var body: some View {
         if embedsNavigationStack {
-            NavigationStack { page }
+            NavigationStack { page }.environment(\.inInspector, false)
         } else {
             page
         }
@@ -102,56 +102,65 @@ struct OllamaModelDownloadView: View {
     private var page: some View {
         Group {
             Form {
-                // RECOMMENDATIONS FIRST, then the field, then browse.
-                //
-                // This sheet was paste-first, on the argument that the real starting
-                // point is a HuggingFace ref from HF's own "Use this model → Ollama"
-                // dropdown. That argument holds for someone who arrived with a model
-                // in mind, and describes nobody else: the field cannot be filled by
-                // a user who doesn't already know what to type, and the sheet opened
-                // by asking them to type it. The shortlist asks the one question they
-                // can answer about their own machine instead — how much GPU memory
-                // it has — and answers it with a name. Paste keeps its place directly
-                // under it, for the case it was built for.
-                if !isPulling { shortlistSection }
-                bringYourOwnSection
-                // DIRECTLY under the field, not last. Progress belongs next to the
-                // action that started it — and a FAILURE has to: `isPulling` is false
-                // once a pull fails, so every other section came back and pushed the
-                // explanation below the fold. You tapped download, it failed, and the
-                // reason was off-screen.
-                if let d = current, d.phase != .done { progressSection(d) }
+                Group {
+                    // RECOMMENDATIONS FIRST, then the field, then browse.
+                    //
+                    // This sheet was paste-first, on the argument that the real starting
+                    // point is a HuggingFace ref from HF's own "Use this model → Ollama"
+                    // dropdown. That argument holds for someone who arrived with a model
+                    // in mind, and describes nobody else: the field cannot be filled by
+                    // a user who doesn't already know what to type, and the sheet opened
+                    // by asking them to type it. The shortlist asks the one question they
+                    // can answer about their own machine instead — how much GPU memory
+                    // it has — and answers it with a name. Paste keeps its place directly
+                    // under it, for the case it was built for.
+                    if !isPulling { shortlistSection }
+                    bringYourOwnSection
+                    // DIRECTLY under the field, not last. Progress belongs next to the
+                    // action that started it — and a FAILURE has to: `isPulling` is false
+                    // once a pull fails, so every other section came back and pushed the
+                    // explanation below the fold. You tapped download, it failed, and the
+                    // reason was off-screen.
+                    if let d = current, d.phase != .done { progressSection(d) }
+                }
+                .paneRows()
             }
             .formStyle(.grouped)
             .themePage()
-            .navigationTitle("download a model")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                #if os(iOS) || os(visionOS)
-                if embedsNavigationStack {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button(isPulling ? "close" : "cancel") { dismiss() }.sheetControl()
+            .inspectorPage("download a model") { downloadButton }
+            .systemBar { content in
+                content
+                    .navigationTitle("download a model")
+                    #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                    #endif
+                    .toolbar {
+                        #if os(iOS) || os(visionOS)
+                        if embedsNavigationStack {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button(isPulling ? "close" : "cancel") { dismiss() }.sheetControl()
+                            }
+                        }
+                        ToolbarItem(placement: .topBarTrailing) { downloadButton }
+                        #elseif os(macOS)
+                        ToolbarItem(placement: .cancellationAction) { Button("close") { dismiss() } }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("download") { startPull() }.disabled(trimmedRef.isEmpty || isPulling)
+                        }
+                        #endif
                     }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("download") { startPull() }
-                        .fontWeight(.semibold)
-                        .disabled(trimmedRef.isEmpty || isPulling)
-                }
-                #elseif os(macOS)
-                ToolbarItem(placement: .cancellationAction) { Button("close") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("download") { startPull() }.disabled(trimmedRef.isEmpty || isPulling)
-                }
-                #endif
             }
             // Finished while the sheet is open → close; the center reports the completion.
             .onChange(of: current?.phase) { _, phase in
                 if phase == .done, startedRef != nil { dismiss() }
             }
         }
+    }
+
+    private var downloadButton: some View {
+        Button("download") { startPull() }
+            .fontWeight(.semibold)
+            .disabled(trimmedRef.isEmpty || isPulling)
     }
 
     // MARK: Sections
@@ -234,6 +243,7 @@ struct OllamaModelDownloadView: View {
                     Spacer()
                     Image(systemName: "arrow.up.forward.app").font(.footnote).foregroundStyle(.tint)
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -301,6 +311,7 @@ struct OllamaModelDownloadView: View {
                                 .foregroundStyle(.primary)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }

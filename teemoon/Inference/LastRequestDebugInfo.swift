@@ -35,7 +35,7 @@ struct ToolCallRecord {
 /// Debug context captured from a successful generation request.
 struct LastRequestDebugInfo {
     /// The PLACE this request went to, canonically — `fireworks`, `near.ai`,
-    /// `ringzero` — never the provider record's label.
+    /// `my-mac` — never the provider record's label.
     ///
     /// It used to be `provider.name`, and that label is auto-generated as
     /// "<provider> <model>" when a key is saved and then never refreshed, because

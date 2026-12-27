@@ -62,157 +62,161 @@ struct ModelDetailView: View {
 
     var body: some View {
         Form {
-            Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(shown.displayName)
-                        .font(.title3.weight(.semibold))
-                        .textCase(.lowercase)
-                    Text(shown.vendor.lowercased())
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 2)
-
-                // THE ID IS COPYABLE because it is what goes on the wire — the
-                // debug card learned the same lesson: when something disagrees,
-                // the exact string is the evidence.
-                Button {
-                    #if os(iOS)
-                    UIPasteboard.general.string = shown.id
-                    #endif
-                    copiedID = true
-                    Haptics.play()
-                } label: {
-                    HStack {
-                        Text(shown.id)
-                            .font(.footnote.monospaced())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                        Spacer()
-                        Image(systemName: copiedID ? "checkmark" : "square.on.square")
+            Group {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(shown.displayName)
+                            .font(.title3.weight(.semibold))
+                            .textCase(.lowercase)
+                        Text(shown.vendor.lowercased())
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                }
-                .buttonStyle(.plain)
-            }
+                    .padding(.vertical, 2)
 
-            if let deprecation = shown.deprecationLabel {
-                Section {
-                    Label(deprecation, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(WarningTone.color)
-                        .textCase(.lowercase)
-                } footer: {
-                    Text("the provider has announced a retirement date for this model.")
-                        .textCase(.lowercase)
-                }
-            }
-
-            if let confidentiality {
-                Section("confidentiality") {
-                    Text(confidentiality).textCase(.lowercase)
-                }
-            }
-
-            Section("what it costs") {
-                if !shown.price.isEmpty {
-                    row("price", shown.priceLabel)
-                } else if shown.isFree {
-                    row("price", "free")
-                } else {
-                    // Absent, not guessed — see the header.
-                    Text("no published price")
-                        .foregroundStyle(.secondary)
-                        .textCase(.lowercase)
-                }
-                if !shown.contextWindow.isEmpty {
-                    row("context", shown.contextWindow.lowercased())
-                }
-                if let out = shown.maxOutputTokens {
-                    row("max output", ModelCatalog.contextLabel(out).lowercased())
-                }
-                // Cache reads, image tokens, a per-search fee, a long-context
-                // tier: what the two headline rates leave out.
-                ForEach(shown.extraCosts, id: \.label) { cost in
-                    row(cost.label, cost.amount)
-                }
-            }
-
-            if shown.parameterSize != nil || shown.quantization != nil
-                || shown.downloadSize != nil || shown.pinnedRevision != nil {
-                Section {
-                    if let params = shown.parameterSize { row("parameters", params) }
-                    // The weights' real precision — what a local model trades
-                    // quality for size on, and the one number that explains why
-                    // two copies of "the same" model answer differently.
-                    if let quant = shown.quantization { row("quantization", quant) }
-                    if let size = shown.downloadSize { row("size", size) }
-                    // Shortened: a full sha is 40 characters of noise on a phone,
-                    // and the point is that a pin EXISTS and which one.
-                    if let rev = shown.pinnedRevision {
-                        row("pinned revision", String(rev.prefix(12)))
+                    // THE ID IS COPYABLE because it is what goes on the wire — the
+                    // debug card learned the same lesson: when something disagrees,
+                    // the exact string is the evidence.
+                    Button {
+                        #if os(iOS)
+                        UIPasteboard.general.string = shown.id
+                        #endif
+                        copiedID = true
+                        Haptics.play()
+                    } label: {
+                        HStack {
+                            Text(shown.id)
+                                .font(.footnote.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                            Spacer()
+                            Image(systemName: copiedID ? "checkmark" : "square.on.square")
+                                .foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
                     }
-                } header: {
-                    Text("weights").textCase(.lowercase)
+                    .buttonStyle(.plain)
                 }
-            }
 
-            if !features.isEmpty || !shown.inputModalities.isEmpty || reasoningLine != nil {
-                Section {
-                    if !features.isEmpty {
-                        chips(features)
+                if let deprecation = shown.deprecationLabel {
+                    Section {
+                        Label(deprecation, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(WarningTone.color)
+                            .textCase(.lowercase)
+                    } footer: {
+                        Text("the provider has announced a retirement date for this model.")
+                            .textCase(.lowercase)
                     }
-                    if !shown.inputModalities.isEmpty {
-                        row("accepts", shown.inputModalities.joined(separator: ", "))
+                }
+
+                if let confidentiality {
+                    Section("confidentiality") {
+                        Text(confidentiality).textCase(.lowercase)
                     }
-                    if let reasoningLine {
-                        row("reasoning", reasoningLine)
+                }
+
+                Section("what it costs") {
+                    if !shown.price.isEmpty {
+                        row("price", shown.priceLabel)
+                    } else if shown.isFree {
+                        row("price", "free")
+                    } else {
+                        // Absent, not guessed — see the header.
+                        Text("no published price")
+                            .foregroundStyle(.secondary)
+                            .textCase(.lowercase)
                     }
-                    if let cutoff = shown.knowledgeCutoff {
-                        row("knows up to", cutoff)
+                    if !shown.contextWindow.isEmpty {
+                        row("context", shown.contextWindow.lowercased())
                     }
-                } header: {
-                    Text("what it can do").textCase(.lowercase)
+                    if let out = shown.maxOutputTokens {
+                        row("max output", ModelCatalog.contextLabel(out).lowercased())
+                    }
+                    // Cache reads, image tokens, a per-search fee, a long-context
+                    // tier: what the two headline rates leave out.
+                    ForEach(shown.extraCosts, id: \.label) { cost in
+                        row(cost.label, cost.amount)
+                    }
                 }
-            }
 
-            if !offers.isEmpty {
-                Section {
-                    ForEach(offers) { offer in providerOffer(offer) }
-                } header: {
-                    Text("providers").textCase(.lowercase)
-                } footer: {
-                    Text("who openrouter can route this model to. speed is "
-                         + "measured over the last half hour.")
-                        .textCase(.lowercase)
+                if shown.parameterSize != nil || shown.quantization != nil
+                    || shown.downloadSize != nil || shown.pinnedRevision != nil {
+                    Section {
+                        if let params = shown.parameterSize { row("parameters", params) }
+                        // The weights' real precision — what a local model trades
+                        // quality for size on, and the one number that explains why
+                        // two copies of "the same" model answer differently.
+                        if let quant = shown.quantization { row("quantization", quant) }
+                        if let size = shown.downloadSize { row("size", size) }
+                        // Shortened: a full sha is 40 characters of noise on a phone,
+                        // and the point is that a pin EXISTS and which one.
+                        if let rev = shown.pinnedRevision {
+                            row("pinned revision", String(rev.prefix(12)))
+                        }
+                    } header: {
+                        Text("weights").textCase(.lowercase)
+                    }
                 }
-            }
 
-            if let summary = shown.summary {
-                Section("about") {
-                    Text(summary)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                if !features.isEmpty || !shown.inputModalities.isEmpty || reasoningLine != nil {
+                    Section {
+                        if !features.isEmpty {
+                            chips(features)
+                        }
+                        if !shown.inputModalities.isEmpty {
+                            row("accepts", shown.inputModalities.joined(separator: ", "))
+                        }
+                        if let reasoningLine {
+                            row("reasoning", reasoningLine)
+                        }
+                        if let cutoff = shown.knowledgeCutoff {
+                            row("knows up to", cutoff)
+                        }
+                    } header: {
+                        Text("what it can do").textCase(.lowercase)
+                    }
                 }
-            }
 
-            if !shown.samplingParameters.isEmpty {
-                Section {
-                    chips(shown.samplingParameters)
-                } header: {
-                    Text("request parameters").textCase(.lowercase)
-                } footer: {
-                    Text("what this model accepts. published by the provider, not guessed.")
-                        .textCase(.lowercase)
+                if !offers.isEmpty {
+                    Section {
+                        ForEach(offers) { offer in providerOffer(offer) }
+                    } header: {
+                        Text("providers").textCase(.lowercase)
+                    } footer: {
+                        Text("who openrouter can route this model to. speed is "
+                             + "measured over the last half hour.")
+                            .textCase(.lowercase)
+                    }
                 }
-            }
 
-            if shown.modelPageURL != nil || shown.huggingFaceURL != nil || shown.githubURL != nil {
-                Section("elsewhere") {
-                    link("model page", shown.modelPageURL)
-                    link("hugging face", shown.huggingFaceURL)
-                    link("source", shown.githubURL)
+                if let summary = shown.summary {
+                    Section("about") {
+                        Text(summary)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if !shown.samplingParameters.isEmpty {
+                    Section {
+                        chips(shown.samplingParameters)
+                    } header: {
+                        Text("request parameters").textCase(.lowercase)
+                    } footer: {
+                        Text("what this model accepts. published by the provider, not guessed.")
+                            .textCase(.lowercase)
+                    }
+                }
+
+                if shown.modelPageURL != nil || shown.huggingFaceURL != nil || shown.githubURL != nil {
+                    Section("elsewhere") {
+                        link("model page", shown.modelPageURL)
+                        link("hugging face", shown.huggingFaceURL)
+                        link("source", shown.githubURL)
+                    }
                 }
             }
+            .paneRows()
         }
         .formStyle(.grouped)
         .task {
@@ -227,10 +231,14 @@ struct ModelDetailView: View {
             if !loaded.isEmpty { offers = loaded }
         }
         .themePage()
-        .navigationTitle("model")
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .systemBar { page in
+            page
+                .navigationTitle("model")
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+        }
+        .inspectorPage("model")
     }
 
     private var features: [String] { ReasoningLevel.visibleFeatures(shown.features, developerMode: developerMode) }

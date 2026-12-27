@@ -2,14 +2,14 @@
 //  ChatPathPendingTests.swift
 //  teemoonTests
 //
-//  the maintainer's dev iPhone, 2026-12-13, near.ai glm-5.3-flash: while the enclave and signature checks were still
+//  The maintainer's dev iPhone, 2026-12-13, near.ai glm-5.3-flash: while the enclave and signature checks were still
 //  spinning, the trust sheet showed AmbiguousPathCopy.finding and an orange title lock. The scope had been published
 //  (ConfidentialSession+Verifiers: `trustScope = scope`) before the running walk set `chatPath`, so for a while
 //  chatPath was nil, and `onPath`'s `case nil` kept the pack-small-models recipe page whose only LEAKS service is FLUX,
 //  and `leaksQuote` read nil as `.ambiguous`. A trace still running is `PathTrace.pending`, never "traced and unresolved"
 //  (a record that can never be traced is `.untraceable`: ChatPathUntraceableTests).
 //
-//  Inputs are the capture on evidence/121-glm-trace (c2a75819, live/audit-index.json, schema 1, updated 2026-12-09):
+//  Inputs are the capture on private notes (an earlier commit, live/audit-index.json, schema 1, updated 2026-12-09):
 //  the page manifests/nearai/cvm-compose-files/prod/pack-small-models/sha256-a08263aa….md with its class and exposure
 //  copied verbatim. The live walk resolved `.ambiguous("nginx serves glm-5-3-flash.completions.near.ai but the log
 //  attributes no revision to it")` for both nodes behind that host.

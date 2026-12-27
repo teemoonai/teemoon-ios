@@ -1,0 +1,12 @@
+[
+  {"name": "start", "prefix": "", "comment": true},
+  {"name": "space", "prefix": " ", "comment": true},
+  {"name": "tab", "prefix": "\t", "comment": true},
+  {"name": "CR", "prefix": "\r", "comment": true},
+  {"name": "LF", "prefix": "\n", "comment": true},
+  {"name": "CRLF", "prefix": "\r\n", "comment": true},
+  {"name": "BOM", "prefix": "\ufeff", "comment": false},
+  {"name": "line separator", "prefix": "\u2028", "comment": false},
+  {"name": "nonbreaking space", "prefix": "\u00a0", "comment": false},
+  {"name": "letter", "prefix": "a", "comment": false}
+]

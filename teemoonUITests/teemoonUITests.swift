@@ -13,7 +13,7 @@ final class teemoonUITests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments = ["--uitesting"]
-        app.launch()
+        ProductE2E.start(app)
     }
 
     // MARK: - Launch & Core UI
@@ -151,7 +151,7 @@ final class teemoonUITests: XCTestCase {
     @MainActor
     func testLaunchPerformance() throws {
         measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
+            ProductE2E.start(XCUIApplication())
         }
     }
 

@@ -100,8 +100,7 @@ final class LiftLayoutTests: XCTestCase {
     private let reply = "start in alfama in the morning."
 
     private func chat(model: String? = nil) -> some View {
-        let container = try! ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try! TestStore.inMemory()
         Self.keep.append(container)
         let thread = ChatThread(); thread.title = "two days in lisbon"; container.mainContext.insert(thread)
         // One turn: the transcript opens on the latest turn at the top, so its user row is the first row drawn.
@@ -138,7 +137,7 @@ final class LiftLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(r.count, 2, "rows: \(r)")
         let user = try XCTUnwrap(r.first), reply = r[1]
         let b = try XCTUnwrap(bubble(in: user, bmp), "no bubble in \(user)")
-        // 1.2.0: light's bubble is flat #ECEAE6, no hairline, so the fill's box is the bubble (pm 2026-11-29).
+        // 1.2.0: light's bubble is flat #ECEAE6, no hairline, so the fill's box is the bubble (2026-11-29).
         let ink = try XCTUnwrap(inkLeft(in: reply, bmp), "no reply ink in \(reply)")
         return (width - b.maxX, ink, b.minY - user.minY, user.maxY - b.maxY)
     }
@@ -197,10 +196,9 @@ final class LiftLayoutTests: XCTestCase {
     about anything specific, such as storage, the variety, or something else?
     """
 
-    /// An image turn, then a markdown reply: the screen the maintainer reported (1.1.2 dev, 45ab9aad).
+    /// An image turn, then a markdown reply: the screen the maintainer reported (1.1.2 dev, a dev commit).
     private func imageChat(reply: String, image: Bool) -> some View {
-        let container = try! ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try! TestStore.inMemory()
         Self.keep.append(container)
         let thread = ChatThread(); thread.title = "image"; container.mainContext.insert(thread)
         let q = Message(role: .user, content: image ? "" : "what are these?", thread: thread)
@@ -232,7 +230,7 @@ final class LiftLayoutTests: XCTestCase {
     }
 
     /// The reply's first and last lines lie inside its cell, under a turn's gap from the image above. the maintainer, 1.1.2
-    /// dev at 45ab9aad: "First line and last line of text are slightly cut off". The row first reported ~35 pt short
+    /// dev at a dev commit: "First line and last line of text are slightly cut off". The row first reported ~35 pt short
     /// (Textual before its list resolved), `.latest` went absolute at that, and the real height, under 40 pt off,
     /// was never taken: the content sat centred in a short cell, its top and bottom clipped.
     func testTheReplysFirstAndLastLinesAreNotClipped() throws {
@@ -268,7 +266,7 @@ final class LiftLayoutTests: XCTestCase {
     // MARK: - the where chip and the title capsule
 
     /// The place shows whole or not at all, before the name gives way: never truncated, the glyph already says where
-    /// (pm 2026-12-01, both apps; the body face made android's read "on thi…").
+    /// (2026-12-01, both apps; the body face made android's read "on thi…").
     func testThePlaceShowsWholeOrDropsBeforeTheName() {
         let w = { (avail: CGFloat?) in NameThenPlaceLayout.widths(available: avail, name: 90, place: 60, spacing: 6, floor: 28) }
         XCTAssertEqual(w(nil).place, 60)
@@ -336,7 +334,7 @@ final class LiftLayoutTests: XCTestCase {
     }
 
     /// The row reads `+ · where · web … send`, packed left at the table's 8 between capsules whatever the name's length
-    /// (backlog #47, the maintainer 2026-12-12: with "grok 4.7" the where chip floated mid-row and web sat by send; with
+    /// (the maintainer 2026-12-12: with "grok 4.7" the where chip floated mid-row and web sat by send; with
     /// glm-5.3-flash they sat together). Measured on the hairlines 12 pt above the row's middle, where no ink reaches.
     func testTheRowsChipsPackLeftAtEightWhateverTheNamesLength() throws {
         for model in ["x-ai/grok-4.7", "z-ai/glm-5.3-flash"] {
@@ -384,7 +382,7 @@ final class LiftLayoutTests: XCTestCase {
         }
     }
 
-    /// No capsule behind the title in light (pm 2026-11-29 pick 7, the maintainer; android 5604ee32): the title and its caption
+    /// No capsule behind the title in light (2026-11-29 pick 7, the maintainer; android 5604ee32): the title and its caption
     /// sit on the ground, so nothing in the block is lighter than the ground (a white capsule was).
     func testNoCapsuleBehindTheTitleInLight() throws {
         let w = host(E2EETitleBlock(title: "chat", state: .ok, provider: .nearAI, showsModel: false)
@@ -493,7 +491,7 @@ final class LiftLayoutTests: XCTestCase {
         XCTAssertGreaterThan(sidewaysScrollers(dark), 0, "dark's url scrolls sideways, as through 1.1.1")
     }
 
-    /// One capsule in both modes since 1.2.0's quiet chip (pm 2026-11-29, android d2e45b7f): no peeks and no end padding
+    /// One capsule in both modes since 1.2.0's quiet chip (2026-11-29, android d2e45b7f): no peeks and no end padding
     /// kept for them, in dark too (1.1.2 light dropped them in light only).
     func testTheSourcesChipIsOneCapsuleInBothModes() {
         let sources = (1...3).map { GroundingSource(url: "https://s\($0).com", domain: "s\($0).com", title: "S", snippet: "s") }

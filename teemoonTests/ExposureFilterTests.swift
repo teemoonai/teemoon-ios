@@ -65,7 +65,7 @@ struct ExposureFilterTests {
         #expect(s.qualifier?.qualifier(count: 0) == IncidentExposureCopy.emptyState(dates: "6\u{2013}8 nov"))
     }
 
-    // ── the show rule (the maintainer, pm 2026-12-06 12:30): a published near.ai incident AND a near.ai user ─────────
+    // ── the show rule (the maintainer, 2026-12-06 12:30): a published near.ai incident AND a near.ai user ─────────
 
     /// A near.ai user with nothing marked still gets the filter: it answers "was I exposed?" with the qualified empty state.
     @Test func aNearAIUserWithNothingMarkedIsOfferedTheFilter() throws {

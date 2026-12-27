@@ -15,7 +15,7 @@ enum ChatImportText {
         let message: String?
     }
 
-    /// A failed import is a system alert (UI audit #8); a finished one is the summary sheet.
+    /// A failed import is a system alert (UI audit ); a finished one is the summary sheet.
     static func alert(for state: ChatImportModel.State) -> Alert? {
         guard case .failed(let failure) = state else { return nil }
         switch failure {

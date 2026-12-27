@@ -2,7 +2,7 @@
 //  ThinkingChipUITests.swift
 //  teemoonUITests
 //
-//  The thinking chip ("thinking…", chat.activityChip) in mochi dark at the default and
+//  The waiting chip ("waiting for …" until the first token, chat.activityChip) in mochi dark at the default and
 //  the largest text size, for android's ellipsis reference (2026-12-09: "the elipses in the thinking chip on android are
 //  somehow not at period height"). Writes thinking-<phase>-<size>.png to the runner's tmp and prints THINK <path> <frame>.
 //  A capture tool, not a gate. Fake server, fake data, simulator only.

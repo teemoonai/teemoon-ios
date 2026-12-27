@@ -4,7 +4,7 @@
 //
 //  Drives a photo send for tools/measure_send_motion.py, which reads the frames of a simulator recording
 //  (docs/COMPOSER_PANEL.md §Motion). XCUI waits for the app to idle after a tap, so it cannot see a 0.25 s motion
-//  itself: the maintainer found the bad one by stepping through frames (2026-11-13, pm/evidence/1.1-ui/ios/send-motion-2026-11-13).
+//  itself: the maintainer found the bad one by stepping through frames (2026-11-13, the maintainer's evidence captures).
 //  A capture rig: run with TEEMOON_CAPTURE=1 while recording.
 //
 
@@ -62,7 +62,7 @@ final class SendMotionUITests: XCTestCase {
         sendPhoto(app)
     }
 
-    /// A chat that already has messages: no change of screen (pm, 2026-11-13: is there a second cause?).
+    /// A chat that already has messages: no change of screen (2026-11-13: is there a second cause?).
     func testASendInAChatWithMessages() {
         let app = ProductE2E.launchLocal(server: server, extraEnv: ["UITEST_SEED_LOCAL_SEES_IMAGES": "1"])
         XCTAssertTrue(ProductE2E.composer(app).waitForExistence(timeout: 20))

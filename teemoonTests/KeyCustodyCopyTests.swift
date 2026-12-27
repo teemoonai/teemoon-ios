@@ -31,10 +31,10 @@ struct KeyCustodyCopyTests {
                          "can't read", "cannot read"]
 
     /// Permanent, narrow exceptions: (file, exact normalized sentence), cut out of that file's literals before the check.
-    /// The glossary's TEE sentence (card tee-glossary-111) claims memory isolation, which the checks verify; its next
-    /// sentence points to the reviews for what the software does. Any other hit, or any edit to the sentence, fails.
+    /// The glossary's enclave sentence (approved 2026-12-26) claims memory isolation, which the checks verify; its next
+    /// sentence points to the audits for what the software does. Any other hit, or any edit to the sentence, fails.
     static let allowed: [(file: String, phrase: String)] = [
-        ("VerificationRunView.swift", "your messages are processed inside a **sealed region of the chip** (a tee) whose memory the machine's operator can't read from outside."),
+        ("VerificationRunView.swift", "the machine's operator can't read enclave memory from outside."),
     ]
 
     /// Card key-custody-copy (2026-11-18).

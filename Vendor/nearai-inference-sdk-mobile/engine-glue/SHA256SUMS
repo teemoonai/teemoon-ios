@@ -1,0 +1,7 @@
+20186954911c285126b39cce0f71ed7961ad45e3bcaa5c9fba95b0c5687c4ca1  verifier-glue.js
+e35267577dc5d2451fc260ab3cda7c4ddfc35211f64ef4b496c967de2ffe8f1d  self-test/verify-turin-embedded.snp.json
+60f75314fcab903ee5008cedd9fbd458be6e4079ba2e5818406d75e2a64faa73  self-test/verify-turin-tampered.snp.json
+88011fe3c78de7085791881f0b064c14736cd26eb25d2211b0a36790045eb6ad  self-test/deploy-v2.snp.json
+e704e638337b04985937490151e3e181d53f14a69d55658ee4ad663ae9073bee  self-test/deploy-v2-tampered.snp.json
+dd7abc026c6501c9a8d4758da73b738c9c75e9fde5c6a919c8eff5474287968a  self-test/verify.dcap.json
+92b3c0a846a09f60943f2f60ba67c1bfc589d428f9d5fa972f62b5100a5f9afa  self-test/verify-tampered.dcap.json

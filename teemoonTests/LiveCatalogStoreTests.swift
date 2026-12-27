@@ -15,10 +15,10 @@ import Testing
 @MainActor
 struct LiveCatalogStoreTests {
 
-    private func tempStore() -> (LiveCatalogStore, URL) {
+    private func tempStore(list: LiveCatalogStore.Lister? = nil) -> (LiveCatalogStore, URL) {
         let dir = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("catalog-\(UUID().uuidString)", isDirectory: true)
-        return (LiveCatalogStore(directory: dir), dir)
+        return (LiveCatalogStore(directory: dir, list: list), dir)
     }
 
     private func rows(_ ids: [String]) -> [KnownModel] {
@@ -223,14 +223,13 @@ struct LiveCatalogStoreTests {
     /// A refresh fetches once for a fresh copy, and shares one fetch between
     /// callers — opening the sheet twice is not two catalogue downloads.
     @Test func refreshHonoursAgeAndSharesOneFetch() async {
-        let (store, dir) = tempStore()
-        defer { try? FileManager.default.removeItem(at: dir) }
         let calls = LockedBox(0)
-        store.list = { _, _, _, _ in
+        let (store, dir) = tempStore { _, _, _, _ in
             calls.value += 1
             try? await Task.sleep(for: .milliseconds(20))
             return .connected([KnownModel(id: "a/one", displayName: "One", vendor: "v", price: "")])
         }
+        defer { try? FileManager.default.removeItem(at: dir) }
 
         async let first = store.refresh(openRouter, apiKey: "", maxAge: 3600)
         async let second = store.refresh(openRouter, apiKey: "", maxAge: 3600)
@@ -247,10 +246,9 @@ struct LiveCatalogStoreTests {
     /// A failed refresh keeps what was there. An empty list on screen because
     /// the network blinked is worse than yesterday's list.
     @Test func aFailedRefreshKeepsTheSavedCopy() async {
-        let (store, dir) = tempStore()
+        let (store, dir) = tempStore { _, _, _, _ in .failed(.offline) }
         defer { try? FileManager.default.removeItem(at: dir) }
         store.record(rows(["a/one", "a/two"]), for: openRouter, apiKey: "")
-        store.list = { _, _, _, _ in .failed(.offline) }
         let refreshed = await store.refresh(openRouter, apiKey: "", maxAge: 0)
         #expect(refreshed == nil)
         #expect(store.count(for: openRouter, apiKey: "") == 2)
@@ -259,13 +257,12 @@ struct LiveCatalogStoreTests {
     /// Counting a public catalogue must not hand it a credential it never
     /// asked for.
     @Test func aPublicListIsCountedWithoutTheKey() async {
-        let (store, dir) = tempStore()
-        defer { try? FileManager.default.removeItem(at: dir) }
         let sentKeys = LockedBox([String]())
-        store.list = { _, _, key, _ in
+        let (store, dir) = tempStore { _, _, key, _ in
             sentKeys.value = sentKeys.value + [key]
             return .connected([KnownModel(id: "a/one", displayName: "One", vendor: "v", price: "")])
         }
+        defer { try? FileManager.default.removeItem(at: dir) }
         await store.refresh(openRouter, apiKey: "sk-openrouter", maxAge: 0)
         await store.refresh(fireworks, apiKey: "sk-fireworks", maxAge: 0)
         #expect(sentKeys.value == ["", "sk-fireworks"])
@@ -310,13 +307,12 @@ struct LiveCatalogStoreTests {
     /// `/models` may not exist, and sending its key there unprompted is not
     /// something a Where-sheet open consents to; a browse tap is.
     @Test func theDailyRefreshNeverProbesACustomEndpoint() async {
-        let (store, dir) = tempStore()
+        let asked = LockedBox([EndpointModelCatalog.Source]())
+        let (store, dir) = tempStore { source, _, _, _ in asked.value = asked.value + [source]; return .failed(.offline) }
         defer { try? FileManager.default.removeItem(at: dir) }
-        var asked: [EndpointModelCatalog.Source] = []
-        store.list = { source, _, _, _ in asked.append(source); return .failed(.offline) }
         let custom = Provider(name: "mine", endpoint: "https://llm.example.com/v1/chat/completions", model: "m")
         await store.refreshAll([custom, .openRouter], maxAge: 0, credential: { _ in "sk-custom" })
-        #expect(asked == [.openRouter])
+        #expect(asked.value == [.openRouter])
     }
 
     /// 2026-11-26 device trace: the chat's body asks for the model's name on every draw (chipLabel → allModels),
