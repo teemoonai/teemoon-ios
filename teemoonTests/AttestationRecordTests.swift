@@ -6,7 +6,7 @@ import TDXQuoteVerifier
 @Suite("AttestationRecord")
 struct AttestationRecordTests {
 
-    /// Full gate on 183c36e4 (1.1.2): the host ran for 2 h, `.preview` was first read early, and its `fetchedAt` stayed
+    /// Full gate on an earlier commit (1.1.2): the host ran for 2 h, `.preview` was first read early, and its `fetchedAt` stayed
     /// at that moment, so 30 later tests read a record past `attestationMaxAge` (T5: stale, refetch in flight → .verifying).
     /// A preview record is stamped when it is read, or a fixture's verdict depends on how long the suite has run.
     @Test func previewRecordsAreStampedWhenRead() async throws {
@@ -86,7 +86,7 @@ struct AttestationRecordTests {
     // MARK: - T6 (android, 2026-11-06; approved on the review page as trust-quote-failed): key binding over a failed quote
 
     /// The E2EE key sits in the model quote's report_data, but the quote's signature or cert chain failed.
-    /// "key bound in the model's TDX quote" and "sealed so only <model> can open it" must not read as proven
+    /// "key in the TDX quote" and "sealed so only <model> can open it" must not read as proven
     /// over a quote that didn't verify (attestationState is degraded there). Failed on the old code.
     @Test func aKeyInAQuoteThatFailedVerificationIsNotBound() {
         let key = Data(repeating: 0x5A, count: 32)

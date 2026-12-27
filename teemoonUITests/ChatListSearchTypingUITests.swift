@@ -2,7 +2,7 @@
 //  ChatListSearchTypingUITests.swift
 //  teemoonUITests
 //
-//  Typing in the chats list's search field must not crash (the maintainer 2026-12-08 on the dev app da288d76: "search on ios
+//  Typing in the chats list's search field must not crash (the maintainer 2026-12-08 on the dev app an earlier commit: "search on ios
 //  crashes the app", any typing). Seeded chats and a closed near.ai incident (UITEST_SEED_INCIDENT), so the exposure
 //  badges and the filter are offered as on his phone. Fake data only, simulator only.
 //
@@ -16,7 +16,7 @@ final class ChatListSearchTypingUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting", "-appColorScheme", "light"] + (theme.map { ["-appTheme", $0] } ?? [])
         app.launchEnvironment["UITEST_SEED_INCIDENT"] = "1"
-        app.launch()
+        ProductE2E.start(app)
         let chats = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chats.waitForExistence(timeout: 20), "no chats button")
         chats.tap()
@@ -36,6 +36,6 @@ final class ChatListSearchTypingUITests: XCTestCase {
 
     func testTypingInTheChatsSearchDoesNotCrash() { typeInSearch(theme: nil) }
 
-    /// A character theme's body font on the result rows (61746cb7 themed the list).
+    /// A character theme's body font on the result rows (an earlier commit themed the list).
     func testTypingInTheChatsSearchDoesNotCrashOnACharacterTheme() { typeInSearch(theme: "napCat") }
 }

@@ -35,7 +35,7 @@ final class CacheEntry<T> {
 
 // MARK: - MessageView
 
-/// The words for a reply row's marker and mark (approved 2026-11-06). Ids live in reply-machine.json.
+/// The words for a reply row's marker and mark (approved 2026-11-06; `sentUnconfirmed` is a draft of 2026-12-24). Ids live in reply-machine.json.
 enum ReplyMarkerWords {
     static func marker(of message: Message) -> ReplyMarker? {
         guard message.role == .assistant else { return nil }
@@ -54,6 +54,7 @@ enum ReplyMarkerWords {
     static func line(_ mark: SentBeforeConfirmed.Mark) -> String {
         switch mark {
         case .sentWhileChecking: "sent while near.ai's hardware was still being checked"
+        case .sentUnconfirmed: "sent without a finished hardware check. nothing failed."
         case .checkFailedAfterSend: "near.ai's hardware failed its check after this was sent. treat this reply as not private."
         }
     }
@@ -72,9 +73,22 @@ enum ReplyMarkerWords {
     /// The retry control's word, in the accent colour after the didn't-finish line (as Android has it).
     static let retry = "retry"
 
-    /// Retry is offered only on a didn't-finish marker, and only on the newest reply.
+    /// Retry is offered where the turn left no answer: didn't finish, couldn't be decrypted, or stopped before a word of
+    /// the answer showed (thinking is not the answer). Only on the newest reply.
     static func offersRetry(_ message: Message, isNewest: Bool) -> Bool {
-        isNewest && marker(of: message) == .didntFinish
+        guard isNewest else { return false }
+        switch marker(of: message) {
+        case .didntFinish?, .decryptFailed?: return true
+        case .stopped?: return answerToDraw(MessageView.thinkParse(id: message.id, content: message.content).answer) == nil
+        case .cutShort?, nil: return false
+        }
+    }
+
+    /// The question `reply`'s retry would ask again, or nil. A phone question that is "not sent" (`notSent`) has its own
+    /// retry under it: the reply the person stopped offers no second one.
+    static func question(of reply: Message, isNewest: Bool, before: some BidirectionalCollection<Message>, notSent: Set<UUID>) -> Message? {
+        guard offersRetry(reply, isNewest: isNewest), let question = before.last(where: { $0.role == .user }) else { return nil }
+        return marker(of: reply) == .stopped && notSent.contains(question.id) ? nil : question
     }
 }
 
@@ -83,13 +97,42 @@ struct MessageView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.theme) private var theme
     private var lift: LiftStyle? { LiftStyle.current(colorScheme) }
-    @State private var collapsed = true
+    @State private var collapsed: Bool
     let message: Message
     let isLLMRunning: Bool
     var onRetry: (() -> Void)? = nil
+    /// Where a phone-only question's retry goes ("retry on gemma 4 e2b"); nil: the ordinary retry.
+    var retryLabel: String? = nil
+    /// The note under a phone-only question (ChatViewModel.HeldRows.Row.note); tapping it is the retry, if any.
+    var heldNote: String? = nil
+    /// A reply no other place is sent (HeldRows.Row.keptOnPhone).
+    var keptOnPhone: Bool = false
+    /// The error card under this reply says how it ended (TurnRetry.hidesEnd).
+    var endSaidByCard: Bool = false
+    /// "remove" on a phone-only question that can go nowhere (HeldRows.Row.removable); asks first.
+    var onRemove: (() -> Void)? = nil
+    @State private var confirmingRemove = false
     /// Long-press "Think Harder" on a reply: the same question again at high effort.
     var onThinkHarder: (() -> Void)? = nil
     var thinkHarderAvailable: () -> Bool = { true }
+
+    /// The disclosure is resolved here, before the first measure: set in `onAppear` it re-measured the row under the
+    /// reader (ReplyDisclosure).
+    init(message: Message, isLLMRunning: Bool, onRetry: (() -> Void)? = nil, retryLabel: String? = nil,
+         heldNote: String? = nil, keptOnPhone: Bool = false, endSaidByCard: Bool = false, onRemove: (() -> Void)? = nil,
+         onThinkHarder: (() -> Void)? = nil, thinkHarderAvailable: @escaping () -> Bool = { true }) {
+        self.message = message
+        self.isLLMRunning = isLLMRunning
+        self.onRetry = onRetry
+        self.retryLabel = retryLabel
+        self.heldNote = heldNote
+        self.keptOnPhone = keptOnPhone
+        self.endSaidByCard = endSaidByCard
+        self.onRemove = onRemove
+        self.onThinkHarder = onThinkHarder
+        self.thinkHarderAvailable = thinkHarderAvailable
+        _collapsed = State(initialValue: ReplyDisclosure.startsCollapsed(message.id, isLLMRunning: isLLMRunning))
+    }
 
     // MARK: - Cached thinking-content parse
     //
@@ -261,6 +304,7 @@ struct MessageView: View {
 
     private func toggleCollapsed() {
         collapsed.toggle()
+        TranscriptSignposts.event("think collapse", collapsed ? 1 : 0)
         DisclosureState.shared.setExpanded(message.id, !collapsed)
     }
 
@@ -283,6 +327,12 @@ struct MessageView: View {
     }
 
     var body: some View {
+        #if DEBUG
+        let _ = RedrawCounts.messageView += 1
+        #endif
+        #if TEEMOON_FRAME_LOG
+        let _ = RowFrameLog.transcript("body", "MessageView")
+        #endif
         HStack {
             if message.role == .user { Spacer() }
 
@@ -325,32 +375,38 @@ struct MessageView: View {
                     }
 
                     if !sources.isEmpty {
-                        // Fades and grows in when sources arrive (motion audit #8). The animation rides the transition:
+                        // Fades and grows in when sources arrive (motion audit ). The animation rides the transition:
                         // not on appear (a recycled cell replays it), not on the body (that moved the text). RM: fade.
                         SourceStackChipView(sources: sources)
                             .transition(motion.arrival(growFrom: 0.95, anchor: .leading)
                                 .animation(motion.fade.animation))
                     }
 
-                    if let marker = ReplyMarkerWords.marker(of: message) {
+                    if !endSaidByCard, let marker = ReplyMarkerWords.marker(of: message) {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(ReplyMarkerWords.line(marker))
                                 .accessibilityIdentifier("chat.replyMarker")
-                            if marker == .didntFinish, let onRetry {
+                            if ReplyMarkerWords.offersRetry(message, isNewest: true), let onRetry {
                                 Button(action: onRetry) {
                                     // Scales with the line; the frame keeps a 44 pt target at every text size.
-                                    Text(ReplyMarkerWords.retry)
+                                    Text(retryLabel ?? ReplyMarkerWords.retry)
                                         .foregroundStyle(Color.accentColor)
                                         .frame(minWidth: 44, minHeight: 44)
                                         .contentShape(.rect)
                                 }
                                 .buttonStyle(.borderless)
-                                .accessibilityLabel("retry")
+                                .accessibilityLabel(retryLabel ?? "retry")
                                 .accessibilityIdentifier("chat.replyRetry")
                             }
                         }
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    }
+                    if keptOnPhone {
+                        Text(HeldSendStore.Copy.keptOnPhone)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("chat.keptOnPhone")
                     }
                     if let mark = SentBeforeConfirmed.mark(message.sentBeforeConfirmed) {
                         Text(ReplyMarkerWords.line(mark))
@@ -373,9 +429,10 @@ struct MessageView: View {
                 #endif
             } else {
                 VStack(alignment: .trailing, spacing: 6) {
-                let images = ImageAttachment.images(of: message)
+                let images = MessageImageIndex.images(of: message)
                 if !images.isEmpty {
                     MessageImagesRow(images: images)
+                        .modifier(RetryRing(label: retryLabel, action: message.content.isEmpty ? ringAction : nil))
                         .padding(.leading, 48)
                 }
                 if !message.content.isEmpty {
@@ -389,26 +446,7 @@ struct MessageView: View {
                     .padding(.vertical, 8)
                 #endif
                     .modifier(UserBubbleSurface(theme: theme, lift: lift, platformBackground: Self.platformBackgroundColor))
-                    .overlay(alignment: .bottomTrailing) {
-                        if onRetry != nil {
-                            Button { onRetry?() } label: {
-                                Image(systemName: "arrow.clockwise")
-                                    .scaledFont(size: 8, weight: .semibold, relativeTo: .caption2)
-                                    .foregroundStyle(.secondary)
-                                    .glyphColumn(16, relativeTo: .caption2, square: true)
-                                    .background(Self.platformBackgroundColor, in: Circle())
-                                    .overlay(Circle().stroke(Color.secondary.opacity(0.4), lineWidth: 1))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("retry")
-                            .accessibilityIdentifier("chat.retry")
-                            .padding(.trailing, 10)
-                            .offset(y: 8)
-                            .transition(.opacity)
-                        }
-                    }
-                    // Ease-out: an entrance decelerates (motion audit #6; it was ease-in 0.4).
-                    .animation(motion.fade.animation, value: onRetry != nil)
+                    .modifier(RetryRing(label: retryLabel, action: ringAction))
                     .contextMenu {
                         Button {
                             #if os(iOS) || os(visionOS)
@@ -423,28 +461,80 @@ struct MessageView: View {
                     }
                     .padding(.leading, 48)
                 }
+                if heldNote != nil || onRemove != nil {
+                    HStack(spacing: 12) {
+                        if let note = heldNote {
+                            Button { onRetry?() } label: {
+                                Text(note).frame(minHeight: 44).contentShape(.rect)
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(onRetry == nil)
+                            .accessibilityIdentifier("chat.heldRowNote")
+                        }
+                        if onRemove != nil {
+                            Button(HeldSendStore.Copy.remove) { confirmingRemove = true }
+                                .buttonStyle(.borderless)
+                                .frame(minHeight: 44)
+                                .accessibilityIdentifier("chat.heldRowRemove")
+                        }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .confirmationDialog(HeldSendStore.Copy.removeConfirm, isPresented: $confirmingRemove,
+                                        titleVisibility: .visible) {
+                        Button(HeldSendStore.Copy.remove, role: .destructive) { onRemove?() }
+                    }
+                }
                 }
             }
         }
         .onAppear {
-            // Restore a disclosure the user opened before this row was recycled
-            // out of the lazy stack — see DisclosureState.
-            if DisclosureState.shared.isExpanded(message.id) {
-                collapsed = false
-            } else if isLLMRunning {
-                // `isLLMRunning` is now scoped by the caller to the turn in
-                // flight, so this expands the reasoning of the message being
-                // worked on and nothing else. It used to be true for EVERY row
-                // whenever the thread had a generation running, which opened
-                // every historic reasoning block on a mid-generation thread
-                // open — and, under a lazy stack, would have fired again on
-                // each scroll-in.
-                collapsed = false
-            }
+            // A recycled cell keeps its state: re-read the disclosure (DisclosureState). `isLLMRunning` is scoped by
+            // the caller to the turn in flight; never pass it to every row.
+            if !ReplyDisclosure.startsCollapsed(message.id, isLLMRunning: isLLMRunning), collapsed { collapsed = false }
         }
     }
 
     static let platformBackgroundColor = PlatformColors.secondaryBackground
+
+    /// A phone-only question's note is its retry already.
+    private var ringAction: (() -> Void)? { heldNote == nil ? onRetry : nil }
+}
+
+/// The retry of a question with no card and no reply under it: a ring on its bubble, or on its picture when it has no text.
+private struct RetryRing: ViewModifier {
+    @Environment(\.themeMotion) private var motion
+    let label: String?
+    let action: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottomTrailing) {
+                if let action {
+                    Button(action: action) {
+                        Image(systemName: "arrow.clockwise")
+                            .scaledFont(size: 8, weight: .semibold, relativeTo: .caption2)
+                            .foregroundStyle(.secondary)
+                            .glyphColumn(16, relativeTo: .caption2, square: true)
+                            .background(MessageView.platformBackgroundColor, in: Circle())
+                            .overlay(Circle().stroke(Color.secondary.opacity(0.4), lineWidth: 1))
+                            // A near miss on a picture would open it.
+                            .contentShape(Rectangle().inset(by: -10))
+                            #if os(iOS)
+                            .background(TapClaim().padding(-10))
+                            #endif
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(label ?? ReplyMarkerWords.retry)
+                    .accessibilityIdentifier("chat.retry")
+                    .padding(.trailing, 10)
+                    .offset(y: 8)
+                    .transition(.opacity)
+                }
+            }
+            // Ease-out: an entrance decelerates (motion audit ; it was ease-in 0.4).
+            .animation(motion.fade.animation, value: action != nil)
+    }
 }
 
 /// The user's turn: the theme's bubble.
@@ -455,7 +545,7 @@ private struct UserBubbleSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // Light: the user's turn is a flat warm #ECEAE6 on the ground, no edge or shadow (1.2.0, pm 2026-11-29).
+            // Light: the user's turn is a flat warm #ECEAE6 on the ground, no edge or shadow (1.2.0, 2026-11-29).
             .background(lift != nil ? LiftTone.of(theme.light.bubbleFill)
                         : theme.isDefault ? platformBackground : theme.dark.bubbleFill.color)
         #if os(iOS) || os(visionOS)

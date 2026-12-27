@@ -1,0 +1,26 @@
+{
+ "fixtureClass": "startingmodels",
+ "kitVersion": "0.3.0",
+ "sourceOfTruth": "teemoon-ios",
+ "rule": "The model a setup starts on, chosen by the maintainer (2026-12-27), the same in both apps. 'preferred' is also the preset's own model, used before a list is read. The provider's rule takes it while the live list has it (compared without case, returned as the list spells it); else 'otherwise' picks from the same list, never an abliterated model while there is another. sealedOnly: only the models near.ai runs in its own enclaves count, the preferred one too. A saved setup keeps its model. The other providers' rules are not in this table.",
+ "otherwise": {
+  "mostExpensive": "the highest input + output price; a tie goes to the larger context",
+  "strongestOpenWeight": "of the models with open weights: price, then the parameters its id names, then new, then the list's order"
+ },
+ "providers": [
+  {"provider": "near.ai", "endpoint": "https://cloud-api.near.ai/v1/chat/completions", "preferred": "deepseek-ai/DeepSeek-V4.1-Flash-1214", "otherwise": "mostExpensive", "sealedOnly": true, "source": "near.ai's recorded attestation answers, 2026-12-17 and 2026-12-22"},
+  {"provider": "fireworks", "endpoint": "https://api.fireworks.ai/inference/v1/chat/completions", "preferred": "accounts/fireworks/models/kimi-k3", "otherwise": "strongestOpenWeight", "sealedOnly": false, "source": "fireworks' recorded model list"},
+  {"provider": "nvidia", "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions", "preferred": "nvidia/nemotron-3.5-lightning-30b-a3b", "otherwise": "strongestOpenWeight", "sealedOnly": false, "source": "nvidia's recorded model list"}
+ ],
+ "cases": [
+  {"name": "near.ai: listed, though another costs more", "provider": "near.ai", "list": [{"id": "z-ai/glm-5.2", "price": "$1.40/$4.40"}, {"id": "deepseek-ai/DeepSeek-V4.1-Flash-1214", "price": "$0.20/$0.40"}], "expect": "deepseek-ai/DeepSeek-V4.1-Flash-1214"},
+  {"name": "near.ai: in the list's own spelling", "provider": "near.ai", "list": [{"id": "z-ai/glm-5.2", "price": "$1.40/$4.40"}, {"id": "deepseek-ai/deepseek-v4.1-flash-1214"}], "expect": "deepseek-ai/deepseek-v4.1-flash-1214"},
+  {"name": "near.ai: gone, so the most expensive sealed one", "provider": "near.ai", "list": [{"id": "anthropic/claude-opus-5", "price": "$5.00/$25.00"}, {"id": "z-ai/glm-5.3-flash", "price": "$0.15/$0.50"}, {"id": "z-ai/glm-5.2", "price": "$1.40/$4.40"}], "expect": "z-ai/glm-5.2"},
+  {"name": "near.ai: its abliterated twin is not it, and is never taken by itself", "provider": "near.ai", "list": [{"id": "deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated", "price": "$9.00/$9.00"}, {"id": "z-ai/glm-5.3-flash", "price": "$0.15/$0.50"}], "expect": "z-ai/glm-5.3-flash"},
+  {"name": "near.ai: a preferred model that is listed but not sealed is not taken", "provider": "near.ai", "preferred": "moonshotai/kimi-k3", "list": [{"id": "moonshotai/kimi-k3", "price": "$3.30/$16.50"}, {"id": "z-ai/glm-5.3-flash", "price": "$0.15/$0.50"}], "expect": "z-ai/glm-5.3-flash"},
+  {"name": "fireworks: listed, though another costs more", "provider": "fireworks", "list": [{"id": "accounts/fireworks/models/glm-5p3", "price": "$20.00/$20.00", "openWeights": true}, {"id": "accounts/fireworks/models/kimi-k3", "price": "$3.00/$15.00", "openWeights": true}], "expect": "accounts/fireworks/models/kimi-k3"},
+  {"name": "fireworks: gone, so the strongest with open weights", "provider": "fireworks", "list": [{"id": "accounts/fireworks/models/qwen3p8-max", "price": "$9.00/$9.00", "openWeights": false}, {"id": "accounts/fireworks/models/glm-5p3-flash", "price": "$0.15/$0.50", "openWeights": true}, {"id": "accounts/fireworks/models/glm-5p3", "price": "$1.40/$4.40", "openWeights": true}], "expect": "accounts/fireworks/models/glm-5p3"},
+  {"name": "nvidia: listed, though another is larger", "provider": "nvidia", "list": [{"id": "nvidia/nemotron-3-ultra-550b-a55b", "openWeights": true}, {"id": "nvidia/nemotron-3.5-lightning-30b-a3b", "openWeights": true}], "expect": "nvidia/nemotron-3.5-lightning-30b-a3b"},
+  {"name": "nvidia: gone, so the largest with open weights", "provider": "nvidia", "list": [{"id": "moonshotai/kimi-k3", "openWeights": true}, {"id": "nvidia/nemotron-3-super-120b-a12b", "openWeights": true}, {"id": "nvidia/nemotron-3-ultra-550b-a55b", "openWeights": true}], "expect": "nvidia/nemotron-3-ultra-550b-a55b"}
+ ]
+}

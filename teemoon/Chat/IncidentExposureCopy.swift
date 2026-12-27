@@ -24,7 +24,7 @@ enum IncidentExposureCopy {
         "messages above may have been seen during the \(dates) near.ai incident"
     }
 
-    /// Reworded (the maintainer, pm 2026-11-28, "Reword now"; audit LOW, pm incident-exposure-filter.md): "teemoon found",
+    /// Reworded (the maintainer, 2026-11-28, "Reword now"; audit LOW, review incident-exposure-filter.md): "teemoon found",
     /// because a re-asked reply restamps and a row written while the record loads reads unencrypted.
     static func emptyState(dates: String) -> String {
         "teemoon found no encrypted near.ai messages from \(dates). that doesn't mean nothing else was seen."
@@ -58,7 +58,7 @@ enum IncidentExposureCopy {
     }
 
     static func emptyState(_ incident: AuditIndex.Incident) -> String {
-        // Short months on this line only: the maintainer's approved text reads "6–8 nov." (android 22ce016f; pm 2026-11-29).
+        // Short months on this line only: the maintainer's approved text reads "6–8 nov." (android 22ce016f; 2026-11-29).
         isOpen(incident) ? openEmptyState(from: firstDay(incident))
             : emptyState(dates: IncidentDates.format(incident.window, short: true))
     }

@@ -2,7 +2,7 @@
 //  WarningMarkTests.swift
 //  teemoonTests
 //
-//  Backlog #9 (pm design call on the maintainer 2026-12-12, "the attestation lock and the title lock should have same color";
+//   (review design call on the maintainer 2026-12-12, "the attestation lock and the title lock should have same color";
 //  android b14bd09): every orange MARK (the incident sheet's triangle, the title lock's orange, the trust hero's shield,
 //  the expert row's and the ladder's triangles) is one token, Apple's systemOrange, the same in every theme. Orange TEXT
 //  keeps the theme's `warning` (#A84D08 light): #FF9500 reads only 2.0:1 on the light ground.

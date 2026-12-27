@@ -4,7 +4,7 @@
 //
 //  An open <think> block is as tall as its text. Its left rule is a Capsule, which takes every point it is
 //  offered, and the HStack centred the thinking text in that: on the stream rig the block was a tall empty
-//  area with the text far below the screen (pm/evidence/1.1-ui/ios/stream/4b-*, 2026-10-25).
+//  area with the text far below the screen (the maintainer's evidence captures, 2026-10-25).
 //
 
 #if os(iOS)

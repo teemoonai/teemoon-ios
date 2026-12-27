@@ -95,6 +95,33 @@ struct ModelDefaultRuleTests {
         #expect(ModelDefaultRule.mostExpensive(e2eeOnly: false).resolve(from: catalogue) == "openai/gpt-5.5")
     }
 
+    // MARK: never an abliterated model by itself
+
+    /// protects: no rule starts a setup on an abliterated model while it has another to take (the maintainer, 2026-12-27): near.ai's
+    /// is listed first, at the normal one's price. By id or by name, in any case.
+    @Test func noRulePicksAnAbliteratedModel() {
+        NearAIModelCatalog.resetTierCache()
+        NearAIModelCatalog.seeTierListForTests()
+        let loud = km("z-ai/glm-5.2-Abliterated", "$9.00/$9.00", "2M"), plain = km("z-ai/glm-5.2", "$1.40/$4.40", "1M")
+        let named = KnownModel(id: "z-ai/glm-x", displayName: "GLM X (abliterated)", vendor: "v", price: "$9.00/$9.00")
+        let models = [loud, named, plain].map { (m: KnownModel) -> KnownModel in var m = m; m.openWeights = true; return m }
+        let rules: [ModelDefaultRule] = [.first, .strongestOpenWeight, .mostExpensive(e2eeOnly: true), .mostExpensive(e2eeOnly: false),
+                                         .newest(e2eeOnly: true), .newest(e2eeOnly: false), .curated(["nope"]),
+                                         .curated([loud.id, plain.id])]
+        for rule in rules { #expect(rule.resolve(from: models) == plain.id, "\(rule)") }
+        // With no other, it is what there is.
+        for rule in rules { #expect(rule.resolve(from: [loud]) == loud.id, "\(rule)") }
+    }
+
+    /// protects: near.ai's rule stays with what teemoon can seal: an abliterated model there comes before one that is only passed on.
+    @Test func anUnsealedModelIsNoWayAroundIt() {
+        NearAIModelCatalog.resetTierCache()
+        NearAIModelCatalog.seeTierListForTests()
+        let models = [km("z-ai/glm-5.2-abliterated", "$1/$1", "1M"), km("anthropic/claude-opus-4-7", "$5/$25", "1M")]
+        #expect(ModelDefaultRule.mostExpensive(e2eeOnly: true).resolve(from: models) == "z-ai/glm-5.2-abliterated")
+        #expect(ModelDefaultRule.newest(e2eeOnly: true).resolve(from: models) == "z-ai/glm-5.2-abliterated")
+    }
+
     // MARK: other rules
 
     // MARK: strongestOpenWeight

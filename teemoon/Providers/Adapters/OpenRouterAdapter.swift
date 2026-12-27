@@ -12,8 +12,9 @@
 //  Why native, not the generic probe: the generic probe keeps ids only, so
 //  every row would render with no price and no context. OpenRouter is the one
 //  catalogue that prices EVERY model it lists, including the frontier vendors,
-//  so it is also the source of `ListPriceSnapshot` for custom first-party
-//  endpoints (regenerated from this same list before every release).
+//  so `ListPriceSnapshot` for custom first-party endpoints comes from it too:
+//  from each model's endpoint list, the vendor's own endpoint only, with
+//  models.dev as the second source for a model that has none there.
 //
 //  Wire contract — https://openrouter.ai/docs/api-reference/list-available-models
 //   GET /api/v1/models — prices are USD per TOKEN as decimal strings

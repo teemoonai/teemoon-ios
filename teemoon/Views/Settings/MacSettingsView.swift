@@ -69,7 +69,8 @@ struct MacSettingsView: View {
                 .tabItem { Label("search", systemImage: "magnifyingglass") }
                 .tag(Tab.search)
 
-            PlacesKeysHubView()
+            // Its rows and a paste open pages: a tab has no stack of its own.
+            NavigationStack { PlacesKeysHubView() }
                 .macSettingsTab()
                 .tabItem { Label("places & keys", systemImage: "key") }
                 .tag(Tab.places)

@@ -17,16 +17,24 @@ struct ModelBrowserView: View {
     var onSelect: ((KnownModel) -> Void)? = nil
     /// Filters on when it opens, e.g. "reads images" from the paperclip's "find a model that reads images".
     var initialFilters: ModelBrowserQuery.Filter = []
+    /// The sort it opens with. A row names its maker only in a sorted list, which a render test has to draw.
+    var initialSort = ModelBrowserQuery.Sort.recommended
     /// False when pushed inside another stack (the where sheet, §4e): no stack of its own, the back arrow, no cancel.
     var embedsNavigationStack = true
+    enum Page { case list, info }
+    /// Told as the list and a model's own page come on screen and go, for a page under them that keeps keys.
+    var onScreen: ((Page, _ isShown: Bool) -> Void)? = nil
     @State private var appliedInitialFilters = false
     @State private var liveModels: [KnownModel]? = nil
     @State private var isLoadingLive = false
     @State private var loadFailed = false
     @State private var query = ModelBrowserQuery()
     @State private var detailModel: KnownModel? = nil
+    /// Secondary text is ink2, never `.secondary`: in a row's plain button that is the ink at half strength (3.0:1 in light).
+    @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.dismiss) var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @PageDismiss() var dismiss
 
     private var effectiveModels: [KnownModel] { liveModels ?? door.models }
 
@@ -36,12 +44,13 @@ struct ModelBrowserView: View {
                             tiered: door.showsConfidentialityTags,
                             selectedID: selectedModel,
                             allowsCustomID: door.allowsCustomID,
-                            carried: initialFilters)
+                            carried: initialFilters,
+                            title: door.title)
     }
 
     var body: some View {
         if embedsNavigationStack {
-            NavigationStack { page }
+            NavigationStack { page }.environment(\.inInspector, false)
         } else {
             page
         }
@@ -51,43 +60,79 @@ struct ModelBrowserView: View {
         Group {
             let listing = listing
             List {
-                if !effectiveModels.isEmpty {
-                    Section { controls(listing) }
-                }
-                if let typed = listing.customID {
-                    Section {
-                        Button {
-                            pick(KnownModel(id: typed,
-                                            displayName: typed.split(separator: "/").last.map(String.init) ?? typed,
-                                            vendor: "", price: ""))
-                        } label: {
-                            Label("use “\(typed)” as model id", systemImage: "plus.circle")
-                                .textCase(.lowercase)
+                Group {
+                    if !effectiveModels.isEmpty {
+                        Section {
+                            controls(listing)
+                        } footer: {
+                            if door.stars != nil { FormNote { Text(KeyAddCopy.starNote) }.textCase(.lowercase) }
                         }
-                    } footer: {
-                        Text("no match in the list — sends the typed id as-is.")
-                            .textCase(.lowercase)
+                    }
+                    if let typed = listing.customID {
+                        Section {
+                            Button {
+                                pick(KnownModel(id: typed,
+                                                displayName: typed.split(separator: "/").last.map(String.init) ?? typed,
+                                                vendor: "", price: ""))
+                            } label: {
+                                Label("use “\(typed)” as model id", systemImage: "plus.circle")
+                                    .textCase(.lowercase)
+                            }
+                        } footer: {
+                            FormNote { Text("no match in the list — sends the typed id as-is.") }.textCase(.lowercase)
+                        }
+                    }
+                    ForEach(listing.sections) { section in
+                        Section {
+                            ForEach(section.rows) { row in modelRow(row) }
+                        } header: {
+                            if let header = section.header { Text(header).textCase(.lowercase) }
+                        }
                     }
                 }
-                ForEach(listing.sections) { section in
-                    Section {
-                        ForEach(section.rows) { row in modelRow(row) }
-                    } header: {
-                        if let header = section.header { Text(header).textCase(.lowercase) }
-                    }
-                }
+                .paneRows()
             }
             .overlay { emptyState(listing) }
-            .searchable(text: $query.text, prompt: "search models")
+            .modifier(InspectorSearch(text: $query.text, prompt: "search models"))
             .themePage()
-            .themeNavigationTitle("browse models", place: .page)
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .systemBar { content in
+                content
+                    .themeNavigationTitle(door.title ?? ModelListTitle.unknown, spoken: ModelListTitle.spoken(door.title), place: .page)
+                    #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                    #endif
+                    .toolbar {
+                        #if os(iOS) || os(visionOS)
+                        if embedsNavigationStack {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("cancel") { dismiss() }.sheetControl()
+                            }
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            if isLoadingLive { ProgressView() }
+                        }
+                        #elseif os(macOS)
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("cancel") { dismiss() }
+                        }
+                        #endif
+                    }
+            }
+            .inspectorPage(door.title ?? ModelListTitle.unknown) { if isLoadingLive { ProgressView() } }
+            .task { await loadLive() }
+            .onDisappear { onScreen?(.list, false) }
+            .onAppear {
+                onScreen?(.list, true)
+                guard !appliedInitialFilters else { return }
+                appliedInitialFilters = true
+                query.filters.formUnion(initialFilters)
+                query.sort = initialSort
+            }
+            .refreshable { await loadLive(force: true) }
             // A PUSH, not another sheet. The browser is already presented
             // modally — from Where, on top of a second sheet — and stacking a
             // third would leave the user two dismissals from the transcript.
-            .navigationDestination(item: $detailModel) { model in
+            .pushedPage(item: $detailModel) { model in
                 ModelDetailView(
                     model: model,
                     // near.ai is the only catalogue that tiers its models, and
@@ -103,29 +148,8 @@ struct ModelBrowserView: View {
                     },
                     reasoning: door.reasoning?(model.id)
                 )
-            }
-            .task { await loadLive() }
-            .onAppear {
-                guard !appliedInitialFilters else { return }
-                appliedInitialFilters = true
-                query.filters.formUnion(initialFilters)
-            }
-            .refreshable { await loadLive(force: true) }
-            .toolbar {
-                #if os(iOS) || os(visionOS)
-                if embedsNavigationStack {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("cancel") { dismiss() }.sheetControl()
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if isLoadingLive { ProgressView() }
-                }
-                #elseif os(macOS)
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel") { dismiss() }
-                }
-                #endif
+                .onAppear { onScreen?(.info, true) }
+                .onDisappear { onScreen?(.info, false) }
             }
         }
     }
@@ -141,7 +165,7 @@ struct ModelBrowserView: View {
         layout {
             Text(listing.countLabel)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.color(\.ink2))
                 .textCase(.lowercase)
                 .accessibilityIdentifier("modelBrowser.count")
             if !stacked { Spacer(minLength: 6) }
@@ -165,13 +189,13 @@ struct ModelBrowserView: View {
                     Image(systemName: "chevron.down").font(.caption2)
                 }
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.color(\.ink2))
             }
             .accessibilityIdentifier("modelBrowser.sortMenu")
         }
         if let active = listing.activeSummary {
             HStack {
-                Text(active).font(.caption).foregroundStyle(.secondary).textCase(.lowercase)
+                Text(active).font(.caption).foregroundStyle(theme.color(\.ink2)).textCase(.lowercase)
                 Spacer()
                 Button("clear") { query.filters = [] }
                     .font(.caption)
@@ -194,12 +218,14 @@ struct ModelBrowserView: View {
     private func emptyState(_ listing: ModelBrowserListing) -> some View {
         if effectiveModels.isEmpty && isLoadingLive {
             ProgressView("loading models…").textCase(.lowercase)
-        } else if effectiveModels.isEmpty && loadFailed {
+        } else if effectiveModels.isEmpty && loadFailed && listing.customID == nil {   // a typed id has its own row there
             ContentUnavailableView {
                 Label("couldn't load models", systemImage: "wifi.exclamationmark")
             } description: {
-                Text("check the key and network.")
-                    .textCase(.lowercase)
+                if !door.mayHaveNoList {
+                    Text("check the key and network.")
+                        .textCase(.lowercase)
+                }
             } actions: {
                 Button("try again") { Task { await loadLive(force: true) } }
                     .textCase(.lowercase)
@@ -234,6 +260,36 @@ struct ModelBrowserView: View {
 
     @ViewBuilder
     private func modelRow(_ row: ModelBrowserListing.Row) -> some View {
+        if let stars = door.stars {
+            // A sibling of the row's button, not nested in it: the row picks, the star equips.
+            HStack(spacing: 8) {
+                modelRowButton(row)
+                starButton(row.model.id, stars)
+            }
+        } else {
+            modelRowButton(row)
+        }
+    }
+
+    private func starButton(_ id: String, _ stars: ModelStars.Hooks) -> some View {
+        let starred = stars.isStarred(id)
+        // MOTION.md §4: a spring pop and a light tick on star, as Music's favourite; unstar is quiet.
+        return Button { stars.toggle(id) } label: {
+            Image(systemName: starred ? "star.fill" : "star")
+                .foregroundStyle(starred ? Color.yellow : Color.secondary)
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.bounce, value: reduceMotion ? false : starred)
+        }
+        .buttonStyle(.borderless)
+        .sensoryFeedback(.impact(weight: .light), trigger: starred) { old, new in ModelStars.ticks(from: old, to: new) }
+        .disabled(!stars.canToggle(id))
+        .accessibilityLabel(starred ? KeyAddCopy.unstar : KeyAddCopy.star)
+        .accessibilityHint(stars.canToggle(id) ? "" : KeyAddCopy.inUseStays)
+        .accessibilityIdentifier("modelBrowser.star")
+    }
+
+    @ViewBuilder
+    private func modelRowButton(_ row: ModelBrowserListing.Row) -> some View {
         let model = row.model
         Button {
             pick(model)
@@ -270,7 +326,7 @@ struct ModelBrowserView: View {
                 if row.showsVendor || row.showsTier {
                     HStack(spacing: 6) {
                         if row.showsVendor, !model.vendor.isEmpty {
-                            Text(model.vendor).font(.caption).foregroundStyle(.secondary)
+                            Text(model.vendor).font(.caption).foregroundStyle(theme.color(\.ink2))
                                 .textCase(.lowercase).lineLimitGrowing(1)
                         }
                         if row.showsTier, let tier = row.tier {
@@ -279,6 +335,8 @@ struct ModelBrowserView: View {
                     }
                 }
             }
+            // The whole row: a plain button takes only what its label draws, and the middle is empty.
+            .contentShape(Rectangle())
         }
         // .plain so price/context + tier tags render in true label colors instead of
         // inheriting the row Button's accent (the "everything went blue" bug).
@@ -305,7 +363,8 @@ struct ModelBrowserView: View {
 
     @ViewBuilder
     private func selectedMark(_ row: ModelBrowserListing.Row) -> some View {
-        if row.isSelected {
+        // With stars there is no tick: the chat's chip names the model in use.
+        if row.isSelected, door.stars == nil {
             Image(systemName: "checkmark")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.primary)
@@ -318,7 +377,7 @@ struct ModelBrowserView: View {
         if model.capabilities?.contains(.vision) == true {
             Image(systemName: ImageModelChoice.markerGlyph)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.color(\.ink2))
                 .fixedSize()
                 .accessibilityLabel(ImageModelChoice.marker)
         }
@@ -335,7 +394,7 @@ struct ModelBrowserView: View {
     private func meta(_ model: KnownModel) -> some View {
         Text(model.metaLabel)
             .font(.caption)
-            .foregroundStyle(.secondary)      // reference data — quiet gray
+            .foregroundStyle(theme.color(\.ink2))      // reference data, in the quiet ink
             .monospacedDigit()
             .lineLimit(1)
             .fixedSize()                      // price stays intact; the name yields first
@@ -360,11 +419,6 @@ struct ModelBrowserView: View {
         let s = model.price.drop(while: { $0 == "$" })
         return Double(s.prefix(while: { $0.isNumber || $0 == "." })) ?? 0
     }
-}
-
-#Preview("Add Provider") {
-    AddEditProviderView(mode: .add)
-        .environment(ProviderStore())
 }
 
 // MARK: Where → get → "browse X · add key"
@@ -481,17 +535,6 @@ struct ModelBrowserView: View {
 /// The same page for a machine — which CAN need a key (llama.cpp and vLLM both take
 /// `--api-key`, and a proxied Ollama can want a bearer token), so the field is here
 /// too. This one is keyless, which is the common case.
-/// What "add cloud key" opens now — the ADD half of the same scope.
-///
-/// The preset grid stays: it names the PLACE, which is the question this screen asks.
-/// What went is the model half — no fetch, no picker — because "add a key" was
-/// otherwise a model chooser with a key field in it, and the model it chose was
-/// immediately overridden by whatever the Where chip picked next.
-#Preview("Add cloud key — server & key") {
-    AddEditProviderView(scope: .serverAndKey, mode: .add)
-        .environment(ProviderStore(inMemory: true))
-}
-
 #Preview("Server & key — machine") {
     let store = ProviderStore(inMemory: true)
     var box = Provider(name: "ringzero", endpoint: "https://ringzero.tailnet-name.ts.net:11434/v1",

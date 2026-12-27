@@ -27,4 +27,18 @@ enum UserDefaultsKey {
     static let systemPromptVersion = "systemPromptVersion"
     /// Last N Where-sheet picks (provider id + model id), JSON-encoded.
     static let whereRecents = "whereRecents"
+    /// Before the held-send file (read once, migrated, removed): JSON HeldSendStore.State.
+    static let heldSendState = "heldSendState"
+    /// The held-send file's name in Application Support/HeldSends, for a defaults other than .standard (tests).
+    static let heldSendStateFile = "heldSendStateFile"
+    /// Before heldSendState (read once, migrated, removed): JSON [HeldSendStore.Held].
+    static let heldSends = "heldSends"
+    /// Before heldSendState (read once, migrated, removed): JSON [HeldSendStore.PhoneOnly].
+    static let heldSendsPhoneOnly = "heldSendsPhoneOnly"
+    /// Set when a held-send write could not be made: the store reads as unreadable, across launches, until delete all.
+    static let heldSendsWriteFailed = "heldSendsWriteFailed"
+    /// The in-chat reply-ready offer was answered ("allow" or "not now"), or the Settings switch was used: never offer again.
+    static let readyNoticeOfferAnswered = "readyNoticeOfferAnswered"
+    /// Settings → chats → reply heads-up turned off here while iOS still allows notifications.
+    static let readyNoticeTurnedOff = "readyNoticeTurnedOff"
 }

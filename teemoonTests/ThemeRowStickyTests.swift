@@ -2,10 +2,11 @@
 //  ThemeRowStickyTests.swift
 //  teemoonTests
 //
-//  Backlog #13, variant A (pm 2026-12-12): at the end of the chat a tap on the jump character opens the long press's
-//  theme row and it stays up after the lift. It closes on a pick (applied), a tap on the character again, or a tap
-//  anywhere outside the row, which is swallowed (only closes). The long press is unchanged; while jump to latest is
-//  available a tap still takes the jump. Reduce Motion: no hop, still sticky. VoiceOver activates it at the end too.
+//  , variant A (2026-12-12), narrowed by the review's call of 2026-12-20 (matching Android): a finger's tap on the
+//  character always jumps (JumpCharacterLogicTests, JumpTouchTests) and a hold opens the long press's row. The sticky
+//  row is VoiceOver's: at the end of the chat its activation opens the row and it stays up. It closes on a pick
+//  (applied), a second activation, or a touch anywhere outside the row, which is swallowed (only closes). Scrolled up
+//  the activation jumps. Reduce Motion: no hop, still sticky.
 //
 
 import CoreGraphics
@@ -40,11 +41,11 @@ struct ThemeRowStickyTests {
         return (m, { jumps })
     }
 
-    /// A tap at the end, the lift, and the wave settled.
-    private func tapOpen(_ m: JumpCharacterModel, _ s: AppSettings, reduceMotion: Bool = false) -> JumpCharacterTap {
+    /// VoiceOver's activation at the end, and the wave settled.
+    private func activateOpen(_ m: JumpCharacterModel, _ s: AppSettings, reduceMotion: Bool = false) -> JumpCharacterTap {
         let i = index(s.appTheme)
-        let r = m.tapCharacter(current: s.appTheme, character: layout.characters[i], reduceMotion: reduceMotion, now: t0,
-                               switcher: ThemeSwitcher(settings: s))
+        let r = m.activateForVoiceOver(current: s.appTheme, character: layout.characters[i], reduceMotion: reduceMotion,
+                                       now: t0, switcher: ThemeSwitcher(settings: s))
         m.rowOpened(now: t0.addingTimeInterval(m.row?.opensAt ?? 0))
         return r
     }
@@ -52,20 +53,20 @@ struct ThemeRowStickyTests {
     /// A point on screen over slot `i` of the row (just above the panel's edge).
     private func onSlot(_ i: Int) -> CGPoint { CGPoint(x: 16 + layout.x(i), y: 700 - layout.size / 2) }
 
-    @Test func aTapAtTheEndOpensTheRow() {
+    @Test func theVoiceOverActivationAtTheEndOpensTheRow() {
         let (m, jumps) = model()
         let s = settings()
-        let r = tapOpen(m, s)
+        let r = activateOpen(m, s)
         #expect(r == .openedRow)
         #expect(m.row != nil && m.row?.start == index(.teemoon), "the long press's row, on the current theme")
-        #expect(jumps() == 0, "at the end a tap does not scroll")
+        #expect(jumps() == 0, "at the end the activation does not scroll")
         #expect(!m.isReacting(at: t0.addingTimeInterval(0.1)), "the row's own crouch is the answer, not the reaction")
     }
 
     @Test func itStaysOpenAfterTheLiftAndTheCurrentThemeHopsWithItsName() throws {
         let (m, _) = model()
         let s = settings(theme: .pond)
-        _ = tapOpen(m, s)
+        _ = activateOpen(m, s)
         let row = try #require(m.row)
         #expect(row.phase == .open && !row.released, "the lift is already over: the row stays")
         #expect(m.stickyRowOpen)
@@ -81,7 +82,7 @@ struct ThemeRowStickyTests {
     @Test func aPickAppliesTheThemeAndCloses() {
         let (m, _) = model()
         let s = settings()
-        _ = tapOpen(m, s)
+        _ = activateOpen(m, s)
         let r = m.stickyTouch(at: onSlot(index(.pond)), now: t0.addingTimeInterval(2), switcher: ThemeSwitcher(settings: s))
         #expect(r == .picked(.pond))
         #expect(s.appTheme == .pond && s.themePreview == nil, "applied and saved")
@@ -94,19 +95,19 @@ struct ThemeRowStickyTests {
     @Test func aPickOnTheCurrentThemeClosesAndChangesNothing() {
         let (m, _) = model()
         let s = settings(theme: .mochi)
-        _ = tapOpen(m, s)
+        _ = activateOpen(m, s)
         let r = m.stickyTouch(at: onSlot(index(.mochi)), now: t0.addingTimeInterval(2), switcher: ThemeSwitcher(settings: s))
         #expect(r == .closed)
         #expect(s.appTheme == .mochi && s.themePreview == nil)
         #expect(m.row?.phase == .closing(pick: index(.mochi)))
     }
 
-    @Test func aTapOnTheCharacterAgainCloses() {
+    @Test func aSecondActivationCloses() {
         let (m, jumps) = model()
         let s = settings()
-        _ = tapOpen(m, s)
-        let r = m.tapCharacter(current: s.appTheme, character: layout.characters[index(.teemoon)], reduceMotion: false,
-                               now: t0.addingTimeInterval(2), switcher: ThemeSwitcher(settings: s))
+        _ = activateOpen(m, s)
+        let r = m.activateForVoiceOver(current: s.appTheme, character: layout.characters[index(.teemoon)], reduceMotion: false,
+                                       now: t0.addingTimeInterval(2), switcher: ThemeSwitcher(settings: s))
         #expect(r == .closedRow)
         #expect(m.row?.phase == .closing(pick: index(.teemoon)) && !m.stickyRowOpen)
         #expect(s.appTheme == .teemoon && s.themePreview == nil)
@@ -116,7 +117,7 @@ struct ThemeRowStickyTests {
     @Test func aTapOutsideClosesAndIsSwallowed() {
         let (m, jumps) = model()
         let s = settings()
-        _ = tapOpen(m, s)
+        _ = activateOpen(m, s)
         // the transcript, high above the row
         let r = m.stickyTouch(at: CGPoint(x: 200, y: 300), now: t0.addingTimeInterval(2), switcher: ThemeSwitcher(settings: s))
         #expect(r == .closed, "the touch is the row's: it closes it")
@@ -125,7 +126,7 @@ struct ThemeRowStickyTests {
         #expect(jumps() == 0)
     }
 
-    /// The screen's touches are the row's exactly while it is up after a tap: never under a long press (the finger is
+    /// The screen's touches are the row's exactly while VoiceOver's row is up: never under a long press (the finger is
     /// the row's there), never once it has started to close.
     @Test func onlyTheStickyRowTakesTheScreensTouches() {
         let (m, _) = model()
@@ -133,9 +134,9 @@ struct ThemeRowStickyTests {
         #expect(!m.stickyRowOpen)
         let none = m.stickyTouch(at: CGPoint(x: 200, y: 300), now: t0, switcher: ThemeSwitcher(settings: s))
         #expect(none == .none, "no row: the touch is the screen's")
-        _ = m.tapCharacter(current: .teemoon, character: layout.characters[0], reduceMotion: false, now: t0,
-                           switcher: ThemeSwitcher(settings: s))
-        #expect(m.stickyRowOpen, "up from the tap's lift, before the wave has settled too")
+        _ = m.activateForVoiceOver(current: .teemoon, character: layout.characters[0], reduceMotion: false, now: t0,
+                                   switcher: ThemeSwitcher(settings: s))
+        #expect(m.stickyRowOpen, "up from the activation, before the wave has settled too")
         _ = m.stickyTouch(at: CGPoint(x: 200, y: 300), now: t0.addingTimeInterval(0.1), switcher: ThemeSwitcher(settings: s))
         let again = m.stickyTouch(at: onSlot(3), now: t0.addingTimeInterval(0.2), switcher: ThemeSwitcher(settings: s))
         #expect(again == .none && s.appTheme == .teemoon, "a closing row takes nothing more")
@@ -158,25 +159,28 @@ struct ThemeRowStickyTests {
         #expect(m.row?.phase == .closing(pick: 1))
     }
 
-    @Test func whileTheJumpIsAvailableATapStillJumps() {
+    @Test func whileTheJumpIsAvailableTheActivationJumps() {
         let (m, jumps) = model(jumpAvailable: true)
         let s = settings()
-        let r = m.tapCharacter(current: .teemoon, character: layout.characters[0], reduceMotion: false, now: t0,
-                               switcher: ThemeSwitcher(settings: s))
+        let r = m.activateForVoiceOver(current: .teemoon, character: layout.characters[0], reduceMotion: false, now: t0,
+                                       switcher: ThemeSwitcher(settings: s))
         #expect(r == .jumped)
         #expect(jumps() == 1 && m.row == nil && !m.stickyRowOpen)
         #expect(m.isReacting(at: t0.addingTimeInterval(0.3)), "today's reaction")
-        // back at the end, the next tap opens the row
+        // back at the end, the next activation opens the row; a finger's tap there still jumps
         m.jumpAvailable = false
-        let r2 = m.tapCharacter(current: .teemoon, character: layout.characters[0], reduceMotion: false,
-                                now: t0.addingTimeInterval(1), switcher: ThemeSwitcher(settings: s))
-        #expect(r2 == .openedRow && jumps() == 1)
+        let tap = m.tapCharacter(current: .teemoon, character: layout.characters[0], reduceMotion: false,
+                                 now: t0.addingTimeInterval(1), switcher: ThemeSwitcher(settings: s))
+        #expect(tap == .jumped && jumps() == 2 && m.row == nil)
+        let r2 = m.activateForVoiceOver(current: .teemoon, character: layout.characters[0], reduceMotion: false,
+                                        now: t0.addingTimeInterval(2), switcher: ThemeSwitcher(settings: s))
+        #expect(r2 == .openedRow && jumps() == 2)
     }
 
     @Test func reduceMotionDoesNotHopAndStaysOpen() throws {
         let (m, _) = model()
         let s = settings(theme: .pond)
-        let r = tapOpen(m, s, reduceMotion: true)
+        let r = activateOpen(m, s, reduceMotion: true)
         #expect(r == .openedRow)
         let row = try #require(m.row)
         let start = index(.pond)
@@ -203,7 +207,7 @@ struct ThemeRowStickyTests {
     // MARK: - VoiceOver
 
     @Test func voiceOverActivatesTheCharacterAtTheEndToo() {
-        #expect(JumpCharacterAccess.activates(jumpAvailable: false), "at the end activation opens the row")
+        #expect(JumpCharacterAccess.activates(jumpAvailable: false), "at the end activation opens the row (activateForVoiceOver)")
         #expect(JumpCharacterAccess.activates(jumpAvailable: true))
     }
 
@@ -212,13 +216,13 @@ struct ThemeRowStickyTests {
         #expect(ThemeRowAccess.labels == Themes.shown.map(\.id.label))
         let (m, _) = model()
         let s = settings()
-        _ = tapOpen(m, s)
+        _ = activateOpen(m, s)
         let r = m.pickInRow(index(.mochi), now: t0.addingTimeInterval(2), switcher: ThemeSwitcher(settings: s))
         #expect(r == .picked(.mochi) && s.appTheme == .mochi)
         // escape: closes, nothing applied
         let (m2, _) = model()
         let s2 = settings("theme-row-sticky-2")
-        _ = tapOpen(m2, s2)
+        _ = activateOpen(m2, s2)
         m2.closeStickyRow(now: t0.addingTimeInterval(2), switcher: ThemeSwitcher(settings: s2))
         #expect(m2.row?.phase == .closing(pick: index(.teemoon)) && s2.appTheme == .teemoon)
     }

@@ -63,7 +63,7 @@ struct NearAIModelCatalogTests {
     /// near.ai proxies whole vendor namespaces it does not host: the ids
     /// that arrived 2026-09-12 fell through every rule to "own fleet", and
     /// the catalog tool refused to write a list the app would mislabel.
-    /// Gardener #7 (2026-10-25): an id no rule names fell through to own-fleet, so a new
+    /// Gardener (2026-10-25): an id no rule names fell through to own-fleet, so a new
     /// near.ai model wore "end-to-end encrypted" until the catalogue answered. It is unknown:
     /// no encryption claim, never "ordinary", and the catalogue's owned_by settles it.
     @Test func anUnlistedIDIsNeverOwnFleetUntilTheCatalogueSaysSo() {

@@ -8,7 +8,7 @@ when root has that script (the private repo), else every file under root (the
 public repo, or a candidate directory, IS the publish set). Every hit must be in
 debug_hooks_allowlist.txt beside this script, matched by `path: trimmed line`
 and counted, so a fourth identical `#if DEBUG` in a file that had three fails.
---update rewrites the allowlist from the tree; only run it for a hook pm approved.
+--update rewrites the allowlist from the tree; only run it for a hook review approved.
 
 App code (everything outside teemoonTests/ and teemoonUITests/): `#if/#elseif
 … DEBUG`, `-uitesting`, `UITEST_`, `isUITesting`, a `["TEST_…"]`/`["UITEST_…"]`/
@@ -105,7 +105,7 @@ def main(argv):
         with open(ALLOWLIST, "w") as f:
             f.write("# Debug/test hooks that exist in the published source, one line per occurrence.\n"
                     "# `path: trimmed line`; identical lines repeat. Written by\n"
-                    "# check_no_debug_hooks.py --update — a new entry here is a pm decision.\n")
+                    "# check_no_debug_hooks.py --update — a new entry here is a review decision.\n")
             for path, _, text, _ in hits:
                 f.write(key(path, text) + "\n")
         print(f"check_no_debug_hooks: wrote {len(hits)} entries to {ALLOWLIST}")
@@ -124,7 +124,7 @@ def main(argv):
     if new:
         print(f"check_no_debug_hooks: FAIL — {len(new)} new debug/test hook(s) in the published source:")
         print("\n".join(new))
-        print("Remove it, or (pm decision) re-run with --update and commit the allowlist.")
+        print("Remove it, or (review decision) re-run with --update and commit the allowlist.")
         return 1
     gone = sum((allowed - seen).values())
     note = f"; {gone} allowlisted line(s) no longer present (--update to prune)" if gone else ""

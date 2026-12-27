@@ -4,7 +4,7 @@
 //
 //  The over-warning seen on build 65 (keyless capture 2026-11-22, capture-65-all): Qwen3.6 and Qwen3.8 on the
 //  small-models pack enclave e4b83d92 read LEAKS because their engines run sglang 2321e3c2, the image FLUX runs, and
-//  that image page's leak is FLUX-only. The audits index at 269f2e4 marks the page scoped_by "recipe"; the pack's
+//  that image page's leak is FLUX-only. The audits index at a dev commit marks the page scoped_by "recipe"; the pack's
 //  f4916294 page names FLUX alone. GitHub is a stub serving the vendored f4916294 file; every other revision 404s.
 //
 
@@ -64,20 +64,31 @@ struct ExposureScopeLiveTests {
         return (listed, scopes)
     }
 
-    @Test(arguments: [("qwen3-6-35b", "model-sg-qwen36-35b-a3b-fp8-tp1-r1"), ("qwen3-8-27b", "model-sg-qwen38-27b-fp8-tp1-coloc")])
-    func qwenOnTheFluxImageReadsReviewed(_ slug: String, _ engine: String) async throws {
-        let (listed, scopes) = try await Self.qwen(slug, engine: engine)
-        #expect(Self.states(listed, scopes, try Self.audit(unscoped: true)) == [.leaks], "before: the image's FLUX leak counted")
-        #expect(Self.states(listed, scopes, try Self.audit()) == [.reviewed], "\(slug)")
+    /// The scopes as if the log attributed every running service: what the exposure rule alone decides.
+    /// This capture's log is pruned too (1.2.2: a service no retained entry attributes makes the row a gap).
+    static func attributed(_ scopes: [TrustScope]) -> [TrustScope] {
+        scopes.map { var scope = $0; scope.unattributedServices = []; return scope }
     }
 
-    @Test func qwenVLOnItsOwnImageStaysReviewed() async throws {
+    @Test(arguments: [("qwen3-6-35b", "model-sg-qwen36-35b-a3b-fp8-tp1-r1"), ("qwen3-8-27b", "model-sg-qwen38-27b-fp8-tp1-coloc")])
+    func qwenOnTheFluxImageNoLongerReadsLeaks(_ slug: String, _ engine: String) async throws {
+        let (listed, scopes) = try await Self.qwen(slug, engine: engine)
+        #expect(Self.states(listed, scopes, try Self.audit(unscoped: true)) == [.leaks], "before: the image's FLUX leak counted")
+        #expect(Self.states(listed, Self.attributed(scopes), try Self.audit()) == [.reviewed], "\(slug)")
+        // As recorded: the pack's log leaves services unattributed, so the row is a gap, never the FLUX leak.
+        #expect(scopes.allSatisfy { !$0.unattributedServices.isEmpty }, "\(slug)")
+        #expect(Self.states(listed, scopes, try Self.audit()) == [.incomplete], "\(slug)")
+    }
+
+    @Test func qwenVLOnItsOwnImageIsNotChangedByTheScope() async throws {
         let (listed, host) = try Self.capture("qwen3-vl-30b")
         let scopes = await Self.scopes(listed, host: host)
         guard case .path(let hops)? = scopes.first?.chatPath else { Issue.record("no path"); return }
         #expect(hops.last?.service == "model-vllm-qwen3vl-30b-a3b-fp8-tp1")
-        #expect(Self.states(listed, scopes, try Self.audit(unscoped: true)) == [.reviewed])
-        #expect(Self.states(listed, scopes, try Self.audit()) == [.reviewed])
+        #expect(Self.states(listed, Self.attributed(scopes), try Self.audit(unscoped: true)) == [.reviewed])
+        #expect(Self.states(listed, Self.attributed(scopes), try Self.audit()) == [.reviewed])
+        #expect(Self.states(listed, scopes, try Self.audit(unscoped: true)) == [.incomplete])
+        #expect(Self.states(listed, scopes, try Self.audit()) == [.incomplete])
     }
 
     /// glm-5.3-flash (keyless read list 2026-11-24, four listed enclaves): the row reads what it read before the rule.

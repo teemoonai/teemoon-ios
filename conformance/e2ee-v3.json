@@ -4,7 +4,7 @@
   "sourceOfTruth": "teemoon-ios",
   "generator": "tools/conformance/gen_e2ee_v3.py (libsodium + pyca/cryptography, independent of the Swift code)",
   "spec": "docs/E2EE_V3.md",
-  "rule": "1.2.0 (the maintainer, pm 2026-11-29: 'we should include e2ee v3'). Every sealed chat request carries X-Encryption-Version: 3; each protected request field is sealed with AAD = 'nearai-e2ee-request-v3' || suite byte || reply public key || 0x00 || field label. Replies use the v2 envelope with empty AAD and are strict: a protected container of the wrong type or a protected value that does not open refuses the reply. No downgrade: near.ai defines no 'v3 unsupported' signal, so v2 is never sent.",
+  "rule": "1.2.0 (the maintainer, 2026-11-29: 'we should include e2ee v3'). Every sealed chat request carries X-Encryption-Version: 3; each protected request field is sealed with AAD = 'nearai-e2ee-request-v3' || suite byte || reply public key || 0x00 || field label. Replies use the v2 envelope with empty AAD and are strict: a protected container of the wrong type or a protected value that does not open refuses the reply. No downgrade: near.ai defines no 'v3 unsupported' signal, so v2 is never sent.",
   "sdkFixture": {
     "file": "conformance/e2ee-v3.sdk.json",
     "source": "nearai/inference-sdk v0.3.0 (ff591054) test-fixtures/e2ee-v3.json, byte-identical; JSON vectors are data",

@@ -59,4 +59,19 @@ struct AttachmentDeletionTests {
         try ThreadDeletion.deleteAll(in: context)
         #expect(try context.fetchCount(FetchDescriptor<ImageAttachment>()) == 0)
     }
+
+    /// protects: round 2's promise that no picture stays in a cache after delete-all (the review of 2026-12-23:
+    /// nothing held the notice). A batch delete's save need not list each attachment, so delete-all says it itself;
+    /// MessageImageIndexTests and ThumbnailCacheTests hold what the two caches do when told.
+    @Test func deleteAllTellsThePictureCaches() throws {
+        final class Count: @unchecked Sendable { var told = 0 }
+        let count = Count()
+        let observer = NotificationCenter.default.addObserver(forName: MessageImageIndex.allImagesDeleted, object: nil,
+                                                              queue: nil) { _ in count.told += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        let context = try store()
+        _ = try chat(context, images: 1)
+        try ThreadDeletion.deleteAll(in: context)
+        #expect(count.told >= 1, "delete-all left the picture caches as they were")
+    }
 }

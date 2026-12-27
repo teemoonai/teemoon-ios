@@ -1,0 +1,2517 @@
+{
+ "name": "verified-cache",
+ "op": "verified_cache",
+ "about": "Upstream go/verified_cache.go: one fresh cache per case (TTL 30 s, capacity 64), driven by one caller in order. get loads 'v<n>' (n counts loads) or fails; remember and evict name the step whose entry they take; advance moves the clock in milliseconds (Go: testing/synctest's fake clock; the bindings: FixedClock's monotonic clock). Concurrency (shared flights, cancellation) is tested in each language's unit tests, not here.",
+ "cases": [
+  {
+   "id": "not-kept-until-remembered",
+   "steps": [
+    {
+     "op": "get",
+     "key": "a"
+    },
+    {
+     "op": "peek",
+     "key": "a"
+    },
+    {
+     "op": "get",
+     "key": "a"
+    },
+    {
+     "op": "remember",
+     "entry": 2
+    },
+    {
+     "op": "peek",
+     "key": "a"
+    },
+    {
+     "op": "get",
+     "key": "a"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "value": "v1",
+      "loads": 1
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "v2",
+      "loads": 2
+     },
+     {},
+     {
+      "value": "v2"
+     },
+     {
+      "value": "v2",
+      "loads": 2
+     }
+    ]
+   }
+  },
+  {
+   "id": "expires-after-the-ttl",
+   "steps": [
+    {
+     "op": "get",
+     "key": "a"
+    },
+    {
+     "op": "remember",
+     "entry": 0
+    },
+    {
+     "op": "advance",
+     "ms": 29999
+    },
+    {
+     "op": "get",
+     "key": "a"
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "peek",
+     "key": "a"
+    },
+    {
+     "op": "get",
+     "key": "a"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "value": "v1",
+      "loads": 1
+     },
+     {},
+     {},
+     {
+      "value": "v1",
+      "loads": 1
+     },
+     {},
+     {
+      "value": null
+     },
+     {
+      "value": "v2",
+      "loads": 2
+     }
+    ]
+   }
+  },
+  {
+   "id": "an-expired-download-is-not-remembered",
+   "steps": [
+    {
+     "op": "get",
+     "key": "a"
+    },
+    {
+     "op": "advance",
+     "ms": 30000
+    },
+    {
+     "op": "remember",
+     "entry": 0
+    },
+    {
+     "op": "peek",
+     "key": "a"
+    },
+    {
+     "op": "get",
+     "key": "a"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "value": "v1",
+      "loads": 1
+     },
+     {},
+     {},
+     {
+      "value": null
+     },
+     {
+      "value": "v2",
+      "loads": 2
+     }
+    ]
+   }
+  },
+  {
+   "id": "a-live-entry-is-kept-over-a-newer-one",
+   "steps": [
+    {
+     "op": "get",
+     "key": "a"
+    },
+    {
+     "op": "get",
+     "key": "a"
+    },
+    {
+     "op": "remember",
+     "entry": 0
+    },
+    {
+     "op": "remember",
+     "entry": 1
+    },
+    {
+     "op": "peek",
+     "key": "a"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "value": "v1",
+      "loads": 1
+     },
+     {
+      "value": "v2",
+      "loads": 2
+     },
+     {},
+     {},
+     {
+      "value": "v1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "a-remembered-entry-replaces-an-expired-one",
+   "steps": [
+    {
+     "op": "get",
+     "key": "a"
+    },
+    {
+     "op": "remember",
+     "entry": 0
+    },
+    {
+     "op": "advance",
+     "ms": 20000
+    },
+    {
+     "op": "get",
+     "key": "b"
+    },
+    {
+     "op": "advance",
+     "ms": 10000
+    },
+    {
+     "op": "get",
+     "key": "a"
+    },
+    {
+     "op": "remember",
+     "entry": 5
+    },
+    {
+     "op": "peek",
+     "key": "a"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "value": "v1",
+      "loads": 1
+     },
+     {},
+     {},
+     {
+      "value": "v2",
+      "loads": 2
+     },
+     {},
+     {
+      "value": "v3",
+      "loads": 3
+     },
+     {},
+     {
+      "value": "v3"
+     }
+    ]
+   }
+  },
+  {
+   "id": "evict-removes-only-the-stored-entry",
+   "steps": [
+    {
+     "op": "get",
+     "key": "a"
+    },
+    {
+     "op": "get",
+     "key": "a"
+    },
+    {
+     "op": "remember",
+     "entry": 0
+    },
+    {
+     "op": "evict",
+     "entry": 1
+    },
+    {
+     "op": "peek",
+     "key": "a"
+    },
+    {
+     "op": "evict",
+     "entry": 0
+    },
+    {
+     "op": "peek",
+     "key": "a"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "value": "v1",
+      "loads": 1
+     },
+     {
+      "value": "v2",
+      "loads": 2
+     },
+     {},
+     {},
+     {
+      "value": "v1"
+     },
+     {},
+     {
+      "value": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "a-failed-download-is-not-kept",
+   "steps": [
+    {
+     "op": "get",
+     "key": "a",
+     "fail": true
+    },
+    {
+     "op": "peek",
+     "key": "a"
+    },
+    {
+     "op": "get",
+     "key": "a"
+    },
+    {
+     "op": "get",
+     "key": "a",
+     "fail": true
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "error": true,
+      "loads": 1
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "v2",
+      "loads": 2
+     },
+     {
+      "error": true,
+      "loads": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "peek-never-loads",
+   "steps": [
+    {
+     "op": "peek",
+     "key": "a"
+    },
+    {
+     "op": "peek",
+     "key": "b"
+    },
+    {
+     "op": "get",
+     "key": "a"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "value": null
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "v1",
+      "loads": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": "keys-are-separate",
+   "steps": [
+    {
+     "op": "get",
+     "key": "a"
+    },
+    {
+     "op": "get",
+     "key": "b"
+    },
+    {
+     "op": "remember",
+     "entry": 0
+    },
+    {
+     "op": "peek",
+     "key": "a"
+    },
+    {
+     "op": "peek",
+     "key": "b"
+    },
+    {
+     "op": "get",
+     "key": "b"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "value": "v1",
+      "loads": 1
+     },
+     {
+      "value": "v2",
+      "loads": 2
+     },
+     {},
+     {
+      "value": "v1"
+     },
+     {
+      "value": null
+     },
+     {
+      "value": "v3",
+      "loads": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "at-capacity-the-entry-closest-to-expiry-is-dropped",
+   "steps": [
+    {
+     "op": "get",
+     "key": "k00"
+    },
+    {
+     "op": "remember",
+     "entry": 0
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k01"
+    },
+    {
+     "op": "remember",
+     "entry": 3
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k02"
+    },
+    {
+     "op": "remember",
+     "entry": 6
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k03"
+    },
+    {
+     "op": "remember",
+     "entry": 9
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k04"
+    },
+    {
+     "op": "remember",
+     "entry": 12
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k05"
+    },
+    {
+     "op": "remember",
+     "entry": 15
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k06"
+    },
+    {
+     "op": "remember",
+     "entry": 18
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k07"
+    },
+    {
+     "op": "remember",
+     "entry": 21
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k08"
+    },
+    {
+     "op": "remember",
+     "entry": 24
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k09"
+    },
+    {
+     "op": "remember",
+     "entry": 27
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k10"
+    },
+    {
+     "op": "remember",
+     "entry": 30
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k11"
+    },
+    {
+     "op": "remember",
+     "entry": 33
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k12"
+    },
+    {
+     "op": "remember",
+     "entry": 36
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k13"
+    },
+    {
+     "op": "remember",
+     "entry": 39
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k14"
+    },
+    {
+     "op": "remember",
+     "entry": 42
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k15"
+    },
+    {
+     "op": "remember",
+     "entry": 45
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k16"
+    },
+    {
+     "op": "remember",
+     "entry": 48
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k17"
+    },
+    {
+     "op": "remember",
+     "entry": 51
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k18"
+    },
+    {
+     "op": "remember",
+     "entry": 54
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k19"
+    },
+    {
+     "op": "remember",
+     "entry": 57
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k20"
+    },
+    {
+     "op": "remember",
+     "entry": 60
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k21"
+    },
+    {
+     "op": "remember",
+     "entry": 63
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k22"
+    },
+    {
+     "op": "remember",
+     "entry": 66
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k23"
+    },
+    {
+     "op": "remember",
+     "entry": 69
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k24"
+    },
+    {
+     "op": "remember",
+     "entry": 72
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k25"
+    },
+    {
+     "op": "remember",
+     "entry": 75
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k26"
+    },
+    {
+     "op": "remember",
+     "entry": 78
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k27"
+    },
+    {
+     "op": "remember",
+     "entry": 81
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k28"
+    },
+    {
+     "op": "remember",
+     "entry": 84
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k29"
+    },
+    {
+     "op": "remember",
+     "entry": 87
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k30"
+    },
+    {
+     "op": "remember",
+     "entry": 90
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k31"
+    },
+    {
+     "op": "remember",
+     "entry": 93
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k32"
+    },
+    {
+     "op": "remember",
+     "entry": 96
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k33"
+    },
+    {
+     "op": "remember",
+     "entry": 99
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k34"
+    },
+    {
+     "op": "remember",
+     "entry": 102
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k35"
+    },
+    {
+     "op": "remember",
+     "entry": 105
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k36"
+    },
+    {
+     "op": "remember",
+     "entry": 108
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k37"
+    },
+    {
+     "op": "remember",
+     "entry": 111
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k38"
+    },
+    {
+     "op": "remember",
+     "entry": 114
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k39"
+    },
+    {
+     "op": "remember",
+     "entry": 117
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k40"
+    },
+    {
+     "op": "remember",
+     "entry": 120
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k41"
+    },
+    {
+     "op": "remember",
+     "entry": 123
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k42"
+    },
+    {
+     "op": "remember",
+     "entry": 126
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k43"
+    },
+    {
+     "op": "remember",
+     "entry": 129
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k44"
+    },
+    {
+     "op": "remember",
+     "entry": 132
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k45"
+    },
+    {
+     "op": "remember",
+     "entry": 135
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k46"
+    },
+    {
+     "op": "remember",
+     "entry": 138
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k47"
+    },
+    {
+     "op": "remember",
+     "entry": 141
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k48"
+    },
+    {
+     "op": "remember",
+     "entry": 144
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k49"
+    },
+    {
+     "op": "remember",
+     "entry": 147
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k50"
+    },
+    {
+     "op": "remember",
+     "entry": 150
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k51"
+    },
+    {
+     "op": "remember",
+     "entry": 153
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k52"
+    },
+    {
+     "op": "remember",
+     "entry": 156
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k53"
+    },
+    {
+     "op": "remember",
+     "entry": 159
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k54"
+    },
+    {
+     "op": "remember",
+     "entry": 162
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k55"
+    },
+    {
+     "op": "remember",
+     "entry": 165
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k56"
+    },
+    {
+     "op": "remember",
+     "entry": 168
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k57"
+    },
+    {
+     "op": "remember",
+     "entry": 171
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k58"
+    },
+    {
+     "op": "remember",
+     "entry": 174
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k59"
+    },
+    {
+     "op": "remember",
+     "entry": 177
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k60"
+    },
+    {
+     "op": "remember",
+     "entry": 180
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k61"
+    },
+    {
+     "op": "remember",
+     "entry": 183
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k62"
+    },
+    {
+     "op": "remember",
+     "entry": 186
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k63"
+    },
+    {
+     "op": "remember",
+     "entry": 189
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "get",
+     "key": "k64"
+    },
+    {
+     "op": "remember",
+     "entry": 192
+    },
+    {
+     "op": "advance",
+     "ms": 1
+    },
+    {
+     "op": "peek",
+     "key": "k00"
+    },
+    {
+     "op": "peek",
+     "key": "k01"
+    },
+    {
+     "op": "peek",
+     "key": "k64"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "value": "v1",
+      "loads": 1
+     },
+     {},
+     {},
+     {
+      "value": "v2",
+      "loads": 2
+     },
+     {},
+     {},
+     {
+      "value": "v3",
+      "loads": 3
+     },
+     {},
+     {},
+     {
+      "value": "v4",
+      "loads": 4
+     },
+     {},
+     {},
+     {
+      "value": "v5",
+      "loads": 5
+     },
+     {},
+     {},
+     {
+      "value": "v6",
+      "loads": 6
+     },
+     {},
+     {},
+     {
+      "value": "v7",
+      "loads": 7
+     },
+     {},
+     {},
+     {
+      "value": "v8",
+      "loads": 8
+     },
+     {},
+     {},
+     {
+      "value": "v9",
+      "loads": 9
+     },
+     {},
+     {},
+     {
+      "value": "v10",
+      "loads": 10
+     },
+     {},
+     {},
+     {
+      "value": "v11",
+      "loads": 11
+     },
+     {},
+     {},
+     {
+      "value": "v12",
+      "loads": 12
+     },
+     {},
+     {},
+     {
+      "value": "v13",
+      "loads": 13
+     },
+     {},
+     {},
+     {
+      "value": "v14",
+      "loads": 14
+     },
+     {},
+     {},
+     {
+      "value": "v15",
+      "loads": 15
+     },
+     {},
+     {},
+     {
+      "value": "v16",
+      "loads": 16
+     },
+     {},
+     {},
+     {
+      "value": "v17",
+      "loads": 17
+     },
+     {},
+     {},
+     {
+      "value": "v18",
+      "loads": 18
+     },
+     {},
+     {},
+     {
+      "value": "v19",
+      "loads": 19
+     },
+     {},
+     {},
+     {
+      "value": "v20",
+      "loads": 20
+     },
+     {},
+     {},
+     {
+      "value": "v21",
+      "loads": 21
+     },
+     {},
+     {},
+     {
+      "value": "v22",
+      "loads": 22
+     },
+     {},
+     {},
+     {
+      "value": "v23",
+      "loads": 23
+     },
+     {},
+     {},
+     {
+      "value": "v24",
+      "loads": 24
+     },
+     {},
+     {},
+     {
+      "value": "v25",
+      "loads": 25
+     },
+     {},
+     {},
+     {
+      "value": "v26",
+      "loads": 26
+     },
+     {},
+     {},
+     {
+      "value": "v27",
+      "loads": 27
+     },
+     {},
+     {},
+     {
+      "value": "v28",
+      "loads": 28
+     },
+     {},
+     {},
+     {
+      "value": "v29",
+      "loads": 29
+     },
+     {},
+     {},
+     {
+      "value": "v30",
+      "loads": 30
+     },
+     {},
+     {},
+     {
+      "value": "v31",
+      "loads": 31
+     },
+     {},
+     {},
+     {
+      "value": "v32",
+      "loads": 32
+     },
+     {},
+     {},
+     {
+      "value": "v33",
+      "loads": 33
+     },
+     {},
+     {},
+     {
+      "value": "v34",
+      "loads": 34
+     },
+     {},
+     {},
+     {
+      "value": "v35",
+      "loads": 35
+     },
+     {},
+     {},
+     {
+      "value": "v36",
+      "loads": 36
+     },
+     {},
+     {},
+     {
+      "value": "v37",
+      "loads": 37
+     },
+     {},
+     {},
+     {
+      "value": "v38",
+      "loads": 38
+     },
+     {},
+     {},
+     {
+      "value": "v39",
+      "loads": 39
+     },
+     {},
+     {},
+     {
+      "value": "v40",
+      "loads": 40
+     },
+     {},
+     {},
+     {
+      "value": "v41",
+      "loads": 41
+     },
+     {},
+     {},
+     {
+      "value": "v42",
+      "loads": 42
+     },
+     {},
+     {},
+     {
+      "value": "v43",
+      "loads": 43
+     },
+     {},
+     {},
+     {
+      "value": "v44",
+      "loads": 44
+     },
+     {},
+     {},
+     {
+      "value": "v45",
+      "loads": 45
+     },
+     {},
+     {},
+     {
+      "value": "v46",
+      "loads": 46
+     },
+     {},
+     {},
+     {
+      "value": "v47",
+      "loads": 47
+     },
+     {},
+     {},
+     {
+      "value": "v48",
+      "loads": 48
+     },
+     {},
+     {},
+     {
+      "value": "v49",
+      "loads": 49
+     },
+     {},
+     {},
+     {
+      "value": "v50",
+      "loads": 50
+     },
+     {},
+     {},
+     {
+      "value": "v51",
+      "loads": 51
+     },
+     {},
+     {},
+     {
+      "value": "v52",
+      "loads": 52
+     },
+     {},
+     {},
+     {
+      "value": "v53",
+      "loads": 53
+     },
+     {},
+     {},
+     {
+      "value": "v54",
+      "loads": 54
+     },
+     {},
+     {},
+     {
+      "value": "v55",
+      "loads": 55
+     },
+     {},
+     {},
+     {
+      "value": "v56",
+      "loads": 56
+     },
+     {},
+     {},
+     {
+      "value": "v57",
+      "loads": 57
+     },
+     {},
+     {},
+     {
+      "value": "v58",
+      "loads": 58
+     },
+     {},
+     {},
+     {
+      "value": "v59",
+      "loads": 59
+     },
+     {},
+     {},
+     {
+      "value": "v60",
+      "loads": 60
+     },
+     {},
+     {},
+     {
+      "value": "v61",
+      "loads": 61
+     },
+     {},
+     {},
+     {
+      "value": "v62",
+      "loads": 62
+     },
+     {},
+     {},
+     {
+      "value": "v63",
+      "loads": 63
+     },
+     {},
+     {},
+     {
+      "value": "v64",
+      "loads": 64
+     },
+     {},
+     {},
+     {
+      "value": "v65",
+      "loads": 65
+     },
+     {},
+     {},
+     {
+      "value": null
+     },
+     {
+      "value": "v2"
+     },
+     {
+      "value": "v65"
+     }
+    ]
+   }
+  },
+  {
+   "id": "at-capacity-an-expired-entry-is-dropped-first",
+   "steps": [
+    {
+     "op": "get",
+     "key": "old"
+    },
+    {
+     "op": "remember",
+     "entry": 0
+    },
+    {
+     "op": "advance",
+     "ms": 30000
+    },
+    {
+     "op": "get",
+     "key": "k00"
+    },
+    {
+     "op": "remember",
+     "entry": 3
+    },
+    {
+     "op": "get",
+     "key": "k01"
+    },
+    {
+     "op": "remember",
+     "entry": 5
+    },
+    {
+     "op": "get",
+     "key": "k02"
+    },
+    {
+     "op": "remember",
+     "entry": 7
+    },
+    {
+     "op": "get",
+     "key": "k03"
+    },
+    {
+     "op": "remember",
+     "entry": 9
+    },
+    {
+     "op": "get",
+     "key": "k04"
+    },
+    {
+     "op": "remember",
+     "entry": 11
+    },
+    {
+     "op": "get",
+     "key": "k05"
+    },
+    {
+     "op": "remember",
+     "entry": 13
+    },
+    {
+     "op": "get",
+     "key": "k06"
+    },
+    {
+     "op": "remember",
+     "entry": 15
+    },
+    {
+     "op": "get",
+     "key": "k07"
+    },
+    {
+     "op": "remember",
+     "entry": 17
+    },
+    {
+     "op": "get",
+     "key": "k08"
+    },
+    {
+     "op": "remember",
+     "entry": 19
+    },
+    {
+     "op": "get",
+     "key": "k09"
+    },
+    {
+     "op": "remember",
+     "entry": 21
+    },
+    {
+     "op": "get",
+     "key": "k10"
+    },
+    {
+     "op": "remember",
+     "entry": 23
+    },
+    {
+     "op": "get",
+     "key": "k11"
+    },
+    {
+     "op": "remember",
+     "entry": 25
+    },
+    {
+     "op": "get",
+     "key": "k12"
+    },
+    {
+     "op": "remember",
+     "entry": 27
+    },
+    {
+     "op": "get",
+     "key": "k13"
+    },
+    {
+     "op": "remember",
+     "entry": 29
+    },
+    {
+     "op": "get",
+     "key": "k14"
+    },
+    {
+     "op": "remember",
+     "entry": 31
+    },
+    {
+     "op": "get",
+     "key": "k15"
+    },
+    {
+     "op": "remember",
+     "entry": 33
+    },
+    {
+     "op": "get",
+     "key": "k16"
+    },
+    {
+     "op": "remember",
+     "entry": 35
+    },
+    {
+     "op": "get",
+     "key": "k17"
+    },
+    {
+     "op": "remember",
+     "entry": 37
+    },
+    {
+     "op": "get",
+     "key": "k18"
+    },
+    {
+     "op": "remember",
+     "entry": 39
+    },
+    {
+     "op": "get",
+     "key": "k19"
+    },
+    {
+     "op": "remember",
+     "entry": 41
+    },
+    {
+     "op": "get",
+     "key": "k20"
+    },
+    {
+     "op": "remember",
+     "entry": 43
+    },
+    {
+     "op": "get",
+     "key": "k21"
+    },
+    {
+     "op": "remember",
+     "entry": 45
+    },
+    {
+     "op": "get",
+     "key": "k22"
+    },
+    {
+     "op": "remember",
+     "entry": 47
+    },
+    {
+     "op": "get",
+     "key": "k23"
+    },
+    {
+     "op": "remember",
+     "entry": 49
+    },
+    {
+     "op": "get",
+     "key": "k24"
+    },
+    {
+     "op": "remember",
+     "entry": 51
+    },
+    {
+     "op": "get",
+     "key": "k25"
+    },
+    {
+     "op": "remember",
+     "entry": 53
+    },
+    {
+     "op": "get",
+     "key": "k26"
+    },
+    {
+     "op": "remember",
+     "entry": 55
+    },
+    {
+     "op": "get",
+     "key": "k27"
+    },
+    {
+     "op": "remember",
+     "entry": 57
+    },
+    {
+     "op": "get",
+     "key": "k28"
+    },
+    {
+     "op": "remember",
+     "entry": 59
+    },
+    {
+     "op": "get",
+     "key": "k29"
+    },
+    {
+     "op": "remember",
+     "entry": 61
+    },
+    {
+     "op": "get",
+     "key": "k30"
+    },
+    {
+     "op": "remember",
+     "entry": 63
+    },
+    {
+     "op": "get",
+     "key": "k31"
+    },
+    {
+     "op": "remember",
+     "entry": 65
+    },
+    {
+     "op": "get",
+     "key": "k32"
+    },
+    {
+     "op": "remember",
+     "entry": 67
+    },
+    {
+     "op": "get",
+     "key": "k33"
+    },
+    {
+     "op": "remember",
+     "entry": 69
+    },
+    {
+     "op": "get",
+     "key": "k34"
+    },
+    {
+     "op": "remember",
+     "entry": 71
+    },
+    {
+     "op": "get",
+     "key": "k35"
+    },
+    {
+     "op": "remember",
+     "entry": 73
+    },
+    {
+     "op": "get",
+     "key": "k36"
+    },
+    {
+     "op": "remember",
+     "entry": 75
+    },
+    {
+     "op": "get",
+     "key": "k37"
+    },
+    {
+     "op": "remember",
+     "entry": 77
+    },
+    {
+     "op": "get",
+     "key": "k38"
+    },
+    {
+     "op": "remember",
+     "entry": 79
+    },
+    {
+     "op": "get",
+     "key": "k39"
+    },
+    {
+     "op": "remember",
+     "entry": 81
+    },
+    {
+     "op": "get",
+     "key": "k40"
+    },
+    {
+     "op": "remember",
+     "entry": 83
+    },
+    {
+     "op": "get",
+     "key": "k41"
+    },
+    {
+     "op": "remember",
+     "entry": 85
+    },
+    {
+     "op": "get",
+     "key": "k42"
+    },
+    {
+     "op": "remember",
+     "entry": 87
+    },
+    {
+     "op": "get",
+     "key": "k43"
+    },
+    {
+     "op": "remember",
+     "entry": 89
+    },
+    {
+     "op": "get",
+     "key": "k44"
+    },
+    {
+     "op": "remember",
+     "entry": 91
+    },
+    {
+     "op": "get",
+     "key": "k45"
+    },
+    {
+     "op": "remember",
+     "entry": 93
+    },
+    {
+     "op": "get",
+     "key": "k46"
+    },
+    {
+     "op": "remember",
+     "entry": 95
+    },
+    {
+     "op": "get",
+     "key": "k47"
+    },
+    {
+     "op": "remember",
+     "entry": 97
+    },
+    {
+     "op": "get",
+     "key": "k48"
+    },
+    {
+     "op": "remember",
+     "entry": 99
+    },
+    {
+     "op": "get",
+     "key": "k49"
+    },
+    {
+     "op": "remember",
+     "entry": 101
+    },
+    {
+     "op": "get",
+     "key": "k50"
+    },
+    {
+     "op": "remember",
+     "entry": 103
+    },
+    {
+     "op": "get",
+     "key": "k51"
+    },
+    {
+     "op": "remember",
+     "entry": 105
+    },
+    {
+     "op": "get",
+     "key": "k52"
+    },
+    {
+     "op": "remember",
+     "entry": 107
+    },
+    {
+     "op": "get",
+     "key": "k53"
+    },
+    {
+     "op": "remember",
+     "entry": 109
+    },
+    {
+     "op": "get",
+     "key": "k54"
+    },
+    {
+     "op": "remember",
+     "entry": 111
+    },
+    {
+     "op": "get",
+     "key": "k55"
+    },
+    {
+     "op": "remember",
+     "entry": 113
+    },
+    {
+     "op": "get",
+     "key": "k56"
+    },
+    {
+     "op": "remember",
+     "entry": 115
+    },
+    {
+     "op": "get",
+     "key": "k57"
+    },
+    {
+     "op": "remember",
+     "entry": 117
+    },
+    {
+     "op": "get",
+     "key": "k58"
+    },
+    {
+     "op": "remember",
+     "entry": 119
+    },
+    {
+     "op": "get",
+     "key": "k59"
+    },
+    {
+     "op": "remember",
+     "entry": 121
+    },
+    {
+     "op": "get",
+     "key": "k60"
+    },
+    {
+     "op": "remember",
+     "entry": 123
+    },
+    {
+     "op": "get",
+     "key": "k61"
+    },
+    {
+     "op": "remember",
+     "entry": 125
+    },
+    {
+     "op": "get",
+     "key": "k62"
+    },
+    {
+     "op": "remember",
+     "entry": 127
+    },
+    {
+     "op": "get",
+     "key": "k63"
+    },
+    {
+     "op": "remember",
+     "entry": 129
+    },
+    {
+     "op": "peek",
+     "key": "old"
+    },
+    {
+     "op": "peek",
+     "key": "k00"
+    },
+    {
+     "op": "peek",
+     "key": "k63"
+    }
+   ],
+   "expect": {
+    "steps": [
+     {
+      "value": "v1",
+      "loads": 1
+     },
+     {},
+     {},
+     {
+      "value": "v2",
+      "loads": 2
+     },
+     {},
+     {
+      "value": "v3",
+      "loads": 3
+     },
+     {},
+     {
+      "value": "v4",
+      "loads": 4
+     },
+     {},
+     {
+      "value": "v5",
+      "loads": 5
+     },
+     {},
+     {
+      "value": "v6",
+      "loads": 6
+     },
+     {},
+     {
+      "value": "v7",
+      "loads": 7
+     },
+     {},
+     {
+      "value": "v8",
+      "loads": 8
+     },
+     {},
+     {
+      "value": "v9",
+      "loads": 9
+     },
+     {},
+     {
+      "value": "v10",
+      "loads": 10
+     },
+     {},
+     {
+      "value": "v11",
+      "loads": 11
+     },
+     {},
+     {
+      "value": "v12",
+      "loads": 12
+     },
+     {},
+     {
+      "value": "v13",
+      "loads": 13
+     },
+     {},
+     {
+      "value": "v14",
+      "loads": 14
+     },
+     {},
+     {
+      "value": "v15",
+      "loads": 15
+     },
+     {},
+     {
+      "value": "v16",
+      "loads": 16
+     },
+     {},
+     {
+      "value": "v17",
+      "loads": 17
+     },
+     {},
+     {
+      "value": "v18",
+      "loads": 18
+     },
+     {},
+     {
+      "value": "v19",
+      "loads": 19
+     },
+     {},
+     {
+      "value": "v20",
+      "loads": 20
+     },
+     {},
+     {
+      "value": "v21",
+      "loads": 21
+     },
+     {},
+     {
+      "value": "v22",
+      "loads": 22
+     },
+     {},
+     {
+      "value": "v23",
+      "loads": 23
+     },
+     {},
+     {
+      "value": "v24",
+      "loads": 24
+     },
+     {},
+     {
+      "value": "v25",
+      "loads": 25
+     },
+     {},
+     {
+      "value": "v26",
+      "loads": 26
+     },
+     {},
+     {
+      "value": "v27",
+      "loads": 27
+     },
+     {},
+     {
+      "value": "v28",
+      "loads": 28
+     },
+     {},
+     {
+      "value": "v29",
+      "loads": 29
+     },
+     {},
+     {
+      "value": "v30",
+      "loads": 30
+     },
+     {},
+     {
+      "value": "v31",
+      "loads": 31
+     },
+     {},
+     {
+      "value": "v32",
+      "loads": 32
+     },
+     {},
+     {
+      "value": "v33",
+      "loads": 33
+     },
+     {},
+     {
+      "value": "v34",
+      "loads": 34
+     },
+     {},
+     {
+      "value": "v35",
+      "loads": 35
+     },
+     {},
+     {
+      "value": "v36",
+      "loads": 36
+     },
+     {},
+     {
+      "value": "v37",
+      "loads": 37
+     },
+     {},
+     {
+      "value": "v38",
+      "loads": 38
+     },
+     {},
+     {
+      "value": "v39",
+      "loads": 39
+     },
+     {},
+     {
+      "value": "v40",
+      "loads": 40
+     },
+     {},
+     {
+      "value": "v41",
+      "loads": 41
+     },
+     {},
+     {
+      "value": "v42",
+      "loads": 42
+     },
+     {},
+     {
+      "value": "v43",
+      "loads": 43
+     },
+     {},
+     {
+      "value": "v44",
+      "loads": 44
+     },
+     {},
+     {
+      "value": "v45",
+      "loads": 45
+     },
+     {},
+     {
+      "value": "v46",
+      "loads": 46
+     },
+     {},
+     {
+      "value": "v47",
+      "loads": 47
+     },
+     {},
+     {
+      "value": "v48",
+      "loads": 48
+     },
+     {},
+     {
+      "value": "v49",
+      "loads": 49
+     },
+     {},
+     {
+      "value": "v50",
+      "loads": 50
+     },
+     {},
+     {
+      "value": "v51",
+      "loads": 51
+     },
+     {},
+     {
+      "value": "v52",
+      "loads": 52
+     },
+     {},
+     {
+      "value": "v53",
+      "loads": 53
+     },
+     {},
+     {
+      "value": "v54",
+      "loads": 54
+     },
+     {},
+     {
+      "value": "v55",
+      "loads": 55
+     },
+     {},
+     {
+      "value": "v56",
+      "loads": 56
+     },
+     {},
+     {
+      "value": "v57",
+      "loads": 57
+     },
+     {},
+     {
+      "value": "v58",
+      "loads": 58
+     },
+     {},
+     {
+      "value": "v59",
+      "loads": 59
+     },
+     {},
+     {
+      "value": "v60",
+      "loads": 60
+     },
+     {},
+     {
+      "value": "v61",
+      "loads": 61
+     },
+     {},
+     {
+      "value": "v62",
+      "loads": 62
+     },
+     {},
+     {
+      "value": "v63",
+      "loads": 63
+     },
+     {},
+     {
+      "value": "v64",
+      "loads": 64
+     },
+     {},
+     {
+      "value": "v65",
+      "loads": 65
+     },
+     {},
+     {
+      "value": null
+     },
+     {
+      "value": "v2"
+     },
+     {
+      "value": "v65"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -2,7 +2,7 @@
 //  ReverifyRetryTests.swift
 //  teemoonTests
 //
-//  reply-machine.json G6: "retry verification" waits up to 10 s and then retried the turn it was scheduled for,
+//  reply-machine.json G6: "retry check" waits up to 10 s and then retried the turn it was scheduled for,
 //  deleting everything after that question, including a turn the user sent meanwhile. It now runs only while the
 //  turn it captured is still the chat's newest.
 //
@@ -34,7 +34,7 @@ import Testing
             TransportLanguageModel(transport: Answers(), priorMessages: prior, events: events)
         }
         let session = ConfidentialSession(providers: store)
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         var thread: ChatThread?
 
         vm.prompt = "first"

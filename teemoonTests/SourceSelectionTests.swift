@@ -27,7 +27,7 @@
 //
 //  It did the opposite (see FIRST RESULT below), and combined with a separate
 //  finding that prefill is effectively free on GPU, the compact budget was
-//  retired — `fec4207` for the policy, and the follow-up that deleted the type.
+//  retired — a dev commit for the policy, and the follow-up that deleted the type.
 //  This experiment outlived it on purpose: it is what would catch the decision
 //  being wrong, and it now compares literal payload sizes rather than whatever
 //  enum cases production happens to ship.
@@ -71,7 +71,7 @@
 //
 //  To make this shape scorable, a Reading needs to say whether its figure must
 //  be UNIT-ANCHORED, and temperature matching must then require an adjacent
-//  °/degree/F/C — LaTeX forms included, since scorer bug #4 was a unit-anchored
+//  °/degree/F/C — LaTeX forms included, since scorer bug was a unit-anchored
 //  regex blind to `$48^\circ\text{F}$`. Until then, trust btc and usd→jpy only.
 //
 //  ── Cost ────────────────────────────────────────────────────────────────────

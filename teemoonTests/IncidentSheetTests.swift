@@ -2,11 +2,11 @@
 //  IncidentSheetTests.swift
 //  teemoonTests
 //
-//  Ports android IncidentSheetTest (b253688a + e13abe87, the maintainer's pick "B + lock tweak", 2026-11-27 in pm). The band under
+//  Ports android IncidentSheetTest (b253688a + e13abe87, the maintainer's pick "B + lock tweak", 2026-11-27 in review). The band under
 //  the chat title is gone; the first near.ai chat (sealed or plain) shows a half sheet once per incident record per
 //  device. Audit on b253688a: every everyday record is read, not the first (a seen closed record sorting first hid an
 //  open one), and "seen" is keyed on page|status|from|to, so a reopened or widened record shows again. The lock's
-//  orange for the incident ("lock tweak") is gone: the maintainer 2026-12-12, backlog #8, "the hack notice is inforrmational and
+//  orange for the incident ("lock tweak") is gone: the maintainer 2026-12-12,, "the hack notice is inforrmational and
 //  shouldnt change to orange" (IncidentInformationalTests).
 //
 

@@ -18,10 +18,14 @@ extension ChatGeneration {
         modelID: String,
         threadID: UUID,
         toolCallsBag: LockedBox<[ToolCallRecord]>,
-        resultBag: LockedBox<RequestResult?>
+        resultBag: LockedBox<RequestResult?>,
+        requests: LockedBox<Int> = LockedBox(0),
+        sends: LockedBox<Int> = LockedBox(0)
     ) -> StreamCallbacks {
         let origin = turnOrigin
         let token = turnToken
+        // This turn's own sink: a later turn's must not receive this one's late verdict.
+        let verified = onReplyVerified
         return StreamCallbacks(
             onSourcesFound: { [weak self] sources in
                 Task { @MainActor [weak self] in
@@ -47,6 +51,8 @@ extension ChatGeneration {
                 Task { @MainActor [weak self] in
                     guard self?.turnToken == token else { return }   // a stopped turn's late callback
                     self?.isExecutingTools = false
+                    // What comes next is a new request, waited for from here: its own gate may ask first.
+                    self?.modelText = nil
                     self?.replyLease?.tick()
                     #if DEBUG
                     StreamTrace.event("toolExecEnd")
@@ -95,10 +101,16 @@ extension ChatGeneration {
                 }
             },
             onAwaitingModel: { [weak self] turn, awaiting in
+                // Counted here, not after the hop: the turn's result reads it as soon as the engine returns.
+                if awaiting { requests.withValue { $0 = max($0, turn) } }
                 Task { @MainActor [weak self] in
                     guard self?.turnToken == token else { return }   // a stopped turn's late callback
                     guard let self else { return }
                     if awaiting {
+                        if (self.chipRequest ?? Int.min) < turn {
+                            self.chipRequest = turn
+                            self.modelText = nil
+                        }
                         // Never step backwards onto an older turn.
                         if (self.awaitingTurn ?? Int.min) < turn { self.awaitingTurn = turn }
                     } else if self.awaitingTurn == turn {
@@ -109,36 +121,41 @@ extension ChatGeneration {
                     #endif
                 }
             },
-            onAwaitingResponse: { [weak self] turn, sentAt in
+            onModelText: { [weak self] text in
+                let turn = requests.value   // the request in flight: counted before it left
                 Task { @MainActor [weak self] in
                     guard self?.turnToken == token else { return }   // a stopped turn's late callback
-                    guard let self else { return }
-                    if let sentAt {
-                        if (self.providerWait?.turn ?? Int.min) < turn {
-                            self.providerWait = ProviderWait(turn: turn, sentAt: sentAt, providerName: providerName)
-                        }
-                    } else if self.providerWait?.turn == turn {
-                        self.providerWait = nil
-                    }
+                    guard let self, self.chipRequest == turn else { return }
+                    self.wroteText = text == .answer
+                    guard self.modelText != .reasoning else { return }
+                    self.modelText = text
+                }
+            },
+            onReplyOver: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.turnToken == token, self.running else { return }
+                    self.replyIsOver = true
                 }
             },
             onVerified: { [weak self] verification in
                 Task { @MainActor [weak self] in
-                    self?.applyLateVerification(verification, threadID: threadID, origin: origin)
+                    self?.applyLateVerification(verification, threadID: threadID, origin: origin, forward: verified)
                 }
-            }
+            },
+            onRequestSent: { sends.withValue { $0 += 1 } }
         )
     }
 
     /// The reply-signature verdict, after the turn closed. Only the card of the
     /// same send takes it; the session's counters always do.
-    func applyLateVerification(_ verification: ResponseVerification, threadID: UUID, origin: Date?) {
+    func applyLateVerification(_ verification: ResponseVerification, threadID: UUID, origin: Date?,
+                               forward: ((ResponseVerification) -> Void)?) {
         if var info = lastRequestDebugInfo, info.threadID == threadID, turnOrigin == origin {
             info.teeVerification = verification
             if let origin { info.phases?.append(.verified, at: Date(), origin: origin) }
             lastRequestDebugInfo = info
         }
-        onReplyVerified?(verification)
+        forward?(verification)
     }
 
     /// Local, remote, or the test hook. nil when the on-device weights

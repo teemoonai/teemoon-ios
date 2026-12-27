@@ -3,7 +3,7 @@
 //  teemoonTests
 //
 //  The camera closes itself from UIKit (`picker.dismiss`); the cover's binding must still clear so the next
-//  "take photo" opens it (pm's first suspect for the maintainer's 2026-11-11 stall; it holds, the stall was the composer's
+//  "take photo" opens it (the maintainer's first suspect for the 2026-11-11 stall; it holds, the stall was the composer's
 //  interactive glass, ChatImageActionsUITests). Each round opens through the binding and closes through the delegate.
 //
 

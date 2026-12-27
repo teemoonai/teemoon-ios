@@ -10,6 +10,8 @@
 import XCTest
 
 final class ThinkHarderUITests: XCTestCase {
+    /// ChatTitlePrompt.system's opening: only the title request's body carries it.
+    private static let titleRequestMark = "Write a title for this chat"
 
     func testThinkHarderReplacesTheReply() throws {
         let server = try EmbeddedFakeSSEServer(lines: 3, delay: 0.006)
@@ -22,40 +24,45 @@ final class ThinkHarderUITests: XCTestCase {
         app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = server.baseURL
         app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = "fake-model"
         app.launchEnvironment["UITEST_SEED_LOCAL_KIND"] = "ollama"
-        app.launch()
+        ProductE2E.start(app)
         ProductE2E.sendAndWait(app, "What makes sourdough rise?", timeout: 60)
         ProductE2E.sendAndWait(app, "And proofing baskets?", timeout: 60)
 
         // An earlier reply offers Copy only: Think Harder there would delete every later turn.
-        let older = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "first answer")).firstMatch
+        let older = app.transcript.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "first answer")).firstMatch
         XCTAssertTrue(older.waitForExistence(timeout: 10))
         app.swipeDown()
         Thread.sleep(forTimeInterval: 1)
         older.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.0)
-        XCTAssertTrue(app.menuItems["copy"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.menuItems["think harder"].exists, "Think Harder is on the newest reply only")
-        app.menuItems["copy"].tap()
+        XCTAssertTrue(app.menuItems["chat.copyReply"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.menuItems["chat.thinkHarder"].exists, "Think Harder is on the newest reply only")
+        app.menuItems["chat.copyReply"].tap()
         app.swipeUp()
         Thread.sleep(forTimeInterval: 1)
 
-        let first = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "second answer")).firstMatch
+        let first = app.transcript.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "second answer")).firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 10))
         first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.0)
-        let item = app.menuItems["think harder"]
+        let item = app.menuItems["chat.thinkHarder"]
         XCTAssertTrue(item.waitForExistence(timeout: 5), "no Think Harder in the reply's menu")
         XCTAssertEqual(item.label, "think harder", "menu items are lowercase on both platforms")
-        XCTAssertTrue(app.menuItems["copy"].exists, "Copy is still offered")
+        XCTAssertTrue(app.menuItems["chat.copyReply"].exists, "Copy is still offered")
         item.tap()
 
+        // A server chat (not on the device) also gets the chat's one title request on the same endpoint; it is not a turn.
+        func turns() -> Int {
+            server.requestLines.filter { $0.hasPrefix("POST /v1/chat/completions") }.count - titles()
+        }
+        func titles() -> Int { server.requestBodies.filter { $0.contains(Self.titleRequestMark) }.count }
         let deadline = Date().addingTimeInterval(20)
-        while server.requestLines.filter({ $0.hasPrefix("POST /v1/chat/completions") }).count < 3, Date() < deadline {
+        while turns() < 3, Date() < deadline {
             Thread.sleep(forTimeInterval: 0.2)
         }
         XCTAssertTrue(ProductE2E.waitUntilSettled(app, timeout: 30))
         Thread.sleep(forTimeInterval: 1)
-        let chats = server.requestLines.filter { $0.hasPrefix("POST /v1/chat/completions") }
-        XCTAssertEqual(chats.count, 3, "the newest question goes out a second time: \(server.requestLines)")
-        let replies = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "second answer"))
+        XCTAssertLessThanOrEqual(titles(), 1, "a chat asks for its title once: \(server.requestLines)")
+        XCTAssertEqual(turns(), 3, "the newest question goes out a second time: \(server.requestLines)")
+        let replies = app.transcript.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "second answer"))
         XCTAssertEqual(replies.count, 1, "the reply is replaced, not added under the old one")
         let bodies = server.requestBodies.filter { $0.contains("And proofing baskets?") }
         XCTAssertEqual(bodies.count, 2)
@@ -74,15 +81,15 @@ final class ThinkHarderUITests: XCTestCase {
         app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = server.baseURL
         app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = "fake-model"
         app.launchEnvironment["UITEST_SEED_LOCAL_KIND"] = "ollama"
-        app.launch()
+        ProductE2E.start(app)
         ProductE2E.sendAndWait(app, "What lives in tide pools?", timeout: 60)
 
-        let reply = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "hermit crabs")).firstMatch
+        let reply = app.transcript.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "hermit crabs")).firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 10))
         let word = reply.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3))
 
         word.press(forDuration: 1.0)
-        XCTAssertTrue(app.menuItems["think harder"].waitForExistence(timeout: 5), "a long-press is the reply's menu")
+        XCTAssertTrue(app.menuItems["chat.thinkHarder"].waitForExistence(timeout: 5), "a long-press is the reply's menu")
         XCTAssertFalse(app.menuItems["Copy"].exists, "a long-press must not start a selection")
         attachScreenshot("long-press-menu")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()   // empty transcript: dismisses the menu
@@ -117,14 +124,19 @@ final class ThinkHarderUITests: XCTestCase {
         app.launchArguments = ["--uitesting"]
         app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = server.baseURL
         app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = "fake-model"
-        app.launch()
+        ProductE2E.start(app)
         ProductE2E.sendAndWait(app, "What lives in tide pools?", timeout: 60)
-        let reply = ProductE2E.elementContaining(app, "first answer")
+        let reply = inTranscript(app, "first answer")
         XCTAssertTrue(reply.waitForExistence(timeout: 10))
         reply.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.0)
-        XCTAssertTrue(app.menuItems["copy"].waitForExistence(timeout: 5), "the reply's menu opened")
-        XCTAssertFalse(app.menuItems["think harder"].exists, "no think harder where it cannot change anything")
+        XCTAssertTrue(app.menuItems["chat.copyReply"].waitForExistence(timeout: 5), "the reply's menu opened")
+        XCTAssertFalse(app.menuItems["chat.thinkHarder"].exists, "no think harder where it cannot change anything")
         attachScreenshot("no-think-harder-unknown-server")
+    }
+
+    /// A reply's text in the transcript. Never the whole app: the chat's title is made from the reply and matches too.
+    private func inTranscript(_ app: XCUIApplication, _ fragment: String) -> XCUIElement {
+        app.transcript.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", fragment)).firstMatch
     }
 
     private func attachScreenshot(_ name: String) {
@@ -142,21 +154,21 @@ final class ThinkHarderUITests: XCTestCase {
         app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = server.baseURL
         app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = "fake-model"
         app.launchEnvironment["UITEST_SEED_LOCAL_KIND"] = "ollama"
-        app.launch()
+        ProductE2E.start(app)
         ProductE2E.sendAndWait(app, "What lives in tide pools?", timeout: 60)
         server.replies = ["A LATE REPLY that must never be drawn."]
         server.headerDelay = 6
 
-        let reply = ProductE2E.elementContaining(app, "first answer")
+        let reply = inTranscript(app, "first answer")
         XCTAssertTrue(reply.waitForExistence(timeout: 10))
         reply.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.0)
-        let item = app.menuItems["think harder"]
+        let item = app.menuItems["chat.thinkHarder"]
         XCTAssertTrue(item.waitForExistence(timeout: 5))
         item.tap()
         Thread.sleep(forTimeInterval: 3)
         app.buttons["chat.stop"].tap()
         Thread.sleep(forTimeInterval: 8)   // past the server's 6 s hold
-        XCTAssertTrue(ProductE2E.elementContaining(app, "first answer").exists, "the old reply is back")
-        XCTAssertFalse(ProductE2E.elementContaining(app, "LATE REPLY").exists, "a stopped turn draws nothing late")
+        XCTAssertTrue(inTranscript(app, "first answer").exists, "the old reply is back")
+        XCTAssertFalse(inTranscript(app, "LATE REPLY").exists, "a stopped turn draws nothing late")
     }
 }

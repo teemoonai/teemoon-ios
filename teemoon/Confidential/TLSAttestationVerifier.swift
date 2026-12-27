@@ -25,9 +25,11 @@
 //
 
 import CryptoKit
-import DcapQvl
 import Foundation
+import NearAITrust
+import SEVSNPVerifier
 import Security
+import TDXQuoteVerifier
 import os
 
 private let logger = Logger(subsystem: "ai.teemoon", category: "tls-attest")
@@ -39,6 +41,9 @@ enum TLSAttestation: Equatable, Sendable {
     case failed(String)
     /// An outage, or teemoon's own fault. Malformed evidence is `.failed` (near-gate-nvidia-tls-split).
     case inconclusive(String)
+    /// The probe's hardware went unchecked for a reason that never sends: AMD's key server or revocation list, or this
+    /// phone (AMD or Intel). Soft, never evidence; no send and no "send anyway". The case decides that, never the line.
+    case noSend(String)
     /// Not attempted (no direct host to verify against).
     case notPerformed
 
@@ -47,14 +52,17 @@ enum TLSAttestation: Equatable, Sendable {
     var isHardFailure: Bool { if case .failed = self { return true }; return false }
     /// Attempted and did not verify (either hard or inconclusive) — both degrade.
     var isUnverified: Bool {
-        switch self { case .failed, .inconclusive: return true; default: return false }
+        switch self { case .failed, .inconclusive, .noSend: return true; default: return false }
     }
     var reason: String? {
         switch self {
-        case .failed(let s), .inconclusive(let s): return s
+        case .failed(let s), .inconclusive(let s), .noSend(let s): return s
         default: return nil
         }
     }
+
+    /// `.noSend`: the send gate's whole reading of the probe's unchecked hardware (`hardwareUncheckedAsks`).
+    var uncheckedNoSend: Bool { if case .noSend = self { return true }; return false }
 }
 
 struct TLSAttestationVerifier {
@@ -62,13 +70,28 @@ struct TLSAttestationVerifier {
     /// The probe quote goes through DCAP like the record's quotes: a quote that
     /// is only parsed binds a fingerprint anyone could have written.
     var quoteCheck: @Sendable (String) async -> DCAPVerification = { hex in
-        await DCAPVerifier(collateral: IntelPCSCollateralProvider(disk: .app))
-            .verify(quoteHex: hex, nowSecs: UInt64(Date().timeIntervalSince1970))
+        await DCAPService().verify(quoteHex: hex, label: "tls probe") ?? .failed("the probe's report carries no quote")
+    }
+
+    /// A probe answered by an AMD SEV-SNP guest (no Intel quote) is judged by AMD's root, every check `SNPEnclavePolicy`
+    /// makes for a listed enclave: a report that is only parsed binds a fingerprint anyone could have written.
+    var snpCheck: @Sendable (SNPLeg) async -> SNPVerification = { leg in
+        SNPVerification(await SNPRecordCheck.verdict(leg))
     }
 
     /// Fetches attestation with `include_tls_fingerprint=true` over a fresh
     /// TLS connection to `directBaseURL`, captures that connection's server
     /// certificate, and verifies the TLS-termination bindings.
+    /// Sends the probe on a session of its own, whose certificate goes into the capture made for this request: never one that another request has.
+    /// Tests stand in the answer.
+    var ask: @Sendable (URLRequest, CertCapturingDelegate) async -> (Data, URLResponse)? = { request, capture in
+        // A dedicated session so accepting the enclave's self-signed cert is
+        // scoped to THIS request and never affects the app's other traffic.
+        let session = URLSession(configuration: .ephemeral, delegate: capture, delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        return try? await session.data(for: request)
+    }
+
     func verify(directBaseURL: URL) async -> TLSAttestation {
         let nonce = Self.randomNonce()
         guard var components = URLComponents(url: directBaseURL.appendingPathComponent("attestation/report"),
@@ -82,39 +105,92 @@ struct TLSAttestationVerifier {
         ]
         guard let url = components.url else { return .inconclusive(NRASVerification.teemoonFault) }
 
-        // A dedicated session so accepting the enclave's self-signed cert is
-        // scoped to THIS request and never affects the app's other traffic.
         let capture = CertCapturingDelegate()
-        let session = URLSession(configuration: .ephemeral, delegate: capture, delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
+        noteProbe(directBaseURL, evidence: nil)
 
         let request = Self.makeProbeRequest(url: url)
 
-        guard let (data, response) = try? await session.data(for: request),
+        guard let (data, response) = await ask(request, capture),
               (response as? HTTPURLResponse)?.statusCode == 200 else {
             return .inconclusive("TLS attestation request failed")
+        }
+        // No Intel quote and an AMD attestation: AMD's root. A quote, when present, is the root (HardwareRoot).
+        if let (bindings, leg) = Self.snpProbe(data, liveCertDER: capture.certificateDER, nonceHex: nonce) {
+            guard bindings == .verified, let leg else { return bindings }
+            let verdict = Self.withSNPCheck(await snpCheck(leg))
+            noteProbe(directBaseURL, evidence: leg.attestation)
+            if case .failed(let why) = verdict { logger.warning("[tls] \(why, privacy: .public)") }
+            return verdict
         }
         let (result, quote) = Self.verifyResponse(data, liveCertDER: capture.certificateDER, nonceHex: nonce)
         if case .failed(let why) = result { logger.warning("[tls] \(why, privacy: .public)") }
         guard result == .verified, let quote else { return result }
         let verdict = Self.withQuoteCheck(result, dcap: await quoteCheck(quote))
+        noteProbe(directBaseURL, evidence: try? Data(hexString: quote))
         if case .failed(let why) = verdict { logger.warning("[tls] \(why, privacy: .public)") }
         return verdict
     }
 
+    /// What the SDK said of the probe's own report, for the trust page alone: the record never carries that report.
+    private func noteProbe(_ base: URL, evidence: Data?) {
+        guard let host = base.host else { return }
+        let log = NearAI.services.failures
+        log.note(.probe(host), evidence.map { log.failures(.evidence($0)) } ?? [])
+    }
+
     /// Bindings first, then DCAP on the same quote. A DCAP hard failure (bad
-    /// quote, collateral unreachable, TCB outside the allow-list) fails the
-    /// check, as it does for the record's quotes.
+    /// quote, TCB outside the allow-list) fails the check, as it does for the
+    /// record's quotes.
     static func withQuoteCheck(_ bindings: TLSAttestation, dcap: DCAPVerification) -> TLSAttestation {
         guard bindings == .verified else { return bindings }
+        // This phone or Intel, not the node: no send, and never the certificate-mismatch line.
+        if let line = dcap.heldLine { return .noSend(line) }
         // Not hard is not verified: a quote Intel couldn't check proves nothing about the connection.
         if case .unchecked(let reason) = dcap { return .inconclusive("TLS attestation quote couldn't be checked (\(reason))") }
         guard dcap.isHardFailure else { return .verified }
         switch dcap {
-        case .unchecked(let reason): return .inconclusive(reason)
+        case .unchecked(let reason), .notCheckedHere(let reason, _), .held(let reason, _): return .inconclusive(reason)
         case .failed(let reason): return .failed("TLS attestation quote failed DCAP verification (\(reason))")
         case .verified(let tcb, _, _): return .failed("TLS attestation quote TCB status \(tcb.rawValue) is not accepted")
+        case .verifiedByAMD: return .verified
         }
+    }
+
+    /// AMD's answer for the probe's report. Unchecked is inconclusive with its own reason, which the send gate turns
+    /// into no send (`hardwareUncheckedAsks`); everything else that is not verified fails the check.
+    static func withSNPCheck(_ verdict: SNPVerification) -> TLSAttestation {
+        switch verdict {
+        case .verified: .verified
+        case .amdUnreachable, .amdBusy, .listRefused, .notCheckedHere: .noSend(verdict.reasonLine ?? SNPReason.amdUnreachable)
+        default: .failed("\(SNPReason.tlsReportFailed) (\(verdict.reasonLine ?? ""))")
+        }
+    }
+
+    /// The probe's 200 body when an AMD guest answered: the live certificate against the attested fingerprint, and
+    /// REPORT_DATA = SHA256(signing_address ‖ tls_cert_fingerprint) ‖ nonce, the layout a TDX probe quote carries.
+    /// nil when the body carries an Intel quote or no AMD attestation: `verifyResponse` judges those.
+    static func snpProbe(_ data: Data, liveCertDER: Data?, nonceHex: String) -> (TLSAttestation, SNPLeg?)? {
+        guard let report = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let unbound = SNPLeg(report: report, prefix: nil, nonceHex: nonceHex) else { return nil }
+        guard let liveCertDER else { return (.inconclusive("no server certificate captured"), nil) }
+        guard let fingerprintHex = report["tls_cert_fingerprint"] as? String, let fingerprint = try? Data(hexString: fingerprintHex),
+              let address = SNPLeg.address(report["signing_address"] as? String) else {
+            return (.failed("attestation response missing TLS fields"), nil)
+        }
+        guard let liveSPKI = spkiSHA256(certDER: liveCertDER) else {
+            return (.failed("could not read the TLS certificate’s public key"), nil)
+        }
+        guard liveSPKI.caseInsensitiveCompare(fingerprintHex) == .orderedSame else {
+            return (.failed("live TLS certificate does not match the attested fingerprint"), nil)
+        }
+        guard let prefix = SNPBinding.tls(address: address, certificateKeyFingerprint: fingerprint),
+              unbound.described.startsWith(prefix) else {
+            return (.failed("report_data does not bind the signing key + TLS certificate"), nil)
+        }
+        guard unbound.described.echoes(nonce: unbound.nonce) else {
+            return (.failed("report_data nonce mismatch (possible replay)"), nil)
+        }
+        return (.verified, SNPLeg(report: report, prefix: prefix, nonceHex: nonceHex))
     }
 
     /// Builds the probe request. DELIBERATELY UNAUTHENTICATED — no
@@ -173,15 +249,10 @@ struct TLSAttestationVerifier {
         }
         // 2. report_data[0:32] == SHA256(signing_address ‖ tls_cert_fingerprint)
         guard let raw = try? Data(hexString: quoteHex),
-              let quote = try? DcapQvl.parseQuote(rawQuote: raw) else {
+              let quote = try? QuoteParser.parse(raw) else {
             return .failed("could not parse the attestation quote")
         }
-        let reportData: Data
-        switch quote.report {
-        case .td10(let r): reportData = r.reportData
-        case .td15(let r): reportData = r.base.reportData
-        case .sgx(let r):  reportData = r.reportData
-        }
+        let reportData = quote.body.reportData
         guard reportData.count >= 64 else { return .failed("unexpected report_data length") }
 
         let addrHex = signingAlgo.lowercased() == "ecdsa" && signingAddress.hasPrefix("0x")
@@ -246,8 +317,8 @@ struct TLSAttestationVerifier {
 /// the enclave's self-signed certificate (trust comes from the hardware
 /// attestation + SPKI-in-report_data binding, not from a CA). Scoped to the
 /// dedicated TLS-attestation session only.
-private final class CertCapturingDelegate: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecked Sendable {
-    private(set) var certificateDER: Data?
+final class CertCapturingDelegate: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecked Sendable {
+    var certificateDER: Data?
 
     /// Never follow redirects. The probe's evidence only means anything on the
     /// ORIGINAL connection (the captured certificate must belong to the host

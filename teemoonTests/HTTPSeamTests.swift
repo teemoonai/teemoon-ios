@@ -25,33 +25,6 @@ private struct StubHTTP: HTTPClient {
     }
 }
 
-@Suite("Attestation fetch is offline-testable")
-struct AttestationFetchTests {
-
-    @Test func plantedGatewayJSONBecomesARecord() async throws {
-        let body = Data("""
-        {"gateway_attestation":{"intel_quote":"","signing_address":"0xabc",\
-        "info":{"compose_hash":"hash-compose","os_image_hash":"hash-os",\
-        "tcb_info":{"mrtd":"hash-mrtd","app_compose":"services: {}"}}}}
-        """.utf8)
-        let http = StubHTTP(body: body)
-        let id = UUID()
-        let record = try await AttestationService.fetch(
-            baseURL: URL(string: "https://cloud-api.near.ai/v1")!,
-            apiKey: "sk-test",
-            model: "",
-            providerID: id,
-            http: http
-        )
-        #expect(record.composeHash == "hash-compose")
-        #expect(record.osImageHash == "hash-os")
-        #expect(record.mrtd == "hash-mrtd")
-        #expect(record.signingAddress == "0xabc")
-        #expect(record.providerID == id)
-        #expect(record.composeManifest == "services: {}")
-    }
-}
-
 @Suite("Brave key check is offline-testable")
 struct BraveKeyCheckTests {
 

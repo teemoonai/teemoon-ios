@@ -2,8 +2,8 @@
 //  ThemeArtPlaceTests.swift
 //  teemoonTests
 //
-//  ArtPlace, the background art layer's placement (kit background.art.place; android ThemeEngineTest at 6b8b2267 and
-//  a7503f19), on the mock the maintainer picked for a 200 × 260 element (pm 2026-11-30): 260 wide on the mock's 340 × 560 screen,
+//  ArtPlace, the background art layer's placement (kit background.art.place; android ThemeEngineTest at a dev commit and
+//  a7503f19), on the mock the maintainer picked for a 200 × 260 element (2026-11-30): 260 wide on the mock's 340 × 560 screen,
 //  30 past the right edge, its foot 60 up at the composer's top, never taller than 338/560 of the screen; and the empty
 //  chat's moon a moon-width clear above it. No shipping theme sets an art layer.
 //

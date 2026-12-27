@@ -2,8 +2,8 @@
 //  ThemeGridTests.swift
 //  teemoonTests
 //
-//  Settings → appearance opens on the theme grid (the maintainer's pick "A", 2026-12-01 in pm; variants in
-//  pm/evidence/1.2.0-ui/android/appearance-variants/; android d36b7a88, ThemeGridTest and ThemeGridGeometryTest). Theme
+//  Settings → appearance opens on the theme grid (the maintainer's pick "A", 2026-12-01 in review; variants in
+//  the maintainer's evidence captures; android d36b7a88, ThemeGridTest and ThemeGridGeometryTest). Theme
 //  first, then mode, then font; every shown theme once, in `Themes.shown`'s order (android a19aa443); one selected,
 //  labelled "<name> theme"; a tap applies the theme and it persists; two columns at the default text size, one at the
 //  accessibility sizes.

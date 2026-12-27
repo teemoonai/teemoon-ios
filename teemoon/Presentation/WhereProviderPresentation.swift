@@ -30,7 +30,7 @@ enum WhereProviderPresentation {
         }
     }
     /// Short model label for the chip and list (not the raw API id).
-    /// The model chip's words: the saved catalogue's name for the model (UI audit #5), else `modelLabel`.
+    /// The model chip's words: the saved catalogue's name for the model (UI audit ), else `modelLabel`.
     @MainActor
     static func chipLabel(for provider: Provider) -> String {
         let saved = LiveCatalogStore.shared.allModels(forEndpoint: provider.endpoint)
@@ -73,7 +73,8 @@ enum WhereProviderPresentation {
             return label
         }
         let tail = provider.model.split(separator: "/").last.map(String.init) ?? provider.model
-        return tail.isEmpty ? provider.name.lowercased() : tail.lowercased()
+        // No model: the provider, and not a saved label that may still carry the name of the model taken off.
+        return tail.isEmpty ? canonicalName(for: provider) : tail.lowercased()
     }
 
     /// Place / trust caption beside the model name.
@@ -86,9 +87,9 @@ enum WhereProviderPresentation {
             return "on this device"
         case .home:
             // THE MACHINE'S NAME, not its fully-qualified address. This returned
-            // the raw host — "ringzero.tailnet-name.ts.net" in the composer chip —
+            // the raw host — "my-mac.tailnet-name.ts.net" in the composer chip —
             // while `canonicalName` a few lines down already reduced the same
-            // host to "ringzero", for reasons it documents. Two functions
+            // host to "my-mac", for reasons it documents. Two functions
             // describing one machine, disagreeing.
             //
             // A tailnet FQDN is mostly suffix: three of its four labels identify
@@ -174,7 +175,9 @@ enum WhereProviderPresentation {
             // Only stated where it's a real distinction the user can act on:
             // near.ai runs some models in enclaves and PROXIES others, so the
             // negative is news. Elsewhere it's the unremarkable default.
-            if provider.isNearAI {
+            // api.anthropic.com too: plain TLS on a Messages place is stated, never left to the default.
+            // DRAFT (D4, 2026-12-19): the maintainer sets the final words for Anthropic.
+            if provider.isNearAI || Provider.isAnthropicHost(provider.openAIBaseURL?.host) {
                 return "\(name) · not end-to-end encrypted"
             }
             return name
@@ -289,8 +292,9 @@ enum WhereProviderPresentation {
         }
     }
 
+    /// near.ai's per-model tiers, only where the route can seal: never over the Messages wire.
     static func showsConfidentialityTags(for provider: Provider) -> Bool {
-        provider.isNearAI
+        provider.isSealableNearAI
     }
 
     /// Joins a caption with one more piece of metadata using this file's `·`

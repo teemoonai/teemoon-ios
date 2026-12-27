@@ -27,7 +27,7 @@ final class SimSetupUITests: XCTestCase {
     /// "nothing downloaded".
     func testDownloadOnDeviceModel() throws {
         let app = XCUIApplication()
-        app.launch()
+        ProductE2E.start(app)
 
         let chip = app.buttons["chat.whereChip"].firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 15), "no where chip")
@@ -90,7 +90,7 @@ final class SimSetupUITests: XCTestCase {
             ?? "https://ringzero.tailnet-name.ts.net:11434/v1"
 
         let app = XCUIApplication()
-        app.launch()
+        ProductE2E.start(app)
 
         let chip = app.buttons["chat.whereChip"].firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 15), "no where chip")
@@ -133,38 +133,16 @@ final class SimSetupUITests: XCTestCase {
         host.typeText(hostOnly)
         Thread.sleep(forTimeInterval: 0.6)
 
-        // Now the scheme. It defaults to `http://` and the screen warns that
-        // http is unencrypted; tailscale serves https, and iOS ATS would block
-        // cleartext regardless.
-        let scheme = app.buttons
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", "http://"))
-            .firstMatch
-        if scheme.waitForExistence(timeout: 4) {
-            scheme.tap()
-            Thread.sleep(forTimeInterval: 1.0)
-            // CONTAINS, not BEGINSWITH — the menu item reads "switch back to
-            // https", so anchoring at the start never matched and the run
-            // silently continued on http, which iOS then blocked.
-            let https = app.buttons
-                .matching(NSPredicate(format: "label CONTAINS[c] %@", "https"))
-                .firstMatch
-            if https.waitForExistence(timeout: 4) {
-                https.tap()
-            } else {
-                // Leave nothing modal on screen for the save tap.
-                save(XCUIScreen.main.screenshot(), as: "85-scheme-menu")
-                app.tap()
-            }
-            Thread.sleep(forTimeInterval: 0.8)
-        }
+        // https is under "advanced": tailscale serves https, and iOS ATS would block cleartext.
+        app.buttons["setup.advanced"].firstMatch.tap()
+        let https = app.switches["setup.https"].firstMatch
+        if https.waitForExistence(timeout: 4) { https.switches.firstMatch.tap() }
         Thread.sleep(forTimeInterval: 1.0)
         save(XCUIScreen.main.screenshot(), as: "83-endpoint-typed")
 
         // `save` stays disabled until a model is chosen, so fetch the list off
         // the box and take the first one.
-        let fetch = app.buttons
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", "fetch models"))
-            .firstMatch
+        let fetch = app.buttons["setup.connect"].firstMatch
         if fetch.waitForExistence(timeout: 5) {
             fetch.tap()
             Thread.sleep(forTimeInterval: 6.0)

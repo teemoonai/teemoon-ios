@@ -2,7 +2,7 @@
 //  IncidentInformationalTests.swift
 //  teemoonTests
 //
-//  the maintainer 2026-12-12 (teemoon-backlog #8): "the near.ai hack notification made the lock orange. i think the solution is
+//  The maintainer 2026-12-12 (the maintainer's ): "the near.ai hack notification made the lock orange. i think the solution is
 //  that the hack notice is inforrmational and shouldnt change to orange. the attestation lock and the title lock should
 //  have same color". This reverses the 2026-11-26/27 "the lock is orange until the sheet is seen, and while an incident
 //  is open" decisions (IncidentSheetTests, b253688a) and the 2026-12-09 "green after the notice is read" one: a near.ai

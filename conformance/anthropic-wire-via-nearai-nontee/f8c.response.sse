@@ -1,0 +1,24 @@
+event: message_start
+data: {"type":"message_start","message":{"model":"claude-haiku-5-5","id":"msg_011Chwy8TEJzrtpsnrUoEEVQ","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":4,"cache_creation_input_tokens":0,"cache_read_input_tokens":20682,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":6,"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}        }
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}    }
+
+event: ping
+data: {"type": "ping"}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}   }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"CAQSiwUKEAgUGAI4AUIIdGhpbmtpbmcSDPBcqpCt3jLB8NML+xoMUCdx7Y1Try4KruH1IjBcKfvEdPzVmhntbQxys6i5AHeUK9ODxfwHU86cSLnUraUedX1eIWeBqqgiYIQVXTEqqASv5cFSNKlwJC3ylswAFky/zvkTOTMx0y0uUf0I+1t44LEcy96gf6ehKDKMOQWmMZHO6nqXWKeQg1QHQ1IFVZGk4aYJ5DUhoQyL/GcKkLnIOUUwg2rUtJv38oERxBoKxlWXOy1xOtxdsDdysO2pbWdDGeTG9UMoug4RK1ferfsHnifvJkRIEUXtW1RtBD88/xhi09Deuie9aBlviwwx+t6R30yfCBNu3ranguyVl0NN8gAvzfiSrnjIgVJ3iWn3yaNbZMVTE4B0oXI1wCk3B5VanHGDk2xmPy9QwpbAB4m3cWuCCsia0qskDYU7GtwIuLcaJ6dcyisA8EAdh/fNaquoKRcIXJA6/kKLnTpeEuDVOihL7QyOwt/vgzYS1MNEN8p++sYAoRiiuLbPPFs3RhCsqX/zLNPJnFxp/BvbZVKVDDqVb0tUYyy3MlJG59H16TKYPTQm+SGGswevRnLQxwMvoE36zmhV5S1l+6I4JkwY4gj2UZa1AmcY9fyrWZ5096WXeqdOgRvyTR7qEG/iAT7g1kbXeXvT3o0NA+pyJ2J8RiBTjZDhAYea1NHYqCWD6tckiOm+5q4dN86L6UxYSXcYZSXO5L1oqj6Anig1w4WenYA/vvyIKK+bric9O/ffzjwM84CWXdCbWYLJrw7KShutMP0tLJ9EV5QoS/2GEGuYflOMI7d+IJbdMNOOPW/ImX0jArli5aG9z0uqkhOWRE7y4H46Z4pv1IMYAQ=="} }
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0   }
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"max_tokens","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":4,"cache_creation_input_tokens":0,"cache_read_input_tokens":20682,"output_tokens":8,"output_tokens_details":{"thinking_tokens":8}}}
+
+event: message_stop
+data: {"type":"message_stop"     }
+

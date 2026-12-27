@@ -38,6 +38,9 @@ struct ActiveInfrastructureTests {
         let host: String
         let rows: [[String: Any]]
         let path: [String]?
+        /// The variable Compose fills in inside the relay's nginx text. The case is about the file with its value written out; as
+        /// recorded the path is ambiguous (expected.json `fills_in_rule`).
+        var fillsIn: String? = nil
     }
 
     static func cases() throws -> [Case]? {
@@ -56,11 +59,11 @@ struct ActiveInfrastructureTests {
             let model = report?["model_name"] as? String ?? (file.contains("5e513dbd72e1") ? "Qwen/Qwen3.8-27B" : "z-ai/glm-5.3-flash")
             return Case(name: try #require(c["name"] as? String), actions: actions, model: model, host: host,
                         rows: (c["rows"] as? [[String: Any]] ?? []) + (c["dropped"] as? [[String: Any]] ?? []),
-                        path: c["path"] as? [String])
+                        path: c["path"] as? [String], fillsIn: c["fills_in"] as? String)
         }
     }
 
-    static func scope(_ c: Case, _ extra: Revisions, host: String? = nil,
+    static func scope(_ c: Case, _ extra: Revisions, host: String? = nil, asRecorded: Bool = false,
                       outcome: (ActionLogReading.Source) -> RunningPairCheck.Outcome = { _ in .verified }) -> TrustScope {
         let kitNames = ActionLogReadingTests.vendoredServices()
         let sources = Set(ActionLogReading.wholeFileSources(actions: c.actions) + ActionLogReading.upRevisionSources(actions: c.actions))
@@ -68,7 +71,11 @@ struct ActiveInfrastructureTests {
         for s in sources { names[s] = extra.services["\(s.commit)/\(s.file)"] ?? kitNames(s) }
         let services = ActionLogReading.runningServices(actions: c.actions) { names[$0] }
         var texts: [ActionLogReading.Source: String] = [:]
-        for s in services { texts[s.source] = body(s.source, extra) }
+        for s in services {
+            texts[s.source] = body(s.source, extra)
+            guard let name = c.fillsIn, !asRecorded else { continue }
+            texts[s.source] = texts[s.source]?.replacingOccurrences(of: "\\$\\{\(name)[^}]*\\}", with: "written", options: .regularExpression)
+        }
         let pairs = ActionLogReading.pairsToCheck(services)
         let outcomes = pairs.check.map { ($0, outcome($0)) } + pairs.notFetched.map { ($0, RunningPairCheck.Outcome.notFetched) }
         var scope = TrustScope(binding: .bound, boot: .matches)
@@ -108,6 +115,18 @@ struct ActiveInfrastructureTests {
                 guard case .ambiguous = scope.chatPath else { Issue.record("\(c.name) resolved"); continue }
                 #expect(scope.activeRunning == scope.running, "\(c.name): ambiguous keeps the full list")
             }
+        }
+    }
+
+    /// protects: a value Compose fills in inside any running nginx's text can be a server for the chat's host: no path, the full list.
+    @Test func aRelayWithAFilledInTokenLeavesNoPath() throws {
+        let filled = try Self.cases()?.filter { $0.fillsIn != nil } ?? []
+        guard TestFixture.sourceTreeAvailable() else { return }
+        #expect(filled.count == 2)
+        for c in filled {
+            let scope = Self.scope(c, try Self.revisions(), asRecorded: true)
+            #expect(scope.chatPath == .ambiguous("an nginx configuration with a variable of Compose's"), "\(c.name)")
+            #expect(scope.activeRunning == scope.running, "\(c.name)")
         }
     }
 
@@ -164,6 +183,7 @@ struct ActiveInfrastructureTests {
               - "443:443"
             configs:
               - source: nginx_conf
+                target: /etc/nginx/conf.d/default.conf
           proxy:
             image: nearaidev/vllm-proxy-rs@sha256:\(String(repeating: "b", count: 64))
             environment:
@@ -197,7 +217,7 @@ struct ActiveInfrastructureTests {
 
     static func resolve(_ text: String) -> ChatPath.Result {
         let source = ActionLogReading.Source(commit: "c1", file: "prod/m.yaml", fileSHA256: "")
-        let running = ChatPath.Compose(text).services.keys.sorted().map {
+        let running = ActionLogReading.serviceNames(inCompose: text).sorted().map {
             ActionLogReading.RunningService(service: $0, source: source, tag: nil, since: nil)
         }
         return ChatPath.resolve(host: "m.completions.near.ai", running: running) { _ in text }

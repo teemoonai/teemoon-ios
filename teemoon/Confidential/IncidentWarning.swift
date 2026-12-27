@@ -150,6 +150,9 @@ enum IncidentWarning {
                             listed: ModelCandidates.Listed?, listFailed: Bool, listedScopes: [TrustScope]?) -> KnownImages? {
         guard let provenance, !listFailed else { return nil }
         if recordNamesModelLayer, modelLayer != .verified { return nil }
+        // A Compose file that isn't read may start any image.
+        if modelLayerManifest.flatMap(ComposeText.refusal) != nil { return nil }
+        if case .incomplete(_, let failures, _) = provenance, failures.contains(where: \.isUnreadFile) { return nil }
         let rows: [ProvenanceService.ImageRef]
         switch provenance {
         case .allVerified(let v, let t): rows = v + t

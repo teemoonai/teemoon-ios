@@ -85,7 +85,7 @@ Upstream's `HighlightedTextFragment` reset a code block to one plain token on
 every content change and recoloured it when the async tokenizer answered, and
 a new view started plain. While a reply streams, that blanked the colours on
 every new line, and once more when the reply handed over to its saved row
-(filmed 2026-10-25, `pm/evidence/1.1-ui/ios/stream/3-code-block-20tps.mp4`).
+(filmed 2026-10-25, `private notes`).
 Now a changed block keeps its last colours with the new text plain until
 retokenized, and a new view draws its first frame from
 `Internal/Highlighter/HighlightTokenCache.swift` (recent results by
@@ -100,7 +100,7 @@ poster's enlarged numbers (`PosterNumbers`, design/120-coconut-v4) set a per-run
 font; inside `**…**` it was lost. Now the container starts from `run.font`. The
 markdown parser never sets `font`, so every other reply is unchanged
 (`PosterNumbersTests.everyOtherThemeParsesByteForByteAsBefore`). The poster engine and that test were deleted
-(backlog #1 item 11, tag `archive/hidden-themes`); no app code sets a run font now. The patch stays: reverting it
+( item 11, tag `archive/hidden-themes`); no app code sets a run font now. The patch stays: reverting it
 is a vendored change of its own.
 
 **Still deferred, deliberately**: table column widths resolve a pass late

@@ -2,7 +2,7 @@
 //  NearAICatalogParseTests.swift
 //  teemoonTests
 //
-//  The #19 refactor: near.ai's /v1/models is decoded as a full typed struct and its
+//  The refactor: near.ai's /v1/models is decoded as a full typed struct and its
 //  metadata (price, context, capabilities, tier) built straight into KnownModels.
 //  These pin the wire contract and the parse helpers.
 //

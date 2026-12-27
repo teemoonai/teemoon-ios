@@ -186,9 +186,9 @@ struct ChatFadeBandTests {
                     == 140 - ChatGlassFade.topLift + ChatGlassFade.topApproach)
     }
 
-    /// The fallback below iOS 26 (26 draws the system's soft edge effect, ScrollEdgeTopTests), unchanged from ca6841bf.
-    /// pm 2026-12-04 (the maintainer: "Claude isnt hard to read", then "just copy claude"; Claude iOS,
-    /// pm/evidence/1.2.0-ui/maintainer/2026-12-03-claude-ios-edge-ref.png, 2.945 px a pt): behind the pills the text is fully
+    /// The fallback below iOS 26 (26 draws the system's soft edge effect, ScrollEdgeTopTests), unchanged from a dev commit.
+    /// 2026-12-04 (the maintainer: "Claude isnt hard to read", then "just copy claude"; Claude iOS,
+    /// the maintainer's evidence captures, 2.945 px a pt): behind the pills the text is fully
     /// blurred and washed toward the ground; the whole first line under them stays fully blurred but only lightly washed
     /// (Claude's keeps ~0.76 of a sharp line's ink, its sharpness ~0.01) to ~1 line (27 pt) below the pills' bottom; the
     /// next line runs out to sharp by 42-45 pt below it. In lines: at a larger text size it all scales with the body font.
@@ -233,7 +233,7 @@ struct ChatFadeBandTests {
     }
 
     /// The band starts at the panel's top, with no blur and no ground until the panel covers it; from the panel's bottom
-    /// down the text is blurred 6–8 pt and washed toward the ground (pm 2026-12-05 "Match" Claude's strip; replaces the
+    /// down the text is blurred 6–8 pt and washed toward the ground (2026-12-05 "Match" Claude's strip; replaces the
     /// 2026-12-04 blurred-but-readable margin). BottomStripContrastTests measures the pixels.
     @Test func nothingAboveThePanel_blurAndWashBelowIt() {
         let stops = ChatGlassFade.bottomStops(ramp: band.ramp, hidden: band.hidden, home: 34)

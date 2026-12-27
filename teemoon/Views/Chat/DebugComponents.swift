@@ -4,6 +4,68 @@
 
 import SwiftUI
 
+// MARK: - CardDisclosure
+
+extension EnvironmentValues {
+    /// Called just before the reader opens or closes a section of the card under the chat, with the tapped row's frame in
+    /// the card (`CardSpace`): the change of height is then theirs, and the transcript shows the section instead of
+    /// following the card to its foot (docs/MOTION.md). Set by the transcript; elsewhere it does nothing.
+    @Entry var cardSectionWillToggle: @MainActor (CGRect?) -> Void = { _ in }
+}
+
+/// The hosted card's own coordinates: scrolling the chat never changes a frame in them.
+enum CardSpace {
+    static let name = "transcript.card"
+}
+
+/// Opens or closes a section of the request or failure card. A row uses `CardSectionButton`; never toggle a section any
+/// other way, or the transcript glides to the card's new foot.
+@propertyWrapper
+struct CardDisclosure: DynamicProperty {
+    @Environment(\.themeMotion) private var motion
+    @Environment(\.cardSectionWillToggle) private var willToggle
+
+    init() {}
+
+    @MainActor var wrappedValue: @MainActor (_ open: Binding<Bool>, _ row: CGRect?) -> Void {
+        let animation = motion.disclosure.animation, willToggle = self.willToggle
+        return { open, row in
+            willToggle(row)
+            withAnimation(animation) { open.wrappedValue.toggle() }
+        }
+    }
+}
+
+/// A card section's row: the tap opens or closes what is under it.
+struct CardSectionButton<Label: View>: View {
+    @Binding var isOpen: Bool
+    @ViewBuilder let label: () -> Label
+    @CardDisclosure private var disclose
+    @State private var place = CardRowPlace()
+
+    init(_ isOpen: Binding<Bool>, @ViewBuilder label: @escaping () -> Label) {
+        _isOpen = isOpen
+        self.label = label
+    }
+
+    var body: some View {
+        // The whole row, its empty middle too: a plain button takes only what its label draws.
+        Button { disclose($isOpen, place.frame) } label: { label().contentShape(Rectangle()) }
+            .keepsPlace(in: place)
+    }
+}
+
+/// Where a row is in its card. A reference: a new frame redraws nothing.
+@MainActor final class CardRowPlace {
+    var frame: CGRect?
+}
+
+private extension View {
+    func keepsPlace(in place: CardRowPlace) -> some View {
+        onGeometryChange(for: CGRect.self) { $0.frame(in: .named(CardSpace.name)) } action: { place.frame = $0 }
+    }
+}
+
 // MARK: - EncryptedBodyDebugRow
 
 /// Collapsible request body row for E2EE requests.
@@ -17,7 +79,8 @@ import SwiftUI
 /// `sealed` defaults to a compact view that truncates hex ciphertext with byte
 /// counts; a toggle switches it to the full raw hex.
 struct EncryptedBodyDebugRow: View {
-    @Environment(\.themeMotion) private var motion
+    @Environment(\.cardSectionWillToggle) private var willToggle
+    @State private var panePicker = CardRowPlace()
     /// The plaintext the request was assembled from.
     let content: String
     /// The bytes that went on the wire. nil when sealing did not change them.
@@ -31,6 +94,12 @@ struct EncryptedBodyDebugRow: View {
         self.sealed = sealed
         self.initiallyExpanded = initiallyExpanded
         self._expanded = State(initialValue: initiallyExpanded)
+    }
+
+    private func show(full: Bool) {
+        guard showFull != full else { return }
+        willToggle(panePicker.frame)
+        showFull = full
     }
 
     @ViewBuilder
@@ -50,9 +119,7 @@ struct EncryptedBodyDebugRow: View {
 
     var body: some View {
         Divider().padding(.leading, 12)
-        Button {
-            withAnimation(motion.disclosure.animation) { expanded.toggle() }
-        } label: {
+        CardSectionButton($expanded) {
             HStack {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .scaledFont(size: 9)
@@ -71,7 +138,7 @@ struct EncryptedBodyDebugRow: View {
 
         if expanded {
             HStack(spacing: 0) {
-                Button { showFull = false } label: {
+                Button { show(full: false) } label: {
                     Text("compact")
                         .font(.system(.caption2, design: .monospaced, weight: showFull ? .regular : .semibold))
                         .foregroundStyle(showFull ? .secondary : .secondary)
@@ -81,7 +148,7 @@ struct EncryptedBodyDebugRow: View {
                         .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
                 .buttonStyle(.plain)
-                Button { showFull = true } label: {
+                Button { show(full: true) } label: {
                     Text("full")
                         .font(.system(.caption2, design: .monospaced, weight: showFull ? .semibold : .regular))
                         .foregroundStyle(showFull ? .secondary : .secondary)
@@ -95,6 +162,7 @@ struct EncryptedBodyDebugRow: View {
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 4)
+            .keepsPlace(in: panePicker)
 
             // Wire first, then plaintext. The order is the argument: what
             // anyone in the middle gets, and only then what it was made from.
@@ -118,7 +186,6 @@ struct EncryptedBodyDebugRow: View {
 /// A collapsible row for a single tool call. When expanded it shows two nested
 /// subsections: the raw JSON representation and the text sent to the LLM.
 struct ToolCallDebugRow: View {
-    @Environment(\.themeMotion) private var motion
     let label: String
     let subtitle: String?
     let rawJSON: String?
@@ -137,9 +204,7 @@ struct ToolCallDebugRow: View {
 
     var body: some View {
         Divider().padding(.leading, 12)
-        Button {
-            withAnimation(motion.disclosure.animation) { expanded.toggle() }
-        } label: {
+        CardSectionButton($expanded) {
             HStack {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .scaledFont(size: 9)
@@ -166,9 +231,7 @@ struct ToolCallDebugRow: View {
         if expanded {
             if let rawJSON {
                 Divider().padding(.leading, 24)
-                Button {
-                    withAnimation(motion.disclosure.animation) { rawExpanded.toggle() }
-                } label: {
+                CardSectionButton($rawExpanded) {
                     HStack {
                         Image(systemName: rawExpanded ? "chevron.down" : "chevron.right")
                             .scaledFont(size: 9)
@@ -193,9 +256,7 @@ struct ToolCallDebugRow: View {
                 }
             }
             Divider().padding(.leading, 24)
-            Button {
-                withAnimation(motion.disclosure.animation) { llmExpanded.toggle() }
-            } label: {
+            CardSectionButton($llmExpanded) {
                 HStack {
                     Image(systemName: llmExpanded ? "chevron.down" : "chevron.right")
                         .scaledFont(size: 9)
@@ -259,7 +320,6 @@ struct InlineDebugRow: View {
 // MARK: - CollapsibleDebugRow
 
 struct CollapsibleDebugRow: View {
-    @Environment(\.themeMotion) private var motion
     let label: String
     let content: String
     @State private var expanded: Bool
@@ -272,9 +332,7 @@ struct CollapsibleDebugRow: View {
 
     var body: some View {
         Divider().padding(.leading, 12)
-        Button {
-            withAnimation(motion.disclosure.animation) { expanded.toggle() }
-        } label: {
+        CardSectionButton($expanded) {
             HStack {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .scaledFont(size: 9)
@@ -304,7 +362,6 @@ struct CollapsibleDebugRow: View {
 /// The chat's title request inside the turn's card: closed, "title request · 0.5s · 11tok"; open, its own url, timing,
 /// headers, body and response. Never merged into the turn's rows.
 struct TitleRequestDebugRow: View {
-    @Environment(\.themeMotion) private var motion
     let info: LastRequestDebugInfo
     @State private var expanded = false
 
@@ -315,9 +372,7 @@ struct TitleRequestDebugRow: View {
 
     var body: some View {
         Divider().padding(.leading, 12)
-        Button {
-            withAnimation(motion.disclosure.animation) { expanded.toggle() }
-        } label: {
+        CardSectionButton($expanded) {
             HStack {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .scaledFont(size: 9)
@@ -346,10 +401,7 @@ struct TitleRequestDebugRow: View {
                         .padding(.vertical, 6)
                 }
                 if let headers = info.requestHeaders, !headers.isEmpty {
-                    CollapsibleDebugRow(label: "headers (\(headers.count))", content: headers
-                        .sorted { $0.key < $1.key }
-                        .map { "\($0.key): \(DebugHeaderRedaction.value($0.value, for: $0.key))" }
-                        .joined(separator: "\n"))
+                    CollapsibleDebugRow(label: "headers (\(headers.count))", content: DebugHeaderRedaction.headerBlock(headers))
                 }
                 if let body = info.requestBodyJSON {
                     if info.isE2EEActive {

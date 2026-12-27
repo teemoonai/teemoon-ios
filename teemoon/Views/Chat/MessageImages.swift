@@ -36,7 +36,7 @@ struct MessageImagesRow: View {
         #if os(iOS)
         .onChange(of: viewing) { _, now in if now != nil { zoomPage = nil } }
         .fullScreenCover(item: Binding(get: { viewing.map(ViewerStart.init) }, set: { viewing = $0?.index })) { start in
-            // Zooms from its thumbnail and back, as Photos and Messages (motion audit #7); the system fades instead
+            // Zooms from its thumbnail and back, as Photos and Messages (motion audit ); the system fades instead
             // under Reduce Motion.
             ImageViewer(images: images.map(\.data), start: start.index) { zoomPage = $0 }
                 .navigationTransition(.zoom(sourceID: MessageImageGrid.zoomTile(page: zoomPage ?? start.index), in: zoom))
@@ -54,12 +54,14 @@ struct MessageImagesRow: View {
         #if os(iOS)
         // The transcript's UIKit cells never show SwiftUI's context menu, and a Button fires on release after
         // a long press: the reply's menu hears both the tap and the press.
+        // One element over the tile AND the menu's anchor behind it: made before the menu, the anchor's background
+        // carried the label and identifier a second time (two "image 1 of 1" on iOS 27).
         thumbnail(n, image)
             .matchedTransitionSource(id: n, in: zoom)
-            .accessibilityElement(children: .ignore)
             .contentShape(Rectangle())
-            .modifier(ReplyActionsMenu(actions: ImageActions.menu(image.data) { saveDenied = true },
+            .modifier(ReplyActionsMenu(actions: ImageActions.menu({ image.data }) { saveDenied = true },
                                        onTap: { viewing = n }))
+            .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { viewing = n }
             .accessibilityLabel(MessageImageGrid.label(tile: n, count: images.count))
@@ -74,9 +76,13 @@ struct MessageImagesRow: View {
     }
 
     private func thumbnail(_ n: Int, _ image: ImageAttachment) -> some View {
-        // One or two tiles are bigger than the stored 256 px thumbnail: draw those from the image itself.
-        ThumbnailImage(data: images.count <= 2 ? image.data : image.thumbnail,
-                       maxPixels: images.count <= 2 ? Int(max(tileSize.width, tileSize.height) * 3) : nil)
+        // One or two tiles are bigger than the stored 256 px thumbnail: draw those from the image itself, decoded once
+        // off the main thread, the stored thumbnail standing in until it is ready. `image.data` is read only then.
+        let big = images.count <= 2
+        let thumb = ThumbnailCache.Source.held(image.thumbnail)
+        return ThumbnailImage(source: big ? .stored(image.id, "data", maxPixels: Int(max(tileSize.width, tileSize.height) * 3),
+                                                    bytes: { image.data }) : thumb,
+                              standIn: big ? thumb : nil)
             .frame(width: tileSize.width, height: tileSize.height)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {

@@ -157,24 +157,23 @@ struct MeasuredConfigTests {
 
     @Test func allowedEnvsParsesJSONForm() throws {
         let outer = """
-        {"manifest_version": 2, "allowed_envs": ["BEARER_TOKEN", "DD_API_KEY", "HOST_IP"], "docker_compose_file": "…"}
+        {"manifest_version": 2, "allowed_envs": ["BEARER_TOKEN", "DD_API_KEY", "HOST_IP"], "docker_compose_file": "services:\\n  a:\\n    image: x\\n"}
         """
         let envs = try #require(MeasuredConfig.allowedEnvs(inOuterManifest: outer))
         #expect(envs == ["BEARER_TOKEN", "DD_API_KEY", "HOST_IP"])
         #expect(MeasuredConfig.loggingSuspects(inAllowedEnvs: envs).isEmpty)
     }
 
-    @Test func allowedEnvsParsesYAMLListForm() throws {
-        let outer = """
-        allowed_envs:
-          - BEARER_TOKEN
-          - CM_MIN_TAG_AGE_HOURS
-          - DD_API_KEY
-        other_key: x
-        """
-        let envs = try #require(MeasuredConfig.allowedEnvs(inOuterManifest: outer))
-        #expect(envs.count == 3)
-        #expect(envs.contains("CM_MIN_TAG_AGE_HOURS"))
+    /// protects: the operator-settable variables teemoon names are the ones dstack reads. The list was taken from the first
+    /// "allowed_envs" in the manifest's text, which another key can carry, and a name written with a JSON escape was read as written.
+    @Test func allowedEnvsAreTheManifestsOwnKey() {
+        let compose = #""docker_compose_file": "services:\n  a:\n    image: x\n""#
+        let decoy = #"{"x-allowed_envs": ["HOST_IP"], "allowed_envs": ["HOST_IP", "LOG_LEVEL"], \#(compose)}"#
+        #expect(MeasuredConfig.allowedEnvs(inOuterManifest: decoy) == ["HOST_IP", "LOG_LEVEL"])
+        let escaped = #"{"allowed_envs": ["\u004cOG_LEVEL"], \#(compose)}"#
+        #expect(MeasuredConfig.allowedEnvs(inOuterManifest: escaped) == ["LOG_LEVEL"])
+        #expect(MeasuredConfig.allowedEnvsCaption(outerManifest: decoy)?.contains("`LOG_LEVEL`") == true)
+        #expect(MeasuredConfig.allowedEnvs(inOuterManifest: "{\(compose)}") == nil, "a manifest that names none: no claim")
     }
 
     @Test func loggingSuspectsAreFlagged() {
@@ -184,14 +183,14 @@ struct MeasuredConfigTests {
     }
 
     @Test func allowedEnvsCaptionStatesTheInvariant() throws {
-        let outer = "{\"allowed_envs\": [\"BEARER_TOKEN\", \"DD_API_KEY\"]}"
+        let outer = "{\"allowed_envs\": [\"BEARER_TOKEN\", \"DD_API_KEY\"], \"docker_compose_file\": \"services:\\n  a:\\n    image: x\\n\"}"
         let caption = try #require(MeasuredConfig.allowedEnvsCaption(outerManifest: outer))
         #expect(caption.contains("none of the 2 operator-settable env vars"))
         #expect(caption.contains("measurement or a signed action-log trace"))
     }
 
     @Test func allowedEnvsCaptionNamesSuspects() throws {
-        let outer = "{\"allowed_envs\": [\"LOG_LEVEL\"]}"
+        let outer = "{\"allowed_envs\": [\"LOG_LEVEL\"], \"docker_compose_file\": \"services:\\n  a:\\n    image: x\\n\"}"
         let caption = try #require(MeasuredConfig.allowedEnvsCaption(outerManifest: outer))
         #expect(caption.contains("`LOG_LEVEL`"))
     }

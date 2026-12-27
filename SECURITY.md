@@ -26,12 +26,22 @@ UI chrome (the full account of what the app verifies, and what it does not prove
 [`ATTESTATION.md`](ATTESTATION.md)):
 
 - TDX quote parsing and structural validation (`TDXQuoteVerifier`)
-- DCAP cryptographic verification (`DCAPVerifier`, `dcap-qvl`)
-- Sigstore/Rekor provenance checks on the enclave image
+- DCAP cryptographic verification (near.ai's `dcap.wasm` through its shared SDK, via `Packages/NearAITrust`)
+- AMD SEV-SNP verification (near.ai's `snp-tdx-verifier.wasm`, then teemoon's policy: `NearAMDCheck`, `SNPEnclavePolicy`)
+- Intel's and AMD's documents kept on the phone for an outage (`KeptDocuments`): what is written, when a copy stands in, what is removed
+- What each refusal of the shared SDK means to the send gate (`NearSDK.outcome`), and who gets the near.ai key (`NearReports`)
+- The compose texts teemoon reads itself (`ComposeTree`, `ComposeFile`, `ComposeText`, and what asks them: `PlaintextExposure`, `MeasuredConfig`, `ChatPath`)
+- Sigstore/Rekor provenance checks on the enclave image, by the Sigstore package of near.ai's SDK as vendored
+  (`Vendor/nearai-inference-sdk-mobile/swift/Packages/SigstoreBundleVerification`), and the fetch of Sigstore's current keys
+  from `tuf-repo-cdn.sigstore.dev` (`SigstoreKeys`): only with a build proof of a near.ai image in hand, with no cookie and nothing
+  that names the app, the phone or a chat; the server can see the phone's IP address, the time and which version
+  of the keys the phone has, not what is checked
 - NVIDIA Remote Attestation Service (NRAS) handling of GPU evidence
-- E2EE: the X25519/XChaCha20-Poly1305 session, the binding of the encryption
-  key to the model quote's `report_data`, and the separate binding of the
-  response-signing address to the gateway/GPU quote
+- E2EE: near.ai's E2EE v4 seal (one X25519/HKDF-SHA256/XChaCha20-Poly1305 envelope per
+  request, `NearModelKey`), the binding of the encryption key to the model quote's `report_data`,
+  and the separate binding of the gateway's response-signing address to the gateway quote (a reply counts as verified only against the model node's key, bound in the node's own quote)
+- The chat connection's pin to the gateway's attested TLS key (`NearWire`,
+  `GatewayTLSBinding`)
 
 Also in scope, and treated with the same severity as a code vulnerability: **the UI
 claiming more than the code actually verifies.** A trust tier or a checkmark that

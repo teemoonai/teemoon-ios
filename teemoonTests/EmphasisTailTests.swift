@@ -2,9 +2,9 @@
 //  EmphasisTailTests.swift
 //  teemoonTests
 //
-//  Unclosed emphasis in the streaming tail (the maintainer via pm, 2026-10-25: "Both"): `*Have a good` painted its
+//  Unclosed emphasis in the streaming tail (the maintainer via 2026-10-25: "Both"): `*Have a good` painted its
 //  literal asterisk until the closer arrived. Held back like an incomplete link: the marker goes, the words
-//  show plain, and they turn italic or bold when the closer arrives. Android's EmphasisTailTest (f65a885)
+//  show plain, and they turn italic or bold when the closer arrives. Android's EmphasisTailTest
 //  carries the same cases.
 //
 

@@ -61,15 +61,15 @@ extension TrustLadderView {
             EvidenceCard(title: "what this means",
                          subtitle: "the whole picture — nothing hidden.") {
                 noneRow("checkmark.circle.fill", teeVerified,
-                        "your messages never leave the phone; with web search on, only its queries go to Brave",
-                        "the model is a file on this device and teemoon runs it here. with web search off, nothing about this chat is transmitted; with it on, only the search queries go to Brave.")
+                        "the model runs on this phone",
+                        "teemoon runs the model directly on your phone. nothing leaves this device unless web search is on. with web search on, only search queries go to Brave.")
                 noneRow("checkmark.circle.fill", teeVerified,
-                        "no operator to trust",
-                        "there is no company on the other end of this chat, because there is no other end. nobody is metering it and nobody could be asked to hand it over.")
+                        "no company to trust",
+                        "no company answers this chat, so no company has your messages to hand over.")
                 noneRow("checkmark.circle.fill", teeVerified,
-                        "works with the network off",
-                        "airplane mode changes nothing here — which is the plainest proof that nothing is leaving.")
-                // No "not cryptographically attested" row, unlike home. Attestation
+                        "works offline",
+                        "this chat works in airplane mode, because the model runs on your phone.")
+                // No "no hardware proof" row, unlike home. Attestation
                 // exists to answer "can I trust a machine I don't control", and
                 // there is no such machine here — so listing its absence invents a
                 // shortfall against a bar this state doesn't need to clear. Home
@@ -129,8 +129,8 @@ extension TrustLadderView {
             EvidenceCard(title: "what this means",
                          subtitle: "the whole picture — nothing hidden.") {
                 noneRow("checkmark.circle.fill", teeVerified,
-                        "your messages don't leave your network",
-                        "teemoon sends them straight to your own server, over your local network or tailnet. no third party receives them.")
+                        "messages stay on your network",
+                        PlainPageCopy.ownNetwork)
                 noneRow("checkmark.circle.fill", teeVerified,
                         "no operator to trust",
                         "there is no provider here who could read your chats. the only party with access is you, on the machine serving the model.")
@@ -139,13 +139,11 @@ extension TrustLadderView {
                             "encrypted in transit",
                             "the connection to your server uses https, so the hop across your network is protected too.")
                 } else {
-                    noneRow("minus.circle", .secondary,
-                            "not encrypted in transit",
-                            "the connection to your server is plain http. that is usually fine on a network you own, but anyone else on it could read the traffic.")
+                    plainRow(PlainPageCopy.plainHTTPAtHome(provider: providerStore.activeProvider))
                 }
                 noneRow("minus.circle", .secondary,
-                        "not cryptographically attested",
-                        "teemoon can't prove which binary is running, the way it can inside a sealed enclave. you control the machine, so you may not need that — but there is no proof here you could show someone else.")
+                        "no hardware proof",
+                        "teemoon can't prove what software runs on your computer, unlike a secure enclave. you control the machine, though there's no proof to show others.")
             }
         }
     }
@@ -187,24 +185,23 @@ extension TrustLadderView {
             // alarm. This is a limitation of the chosen model, not a breach.
             EvidenceCard(title: "what this means",
                          subtitle: "the whole picture — nothing hidden.") {
-                noneRow("checkmark.circle.fill", teeVerified,
-                        "still encrypted in transit",
-                        "standard HTTPS protects your messages on the way to \(providerDisplayName) — like any secure site.")
+                plainRow(PlainPageCopy.onTheWay(provider: providerStore.activeProvider, providerName: providerDisplayName))
                 noneRow("minus.circle", .secondary,
-                        "not end-to-end to a sealed model",
-                        "\(providerDisplayName) can read your messages — nothing seals them to the model's hardware.")
+                        "\(providerDisplayName) can read your messages",
+                        "your messages aren't locked to an enclave, so \(providerDisplayName) can read what you send.")
                 noneRow("minus.circle", .secondary,
-                        "nothing to cryptographically verify",
-                        "there's no hardware attestation, so teemoon can't prove where this runs or who can see it.")
+                        "no hardware proof to check",
+                        "without hardware proof, teemoon can't prove where this runs or who sees your messages.")
             }
 
             // near.ai-specific: make clear this isn't teemoon failing — the model
             // simply isn't offered confidentially.
-            if session.noConfidentialEndpoint {
+            if let note = PlainPageCopy.note(provider: providerStore.activeProvider, modelName: modelName, listHasSaid: PlainPageCopy.listHasSaid(providerStore.activeProvider),
+                                             noConfidentialEndpoint: session.noConfidentialEndpoint) {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "info.circle").font(.footnote)
                         .foregroundStyle(.tertiary).glyphColumn(18, relativeTo: .footnote)
-                    Text("near.ai runs many models inside sealed hardware — \(modelName) just isn't one of them. It's served as an ordinary model, not a confidential one.")
+                    Text(note)
                         .font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -217,7 +214,7 @@ extension TrustLadderView {
                              subtitle: "the technical reason, for the record.") {
                     trustRow("network", "no confidential endpoint — this model has no entry in near.ai's `/endpoints` directory, so there's no sealed host to reach.")
                     trustRow("cpu", "no enclave quote — without a direct host there's no Intel TDX / NVIDIA GPU quote to verify.")
-                    trustRow("lock.open", "transport only — the connection is TLS to the gateway/proxy, not end-to-end encrypted to a model key.")
+                    trustRow("lock.open", PlainPageCopy.transportOnly(provider: providerStore.activeProvider))
                 }
             }
 
@@ -263,22 +260,30 @@ extension TrustLadderView {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier(cta.opensPicker ? "trust.switchToNearAI" : "trust.addNearAIKey")
-            .sheet(isPresented: $showEncryptedModelPicker) {
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Pages inside the trust screen, never a second sheet (the maintainer 2026-12-22). Saving comes back here. Round the whole
+    /// screen, not on the button that opens them: in the panel a page takes the place of what it is on.
+    func setupPages(_ screen: some View) -> some View {
+        screen
+            .setupPage(isPresented: $showEncryptedModelPicker) {
                 if let p = nearAIProvider {
                     ModelBrowserView(selectedModel: $pickedEncryptedModel,
                                      door: .encryptedPicker(for: p, apiKey: providerStore.browseCredential(for: p)),
-                                     onSelect: selectEncryptedModel)
+                                     onSelect: selectEncryptedModel,
+                                     embedsNavigationStack: SetupPage.ownsStack)
                 }
             }
-            .sheet(isPresented: $showNearAIKeyForm, onDismiss: refreshNearAIKey) {
-                if case .addNearAIKey(let existing) = cta, let existing {
-                    AddEditProviderView(mode: .edit(existing))
+            .setupPage(isPresented: $showNearAIKeyForm) {
+                if case .addNearAIKey(let existing) = EncryptedModelCTA.resolve(nearAI: nearAIProvider, hasKey: nearAIHasKey), let existing {
+                    AddEditProviderView(mode: .edit(existing), embedInNavigationStack: SetupPage.ownsStack)
                 } else {
-                    AddEditProviderView(mode: .add, initialPreset: .nearAI)
+                    AddEditProviderView(mode: .add, initialPreset: .nearAI, embedInNavigationStack: SetupPage.ownsStack)
                 }
             }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+            .onChange(of: showNearAIKeyForm) { _, shown in if !shown { refreshNearAIKey() } }
     }
 
     /// nil hides the CTA — nothing actionable.
@@ -295,18 +300,21 @@ extension TrustLadderView {
     /// make it active, and re-verify — the sheet re-renders into the live
     /// verifying → verified chain for the new model.
     func selectEncryptedModel(_ model: KnownModel) {
-        guard var p = nearAIProvider else { return }
+        guard var p = nearAIProvider, p.isSealableNearAI else { return }   // never a /v1/messages setup
         p.model = model.id
-        providerStore.updateProvider(p)
-        providerStore.currentProviderID = p.id.uuidString
-        session.refreshAttestation()
+        // The store's hook starts the check.
+        providerStore.saveAndSelect(p)
     }
 
     var notAttestableLead: String {
-        if session.noConfidentialEndpoint {
-            return "\(modelName) isn't served inside a sealed enclave, so this chat can't be end-to-end encrypted."
-        }
-        return "\(providerDisplayName) doesn't offer hardware attestation, so this chat can't be end-to-end encrypted to a sealed model."
+        let provider = providerStore.activeProvider
+        // Read through the session, so a list that arrives late redraws the page.
+        if let provider { _ = session.deadline.tier(for: provider.model) }
+        return PlainPageCopy.lead(provider: provider, providerName: providerDisplayName, modelName: modelName, listHasSaid: PlainPageCopy.listHasSaid(provider))
+    }
+
+    func plainRow(_ row: PlainPageCopy.Row) -> some View {
+        noneRow(row.holds ? "checkmark.circle.fill" : "minus.circle", row.holds ? teeVerified : .secondary, row.title, row.detail)
     }
 
     func noneRow(_ icon: String, _ tint: Color, _ title: String, _ detail: String) -> some View {

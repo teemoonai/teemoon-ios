@@ -401,7 +401,7 @@ struct ProviderSweepTests {
     }
 
     /// The stanza teemoon used to append to the persona whenever a tool was
-    /// attached, deleted in `aa27f0e` because the local A/B said it did nothing.
+    /// attached, deleted in a dev commit because the local A/B said it did nothing.
     ///
     /// It lives HERE, in the test, precisely because it is gone from production:
     /// "does re-adding it help?" is a question you can only keep answering if

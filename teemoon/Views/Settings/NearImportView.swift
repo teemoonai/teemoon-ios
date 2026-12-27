@@ -112,7 +112,7 @@ struct NearImportView: View {
                     .background(ImportHero.tile, in: .rect(cornerRadius: 14))
             }
             .buttonStyle(.plain)
-            // The tint as text on a fill: the accent-on-fill tone, 4.5:1 there (pm 2026-11-29, android bc3ab3e9).
+            // The tint as text on a fill: the accent-on-fill tone, 4.5:1 there (2026-11-29, android bc3ab3e9).
             .foregroundStyle(theme.accentOnFill(dark: colorScheme == .dark).color)
             .padding(.top, 32)
             .accessibilityIdentifier("import.chooseFile")

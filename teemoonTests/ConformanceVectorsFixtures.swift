@@ -51,7 +51,7 @@ struct CatalogVectors: Encodable {
     let fireworks: Fireworks
     let lmstudio: LMStudio
     /// near.ai's tier for an id, before the catalogue answers (`ownedBy` nil) and after.
-    /// An id no rule names is `unknown`, never own-fleet (gardener #7). `listSeen` false: near.ai's tier list has
+    /// An id no rule names is `unknown`, never own-fleet (gardener ). `listSeen` false: near.ai's tier list has
     /// not been seen since launch (fresh install, first setup), and no guess is own fleet (2026-10-28).
     /// `attested`: a send goes through attestation and the E2EE gate (teeOwn AND unknown, 2026-10-31: an unseen
     /// tier must never send plain without asking). `claimsE2EE`: a screen may say "end-to-end encrypted" (teeOwn only).
@@ -227,7 +227,7 @@ enum ConformanceFixtureVectors {
 
     static func brave(file: String = #filePath) throws -> BraveVectors {
         let answers = try TestFixture.string("brave_answers_content.txt", file: file)
-        let (visible, sources) = BraveAnswersFormat.split(answers)
+        let (visible, sources) = BraveAnswersFormat.split(answers, isFinal: true)
         let ctx = try TestFixture.string("brave_llm_context.json", file: file)
         let news = try TestFixture.string("brave_llm_context_news.json", file: file)
         let ctxResponse = try JSONDecoder().decode(BraveGroundingResponse.self, from: Data(ctx.utf8))

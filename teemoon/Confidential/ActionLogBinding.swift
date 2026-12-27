@@ -93,17 +93,28 @@ enum ActionLogBinding {
     }
 }
 
+/// A boot event log read by near.ai's own rule (its SDK since 2026-12-24; conformance/bootlog.json, formal/BootLog.tla): the
+/// measurements are the ones named before `system-ready`. Software goes on writing to RTMR3 after the boot, so never take a
+/// name's last event, and never read a log that doesn't say where the boot ended.
 enum BootLogReplay {
     enum Mismatch: String, Equatable, Sendable {
         case rtmr3
+        /// An event in register 3 that isn't a dstack runtime event (nothing hashes its name), or a name with ":" in it (the
+        /// digest joins type, name and payload with ":", so another name and payload have the same one).
+        case event
+        /// A name that is read, twice before `system-ready`.
+        case twice
+        case noSystemReady
         case eventDigest
         case composeHash
         case osImageHash
+        /// near.ai's SDK verified the report, and the app's own list says something else, or can't be read.
+        case otherReading
     }
 
     enum Result: Equatable, Sendable {
         case matches
-        /// No boot event log, or no compose-hash event in it.
+        /// No boot event log, or its boot names no compose file.
         case absent
         case mismatch(Mismatch)
     }
@@ -115,6 +126,25 @@ enum BootLogReplay {
         let event: String
         let payload: Data
     }
+
+    /// What the log measured, in hex as near.ai's SDK gives it. nil: the boot named none, or an empty one.
+    struct Measured: Equatable, Sendable {
+        var composeHash, osImageHash, instanceID, mrKMS: String?
+        /// The payload as served: JSON.
+        var keyProvider: Data?
+    }
+
+    enum Reading: Equatable, Sendable {
+        /// No boot event log.
+        case absent
+        case mismatch(Mismatch)
+        case measured(Measured)
+
+        var measured: Measured? { if case .measured(let m) = self { m } else { nil } }
+    }
+
+    /// dstack's runtime event, the only type register 3 holds.
+    static let runtimeEventType: UInt32 = 0x0800_0001
 
     /// `info.tcb_info.event_log`. imr and event_type arrive as numbers or as decimal strings.
     static func entries(from json: Any?) -> [Entry]? {
@@ -142,40 +172,60 @@ enum BootLogReplay {
     }
 
     static func replay(_ entries: [Entry]) -> Data {
-        entries.filter { $0.imr == 3 }.reduce(Data(count: 48)) { Data(SHA384.hash(data: $0 + $1.digest)) }
+        entries.filter { $0.imr == 3 }.reduce(Data(count: 48)) { Data(SHA384.hash(data: $0 + digest(of: $1))) }
     }
 
-    /// The enclave's instance id as dstack measured it: the RTMR3 `instance-id` event's payload (hex), only when the IMR3
-    /// log replays to the quote's RTMR3 and the event hashes to its digest. nil is no id. Never read `info.instance_id` for this.
+    /// Every entry of register 3 is held to the rule, the ones after `system-ready` too; only the ones before it name anything.
+    static func read(entries: [Entry]?, nodeRTMR3: Data) -> Reading {
+        guard let entries, !entries.isEmpty else { return .absent }
+        var named: [String: Data] = [:], boot = true
+        for e in entries where e.imr == 3 {
+            guard e.eventType == runtimeEventType, !e.event.utf8.contains(UInt8(ascii: ":")) else { return .mismatch(.event) }
+            guard e.digest.isEmpty || e.digest == digest(of: e) else { return .mismatch(.eventDigest) }
+            guard boot else { continue }
+            switch e.event {
+            case "system-ready": boot = false
+            case "compose-hash", "os-image-hash", "instance-id", "mr-kms", "app-id", "key-provider":
+                if named.updateValue(e.payload, forKey: e.event) != nil { return .mismatch(.twice) }
+            default: break
+            }
+        }
+        guard !boot else { return .mismatch(.noSystemReady) }
+        guard replay(entries) == nodeRTMR3 else { return .mismatch(.rtmr3) }
+        func value(_ name: String) -> Data? { named[name].flatMap { $0.isEmpty ? nil : $0 } }
+        return .measured(Measured(composeHash: value("compose-hash")?.hexString, osImageHash: value("os-image-hash")?.hexString,
+                                  instanceID: value("instance-id")?.hexString, mrKMS: value("mr-kms")?.hexString, keyProvider: value("key-provider")))
+    }
+
+    /// The enclave's instance id as dstack measured it. nil is no id. Never read `info.instance_id` for this.
     static func instanceID(entries: [Entry]?, nodeRTMR3: Data) -> String? {
-        guard let entries, replay(entries) == nodeRTMR3,
-              let event = entries.last(where: { $0.imr == 3 && $0.event == "instance-id" }),
-              !event.payload.isEmpty, digest(of: event) == event.digest else { return nil }
-        return event.payload.hexString
+        read(entries: entries, nodeRTMR3: nodeRTMR3).measured?.instanceID
     }
 
-    /// The instance id from a report's `info` (its `tcb_info.event_log`, object or JSON string) against the node's quote.
-    static func instanceID(info: [String: Any]?, nodeQuoteHex: String?) -> String? {
-        guard let quote = nodeQuoteHex.flatMap({ try? Data(hexString: $0) }), let node = TDReport(quote: quote) else { return nil }
+    /// A report's log (its `info.tcb_info.event_log`, `tcb_info` an object or a JSON string) against its own quote.
+    static func read(info: [String: Any]?, nodeQuoteHex: String?) -> Reading {
+        guard let quote = nodeQuoteHex.flatMap({ try? Data(hexString: $0) }), let node = TDReport(quote: quote) else { return .absent }
         var tcb = info?["tcb_info"] as? [String: Any]
         if tcb == nil, let s = info?["tcb_info"] as? String, let d = s.data(using: .utf8) {
             tcb = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
         }
-        return instanceID(entries: entries(from: tcb?["event_log"]), nodeRTMR3: node.rtmr3)
+        return read(entries: entries(from: tcb?["event_log"]), nodeRTMR3: node.rtmr3)
+    }
+
+    static func instanceID(info: [String: Any]?, nodeQuoteHex: String?) -> String? {
+        read(info: info, nodeQuoteHex: nodeQuoteHex).measured?.instanceID
     }
 
     static func check(entries: [Entry]?, nodeRTMR3: Data, appCompose: String?, osImageHash: Data?) -> Result {
-        guard let entries, !entries.isEmpty,
-              let compose = entries.last(where: { $0.imr == 3 && $0.event == "compose-hash" }) else { return .absent }
-        guard replay(entries) == nodeRTMR3 else { return .mismatch(.rtmr3) }
-        let os = entries.last(where: { $0.imr == 3 && $0.event == "os-image-hash" })
-        for relied in [compose, os].compactMap({ $0 }) where digest(of: relied) != relied.digest {
-            return .mismatch(.eventDigest)
+        let measured: Measured
+        switch read(entries: entries, nodeRTMR3: nodeRTMR3) {
+        case .absent: return .absent
+        case .mismatch(let why): return .mismatch(why)
+        case .measured(let m): measured = m
         }
-        guard let appCompose, compose.payload == Data(SHA256.hash(data: Data(appCompose.utf8))) else {
-            return .mismatch(.composeHash)
-        }
-        if let os, let osImageHash, os.payload != osImageHash { return .mismatch(.osImageHash) }
+        guard let compose = measured.composeHash else { return .absent }
+        guard let appCompose, compose == Data(SHA256.hash(data: Data(appCompose.utf8))).hexString else { return .mismatch(.composeHash) }
+        if let os = measured.osImageHash, let osImageHash, os != osImageHash.hexString { return .mismatch(.osImageHash) }
         return .matches
     }
 }

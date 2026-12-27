@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "environment": "prod",
+  "published_at": "2025-01-01T00:00:00Z",
+  "signing": {
+    "certificate_identity": "https://github.com/nearai/golden-measurements/.github/workflows/publish.yml@refs/heads/main",
+    "oidc_issuer": "https://token.actions.githubusercontent.com"
+  },
+  "keys": {
+    "app_ids": {
+      "inference": "1111111111111111111111111111111111111111",
+      "cloud_api": "2222222222222222222222222222222222222222"
+    },
+    "accepted_mr_kms": [
+      "3333333333333333333333333333333333333333333333333333333333333333"
+    ],
+    "kms_root_k256": "024444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "os_images": {
+    "5555555555555555555555555555555555555555555555555555555555555555": {
+      "kind": "inference",
+      "id": "os:test",
+      "archive": "https://example.org/os",
+      "computed_with": "test",
+      "valid_from": "2025-01-01T04:00:00Z",
+      "shapes": [
+        {
+          "valid_from": "2025-01-15T00:00:00Z",
+          "measurement": "010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101",
+          "vm_config": {
+            "vcpus": 4,
+            "memory_bytes": 8589934592,
+            "qemu": "9",
+            "gpus": 1,
+            "vcpu_type": "EPYC-v4",
+            "guest_features": 1
+          }
+        },
+        {
+          "mrtd": "010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101",
+          "rtmr0": "020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202",
+          "rtmr1": "030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303",
+          "rtmr2": "040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404",
+          "vm_config": {
+            "vcpus": 4,
+            "memory_bytes": 8589934592,
+            "qemu": "9",
+            "gpus": 1
+          }
+        }
+      ]
+    },
+    "6666666666666666666666666666666666666666666666666666666666666666": {
+      "kind": "cloud_api",
+      "id": "os:gateway",
+      "archive": "https://example.org/os",
+      "computed_with": "test",
+      "valid_from": "2025-01-01T04:00:00Z",
+      "shapes": [
+        {
+          "mrtd": "010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101",
+          "rtmr0": "020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202",
+          "rtmr1": "030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303",
+          "rtmr2": "040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404",
+          "vm_config": {
+            "vcpus": 4,
+            "memory_bytes": 8589934592,
+            "qemu": "9",
+            "gpus": 1
+          }
+        }
+      ]
+    }
+  },
+  "images": {
+    "nearaidev/compose-manager": {
+      "sha256:abababababababababababababababababababababababababababababababab": {
+        "upstream": true,
+        "valid_from": "2025-01-01T04:00:00Z"
+      }
+    },
+    "nearaidev/compose-manager-launcher": {
+      "sha256:abababababababababababababababababababababababababababababababab": {
+        "upstream": true,
+        "valid_from": "2025-01-01T04:00:00Z"
+      }
+    },
+    "nearaidev/compose-manager-otelcol": {
+      "sha256:abababababababababababababababababababababababababababababababab": {
+        "upstream": true,
+        "valid_from": "2025-01-01T04:00:00Z"
+      }
+    },
+    "demo": {
+      "sha256:abababababababababababababababababababababababababababababababab": {
+        "upstream": true,
+        "valid_from": "2025-01-01T04:00:00Z"
+      },
+      "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd": {
+        "upstream": true,
+        "valid_from": "2025-01-01T04:00:00Z",
+        "revoked_at": "2025-02-01T00:00:00Z"
+      }
+    }
+  },
+  "compose_files": {
+    "f978b1391c072df7cdc8bd3f4838dcb38a7e53e521c71a42ebd187bf8da2d787": {
+      "valid_from": "2025-01-01T00:00:00Z",
+      "repo": "https://github.com/Example-Org/compose_files.v2",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "prod/0.yaml"
+    },
+    "c964c6b83a388a361442c6bb0995548a7a0b14196fe0d28060c9916e637dac7c": {
+      "valid_from": "2025-01-01T00:00:00Z",
+      "repo": "https://github.com/Example-Org/compose_files.v2",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "prod/1.yaml"
+    },
+    "3a31fd8c1089fee6c20a3f1e04028bdca22dbee4457b575707a977e4ea2488b7": {
+      "valid_from": "2025-01-01T00:00:00Z",
+      "repo": "https://github.com/Example-Org/compose_files.v2",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "prod/mixed.yaml"
+    }
+  }
+}

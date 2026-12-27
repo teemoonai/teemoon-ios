@@ -1,0 +1,1634 @@
+{
+ "fixtureClass": "turnends",
+ "kitVersion": "0.4.0",
+ "sourceOfTruth": "teemoon-ios",
+ "rule": "How one request of a turn ends (2026-12-27). Seconds from the response's headers; a limit ends it at the first moment its time is up. PROGRESS is what the user gets: text, reasoning, or a tool call whose arguments grow. A comment, a keep-alive, an empty chunk and usage are none. beforeText: until the first word of this request any byte starts the limit again, and it ends the request as failed. afterText: from the first word on, only progress starts it again. afterFinish: from finish_reason stop, length, content_filter or tool_calls on (never an empty or unknown one), the wait for a sealed reply's end, elsewhere for [DONE] and usage; nothing starts it again. as: 'finished' = by its finish_reason, as ever ('length' says it was cut short); 'cutShort' = the text stays, 'this reply was cut short.' with retry, no tool runs, no signature is asked for, and it is never whole or verified; 'failed' = the error card; 'undecryptable' = a chunk did not open: nothing of it is kept. Sealed: each chunk is authenticated before it is shown, and the authenticated end (encrypted_end), and only it, makes the reply finished, at that moment: saved whole, its call run, the turn over. [DONE] is a line nobody authenticates: with the end it is not waited for, without it it proves nothing, and nothing after the end is text. Without the end the authenticated text stays as cut short. The end is never read off the field's name, which anyone can write: the reply is whole only when near.ai's SDK opened that event and ends without an error (it is handed the event and then the app's own [DONE]). An event that does not open fails the turn whatever its line ends are (LF, CRLF, CR), also as the last thing the connection says; one cut in the middle of a line is a missing end. 'signature' below: what is read behind the turn. An unsealed reply is finished by its finish_reason whatever follows. over: when the turn is over for the user (no chip, send is back): at finish_reason 'stop' or 'length', unless the text holds a tool call. runsTool: a completed call, never one of a sealed reply without its end. The Messages wire's message_stop is its [DONE]; its stop_reason without it stays cut short.",
+ "limits": {
+  "beforeText": 240,
+  "afterText": 60,
+  "afterFinish": 5
+ },
+ "limitsWhy": {
+  "beforeText": "unchanged: a queue or a long prompt says nothing for minutes",
+  "afterText": "a writing model sends a chunk every few seconds at worst, also a slow home machine; a minute of nothing is no pause, and the report's reader gave up before four",
+  "afterFinish": "recorded 2026-12-27: near.ai sends finish_reason, usage and the sealed end in the same breath, and [DONE] 0.12 to 4.05 s later or much later; five seconds is a slow network, not a wait"
+ },
+ "chip": {
+  "rule": "What the chip says while a request runs and no tool does, by what the model wrote last. thinking = 'thinking…' (or 'thinking harder…'), waiting = 'waiting for <provider>…'. After text the last thing written decides: words standing still are no thought. The phone's own model has no provider and keeps 'thinking…'.",
+  "cases": [
+   {
+    "wrote": [],
+    "textDrawn": false,
+    "says": "waiting"
+   },
+   {
+    "wrote": [
+     "reasoning"
+    ],
+    "textDrawn": false,
+    "says": "thinking"
+   },
+   {
+    "wrote": [
+     "reasoning",
+     "text"
+    ],
+    "textDrawn": false,
+    "says": "thinking"
+   },
+   {
+    "wrote": [
+     "text"
+    ],
+    "textDrawn": false,
+    "says": "waiting"
+   },
+   {
+    "wrote": [
+     "text"
+    ],
+    "textDrawn": true,
+    "says": "waiting"
+   },
+   {
+    "wrote": [
+     "reasoning",
+     "text"
+    ],
+    "textDrawn": true,
+    "says": "waiting"
+   },
+   {
+    "wrote": [
+     "text",
+     "reasoning"
+    ],
+    "textDrawn": true,
+    "says": "thinking"
+   },
+   {
+    "wrote": [
+     "reasoning",
+     "text",
+     "reasoning",
+     "text"
+    ],
+    "textDrawn": true,
+    "says": "waiting"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "a whole reply",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 3,
+     "kind": "done"
+    }
+   ],
+   "expect": {
+    "at": 3,
+    "as": "finished",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "finished, and then only keep-alives",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 4,
+     "kind": "comment"
+    },
+    {
+     "at": 6,
+     "kind": "comment"
+    },
+    {
+     "at": 8,
+     "kind": "comment"
+    }
+   ],
+   "expect": {
+    "at": 7,
+    "as": "finished",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "out of length, and no [DONE]",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "length"
+    }
+   ],
+   "expect": {
+    "at": 7,
+    "as": "finished",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: a whole reply",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 2,
+     "kind": "end"
+    },
+    {
+     "at": 3,
+     "kind": "done"
+    }
+   ],
+   "expect": {
+    "at": 2,
+    "as": "finished",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: finished, and then only keep-alives (the report of 2026-12-27)",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 4,
+     "kind": "comment"
+    },
+    {
+     "at": 6,
+     "kind": "comment"
+    },
+    {
+     "at": 8,
+     "kind": "comment"
+    }
+   ],
+   "expect": {
+    "at": 7,
+    "as": "cutShort",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: finished, and then silence",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    }
+   ],
+   "expect": {
+    "at": 7,
+    "as": "cutShort",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: its end comes late, inside the wait",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 6,
+     "kind": "end"
+    },
+    {
+     "at": 6,
+     "kind": "done"
+    }
+   ],
+   "expect": {
+    "at": 6,
+    "as": "finished",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: its end, and then silence",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 3,
+     "kind": "end"
+    }
+   ],
+   "expect": {
+    "at": 3,
+    "as": "finished",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: finished, and the connection closes without its end",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 3,
+     "kind": "close"
+    }
+   ],
+   "expect": {
+    "at": 3,
+    "as": "cutShort",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: finished, and a chunk that does not open",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 3,
+     "kind": "badChunk"
+    }
+   ],
+   "expect": {
+    "at": 3,
+    "as": "undecryptable",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "text, and then silence",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    }
+   ],
+   "expect": {
+    "at": 61,
+    "as": "cutShort",
+    "over": 61,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "text, and then only keep-alives",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 11,
+     "kind": "comment"
+    },
+    {
+     "at": 21,
+     "kind": "comment"
+    },
+    {
+     "at": 31,
+     "kind": "comment"
+    },
+    {
+     "at": 41,
+     "kind": "comment"
+    },
+    {
+     "at": 51,
+     "kind": "comment"
+    },
+    {
+     "at": 61,
+     "kind": "comment"
+    },
+    {
+     "at": 71,
+     "kind": "comment"
+    },
+    {
+     "at": 81,
+     "kind": "comment"
+    },
+    {
+     "at": 91,
+     "kind": "comment"
+    },
+    {
+     "at": 101,
+     "kind": "comment"
+    },
+    {
+     "at": 111,
+     "kind": "comment"
+    }
+   ],
+   "expect": {
+    "at": 61,
+    "as": "cutShort",
+    "over": 61,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "text, and then only empty chunks",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 11,
+     "kind": "empty"
+    },
+    {
+     "at": 21,
+     "kind": "empty"
+    },
+    {
+     "at": 31,
+     "kind": "empty"
+    },
+    {
+     "at": 41,
+     "kind": "empty"
+    },
+    {
+     "at": 51,
+     "kind": "empty"
+    },
+    {
+     "at": 61,
+     "kind": "empty"
+    },
+    {
+     "at": 71,
+     "kind": "empty"
+    },
+    {
+     "at": 81,
+     "kind": "empty"
+    },
+    {
+     "at": 91,
+     "kind": "empty"
+    },
+    {
+     "at": 101,
+     "kind": "empty"
+    },
+    {
+     "at": 111,
+     "kind": "empty"
+    }
+   ],
+   "expect": {
+    "at": 61,
+    "as": "cutShort",
+    "over": 61,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: text, and then only keep-alives",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 11,
+     "kind": "comment"
+    },
+    {
+     "at": 21,
+     "kind": "comment"
+    },
+    {
+     "at": 31,
+     "kind": "comment"
+    },
+    {
+     "at": 41,
+     "kind": "comment"
+    },
+    {
+     "at": 51,
+     "kind": "comment"
+    },
+    {
+     "at": 61,
+     "kind": "comment"
+    },
+    {
+     "at": 71,
+     "kind": "comment"
+    },
+    {
+     "at": 81,
+     "kind": "comment"
+    },
+    {
+     "at": 91,
+     "kind": "comment"
+    },
+    {
+     "at": 101,
+     "kind": "comment"
+    },
+    {
+     "at": 111,
+     "kind": "comment"
+    }
+   ],
+   "expect": {
+    "at": 61,
+    "as": "cutShort",
+    "over": 61,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "text that goes on slowly is no stall",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 50,
+     "kind": "text"
+    },
+    {
+     "at": 100,
+     "kind": "text"
+    },
+    {
+     "at": 159,
+     "kind": "text"
+    },
+    {
+     "at": 160,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 160,
+     "kind": "done"
+    }
+   ],
+   "expect": {
+    "at": 160,
+    "as": "finished",
+    "over": 160,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "reasoning after text is progress",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 31,
+     "kind": "reasoning"
+    },
+    {
+     "at": 90,
+     "kind": "reasoning"
+    },
+    {
+     "at": 149,
+     "kind": "text"
+    },
+    {
+     "at": 150,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 150,
+     "kind": "done"
+    }
+   ],
+   "expect": {
+    "at": 150,
+    "as": "finished",
+    "over": 150,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "before the first word any byte is a wait",
+   "sealed": false,
+   "events": [
+    {
+     "at": 100,
+     "kind": "comment"
+    },
+    {
+     "at": 200,
+     "kind": "comment"
+    },
+    {
+     "at": 300,
+     "kind": "comment"
+    },
+    {
+     "at": 400,
+     "kind": "comment"
+    },
+    {
+     "at": 500,
+     "kind": "comment"
+    },
+    {
+     "at": 600,
+     "kind": "comment"
+    },
+    {
+     "at": 700,
+     "kind": "comment"
+    },
+    {
+     "at": 800,
+     "kind": "comment"
+    },
+    {
+     "at": 900,
+     "kind": "comment"
+    },
+    {
+     "at": 1000,
+     "kind": "text"
+    },
+    {
+     "at": 1001,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 1001,
+     "kind": "done"
+    }
+   ],
+   "expect": {
+    "at": 1001,
+    "as": "finished",
+    "over": 1001,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "silence before the first word",
+   "sealed": false,
+   "events": [],
+   "expect": {
+    "at": 240,
+    "as": "failed",
+    "over": 240,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "silence while it reasons",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "reasoning"
+    }
+   ],
+   "expect": {
+    "at": 241,
+    "as": "failed",
+    "over": 241,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "a call after text that is never completed",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "call"
+    },
+    {
+     "at": 3,
+     "kind": "call"
+    }
+   ],
+   "expect": {
+    "at": 63,
+    "as": "cutShort",
+    "over": 63,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: the same, with keep-alives",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "call"
+    },
+    {
+     "at": 3,
+     "kind": "call"
+    },
+    {
+     "at": 13,
+     "kind": "comment"
+    },
+    {
+     "at": 23,
+     "kind": "comment"
+    },
+    {
+     "at": 33,
+     "kind": "comment"
+    },
+    {
+     "at": 43,
+     "kind": "comment"
+    },
+    {
+     "at": 53,
+     "kind": "comment"
+    },
+    {
+     "at": 63,
+     "kind": "comment"
+    },
+    {
+     "at": 73,
+     "kind": "comment"
+    },
+    {
+     "at": 83,
+     "kind": "comment"
+    },
+    {
+     "at": 93,
+     "kind": "comment"
+    },
+    {
+     "at": 103,
+     "kind": "comment"
+    },
+    {
+     "at": 113,
+     "kind": "comment"
+    }
+   ],
+   "expect": {
+    "at": 63,
+    "as": "cutShort",
+    "over": 63,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "a call whose arguments grow is progress",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "call"
+    },
+    {
+     "at": 50,
+     "kind": "call"
+    },
+    {
+     "at": 100,
+     "kind": "call"
+    },
+    {
+     "at": 101,
+     "kind": "finish",
+     "reason": "tool_calls"
+    },
+    {
+     "at": 101,
+     "kind": "done"
+    }
+   ],
+   "expect": {
+    "at": 101,
+    "as": "finished",
+    "over": 101,
+    "runsTool": true
+   }
+  },
+  {
+   "name": "a completed call and no [DONE]",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "call"
+    },
+    {
+     "at": 3,
+     "kind": "finish",
+     "reason": "tool_calls"
+    }
+   ],
+   "expect": {
+    "at": 8,
+    "as": "finished",
+    "over": 8,
+    "runsTool": true
+   }
+  },
+  {
+   "name": "sealed: a completed call and no end is never run",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "call"
+    },
+    {
+     "at": 3,
+     "kind": "finish",
+     "reason": "tool_calls"
+    }
+   ],
+   "expect": {
+    "at": 8,
+    "as": "cutShort",
+    "over": 8,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: the same with no text",
+   "sealed": true,
+   "events": [
+    {
+     "at": 2,
+     "kind": "call"
+    },
+    {
+     "at": 3,
+     "kind": "finish",
+     "reason": "tool_calls"
+    }
+   ],
+   "expect": {
+    "at": 8,
+    "as": "failed",
+    "over": 8,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: the connection closes after text",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 9,
+     "kind": "close"
+    }
+   ],
+   "expect": {
+    "at": 9,
+    "as": "cutShort",
+    "over": 9,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: the connection breaks after text",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 9,
+     "kind": "broken"
+    }
+   ],
+   "expect": {
+    "at": 9,
+    "as": "cutShort",
+    "over": 9,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: [DONE] without its end",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 9,
+     "kind": "done"
+    }
+   ],
+   "expect": {
+    "at": 9,
+    "as": "cutShort",
+    "over": 9,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: the server says it stopped (an authenticated abort)",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 9,
+     "kind": "abort"
+    }
+   ],
+   "expect": {
+    "at": 9,
+    "as": "cutShort",
+    "over": 9,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: a chunk that does not open after text",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 9,
+     "kind": "badChunk"
+    }
+   ],
+   "expect": {
+    "at": 9,
+    "as": "undecryptable",
+    "over": 9,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: the connection closes before a word",
+   "sealed": true,
+   "events": [
+    {
+     "at": 9,
+     "kind": "close"
+    }
+   ],
+   "expect": {
+    "at": 9,
+    "as": "undecryptable",
+    "over": 9,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "the connection closes after text",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 9,
+     "kind": "close"
+    }
+   ],
+   "expect": {
+    "at": 9,
+    "as": "cutShort",
+    "over": 9,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "the connection breaks after text",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 9,
+     "kind": "broken"
+    }
+   ],
+   "expect": {
+    "at": 9,
+    "as": "cutShort",
+    "over": 9,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "the connection breaks before a word",
+   "sealed": false,
+   "events": [
+    {
+     "at": 9,
+     "kind": "broken"
+    }
+   ],
+   "expect": {
+    "at": 9,
+    "as": "failed",
+    "over": 9,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "finished, and the connection breaks before [DONE]",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 3,
+     "kind": "broken"
+    }
+   ],
+   "expect": {
+    "at": 3,
+    "as": "finished",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "an empty finish_reason with every chunk is none",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 1,
+     "kind": "finish",
+     "reason": ""
+    },
+    {
+     "at": 40,
+     "kind": "text"
+    },
+    {
+     "at": 41,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 41,
+     "kind": "done"
+    }
+   ],
+   "expect": {
+    "at": 41,
+    "as": "finished",
+    "over": 41,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: its end, and [DONE] four seconds later",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 2,
+     "kind": "usage"
+    },
+    {
+     "at": 2,
+     "kind": "end"
+    },
+    {
+     "at": 6,
+     "kind": "done"
+    }
+   ],
+   "expect": {
+    "at": 2,
+    "as": "finished",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: its end, and [DONE] minutes later",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 2,
+     "kind": "usage"
+    },
+    {
+     "at": 2,
+     "kind": "end"
+    },
+    {
+     "at": 242,
+     "kind": "done"
+    }
+   ],
+   "expect": {
+    "at": 2,
+    "as": "finished",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: its end, and more bytes after it are no text",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 2,
+     "kind": "usage"
+    },
+    {
+     "at": 2,
+     "kind": "end"
+    },
+    {
+     "at": 2,
+     "kind": "text"
+    },
+    {
+     "at": 3,
+     "kind": "comment"
+    },
+    {
+     "at": 4,
+     "kind": "badChunk"
+    }
+   ],
+   "expect": {
+    "at": 2,
+    "as": "finished",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: its end, and the connection closes",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 2,
+     "kind": "usage"
+    },
+    {
+     "at": 2,
+     "kind": "end"
+    },
+    {
+     "at": 3,
+     "kind": "close"
+    }
+   ],
+   "expect": {
+    "at": 2,
+    "as": "finished",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: a completed call runs at the end",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "call"
+    },
+    {
+     "at": 3,
+     "kind": "finish",
+     "reason": "tool_calls"
+    },
+    {
+     "at": 3,
+     "kind": "end"
+    }
+   ],
+   "expect": {
+    "at": 3,
+    "as": "finished",
+    "over": 3,
+    "runsTool": true
+   }
+  },
+  {
+   "name": "sealed: its end without a finish_reason",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "end"
+    }
+   ],
+   "expect": {
+    "at": 2,
+    "as": "finished",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: an end that does not open",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 3,
+     "kind": "badEnd"
+    }
+   ],
+   "expect": {
+    "at": 3,
+    "as": "undecryptable",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "finished, and usage and [DONE] come late",
+   "sealed": false,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "finish",
+     "reason": "stop"
+    },
+    {
+     "at": 9,
+     "kind": "usage"
+    },
+    {
+     "at": 9,
+     "kind": "done"
+    }
+   ],
+   "expect": {
+    "at": 7,
+    "as": "finished",
+    "over": 2,
+    "runsTool": false
+   }
+  },
+  {
+   "name": "sealed: an event named the end that is none (anyone can write the name)",
+   "sealed": true,
+   "events": [
+    {
+     "at": 1,
+     "kind": "text"
+    },
+    {
+     "at": 2,
+     "kind": "forgedEnd"
+    },
+    {
+     "at": 2,
+     "kind": "done"
+    }
+   ],
+   "expect": {
+    "at": 2,
+    "as": "undecryptable",
+    "over": 2,
+    "runsTool": false
+   }
+  }
+ ],
+ "signature": {
+  "rule": "near.ai signs the wire's bytes up to and including its own [DONE]. The turn is over at the reply's end; the connection is read on behind it for that line alone, at most doneWait seconds, and only then the signature is asked for. Nothing it reads is opened, shown or waited for. A new send, another chat, a stop, the app leaving the screen, the setup edited, re-keyed or deleted, or the connection closing ends the reading at once and delays nothing. Without [DONE] no signature is asked for and the reply counts as unsigned: the trust page's step stays grey, and it is never a mismatch. Plain lines between the end and [DONE] are nobody's word: they are never text, and when they are all that can explain it, a signature that does not fit is no mismatch either: 'mismatch' below. The request for the signature carries the key: right before each one the setup must still be saved with the turn's model, address and key, else none is asked for: 'fetch'.",
+  "doneWait": 180,
+  "cases": [
+   {
+    "name": "[DONE] with the end",
+    "after": [
+     {
+      "at": 0,
+      "kind": "done"
+     }
+    ],
+    "askedAt": 0
+   },
+   {
+    "name": "four seconds later",
+    "after": [
+     {
+      "at": 4,
+      "kind": "done"
+     }
+    ],
+    "askedAt": 4
+   },
+   {
+    "name": "a minute later",
+    "after": [
+     {
+      "at": 60,
+      "kind": "done"
+     }
+    ],
+    "askedAt": 60
+   },
+   {
+    "name": "after the wait",
+    "after": [
+     {
+      "at": 400,
+      "kind": "done"
+     }
+    ],
+    "askedAt": null
+   },
+   {
+    "name": "never",
+    "after": [],
+    "askedAt": null
+   },
+   {
+    "name": "the connection closes first",
+    "after": [
+     {
+      "at": 20,
+      "kind": "close"
+     }
+    ],
+    "askedAt": null
+   },
+   {
+    "name": "ended first: a new send, another chat, a stop, the app leaving the screen",
+    "after": [
+     {
+      "at": 20,
+      "kind": "ended"
+     },
+     {
+      "at": 60,
+      "kind": "done"
+     }
+    ],
+    "askedAt": null
+   },
+   {
+    "name": "plain lines before it",
+    "after": [
+     {
+      "at": 10,
+      "kind": "comment"
+     },
+     {
+      "at": 20,
+      "kind": "done"
+     }
+    ],
+    "askedAt": 20,
+    "mismatchCounts": false
+   },
+   {
+    "name": "ended first: the setup edited, re-keyed or deleted",
+    "after": [
+     {
+      "at": 20,
+      "kind": "ended"
+     },
+     {
+      "at": 60,
+      "kind": "done"
+     }
+    ],
+    "askedAt": null
+   }
+  ],
+  "mismatch": {
+   "rule": "Dropped only when a plain line stood before [DONE] and the response's hash alone differs. The model's name, the request's hash and the signed text's form must fit.",
+   "cases": [
+    {
+     "plainTail": false,
+     "differs": "response",
+     "counts": true
+    },
+    {
+     "plainTail": false,
+     "differs": "request",
+     "counts": true
+    },
+    {
+     "plainTail": false,
+     "differs": "both",
+     "counts": true
+    },
+    {
+     "plainTail": false,
+     "differs": "model",
+     "counts": true
+    },
+    {
+     "plainTail": true,
+     "differs": "response",
+     "counts": false
+    },
+    {
+     "plainTail": true,
+     "differs": "request",
+     "counts": true
+    },
+    {
+     "plainTail": true,
+     "differs": "both",
+     "counts": true
+    },
+    {
+     "plainTail": true,
+     "differs": "model",
+     "counts": true
+    }
+   ]
+  },
+  "fetch": {
+   "rule": "Read before the first request, before each retry, and before the signers' list.",
+   "cases": [
+    {
+     "setup": "as the turn used it",
+     "asks": true
+    },
+    {
+     "setup": "edited",
+     "asks": false
+    },
+    {
+     "setup": "re-keyed",
+     "asks": false
+    },
+    {
+     "setup": "deleted",
+     "asks": false
+    }
+   ]
+  }
+ },
+ "failureAfterText": {
+  "rule": "A turn that fails after words were shown (2026-12-27). card: the error card says what went wrong. saved: the reply row as it is read back after a relaunch. shown: the row keeps the words, those of the rounds before a search included; it is marked cut short, is never whole or verified, and no tool runs on it. Nothing of a sealed reply with a chunk that did not open is kept. A Think Harder keeps the whole old reply.",
+  "cases": [
+   {
+    "name": "an HTTP error on the request after a search",
+    "error": "http",
+    "text": true,
+    "thinkHarder": false,
+    "saved": "cutOff",
+    "shown": true,
+    "card": true
+   },
+   {
+    "name": "an error event in the stream",
+    "error": "streamError",
+    "text": true,
+    "thinkHarder": false,
+    "saved": "cutOff",
+    "shown": true,
+    "card": true
+   },
+   {
+    "name": "any other failure",
+    "error": "other",
+    "text": true,
+    "thinkHarder": false,
+    "saved": "cutOff",
+    "shown": true,
+    "card": true
+   },
+   {
+    "name": "a chunk that did not open",
+    "error": "undecryptable",
+    "text": true,
+    "thinkHarder": false,
+    "saved": "decryptFailed",
+    "shown": false,
+    "card": true
+   },
+   {
+    "name": "an HTTP error before a word",
+    "error": "http",
+    "text": false,
+    "thinkHarder": false,
+    "saved": "failed",
+    "shown": false,
+    "card": true
+   },
+   {
+    "name": "Think Harder: an HTTP error after a word",
+    "error": "http",
+    "text": true,
+    "thinkHarder": true,
+    "saved": "oldReply",
+    "shown": false,
+    "card": true
+   }
+  ]
+ }
+}

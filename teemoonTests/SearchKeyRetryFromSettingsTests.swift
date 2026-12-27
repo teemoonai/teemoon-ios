@@ -3,7 +3,7 @@ import SwiftData
 import Testing
 @testable import teemoon
 
-/// Issue #67, end to end below the views: a reply carries the offer card, the
+///, end to end below the views: a reply carries the offer card, the
 /// user adds a key in Settings → search instead of in the card, and closing the
 /// sheet hands back the question to re-ask — or nothing.
 ///
@@ -34,7 +34,7 @@ struct SearchKeyRetryFromSettingsTests {
         let store: ProviderStore
         let place: Provider
         let llm = ChatGeneration()
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
 
         var context: ModelContext { container.mainContext }
 
@@ -124,7 +124,7 @@ struct SearchKeyRetryFromSettingsTests {
         #expect(rig.vm.searchRetryMessage(in: rig.thread, llm: rig.llm, currentKey: key, currentPlace: rig.place) == nil)
     }
 
-    /// The question still exists, so the pre-#67 check (thread + message exists)
+    /// The question still exists, so the pre- check (thread + message exists)
     /// would have rewound the thread past the newer exchange.
     @Test func noRetryWhenANewerQuestionWasAsked() throws {
         let rig = try rigWithOffer()
@@ -144,6 +144,20 @@ struct SearchKeyRetryFromSettingsTests {
         rig.llm.searchKeyRetry.keyAccepted(key)
 
         #expect(rig.vm.searchRetryMessage(in: rig.thread, llm: rig.llm, currentKey: key, currentPlace: rig.place)?.id == rig.question.id)
+    }
+
+    /// protects: a key saved in settings never replaces a turn on its way: one in its stop wait or key wait, or held back by the ask, has not
+    /// reached the engine yet (2026-12-26). Before, only a running engine kept the old question where it was.
+    @Test func noRetryWhileATurnIsUnderWay() throws {
+        for isUnderWay in [false, true] {
+            let rig = try rigWithOffer()
+            defer { withExtendedLifetime(rig.container) {} }
+            rig.llm.searchKeyRetry.keyAccepted(key)
+            if isUnderWay { rig.vm.generatingThreadID = rig.thread.id }
+            #expect(!rig.llm.running, "precondition: nothing runs")
+            let due = rig.vm.searchRetryMessage(in: rig.thread, llm: rig.llm, currentKey: key, currentPlace: rig.place)
+            #expect(due?.id == (isUnderWay ? nil : rig.question.id))
+        }
     }
 
     /// Another chat on screen (the offer's thread opened elsewhere, or deleted) never receives it.
@@ -293,7 +307,7 @@ struct SearchKeyRetryFromSettingsTests {
         #expect(rig.llm.searchKeyRetry.pending != nil, "the card is still showing; a valid key may still answer it")
     }
 
-    // MARK: - Through the real AppSettings, search chip off (backlog #67 in 1.2.1)
+    // MARK: - Through the real AppSettings, search chip off ( in 1.2.1)
 
     /// Settings as a keyless user has them: chip off, no key. Writes the shared Brave keychain
     /// item, so `restore` puts back whatever the simulator had.
@@ -416,7 +430,7 @@ struct SearchKeyRetryFromSettingsTests {
         let held = HeldCheck()
         llm.searchKeyCheck = SearchKeyCheck(run: held.run)
 
-        #expect(await ChatViewModel().searchRetryAfterSettings(thread: { nil }, llm: llm, currentKey: { key }, currentPlace: { nil }) == nil)
+        #expect(await ChatViewModel.offline().searchRetryAfterSettings(thread: { nil }, llm: llm, currentKey: { key }, currentPlace: { nil }) == nil)
         #expect(held.calls.isEmpty)
     }
 
@@ -513,10 +527,10 @@ struct SearchKeyRetryFromSettingsTests {
         return brave
     }
 
-    /// Audit F-1, introduced by the #67 fix (8de50fd): a key stored long ago, the web chip switched off, a
+    /// Audit F-1, introduced by the fix: a key stored long ago, the web chip switched off, a
     /// cloud model's offer waiting. Settings opened and closed for something else checked that key with
     /// Brave, lit the chip and re-asked with live search: the off switch undone with no tap, and queries
-    /// built from the question sent to Brave. pm 2026-12-16: a close acts only on a key added or changed
+    /// built from the question sent to Brave. 2026-12-16: a close acts only on a key added or changed
     /// in that visit.
     @Test func aStoredKeyWithSearchOffIsLeftAloneWhenSettingsCloses() async throws {
         let rig = try rigWithOffer()
@@ -540,7 +554,7 @@ struct SearchKeyRetryFromSettingsTests {
         }
     }
 
-    /// The other half of the rule, and #67 itself with a key already stored: the key was replaced in
+    /// The other half of the rule, and itself with a key already stored: the key was replaced in
     /// this visit, so the close checks it, turns search on and re-asks. Once.
     @Test func aStoredKeyChangedInTheVisitIsCheckedAndReAsksOnce() async throws {
         let rig = try rigWithOffer()
@@ -568,7 +582,104 @@ struct SearchKeyRetryFromSettingsTests {
         #expect(brave.seen.value.count == 1)
     }
 
-    // MARK: - The place the question was asked of (backlog #121)
+    // MARK: - 1.2.1 delta audit
+
+    /// A visit that only flips the switch changes no key, so its close re-asks nothing, even with a key Brave
+    /// already accepted for the waiting question: the switch is not a send.
+    @Test func aSwitchOnlyVisitDoesNotReAskAWaitingQuestion() async throws {
+        let rig = try rigWithOffer()
+        defer { withExtendedLifetime(rig.container) {} }
+        let (settings, restore) = keylessSettings()
+        defer { restore() }
+        settings.braveSearchKey = key
+        rig.llm.searchKeyRetry.keyAccepted(key)
+        let waiting = rig.llm.searchKeyRetry
+        let brave = recordBrave(rig.llm)
+
+        rig.vm.settingsOpened(llm: rig.llm, settings: settings)
+        settings.braveGroundingEnabled = true
+        rig.llm.searchKeyVisit.searchSwitched(on: true)
+        let reAsked = await rig.vm.searchRetryAfterSettings(thread: { rig.thread }, llm: rig.llm,
+                                                            settings: settings, providers: rig.store)
+
+        #expect(reAsked == nil, "a switch flip re-asked the waiting question")
+        #expect(brave.seen.value.isEmpty)
+        #expect(rig.llm.searchKeyRetry == waiting, "the offer still waits for a key change")
+    }
+
+    /// A changed key Brave rejects: the field's release asked once, and the close reuses that answer.
+    @Test func aChangedKeyBraveRejectsIsCheckedOnce() async throws {
+        let rig = try rigWithOffer()
+        defer { withExtendedLifetime(rig.container) {} }
+        let (settings, restore) = keylessSettings()
+        defer { restore() }
+        let calls = LockedBox<[String]>([])
+        rig.llm.searchKeyCheck = SearchKeyCheck(run: { calls.value = calls.value + [$0]; return .rejected })
+
+        rig.vm.settingsOpened(llm: rig.llm, settings: settings)
+        settings.braveSearchKey = "BSAtypo"
+        #expect(await rig.llm.checkSearchKey("BSAtypo") == .rejected)   // the field's release
+        let reAsked = await rig.vm.searchRetryAfterSettings(thread: { rig.thread }, llm: rig.llm,
+                                                            settings: settings, providers: rig.store)
+
+        #expect(reAsked == nil)
+        #expect(calls.value == ["BSAtypo"], "the close asked Brave about the same key a second time")
+        #expect(settings.groundingAPIKey == nil)
+        #expect(rig.llm.searchKeyRetry.pending != nil, "the card still waits for a key Brave accepts")
+    }
+
+    /// Paste, switch off while Brave checks, close: the pass neither switches search on (field or close) nor re-asks.
+    @Test func aSwitchOffInTheVisitWinsOverAPass() async throws {
+        let rig = try rigWithOffer()
+        defer { withExtendedLifetime(rig.container) {} }
+        let (settings, restore) = keylessSettings()
+        defer { restore() }
+        let held = HeldCheck()
+        rig.llm.searchKeyCheck = SearchKeyCheck(run: held.run)
+        let run = BraveKeyCheckRun()
+
+        rig.vm.settingsOpened(llm: rig.llm, settings: settings)
+        run.fieldOpened(storedKey: settings.braveSearchKey)
+        settings.braveSearchKey = key
+        let checker = rig.llm.searchKeyChecker
+        let field = Task { if await run.fieldReleased(key, using: checker) { settings.braveGroundingEnabled = true } }
+        await held.started()
+        // SearchSetupSections' switch, on and then off, forwarded to both visits.
+        for on in [true, false] {
+            settings.braveGroundingEnabled = on
+            run.userSwitched(on, llm: rig.llm)
+        }
+        let close = Task { await rig.vm.searchRetryAfterSettings(thread: { rig.thread }, llm: rig.llm,
+                                                                 settings: settings, providers: rig.store) }
+        for _ in 0..<50 { await Task.yield() }
+        held.answer(.valid)
+        await field.value
+
+        #expect(await close.value == nil, "search is off, so nothing is re-asked with it")
+        #expect(!settings.braveGroundingEnabled, "a pass undid the switch-off made in the same visit")
+        #expect(held.calls == [key], "one check")
+    }
+
+    /// A check started in one visit and answered after the next opened: the new visit asks Brave itself.
+    @Test func anAnswerFromAnEarlierVisitDoesNotSeedTheNext() async throws {
+        let rig = try rigWithOffer()
+        defer { withExtendedLifetime(rig.container) {} }
+        let (settings, restore) = keylessSettings()
+        defer { restore() }
+        let held = HeldCheck()
+        rig.llm.searchKeyCheck = SearchKeyCheck(run: held.run)
+
+        rig.vm.settingsOpened(llm: rig.llm, settings: settings)
+        let first = Task { await rig.llm.checkSearchKey("BSAtypo") }
+        await held.started()
+        rig.vm.settingsOpened(llm: rig.llm, settings: settings)   // closed and opened again meanwhile
+        held.answer(.rejected)
+        #expect(await first.value == .rejected)
+
+        #expect(rig.llm.searchKeyVisit.answer(for: "BSAtypo") == nil, "the earlier visit's answer seeded this one")
+    }
+
+    // MARK: - The place the question was asked of
 
     /// A keyless turn asked of `asked`, the store's current place. Its offer is the pending one.
     @MainActor private struct AskedTurn {
@@ -653,7 +764,7 @@ struct SearchKeyRetryFromSettingsTests {
     }
 
     /// The asked place's endpoint was edited in that visit. The record keeps its id and model, but
-    /// the server behind it is one the user never asked: found by the Android port, pm 2026-12-16.
+    /// the server behind it is one the user never asked: found by the Android port, 2026-12-16.
     @Test func anEndpointChangedOnTheAskedPlaceIsNotSentTheWaitingQuestion() async throws {
         let rig = try rigWithOffer()
         defer { withExtendedLifetime(rig.container) {} }
@@ -679,7 +790,7 @@ struct SearchKeyRetryFromSettingsTests {
         #expect(await closeSettings(rig, turn, settings: settings) == nil)
     }
 
-    /// #67 itself, with the place unchanged: the key is the only thing that moved, so it re-asks.
+    /// itself, with the place unchanged: the key is the only thing that moved, so it re-asks.
     @Test func theSamePlaceIsStillAskedAgain() async throws {
         let rig = try rigWithOffer()
         defer { withExtendedLifetime(rig.container) {} }

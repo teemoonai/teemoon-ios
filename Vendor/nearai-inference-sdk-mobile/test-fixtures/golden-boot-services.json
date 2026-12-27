@@ -1,0 +1,27 @@
+[
+  {
+    "name": "collector only",
+    "compose": "services:\n  collector:\n    image: nearaidev/compose-manager-otelcol@sha256:abababababababababababababababababababababababababababababababab\n",
+    "requires_manager": false
+  },
+  {
+    "name": "manager name in a comment",
+    "compose": "services:\n  model:\n    image: demo@sha256:abababababababababababababababababababababababababababababababab # nearaidev/compose-manager\n",
+    "requires_manager": false
+  },
+  {
+    "name": "manager reference in an environment variable",
+    "compose": "services:\n  model:\n    image: demo@sha256:abababababababababababababababababababababababababababababababab\n    environment:\n      OTHER_IMAGE: nearaidev/compose-manager@sha256:abababababababababababababababababababababababababababababababab\n",
+    "requires_manager": false
+  },
+  {
+    "name": "tagged manager on Docker Hub",
+    "compose": "services:\n  model:\n    image: demo@sha256:abababababababababababababababababababababababababababababababab\n  controller:\n    image: docker.io/nearaidev/compose-manager:stable@sha256:abababababababababababababababababababababababababababababababab\n",
+    "requires_manager": true
+  },
+  {
+    "name": "launcher inherited by a service",
+    "compose": "x-model: &model\n  image: nearaidev/compose-manager-launcher@sha256:abababababababababababababababababababababababababababababababab\nservices:\n  model:\n    <<: *model\n",
+    "requires_manager": true
+  }
+]

@@ -25,7 +25,16 @@ enum EndpointProbe {
         var userInitiated: Bool
         var existingModels: [KnownModel]
         var defaultModelRule: ModelDefaultRule?
+        /// `currentModel` is only the preset's own, on a setup being added whose list nobody has read: the rule picks from the
+        /// live list, not a shipped id that is merely still listed.
+        var currentIsThePresets = false
+        /// With no rule and no model yet: the list's first one. Off for a cloud server, where the user picks.
+        var guessesFirst = true
         var keyValidationEndpoint: ProviderKeyValidator.Endpoint?
+        /// A custom cloud server: its list also says which API it speaks (`ServerAPI.detect`).
+        var detectsAPI = false
+        /// The API the choice or the address already decided; nil lets the list decide.
+        var knownWire: Provider.WireFormat?
     }
 
     enum Outcome: Equatable {
@@ -43,6 +52,13 @@ enum EndpointProbe {
         var authNeeded: Bool
         var dismissEndpointFocus: Bool
         var shouldAutofillLabel: Bool
+        /// What a detecting probe found: the API and the header the key was taken in. nil when nothing was detected.
+        var detected: Detected?
+    }
+
+    struct Detected: Equatable {
+        var wire: Provider.WireFormat
+        var authHeaderName: String?
     }
 
     /// Network surfaces the probe calls. Production uses `.live`; tests inject.
@@ -54,8 +70,16 @@ enum EndpointProbe {
         var loadedOllama: @Sendable (URL) async -> Set<String>
         var loadedLMStudio: @Sendable (URL) async -> Set<String>
         var validateKey: @Sendable (String, ProviderKeyValidator.Endpoint) async -> ProviderKeyValidator.ValidationResult
+        /// nil lists as `liveCatalog` does and detects nothing (a test's catalogue); `.live` detects.
+        var detectServer: (@Sendable (URL, String, Provider.WireFormat?) async -> ServerAPI.Found)?
 
-        static let live = Catalog(
+        static let live: Catalog = {
+            var live = Catalog.listing
+            live.detectServer = { await ServerAPI.detect(baseURL: $0, apiKey: $1, known: $2) }
+            return live
+        }()
+
+        private static let listing = Catalog(
             detectKind: { await LocalServerKind.detect(baseURL: $0) },
             listOllama: { await OllamaAdapter.listModels(baseURL: $0) },
             listLMStudio: { await LMStudioAdapter.listModels(baseURL: $0) },
@@ -166,11 +190,16 @@ enum EndpointProbe {
             }
         }
         let listed: EndpointModelCatalog.ProbeResult
+        var detected: Detected?
         switch kind {
         case .ollama:
             listed = await catalog.listOllama(request.baseURL)
         case .lmStudio:
             listed = await catalog.listLMStudio(request.baseURL)
+        case .unknown where request.detectsAPI && catalog.detectServer != nil:
+            let found = await catalog.detectServer!(request.baseURL, request.apiKey, request.knownWire)
+            listed = found.result
+            detected = Detected(wire: found.wire, authHeaderName: found.authHeaderName)
         case .unknown:
             listed = await catalog.liveCatalog(
                 request.host, request.baseURL, request.apiKey, request.authHeaderName)
@@ -193,7 +222,8 @@ enum EndpointProbe {
                 selectedModel: pickModel(from: models, request: request),
                 authNeeded: false,
                 dismissEndpointFocus: true,
-                shouldAutofillLabel: true
+                shouldAutofillLabel: true,
+                detected: detected
             )
         case .failed(let failure):
             return interpretFailure(failure, kind: kind, loaded: loaded, request: request)
@@ -238,12 +268,12 @@ enum EndpointProbe {
             return match.id
         }
         if let rule = request.defaultModelRule,
-           !models.contains(where: { $0.id == request.currentModel }),
+           request.currentIsThePresets || !models.contains(where: { $0.id == request.currentModel }),
            let picked = rule.resolve(from: models) {
             return picked
         }
         if request.currentModel.trimmingCharacters(in: .whitespaces).isEmpty {
-            return models.first?.id ?? request.currentModel
+            return (request.guessesFirst || models.count == 1 ? models.first?.id : nil) ?? request.currentModel
         }
         return request.currentModel
     }

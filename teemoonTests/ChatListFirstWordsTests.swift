@@ -2,7 +2,7 @@
 //  ChatListFirstWordsTests.swift
 //  teemoonTests
 //
-//  The chats list searches a never-renamed chat by its first words (pm features/chat-titles.md, 2026-11-30). Those come
+//  The chats list searches a never-renamed chat by its first words (review features/chat-titles.md, 2026-11-30). Those come
 //  from ONE fetch of user messages, rebuilt only when the store changed while a search is up: a body that faulted every
 //  thread's messages froze search on a long history (hang stacks 2026-08-30). Timing: PerformanceBenchmarks
 //  .testChatsListFirstWords_500Threads.
@@ -96,7 +96,7 @@ import Testing
         #expect(cache.noticesChange(searching: true))
     }
 
-    /// the maintainer's dev app, 2026-12-08 (teemoon-2026-12-08-113555.ips): the first keystroke in the chats search crashed in
+    /// The maintainer's dev app, 2026-12-08 (teemoon-2026-12-08-113555.ips): the first keystroke in the chats search crashed in
     /// a SwiftData assertion inside this fetch. Every other test here is in memory; the app's store is a file opened
     /// through the migration plan.
     @Test func theBuildDoesNotCrashOnAnOnDiskStore() async throws {

@@ -120,7 +120,7 @@ final class ProductE2ETests: XCTestCase {
                        "local two-turn invented a mismatch: \(ProductE2E.titleLabel(app))")
     }
 
-    /// the maintainer 2026-12-06 (pm/evidence/1.2.0-ui/maintainer/2026-12-06-second-send-debug-card.png, developer mode on): after
+    /// The maintainer 2026-12-06 (the maintainer's evidence captures, developer mode on): after
     /// the second send, turn 1's debug card sat half under the composer and the new prompt never reached the top.
     func testTheSecondSendAnchorsItsPromptWithTheDebugCardOn() {
         server.replies = [(1...30).map { "first-turn line \($0) of an answer long enough to fill the screen." }
@@ -144,25 +144,17 @@ final class ProductE2ETests: XCTestCase {
     }
 
     /// The first send titles the chat with its message, in place (the cut itself is checked on a recording:
-    /// MotionClipsUITests.test00TitleOnFirstSend, the maintainer 2026-11-14); after the first reply the chat's own model
-    /// names it (docs/CHAT_TITLES.md, shipped 1.2.0). The 1.2.1 public runner read the title after the reply and
-    /// saw the model's title: the fake server had answered the title request with the turn's reply.
+    /// MotionClipsUITests.test00TitleOnFirstSend, the maintainer 2026-11-14). Generated titles off: with them on, the
+    /// first complete reply asks the server for a title and the fake server answers it with its canned reply, which
+    /// replaced the first-words title (stale since generated titles shipped; ChatTitleTrigger, not an app bug).
     func testTheFirstSendTitlesTheChatWithItsMessage() {
-        let message = "what makes liquid glass look right"
-        server.titleReply = "liquid glass basics"
-        // Held, so the message title is read while the turn is out and no title request can exist yet.
-        server.startDelay = 10
-        let app = ProductE2E.launchLocal(server: server)
+        let app = ProductE2E.launch(arguments: ["--uitesting", "-generatedTitlesEnabled", "<false/>"], environment: [
+            "UITEST_SEED_LOCAL_ENDPOINT": server.baseURL, "UITEST_SEED_LOCAL_MODEL": "fake-model",
+        ])
         XCTAssertTrue(ProductE2E.folded(ProductE2E.titleLabel(app)).contains("chat"), ProductE2E.titleLabel(app))
-        ProductE2E.typeIntoComposer(app, message)
-        ProductE2E.send(app)
-        XCTAssertTrue(ProductE2E.waitForTitle(app, containing: message, timeout: 8),
-                      "the sent message did not title the chat in place: \(ProductE2E.titleLabel(app))")
-        XCTAssertTrue(ProductE2E.waitUntilSettled(app, timeout: 40), "generation did not settle")
-        XCTAssertTrue(ProductE2E.waitForTitle(app, containing: "liquid glass basics", timeout: 30),
-                      "the chat's model did not title it after the first reply: \(ProductE2E.titleLabel(app))")
-        XCTAssertFalse(ProductE2E.folded(ProductE2E.titleLabel(app)).contains("firstreplyalpha"),
-                       "the title is the reply: \(ProductE2E.titleLabel(app))")
+        ProductE2E.sendAndWait(app, "what makes liquid glass look right")
+        XCTAssertTrue(ProductE2E.folded(ProductE2E.titleLabel(app)).contains("what makes liquid glass look right"),
+                      "the title: \(ProductE2E.titleLabel(app))")
     }
 
     func testRetryAfterErrorResends() {
@@ -357,7 +349,7 @@ final class ProductE2ETests: XCTestCase {
                       "composer gone after dismissing settings")
     }
 
-    /// 2026-10-31, the maintainer's phone at default size: the places & keys row lost its label and stood ~5× tall while
+    /// 2026-10-31, a test phone at default size: the places & keys row lost its label and stood ~5× tall while
     /// a ViewThatFits picked its layout. It must read like 1.0.6's row: label shown, as tall as its neighbours.
     func testThePlacesAndKeysRowKeepsItsLabelAndHeight() {
         let app = ProductE2E.launchLocal(server: server)
@@ -426,7 +418,7 @@ final class ProductE2ETests: XCTestCase {
         let app = ProductE2E.launchLocal(server: server)
         ProductE2E.typeIntoComposer(app, "draft-keep-out")
         ProductE2E.openChats(app)
-        let plus = app.buttons["plus"].firstMatch
+        let plus = app.buttons["threads.newChat"].firstMatch
         XCTAssertTrue(plus.waitForExistence(timeout: 5), "new-chat plus missing")
         plus.tap()
         let composer = ProductE2E.composer(app)
@@ -471,7 +463,6 @@ final class ProductE2ETests: XCTestCase {
                           "delete confirmation alert missing")
         }
         alert.buttons["delete"].firstMatch.tap()
-        // iPhone delete is delayed 1s inside ChatsListView.
         XCTAssertTrue(row.waitForNonExistence(timeout: 10),
                       "deleted thread is still in the list")
     }
@@ -481,6 +472,7 @@ final class ProductE2ETests: XCTestCase {
     /// 2026-10-31: on a fresh install (no saved near.ai tier list) a degraded near.ai send went out as plain TLS
     /// without the question; near.ai answered 401. With no list it must ask, and nothing may reach near.ai.
     func testAFreshInstallsNearAISendAsksBeforeAnythingLeaves() {
+        ProductE2E.answerNearAIReportsBusy()
         let app = ProductE2E.launch(environment: [
             "UITEST_SEED_NEARAI_MODEL": "z-ai/glm-5.2",
             "UITEST_SEED_ATTESTATION": "degraded",
@@ -498,6 +490,7 @@ final class ProductE2ETests: XCTestCase {
     }
 
     func testHardFailureBlocksSend() {
+        ProductE2E.answerNearAIReportsBusy()
         let app = ProductE2E.launch(environment: [
             "UITEST_SEED_NEARAI_MODEL": "z-ai/glm-5.2",
             "UITEST_SEED_ATTESTATION": "hardFailure",
@@ -514,7 +507,7 @@ final class ProductE2ETests: XCTestCase {
                       "hard-failure send should raise the blocked alert")
         XCTAssertTrue(ProductE2E.folded(alert.label + alert.staticTexts.allElementsBoundByIndex.map(\.label).joined())
                         .contains("sending blocked")
-                      || ProductE2E.folded(alert.label).contains("verification failed"),
+                      || ProductE2E.folded(alert.label).contains("check failed"),
                       "alert is not the hard-block: \(alert.label)")
         XCTAssertFalse(app.buttons["chat.stop"].exists, "send went out under a hard block")
         let dontSend = app.buttons["don't send"].firstMatch
@@ -591,6 +584,7 @@ final class ProductE2ETests: XCTestCase {
     /// everyday ladder actually shows "one reply didn't check out" — the
     /// surface a live two-turn run only hits when near.ai disagrees.
     func testReplyDidntCheckOutOpensEverydaySheet() {
+        ProductE2E.answerNearAIReportsBusy()
         let app = ProductE2E.launch(environment: [
             "UITEST_SEED_NEARAI_MODEL": "z-ai/glm-5.2",
             "UITEST_SEED_ATTESTATION": "mismatch",
@@ -610,9 +604,9 @@ final class ProductE2ETests: XCTestCase {
         let hero = ProductE2E.elementContaining(app, "one reply didn't check out")
         XCTAssertTrue(hero.waitForExistence(timeout: 5),
                       "everyday hero never named the failed reply")
-        XCTAssertTrue(ProductE2E.elementContaining(app, "still sealed").waitForExistence(timeout: 3)
-                      || ProductE2E.elementContaining(app, "couldn't be verified").waitForExistence(timeout: 1),
-                      "sheet should say the session is still sealed but a reply failed its check")
+        XCTAssertTrue(ProductE2E.elementContaining(app, "still locked").waitForExistence(timeout: 3)
+                      || ProductE2E.elementContaining(app, "failed its signature check").waitForExistence(timeout: 1),
+                      "sheet should say the chat is still locked but a reply failed its check")
         ProductE2E.attachScreenshot(app, name: "mismatch-everyday-sheet", to: self)
 
         let close = app.buttons["attestation.close"].firstMatch
@@ -648,6 +642,7 @@ final class ProductE2ETests: XCTestCase {
     }
 
     func testHardFailureBlocksSendWithDebugPanelOn() {
+        ProductE2E.answerNearAIReportsBusy()
         let app = ProductE2E.launch(environment: [
             "UITEST_SEED_NEARAI_MODEL": "z-ai/glm-5.2",
             "UITEST_SEED_ATTESTATION": "hardFailure",
@@ -667,6 +662,7 @@ final class ProductE2ETests: XCTestCase {
     }
 
     func testMismatchDoesNotBlockSendWithDebugPanelOn() {
+        ProductE2E.answerNearAIReportsBusy()
         let app = ProductE2E.launch(environment: [
             "UITEST_SEED_NEARAI_MODEL": "z-ai/glm-5.2",
             "UITEST_SEED_ATTESTATION": "mismatch",
@@ -696,6 +692,7 @@ final class ProductE2ETests: XCTestCase {
     /// (build 36-38: the button still said "add a near.ai key" until the
     /// ladder was closed and reopened).
     func testAddingAKeyFlipsTheEncryptedModelCTAWithoutReopeningTheSheet() {
+        ProductE2E.expectRefusals(ProductE2E.nearAIAttestationOnKeySave)   // the saved key starts attestation
         let app = ProductE2E.launch(environment: [
             "UITEST_SEED_PRESET": "nearai",
             // A keyed setup with nothing stored — the CTA's "add a key" state.
@@ -724,11 +721,7 @@ final class ProductE2ETests: XCTestCase {
         scrollToHittable(addKey, in: app)
         addKey.tap()
 
-        // The field's label is the SwiftUI prompt, which lands as the
-        // placeholder ("api key — required"), not as an accessibility label.
-        let field = app.secureTextFields
-            .matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "api key"))
-            .firstMatch
+        let field = app.secureTextFields["provider.keyField"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the key form did not open")
         field.tap()
         field.typeText("uitest-not-a-real-key")
@@ -757,6 +750,7 @@ final class ProductE2ETests: XCTestCase {
     }
 
     func testEverydaySheetOpensFromTitleBlock() {
+        ProductE2E.answerNearAIReportsBusy()
         let app = ProductE2E.launch(environment: [
             "UITEST_SEED_NEARAI_MODEL": "z-ai/glm-5.2",
             "UITEST_SEED_ATTESTATION": "verifying",

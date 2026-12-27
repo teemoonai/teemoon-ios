@@ -1,0 +1,1 @@
+{"error":{"message":"Provider error: Failed to fetch attestation report: Failed to fetch attestation report: TEE attestation is not supported for external providers. External providers run outside of our Trusted Execution Environment.","type":"provider_error","param":null,"code":null}}

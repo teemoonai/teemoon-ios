@@ -10,6 +10,9 @@
 import Foundation
 import SQLite3
 import SwiftData
+#if canImport(UIKit)
+import UIKit
+#endif
 
 #if DEBUG
 enum UITestStoreSeeding {
@@ -70,6 +73,13 @@ enum UITestStoreSeeding {
         // question is what a transcript costs at length. Kept separate from the
         // design fixtures below because those are chosen for how they LOOK and
         // this one is chosen for how much of it there is.
+        if ProcessInfo.processInfo.environment["UITEST_SEED_UNSENT_PHOTO"] == "1" {
+            seedUnsentPhoto(into: container)
+        }
+        if ProcessInfo.processInfo.environment["UITEST_SEED_HEAVY_DELETE"] == "1" {
+            seedHeavyDeleteChats(into: container)
+            return
+        }
         if ProcessInfo.processInfo.environment["UITEST_SEED_LINK_THREAD"] == "1" {
             seedLinkThread(into: container)
             return
@@ -229,6 +239,59 @@ enum UITestStoreSeeding {
             }
         }
         try? context.save()
+    }
+
+    /// `UITEST_SEED_HEAVY_DELETE=1`: the chat to delete (400 messages, 80 images of 256 KB) and a bystander chat,
+    /// under fixed ids so the test finds each row by identifier (ChatListDeleteUITests).
+    static let heavyDeleteID = UUID(uuidString: "0000DE1E-0000-4000-8000-000000000001")!
+    static let bystanderID = UUID(uuidString: "0000DE1E-0000-4000-8000-000000000002")!
+
+    static func seedHeavyDeleteChats(into container: ModelContainer) {
+        let context = ModelContext(container)
+        let base = Date(timeIntervalSince1970: 1_770_000_000)
+        let image = Data(repeating: 0xA5, count: 256 * 1024)
+        for (id, turns, offset) in [(heavyDeleteID, 200, 0.0), (bystanderID, 2, -86_400.0)] {
+            let thread = Thread()
+            thread.id = id
+            thread.timestamp = base.addingTimeInterval(offset)
+            context.insert(thread)
+            for i in 0..<(turns * 2) {
+                let message = Message(role: i.isMultiple(of: 2) ? .user : .assistant,
+                                      content: "turn \(i / 2) of \(id.uuidString.suffix(1)): what does this photo show?",
+                                      thread: thread)
+                message.timestamp = thread.timestamp.addingTimeInterval(TimeInterval(i * 30))
+                context.insert(message)
+                guard i % 10 == 0 else { continue }
+                for n in 0..<2 {
+                    context.insert(ImageAttachment(id: UUID(), messageID: message.id, index: n, mimeType: "image/jpeg",
+                                                   width: 1024, height: 768, data: image, thumbnail: image.prefix(8 * 1024)))
+                }
+            }
+        }
+        try? context.save()
+    }
+
+    /// `UITEST_SEED_UNSENT_PHOTO=1`: a chat whose one question is a drawn picture without text that never left: the picture wears the
+    /// retry's ring (FailedTurnRetryUITests).
+    static func seedUnsentPhoto(into container: ModelContainer) {
+        #if os(iOS)
+        let context = ModelContext(container), thread = Thread()
+        thread.id = UUID(uuidString: "0000DE1E-0000-4000-8000-000000000003")!
+        thread.timestamp = Date(timeIntervalSince1970: 1_770_000_000)
+        context.insert(thread)
+        let question = Message(role: .user, content: "", thread: thread)
+        question.timestamp = thread.timestamp
+        context.insert(question)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 600), format: format).jpegData(withCompressionQuality: 0.85) {
+            UIColor.systemTeal.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 800, height: 600))
+            UIColor.systemYellow.setFill(); $0.cgContext.fillEllipse(in: CGRect(x: 500, y: 120, width: 140, height: 140))
+        }
+        context.insert(ImageAttachment(id: UUID(), messageID: question.id, index: 0, mimeType: "image/jpeg", width: 800, height: 600,
+                                       data: picture, thumbnail: picture))
+        try? context.save()
+        #endif
     }
 
     static func seedLongThread(turns: Int, into container: ModelContainer) {

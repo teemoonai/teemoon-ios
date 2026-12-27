@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import teemoon
 
-/// Issue #67. A question that needed web search waits on `SearchKeyRetry` until
+/// . A question that needed web search waits on `SearchKeyRetry` until
 /// a key Brave accepted is still the key in effect when the user is back.
 ///
 /// Why a retry at all, not just a key: the refusal written before the key existed
@@ -30,7 +30,7 @@ struct SearchKeyRetryRuleTests {
         return retry
     }
 
-    // MARK: - The place (backlog #121)
+    // MARK: - The place
 
     /// A re-ask is a send nobody tapped, so it only ever goes where the question already went.
     @Test func anotherPlaceIsNeverDue() {
@@ -87,7 +87,7 @@ struct SearchKeyRetryRuleTests {
         #expect(retry.pending != nil)
     }
 
-    // MARK: - The key (issue #67)
+    // MARK: - The key
 
     @Test func aKeyAcceptedForThePendingOfferIsDue() {
         var retry = raised()

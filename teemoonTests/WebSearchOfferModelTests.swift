@@ -39,6 +39,27 @@ struct WebSearchOfferModelTests {
         #expect(rec.accepted == ["key-two"], "each acceptance saves the key and re-sends the question")
     }
 
+    /// protects: a tap on "paste" that gets no text says so (the runs of 2026-12-26: nothing on the card, nothing asked). A key that
+    /// comes after it is checked, and a tap with no text leaves a running check alone.
+    @Test func aPasteWithNoTextSaysSo() async {
+        let gate = AsyncGate(), rec = Recorder(), asked = LockedBox(0)
+        let model = WebSearchOfferModel(checker: { _ in asked.value += 1; await gate.pass(); return .rejected }, beat: {})
+        for none in [nil, "", " \n"] as [String?] {
+            await model.pasted(none, onAccepted: { rec.accepted.append($0) })
+            #expect(model.nothingArrived && model.key.isEmpty && !model.checking)
+        }
+        #expect(asked.value == 0)
+        let paste = Task { await model.pasted("key-one", onAccepted: { rec.accepted.append($0) }) }
+        await gate.reached()
+        #expect(!model.nothingArrived && model.checking)
+        await model.pasted(nil, onAccepted: { rec.accepted.append($0) })
+        #expect(!model.nothingArrived && model.checking, "an empty tap said something over a check")
+        await gate.open()
+        await paste.value
+        #expect(model.check == .rejected && asked.value == 1 && rec.accepted.isEmpty)
+        #expect(WebSearchOffer.nothingArrived.hasPrefix("nothing arrived. copy the text again"))
+    }
+
     @Test func dismissingWhileBraveChecksSavesNothing() async {
         let gate = AsyncGate()
         let rec = Recorder()

@@ -28,7 +28,7 @@ final class OnDeviceUseCaseTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting"]
         if seedModel { app.launchEnvironment["UITEST_SEED_ONDEVICE_MODEL"] = Self.model }
-        app.launch()
+        ProductE2E.start(app)
         XCTAssertTrue(ProductE2E.composer(app).waitForExistence(timeout: 30), "composer missing")
         return app
     }

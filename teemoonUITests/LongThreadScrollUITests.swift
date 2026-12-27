@@ -53,12 +53,12 @@ final class LongThreadScrollUITests: XCTestCase {
     @MainActor
     func testRealizedRowsDoNotScaleWithThreadLength() throws {
         seed(turns: 20)
-        app.launch()
+        ProductE2E.start(app)
         let short = realizedMessageCount(in: openLongThread())
         app.terminate()
 
         seed(turns: Self.turns)
-        app.launch()
+        ProductE2E.start(app)
         let long = realizedMessageCount(in: openLongThread())
         app.terminate()
 
@@ -103,7 +103,7 @@ final class LongThreadScrollUITests: XCTestCase {
     /// share the screen with it.
     @MainActor
     func testLongThreadOpensOnTheNewestMessage() throws {
-        app.launch()
+        ProductE2E.start(app)
         let transcript = openLongThread()
 
         let last = transcript.staticTexts
@@ -129,7 +129,7 @@ final class LongThreadScrollUITests: XCTestCase {
     /// growing underneath the scroll view, and the top recedes forever.
     @MainActor
     func testDraggingUpReachesTheFirstMessage() throws {
-        app.launch()
+        ProductE2E.start(app)
         let transcript = openLongThread()
         // Scoped to the transcript — see the note in the test above about the
         // navigation title matching the same text.
@@ -161,7 +161,7 @@ final class LongThreadScrollUITests: XCTestCase {
     #if os(iOS)
     @MainActor
     func testScrollHitchesInALongThread() throws {
-        app.launch()
+        ProductE2E.start(app)
         let transcript = openLongThread()
 
         measure(metrics: [XCTOSSignpostMetric.scrollDecelerationMetric,
@@ -184,7 +184,7 @@ final class LongThreadScrollUITests: XCTestCase {
     /// outside the brackets; it is identical on both arms either way.
     @MainActor
     func testOpenLongThread() throws {
-        app.launch()
+        ProductE2E.start(app)
         _ = app.buttons["list.bullet"].firstMatch.waitForExistence(timeout: 20)
 
         let options = XCTMeasureOptions()

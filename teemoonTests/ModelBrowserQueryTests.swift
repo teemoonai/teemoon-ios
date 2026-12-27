@@ -92,7 +92,7 @@ struct ModelBrowserQueryTests {
                       model("new/one", vendor: "V", price: "$1.50/$3.00")]
         let grouped = listing(models, ModelBrowserQuery(), tiered: true)
         // A tier the catalogue has not confirmed is listed under its own header, never dropped
-        // (gardener #7 follow-up: the unknown tier first matched no section).
+        // (gardener follow-up: the unknown tier first matched no section).
         #expect(grouped.sections.map(\.id) == ["teeOwn", "teeThirdParty", "unknown", "proxied"])
         #expect(grouped.sections.first { $0.id == "unknown" }?.header == "not yet confirmed")
         #expect(grouped.sections.flatMap(\.rows).count == models.count, "every model is listed")
@@ -122,6 +122,25 @@ struct ModelBrowserQueryTests {
                       model("a/dear", vendor: "A", price: "$9.00/$9.00")]
         let rows = listing(models, ModelBrowserQuery(sort: .priceLowToHigh)).sections.first?.rows
         #expect(rows?.map(\.id) == ["a/two", "z/one", "a/dear"])
+    }
+
+    // MARK: the title and the header
+
+    /// protects: one vendor's list under that vendor's own name says it once; a catalogue of several keeps its headers.
+    @Test func aHeaderThatOnlyRepeatsTheTitleIsDropped() {
+        func headers(_ models: [KnownModel], _ title: String?, text: String = "", tiered: Bool = false) -> [String?] {
+            ModelBrowserListing(models: models, query: ModelBrowserQuery(text: text), tiered: tiered, title: title,
+                                tier: { _ in .teeOwn }).sections.map(\.header)
+        }
+        let claude = [model("claude-a", vendor: "anthropic"), model("claude-b", vendor: "anthropic")]
+        #expect(headers(claude, "anthropic") == [nil])
+        #expect(headers(claude, "Anthropic") == [nil])
+        #expect(headers(claude, "my gateway") == ["anthropic"], "it says who made them")
+        #expect(headers(claude, nil) == ["anthropic"])
+        let router = [model("openrouter/auto", vendor: "OpenRouter"), model("openai/gpt", vendor: "OpenAI")]
+        #expect(headers(router, "openrouter") == ["openrouter", "openai"])
+        #expect(headers(router, "openrouter", text: "auto") == ["openrouter"], "a search does not change the list's headers")
+        #expect(headers([model("a", vendor: "near.ai")], "near.ai", tiered: true).allSatisfy { $0 != nil }, "trust headers stay")
     }
 
     // MARK: search

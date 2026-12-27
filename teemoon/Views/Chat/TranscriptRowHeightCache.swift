@@ -17,7 +17,7 @@ import Foundation
 /// `UIHostingConfiguration.minSize` on the next dequeue so a recycled
 /// row is not first shown at the layout's 120pt estimate.
 ///
-/// Not the row-size *correction* cache that livelocked (1e7438b..7d577f8):
+/// Not the row-size *correction* cache that livelocked (an earlier commit..7d577f8):
 /// nothing compares, nothing invalidates. Persisted messages do not change
 /// height, so the last measurement is a valid floor. Without it, a fast
 /// flick after a turn paints a 2,000pt reply into a 120pt cell and the
@@ -63,11 +63,17 @@ enum TranscriptRowHeightCache {
     /// `reconfigure` is exactly the signal that a row's INPUTS changed while
     /// its identity did not, so the height taken under the old inputs is
     /// dropped there. Not a correction loop — nothing compares heights and
-    /// nothing re-invalidates on measurement (1e7438b..7d577f8); the entry is
+    /// nothing re-invalidates on measurement (an earlier commit..7d577f8); the entry is
     /// simply forgotten and taken again from whatever the row now reports.
     static func forget(_ item: TranscriptItem) {
         lock.lock(); defer { lock.unlock() }
         heights[item] = nil
+    }
+
+    /// The rows are another width now.
+    static func dropAll() {
+        lock.lock(); defer { lock.unlock() }
+        heights.removeAll()
     }
 
     private static var style: AnyHashable?

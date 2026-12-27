@@ -84,6 +84,10 @@ extension Provider {
     /// claim E2EE for `near.ai.evil.com` and for `api.linear.ai`.
     var isNearAI: Bool { Provider.isNearAIHost(openAIBaseURL?.host) }
 
+    /// near.ai on the chat wire, the only route it can seal. Tier tags, the ladder's encrypted target and retirement
+    /// healing read this, never `isNearAI`: a near.ai /v1/messages setup is plain TLS.
+    var isSealableNearAI: Bool { isNearAI && wireFormat == .openAIChat }
+
     /// Host-only form, for screens holding a URL rather than a `Provider`.
     static func isNearAIHost(_ host: String?) -> Bool {
         EndpointModelCatalog.Source.resolve(host: host) == .nearAI

@@ -1,6 +1,6 @@
 {
   "fixtureClass": "sendgate",
-  "kitVersion": "0.9.7",
+  "kitVersion": "0.9.15",
   "sourceOfTruth": "teemoon-ios",
   "rule": "near-send-gate-rule (the maintainer 2026-11-06) as the near.ai SDK's rule (1.1.2, docs TRUST_SIMPLIFICATION): every enclave near.ai lists for the model must pass the hardware and key checks, else no end-to-end-encrypted send. Block only on evidence; a third-party check that couldn't run (Intel PCS, NVIDIA NRAS, the TLS probe) asks once per (record, reason); a list that failed, is empty or is over the cap is no sealed send (retry or don't send, never send anyway); a seal-holding soft state never shows 'send without encryption'; the gate never reads the audits index.",
   "baseline": "a verified near.ai record with the model key bound in a verified quote, DCAP up to date, NVIDIA verified, TLS verified, trust scope (a) bound and (b) matching",
@@ -11,7 +11,7 @@
     {"name": "clean", "change": {}, "policy": "allow", "alert": "none"},
     {"name": "outage/intel-pcs", "change": {"dcap": "unchecked"}, "policy": "confirm", "alert": "stillChecking"},
     {"name": "outage/intel-pcs-compose-manager", "change": {"binding": "unchecked"}, "policy": "confirm", "alert": "stillChecking"},
-    {"name": "outage/nvidia-nras", "change": {"nras": "inconclusive"}, "policy": "confirm", "alert": "stillChecking"},
+    {"name": "outage/nvidia-nras", "change": {"nras": "inconclusive"}, "policy": "confirm", "alert": "stillChecking", "ask": "notConfirmed", "reasonLine": "teemoon couldn't finish NVIDIA's GPU check.", "choices": ["sendSealedUnconfirmed", "dontSend"]},
     {"name": "outage/tls-probe", "change": {"tls": "inconclusive"}, "policy": "confirm", "alert": "stillChecking"},
     {"name": "outage/github-compose-files", "change": {"running": "inconclusive"}, "policy": "allow", "alert": "none"},
     {"name": "outage/near-ai-stale-record", "change": {"refetch": "failedStale"}, "policy": "confirm", "alert": "stillChecking"},
@@ -23,7 +23,7 @@
     {"name": "evidence/action-log-mismatch", "change": {"binding": "mismatch"}, "policy": "block", "alert": "blocked"},
     {"name": "evidence/boot-log-mismatch", "change": {"boot": "mismatch"}, "policy": "block", "alert": "blocked"},
     {"name": "evidence/boot-log-absent", "change": {"boot": "absent"}, "policy": "block", "alert": "blocked", "reasonLine": "near.ai didn't send this enclave's boot record, so teemoon can't check how it started. nothing is sent."},
-    {"name": "evidence/compose-file-hash", "change": {"running": "mismatch"}, "policy": "block", "alert": "blocked"},
+    {"name": "evidence/compose-file-hash", "change": {"running": "mismatch"}, "policy": "block", "alert": "blocked", "reasonLine": "the running recipe doesn't match the signed action log, so the launched configuration is unverified."},
     {"name": "audits/leaks-never-gate", "change": {"audit": "leaks"}, "policy": "allow", "alert": "none"},
     {"name": "evidence/nvidia-malformed", "change": {"nras": "malformed"}, "policy": "block", "alert": "blocked"},
     {"name": "teemoon/nvidia-nonce-lost", "change": {"nras": "teemoon"}, "policy": "confirm", "alert": "stillChecking", "reasonLine": "this check failed inside teemoon, so it proves nothing."},
@@ -32,13 +32,13 @@
     {"name": "unpublished/alone-stays-sealed-and-ungated", "change": {"image": "unpublished"}, "policy": "allow", "alert": "none"},
     {"name": "unpublished+evidence/action-log-mismatch", "change": {"image": "unpublished", "binding": "mismatch"}, "policy": "block", "alert": "blocked"},
     {"name": "unpublished+evidence/boot-log-mismatch", "change": {"image": "unpublished", "boot": "mismatch"}, "policy": "block", "alert": "blocked"},
-    {"name": "evidence/model-recipe-hash", "change": {"recipe": "mismatch"}, "policy": "block", "alert": "blocked"},
+    {"name": "evidence/model-recipe-hash", "change": {"recipe": "mismatch"}, "policy": "block", "alert": "blocked", "reasonLine": "the running recipe doesn't match the signed action log, so the launched configuration is unverified."},
     {"name": "unpublished+outage/intel-pcs", "change": {"image": "unpublished", "dcap": "unchecked"}, "policy": "confirm", "alert": "stillChecking"},
     {"name": "unpublished+outage/action-log-unchecked", "change": {"image": "unpublished", "binding": "unchecked"}, "policy": "confirm", "alert": "stillChecking"},
     {"name": "unpublished+outage/near-ai-stale-record", "change": {"image": "unpublished", "refetch": "failedStale"}, "policy": "confirm", "alert": "stillChecking"},
     {"name": "outage/provenance-lookup", "change": {"image": "inconclusive"}, "policy": "allow", "alert": "none"},
-    {"name": "evidence/quote-debug-td", "change": {"quote": "debug"}, "policy": "block", "alert": "blocked", "reasonLine": "the hardware quote failed intel dcap verification."},
-    {"name": "evidence/advertised-report-data", "change": {"reportData": "mismatch"}, "policy": "block", "alert": "blocked", "reasonLine": "the hardware quote failed intel dcap verification."},
+    {"name": "evidence/quote-debug-td", "change": {"quote": "debug"}, "policy": "block", "alert": "blocked", "reasonLine": "the hardware quote failed Intel DCAP verification."},
+    {"name": "evidence/advertised-report-data", "change": {"reportData": "mismatch"}, "policy": "block", "alert": "blocked", "reasonLine": "the hardware quote failed Intel DCAP verification."},
     {"name": "evidence/model-node-mr-config", "change": {"modelMrConfig": "mismatch"}, "policy": "block", "alert": "blocked", "reasonLine": "the running code doesn't match the attested manifest."},
     {"name": "evidence/model-key-no-quote", "change": {"modelQuote": "absent"}, "policy": "block", "alert": "blocked", "reasonLine": "the encryption key isn't bound to verified hardware."},
     {"name": "evidence/listed-enclave-fails", "change": {"candidates": "mismatch"}, "policy": "block", "alert": "blocked", "reasonLine": "an enclave near.ai lists for this model failed verification."},
@@ -59,16 +59,18 @@
     {"name": "evidence/read-instance-unnamed", "change": {"readInstance": "unnamed"}, "policy": "block", "alert": "blocked", "reasonLine": "this enclave isn't on near.ai's list for this model, so teemoon won't send to it."},
     {"name": "info/read-instance-listed", "change": {"readInstance": "listed"}, "policy": "allow", "alert": "none"},
     {"name": "outage/read-node-unreached", "change": {"readInstance": "unreached"}, "policy": "block", "alert": "unavailable", "reasonLine": "couldn't reach the attestation server.", "choices": ["retryVerification", "dontSend"]},
+    {"name": "outage/read-node-rejected-4xx", "change": {"readInstance": "unreachedRejected"}, "policy": "block", "alert": "unavailable", "reasonLine": "couldn't reach the attestation server.", "choices": ["retryVerification", "dontSend"]},
+    {"name": "outage/read-node-misrouted", "change": {"readInstance": "unreachedMisrouted"}, "policy": "block", "alert": "unavailable", "reasonLine": "couldn't reach the attestation server.", "choices": ["retryVerification", "dontSend"]},
     {"name": "evidence/listed-quote-invalid-on-the-read-instance", "change": {"listedEntry": "quoteInvalidOnReadInstance"}, "policy": "block", "alert": "blocked", "reasonLine": "the model's hardware attestation failed verification."},
     {"name": "evidence/listed-key-not-in-quote-on-the-read-instance", "change": {"listedEntry": "keyNotInQuoteOnReadInstance"}, "policy": "block", "alert": "blocked", "reasonLine": "the encryption key isn't bound to verified hardware."},
     {"name": "evidence/listed-nonce-on-the-read-instance", "change": {"listedEntry": "nonceOnReadInstance"}, "policy": "block", "alert": "blocked", "reasonLine": "the attestation didn't echo this session's nonce (possible replay)."},
-    {"name": "evidence/listed-quote-policy-on-the-read-instance", "change": {"listedEntry": "quotePolicyOnReadInstance"}, "policy": "block", "alert": "blocked", "reasonLine": "the hardware quote failed intel dcap verification."},
+    {"name": "evidence/listed-quote-policy-on-the-read-instance", "change": {"listedEntry": "quotePolicyOnReadInstance"}, "policy": "block", "alert": "blocked", "reasonLine": "the hardware quote failed Intel DCAP verification."},
     {"name": "evidence/listed-mr-config-on-the-read-instance", "change": {"listedEntry": "mrConfigOnReadInstance"}, "policy": "block", "alert": "blocked", "reasonLine": "the running code doesn't match the attested manifest."},
     {"name": "evidence/listed-other-key-on-the-read-instance", "change": {"listedEntry": "keyDiffersOnReadInstance"}, "policy": "block", "alert": "blocked", "reasonLine": "the encryption key isn't bound to verified hardware."},
     {"name": "evidence/listed-key-service-on-the-read-instance", "change": {"listedEntry": "keyProviderDiffersOnReadInstance"}, "policy": "block", "alert": "blocked", "reasonLine": "near.ai's enclaves for this model name different key services for the same key."},
-    {"name": "evidence/listed-dcap-rejected-on-the-read-instance", "change": {"listedDcap": "failedOnReadInstance"}, "policy": "block", "alert": "blocked", "reasonLine": "the hardware quote failed intel dcap verification."},
-    {"name": "evidence/listed-nras-rejected-on-the-read-instance", "change": {"listedNras": "failedOnReadInstance"}, "policy": "block", "alert": "blocked", "reasonLine": "nvidia gpu attestation failed verification."},
-    {"name": "outage/listed-nras-unreachable-on-the-read-instance", "change": {"listedNras": "inconclusiveOnReadInstance"}, "policy": "confirm", "alert": "stillChecking", "reasonLine": "nvidia gpu attestation couldn't be completed (service unreachable)."},
+    {"name": "evidence/listed-dcap-rejected-on-the-read-instance", "change": {"listedDcap": "failedOnReadInstance"}, "policy": "block", "alert": "blocked", "reasonLine": "the hardware quote failed Intel DCAP verification."},
+    {"name": "evidence/listed-nras-rejected-on-the-read-instance", "change": {"listedNras": "failedOnReadInstance"}, "policy": "block", "alert": "blocked", "reasonLine": "NVIDIA GPU attestation failed verification."},
+    {"name": "outage/listed-nras-unreachable-on-the-read-instance", "change": {"listedNras": "inconclusiveOnReadInstance"}, "policy": "confirm", "alert": "stillChecking", "reasonLine": "teemoon couldn't finish NVIDIA's GPU check."},
     {"name": "evidence/read-instance-empty-matches-empty-listed", "change": {"readInstance": "emptyBesideEmptyListed"}, "policy": "block", "alert": "blocked", "reasonLine": "this enclave isn't on near.ai's list for this model, so teemoon won't send to it."},
     {"name": "evidence/read-instance-blank-matches-blank-listed", "change": {"readInstance": "blankBesideBlankListed"}, "policy": "block", "alert": "blocked", "reasonLine": "this enclave isn't on near.ai's list for this model, so teemoon won't send to it."},
     {"name": "evidence/instance-id-differs-from-boot-log-read", "change": {"readInstance": "claimsAnotherID"}, "policy": "block", "alert": "blocked", "reasonLine": "the boot event log doesn't match the model's hardware quote."},
@@ -118,9 +120,16 @@
     {"name": "keyRejected+evidence/dcap-failed", "change": {"nearFetch": "report:401:keyed", "dcap": "failed"}, "policy": "block", "alert": "blocked"},
     {"name": "keyRejected+outage/enclave-list-absent", "change": {"nearFetch": "report:401:keyed", "candidates": "listFailed"}, "policy": "block", "alert": "blocked", "ask": "fixKey"},
     {"name": "outage/model-key-absent", "change": {"modelKey": "absent"}, "policy": "confirm", "alert": "unavailable", "choices": ["retryVerification", "dontSend"]},
-    {"name": "outage/model-name-absent", "change": {"modelName": "absent"}, "policy": "confirm", "alert": "unavailable", "choices": ["retryVerification", "dontSend"]}
+    {"name": "outage/model-name-absent", "change": {"modelName": "absent"}, "policy": "confirm", "alert": "unavailable", "choices": ["retryVerification", "dontSend"]},
+    {"name": "unbound/log-alone", "change": {"binding": "notBound"}, "policy": "allow", "alert": "none"},
+    {"name": "unbound/running-match", "change": {"binding": "notBound", "running": "verified"}, "policy": "allow", "alert": "none"},
+    {"name": "unbound/running-mismatch", "change": {"binding": "notBound", "running": "mismatch"}, "policy": "block", "alert": "blocked", "ask": "unconfirmed", "reasonLine": "a running file doesn't match near.ai's log, and hardware didn't confirm that log. sending is blocked.", "choices": ["retryVerification", "dontSend"]},
+    {"name": "unbound/running-unreachable", "change": {"binding": "notBound", "running": "inconclusive"}, "policy": "allow", "alert": "none"},
+    {"name": "unbound/running-unpublished", "change": {"binding": "notBound", "running": "unpublished"}, "policy": "allow", "alert": "none"},
+    {"name": "unbound/running-not-fetched", "change": {"binding": "notBound", "running": "notFetched"}, "policy": "allow", "alert": "none"},
+    {"name": "unbound/log-unchecked-running-mismatch", "change": {"binding": "unchecked", "running": "mismatch"}, "policy": "block", "alert": "blocked", "ask": "unconfirmed", "reasonLine": "a running file doesn't match near.ai's log, and hardware didn't confirm that log. sending is blocked.", "choices": ["retryVerification", "dontSend"]}
   ],
-  "keyRejectedRule": "0.8.0 (1.1.2, the maintainer via pm 2026-11-26): nearFetch is leg:status:keyed|keyless, what near.ai answered on its gateway's own attestation report (report), the enclave list (list), both (gateway), or every leg so no record exists (all). A 401 or 403 answered to a request that carried a key is near.ai rejecting the key, not the enclaves: no send (block), alert blocked with ask fixKey, whose choices are fix key and don't send, never retry verification (a retry asks with the same key). A keyless 401, a 5xx, a 404 or a transport error is unavailable and keeps the list-failed ask unchanged. The fix-key ask outranks the list-failed, tier and still-checking asks; evidence (any hard break) outranks it and keeps its own blocked ask with no fixKey. The flag resets at the start of each refresh. Outside the TLA model (formal/MAPPING.md).",
+  "keyRejectedRule": "0.8.0 (1.1.2, the maintainer via 2026-11-26): nearFetch is leg:status:keyed|keyless, what near.ai answered on its gateway's own attestation report (report), the enclave list (list), both (gateway), or every leg so no record exists (all). A 401 or 403 answered to a request that carried a key is near.ai rejecting the key, not the enclaves: no send (block), alert blocked with ask fixKey, whose choices are fix key and don't send, never retry check (a retry asks with the same key). A keyless 401, a 5xx, a 404 or a transport error is unavailable and keeps the list-failed ask unchanged. The fix-key ask outranks the list-failed, tier and still-checking asks; evidence (any hard break) outranks it and keeps its own blocked ask with no fixKey. The flag resets at the start of each refresh. Outside the TLA model (formal/MAPPING.md).",
   "quotePolicyRule": "S37 (the maintainer 2026-11-08, freeze item B, near.ai inference-sdk ff591054 policies): teemoon's own checks, before and beside dcap-qvl. quote:debug — a TD quote (gateway, model, GPU node or compose manager) whose TDATTRIBUTES byte 0 bit 0 (TUD.DEBUG) is set is evidence, whether or not Intel answers. reportData:mismatch — a report_data field the gateway or a model node advertises that is not the quote's own report_data is evidence (absent: nothing to compare). modelMrConfig:mismatch — a model node quote whose mr_config is not 0x01 ‖ sha256(app_compose) of the compose it served is evidence, read as the gateway's code identity. nras:absent — a near.ai model node that answered with a quote but no nvidia_payload couldn't be checked: an outage, it asks, never verified, never blocks; the degraded reason and the confirm key are 'the model's hardware attestation is unavailable.'; the GPU row reads 'no nvidia evidence in this attestation' (freeze A2, the maintainer 2026-11-08). modelQuote:absent (1.1.1, audit v1.1.0-6c5f7a2 LOW 'a model key with no quote behind it'): a model attestation with a 32-byte key and no quote the parser can read is evidence; the key is unproven, so the send blocks, never 'still checking' with send anyway. candidates (C3, docs/NEARAI_SDK_C.md): every enclave in the gateway's model_attestations[] for the model must carry the sealed key, a quote that verifies with that key and our nonce in report_data, pass teemoon's quote checks, commit mr_config to its own app_compose, and replay its boot log; any failure is evidence (keyDiffers/keyNotInQuote read as an unbound key). keyProviderDiffers (1.1.1, audit A13): one key means one key service, so a listed enclave whose boot log names a key provider or mr-kms other than the first listed enclave's is evidence (a split list marks every enclave unlike the first; none on any enclave is nothing to compare). A list that never came, came empty, or is over the cap (8 entries / 4 MB) is no sealed send: alert listFailed, retry or don't send. The list request carries x-no-aliasing: true (requests.json). listedDcap (1.1.1, audit interim 2026-11-20): each listed enclave's quote also goes through the same DCAP path as the model node's (dcap-qvl: QE report bound to the PCK chain, collateral, TCB policy), gated the same way: failure or a TCB outside the allow-list is evidence, Intel unreachable is a couldn't-check, pending holds the send. The local parse checks the QE report too: its signature under the PCK leaf and report_data = sha256(attestation key || QE auth data), so a body signed by a key the quote carries itself is never verified, Intel answering or not. listedScope (1.1.1, audit A4): each listed enclave's entry also goes through the read enclave's trust scope, on its own quote and the list's nonce: the compose manager's quote binds its action log (DCAP on that quote, same TD, TCB verdicts agree), its boot event log replays to its RTMR3 and commits to its compose. A mismatch is evidence, with the read enclave's reason lines. Intel unreachable for the compose manager's quote is a couldn't-check (stillChecking, the read enclave's reason). No compose-manager quote passes (the SDK's rule; the expert row says near.ai gave no signed record of what runs there). No boot event log is evidence (the SDK's rule): it blocks with 'an enclave near.ai lists for this model failed verification.', except on the entry whose instance_id is the read enclave's own (its report's info.instance_id), which blocks with the read enclave's line 'near.ai didn't send this enclave's boot record, so teemoon can't check how it started. nothing is sent.' (the same line when the read enclave's own scope has no boot log; a boot-log mismatch keeps 'the boot event log doesn't match the model's hardware quote.'). readInstance (2026-11-25, audit trust1c; the SDK seals only to a listed entry that passed, nearai/inference-sdk 9cc67f72 inference.rs:1025-1038): the read enclave's instance (its GPU-node report's info.instance_id) must be one near.ai lists for the model; one it doesn't list, or a read report that names no instance, is evidence: block, with the read enclave's line 'this enclave isn't on near.ai's list for this model, so teemoon won't send to it.'. One rule for every reason line about the read enclave's listed copy (2026-11-25, audit trust1c): an action-log, boot-log or running mismatch on it, its entry failing any of its own checks, its DCAP verdict failing, or NVIDIA rejecting or not answering on its GPU evidence, gives the read enclave's own line for that failure, never 'another enclave …' (2026-11-25, audit trust1d: quoteInvalid the hardware-attestation line, keyNotInQuote and keyDiffers the unbound-key line, nonce the replay line, quotePolicy and DCAP the intel dcap line, mrConfig the running-code line, NVIDIA the read GPU lines). keyProviderDiffers is about the list, not one enclave: it keeps its own line. A listed entry with no instance_id (an empty id) and a read report naming none or only blanks never match: the read enclave counts as unlisted. The read enclave's own boot event log absent is the same rule (boot:absent): it blocks with that line. Duplicates (one instance listed twice) count once, for pass and fail alike: a failing copy fails the instance. An absent advertised report_data needs nothing: the quote's own report_data is checked against key || nonce directly. Residual: enclaves the key service admits but near.ai doesn't list are not checked. gwTls (1.1.1, SDK track C1, docs/NEARAI_SDK_C.md): the gateway leg is fetched with include_tls_fingerprint=true; report_data[0:32] must be SHA256(signing_address ‖ tls_cert_fingerprint) and the fingerprint must be the SPKI SHA-256 of the connection that served it. A fingerprint absent from a gateway leg that answered, malformed, not in report_data, or not the peer's is evidence. gwBoot (C2): the gateway leg's info.tcb_info.event_log replayed must equal its quote's RTMR3, with compose-hash = sha256(app_compose) and os-image-hash = info.os_image_hash; a mismatch is evidence, an absent log makes no claim. gwTls:none (rule 7, the maintainer 2026-11-18: b): a near.ai record that seals to a model key but has no bound gateway (the gateway leg never answered, or answered with no quote) gives no pin; it is a couldn't-check: the send asks once per (record, reason) with its own sheet ['send anyway' | 'don't send'], never blocks, never sends unpinned silently.",
   "settleTimeout": [
     {"name": "pending-sealed", "sealed": true, "accepted": false, "outcome": "confirmPending"},
@@ -224,6 +233,60 @@
     {"check": "nras", "case": "payload-absent", "class": "outage"}
   ],
   "runningComparisonRule": "1.1.2: the running-code comparison (action-log compose files and running pairs, image provenance, the 10-pair cap, the per-log fetch budget, chat-path resolution, the audits reviewed row) is never read by the gate, the headline, the chip or KeyCustodyCopy.Listed, and never holds a send. The one exception is evidence: a fetched file at the log's pinned commit that doesn't hash to its pin (running:mismatch, listedScope:runningMismatch) or a model recipe that doesn't match the action log (recipe:mismatch) blocks, with the existing reason line. A mismatch that lands after a send degrades the session, so the next send blocks (landsAfterSend). Outages, the budget, the cap, unpublished files, a pending comparison, image provenance and the chat path change only expert rows. A LEAKS or COMPROMISABLE review on the chat path keeps its everyday warning, outside the gate.",
+  "unboundRunningRule": "0.9.9 (the maintainer's call, 2026-12-16; 0.9.8 is reserved by a later change): one rule on both platforms. The running comparison runs whatever the action log's binding is: a fetched file at the log's pinned commit that doesn't hash to its pin blocks the send even when no hardware confirms the log (binding notBound: no compose-manager quote; binding unchecked: Intel couldn't be asked about it). Privacy first: a forged unbound log can at worst cause a refusal (availability), never a send to an enclave nobody confirmed. The block is the same (policy block, alert blocked, retryVerification and dontSend, never send anyway), but it says the evidence is unconfirmed, not that verification failed: reasonLine is the unconfirmed line, and ask unconfirmed is a block ask whose title and body never say 'verification failed' or name tampering. ask unconfirmed holds only while the unbound running mismatch is the block's only evidence; any other evidence beside it keeps its own blocked ask. Against a bound log the same mismatch keeps the signed-log line and the verification-failed ask (private notes). Every other running outcome under an unbound log (verified, inconclusive, unpublished, notFetched) is information only, as under a bound one: an unbound log alone allows. A platform's test of these vectors must feed the binding and the fetched bytes through its real scope builder (iOS TrustScope.checkBound + TrustScope.running; Android NearTrustScope.from()), never inject the mismatch past it. formal/TeemoonTrust.tla UnboundRunMismatchBlocksUnconfirmed; docs/UNBOUND_RUNNING.md.",
+  "unboundCasesRule": "0.9.12 (first written for 0.9.10; each later paragraph names its version). (round 3, the maintainer's call, 2026-12-16, after the iOS and Android audits): unboundCases is the rule cell by cell. binding: bound | notBound | unchecked | mismatch (the log's own quote contradicts it) | inFlight (the read scope has not answered yet) | none (the record gives no read scope). boot (default matches): absent | mismatch. running, recipe (default none): the outcome for a running file / the model recipe. listed: readCopyUnboundMismatch (the read enclave's own listed entry carries the same unbound log and mismatch), otherUnboundMismatch / otherBoundMismatch (another listed enclave's file doesn't hash to its pin, under an unbound / a bound log of its own). beside: one more condition on the same record. landsAfterSend: the mismatch lands after a send the gate allowed; the next send reads this row. known + after (F1, fail-closed across a refresh): a mismatch already found for this enclave (a running file's (commit, file, sha), or the recipe) stays a hard block when the record is refreshed. known names which; after is what the fresh comparison under the new record says so far: pending (not back), inconclusive / fetchFailed (GitHub unreachable, a timeout, the budget spent, a body over the size cap), mismatch, or verified. Only verified ends the block; nothing else ever does. A provider or model switch drops it. ask is the block's wording on EVERY surface (the ask, the title chip, the hero, the refusal after prepare, Shortcuts, the trust sheet's row): failed = 'verification failed' with the tamper sentence; unconfirmed = never 'verification failed', never tampering; checking = the still-checking title, no claim about the log's binding either way, and it still blocks (retryVerification, dontSend; never send anyway); none = no block. Failed outranks unconfirmed: any hardware-established or failed evidence beside the unbound mismatch (TLS, NVIDIA, the nonce, a listed entry, a turn sent plain, a missing or mismatching boot record, a log its quote contradicts) makes the ask failed and the reason that evidence's own line. unconfirmed and checking carry only their own reason line (never an unrelated one such as a failed refetch). inFlight never flips: checking until the scope lands, then unconfirmed or failed for good. reason is a key of unboundReasonLines (null: not pinned). unconfirmed and checking lines are DRAFT (the maintainer sets the final words). A compose-file body over 512 KB is not read: it counts as inconclusive (allows, unless a known mismatch exists). The outcome cache expires after 30 days and is size-capped. formal/TeemoonTrust.tla UnboundTable, RunMismatchAlwaysBlocks, FailedNamesItsEvidence, NoBindingClaimWhileScopeOut, KnownMismatchSurvivesRefresh. 0.9.11 (round 4, 2026-12-16, after the round 3 audits): The known mismatch is stored per provider id and model and loaded before the first gate read after a relaunch (pinned by each platform's own relaunch test, not by a kit field). Ending needs evidence as strong as the finding. after notNamed: the fresh logs' full names lists no longer name the file and no fetched row mismatches; it ends the block only when those logs are at least as strongly bound as the one that found it (foundUnder, default the row's binding): a record with no quote never ends a mismatch found under a hardware-bound log. after notNamedPastCap: the same with rows past the 10-source cap in the log; rows past the cap neither end nor create a block. after notFetched: the file is still named but past the cap, so it stays. A known file found under a bound log is worded failed whatever the current scope says, including while it is in flight; one found under an unbound log is unconfirmed (checking while the scope is out). recipe tooLarge / after tooLarge: the recipe file is over 512 KB and was not read: its own outcome, the policy of couldn't-check (allows; never ends a known mismatch), row text unboundReasonLines.recipeTooLarge (DRAFT). A 206 is the file only when Content-Range is 'bytes 0-(n-1)/n' for the n bytes received; a 200 that ignores Range is read to at most cap+1 bytes; 416 and a short 206 are couldn't-check. beside tierDowngraded: near.ai's tier list demotes the model while a known mismatch stands: the block outranks the tier-downgrade ask, so ask unavailable (retryVerification, dontSend) and never 'send without encryption'. The hero title stays 'sending blocked' under all three framings. The trust sheet's recipe row is worded by the same framing, a known mismatch is its own row, and no surface's checking text says 'isn't confirmed by hardware'. beside listFailed (the Mac's probe on round 3): near.ai's enclave list failed to load, or is absent, on the refresh. That is not every log seen, so after notNamed never ends a known mismatch then (the file may be pinned by a listed enclave's log that was not read); only that same file, fetched and matching, does. The block stays, worded by the finding. 0.9.12 (round 5, 2026-12-16, after the round 4 audit; every call fails closed). beside logAbsent (H1): an enclave in the fresh comparison, the read one or a listed one, served no action log or an unreadable one. That is not every log seen, exactly like a failed list: after notNamed ends nothing, and only that same file fetched and matching ends the block. beside switchedAwayAndBack (M1): a provider or model switch no longer deletes a known mismatch. Entries stay stored per (provider id, model); switching away and back restores the block, and only a matching comparison in that context ends it. The store evicts the oldest OTHER context past its cap, never the current one, and bounds the files kept per context without ever dropping a block (past the bound the context stays blocked until a whole clean comparison). beside noRecord (M2): a known mismatch with no record (the fetch failed or has not answered, as after a relaunch) is a block, never send anyway: unconfirmed, or failed when a bound log found it. beside tierDowngraded / tierDowngradedNeverSealed (M3, M4): near.ai's tier list demotes the model while a known mismatch stands, whether or not the model was ever sent to sealed. Any send is blocked, plain included. No comparison can run for a demoted model, so the ask is cannotRecheck: no retryVerification (it would do nothing), dontSend only, and the line names the way out, switching to another model (unboundReasonLines.cannotRecheck, DRAFT). A stored entry that fails to decode is kept under a backup key and never overwritten by the next save. The recipe fetch has a deadline. Not changed: a known recipe mismatch is worded by the current log (L3); an empty compose file can never be read and is couldn't-check (L4).",
+  "unboundReasonLines": {"unconfirmed": "a running file doesn't match near.ai's log, and hardware didn't confirm that log. sending is blocked.", "checking": "a running file doesn't match near.ai's action log, and teemoon is still checking whether hardware confirms that log. sending is blocked.", "signed": "the running recipe doesn't match the signed action log, so the launched configuration is unverified.", "actionLog": "the action log doesn't match the compose manager's hardware quote.", "bootAbsent": "near.ai didn't send this enclave's boot record, so teemoon can't check how it started. nothing is sent.", "bootMismatch": "the boot event log doesn't match the model's hardware quote.", "tls": "the model node's tls certificate doesn't match its attestation.", "nras": "NVIDIA GPU attestation failed verification.", "nonce": "the attestation didn't echo this session's nonce (possible replay).", "listedFailed": "an enclave near.ai lists for this model failed verification.", "intel": "teemoon couldn't reach Intel to check the hardware.", "recipeTooLarge": "recipe file too large to check on this device", "cannotRecheck": "a running file didn't match near.ai's log. near.ai no longer serves this model where teemoon can recheck it. sending is blocked. switch models to keep chatting."},
+  "unboundCases": [
+    {"name": "recipe/bound", "binding": "bound", "recipe": "mismatch", "policy": "block", "ask": "failed", "reason": "signed"},
+    {"name": "recipe/not-bound", "binding": "notBound", "recipe": "mismatch", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "recipe/log-unchecked", "binding": "unchecked", "recipe": "mismatch", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "recipe/log-contradicted", "binding": "mismatch", "recipe": "mismatch", "policy": "block", "ask": "failed", "reason": "actionLog"},
+    {"name": "recipe/scope-in-flight", "binding": "inFlight", "recipe": "mismatch", "policy": "block", "ask": "checking", "reason": "checking"},
+    {"name": "recipe/no-scope", "binding": "none", "recipe": "mismatch", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "recipe/not-bound-boot-absent", "binding": "notBound", "boot": "absent", "recipe": "mismatch", "policy": "block", "ask": "failed", "reason": "bootAbsent"},
+    {"name": "recipe/not-bound-boot-mismatch", "binding": "notBound", "boot": "mismatch", "recipe": "mismatch", "policy": "block", "ask": "failed", "reason": "bootMismatch"},
+    {"name": "listed/read-copy-unbound-mismatch", "binding": "notBound", "running": "mismatch", "listed": "readCopyUnboundMismatch", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "listed/other-unbound-mismatch", "binding": "bound", "listed": "otherUnboundMismatch", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "listed/other-bound-mismatch", "binding": "bound", "listed": "otherBoundMismatch", "policy": "block", "ask": "failed", "reason": "listedFailed"},
+    {"name": "beside/tls-failed", "binding": "notBound", "running": "mismatch", "beside": "tlsFailed", "policy": "block", "ask": "failed", "reason": "tls"},
+    {"name": "beside/nras-failed", "binding": "notBound", "running": "mismatch", "beside": "nrasFailed", "policy": "block", "ask": "failed", "reason": "nras"},
+    {"name": "beside/nonce", "binding": "notBound", "running": "mismatch", "beside": "nonce", "policy": "block", "ask": "failed", "reason": "nonce"},
+    {"name": "beside/listed-entry-failed", "binding": "notBound", "running": "mismatch", "beside": "listedEntryFailed", "policy": "block", "ask": "failed", "reason": "listedFailed"},
+    {"name": "beside/sent-plain", "binding": "notBound", "running": "mismatch", "beside": "sentPlain", "policy": "block", "ask": "failed", "reason": null},
+    {"name": "beside/boot-absent", "binding": "notBound", "boot": "absent", "running": "mismatch", "policy": "block", "ask": "failed", "reason": "bootAbsent"},
+    {"name": "beside/stale-refetch-failed", "binding": "notBound", "running": "mismatch", "beside": "staleRefetchFailed", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "after-send/running-mismatch", "binding": "notBound", "running": "mismatch", "landsAfterSend": true, "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "refresh/running-pending", "binding": "notBound", "known": "running", "after": "pending", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "refresh/running-unreachable", "binding": "notBound", "known": "running", "after": "inconclusive", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "refresh/running-mismatch-again", "binding": "notBound", "known": "running", "after": "mismatch", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "refresh/running-matches", "binding": "notBound", "known": "running", "after": "verified", "policy": "allow", "ask": "none", "reason": "none"},
+    {"name": "refresh/running-bound-pending", "binding": "bound", "known": "running", "after": "pending", "policy": "block", "ask": "failed", "reason": "signed"},
+    {"name": "refresh/running-scope-in-flight", "binding": "inFlight", "known": "running", "after": "pending", "policy": "block", "ask": "checking", "reason": "checking"},
+    {"name": "refresh/recipe-pending", "binding": "notBound", "known": "recipe", "after": "pending", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "refresh/recipe-fetch-failed", "binding": "notBound", "known": "recipe", "after": "fetchFailed", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "refresh/recipe-matches", "binding": "notBound", "known": "recipe", "after": "verified", "policy": "allow", "ask": "none", "reason": "none"},
+    {"name": "refresh/not-named-ends", "binding": "notBound", "known": "running", "after": "notNamed", "policy": "allow", "ask": "none", "reason": "none"},
+    {"name": "refresh/not-named-past-cap-ends", "binding": "notBound", "known": "running", "after": "notNamedPastCap", "policy": "allow", "ask": "none", "reason": "none"},
+    {"name": "refresh/named-past-cap-stays", "binding": "notBound", "known": "running", "after": "notFetched", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "refresh/list-failed-does-not-end", "binding": "bound", "known": "running", "foundUnder": "notBound", "after": "notNamed", "beside": "listFailed", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "refresh/weaker-log-does-not-end", "binding": "notBound", "known": "running", "foundUnder": "bound", "after": "notNamed", "policy": "block", "ask": "failed", "reason": "signed"},
+    {"name": "refresh/found-bound-scope-in-flight", "binding": "inFlight", "known": "running", "foundUnder": "bound", "after": "pending", "policy": "block", "ask": "failed", "reason": "signed"},
+    {"name": "refresh/recipe-too-large", "binding": "notBound", "known": "recipe", "after": "tooLarge", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "recipe/too-large", "binding": "bound", "recipe": "tooLarge", "policy": "allow", "ask": "none", "reason": "none"},
+    {"name": "refresh/log-absent-does-not-end", "binding": "bound", "known": "running", "foundUnder": "notBound", "after": "notNamed", "beside": "logAbsent", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "refresh/bound-finding-log-absent-does-not-end", "binding": "bound", "known": "running", "foundUnder": "bound", "after": "notNamed", "beside": "logAbsent", "policy": "block", "ask": "failed", "reason": "signed"},
+    {"name": "switch/away-and-back-restores", "binding": "notBound", "known": "running", "after": "pending", "beside": "switchedAwayAndBack", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "no-record/known-mismatch", "binding": "none", "known": "running", "after": "pending", "beside": "noRecord", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"},
+    {"name": "no-record/known-bound-mismatch", "binding": "none", "known": "running", "foundUnder": "bound", "after": "pending", "beside": "noRecord", "policy": "block", "ask": "failed", "reason": "signed"},
+    {"name": "tier-downgrade/known-mismatch", "binding": "notBound", "known": "running", "after": "pending", "beside": "tierDowngraded", "policy": "block", "ask": "cannotRecheck", "reason": "cannotRecheck"},
+    {"name": "tier-downgrade/never-sealed-known-mismatch", "binding": "notBound", "known": "running", "after": "pending", "beside": "tierDowngradedNeverSealed", "policy": "block", "ask": "cannotRecheck", "reason": "cannotRecheck"},
+    {"name": "unchecked/alone", "binding": "unchecked", "policy": "confirm", "ask": "none", "reason": "intel"},
+    {"name": "unchecked/running-verified", "binding": "unchecked", "running": "verified", "policy": "confirm", "ask": "none", "reason": "intel"},
+    {"name": "unchecked/running-unreachable", "binding": "unchecked", "running": "inconclusive", "policy": "confirm", "ask": "none", "reason": "intel"},
+    {"name": "unchecked/running-unpublished", "binding": "unchecked", "running": "unpublished", "policy": "confirm", "ask": "none", "reason": "intel"},
+    {"name": "unchecked/running-not-fetched", "binding": "unchecked", "running": "notFetched", "policy": "confirm", "ask": "none", "reason": "intel"},
+    {"name": "unchecked/running-mismatch", "binding": "unchecked", "running": "mismatch", "policy": "block", "ask": "unconfirmed", "reason": "unconfirmed"}
+  ],
   "listedStatesRule": "1.1.2: KeyCustodyCopy.Listed from the listed enclaves' hardware and key checks only (MC.check, listed DCAP, NRAS, trust scope (a)(b)). Baseline: three entries (instances i0 i1 i2), each clean, DCAP up to date, NVIDIA verified, scope bound and matching. checked = every entry passed; failed = any failure incl. boot absent and a running-file mismatch; unfinished = a DCAP or compose-manager Intel couldn't-check or NVIDIA not verified, never GitHub; checking = an input not in yet. The read enclave must be one of the listed instances (its report's info.instance_id; readInstance: the baseline names i0): unlisted or unnamed is failed, never checked. Running rows inconclusive, not fetched or unpublished, and no compose manager, leave checked.",
   "listedStates": [
     {"name": "every-entry-passed", "inputs": {}, "listed": "checked"},
@@ -251,7 +314,7 @@
     {"name": "the-read-enclave-unnamed", "inputs": {"readInstance": "unnamed"}, "listed": "failed"},
     {"name": "the-read-node-unreached", "inputs": {"readInstance": "unreached"}, "listed": "unfinished"}
   ],
-  "sendRefetchRule": "0.9.1 (android + audit via pm 2026-11-27): the rule holds at BOTH places a send can ask: the composer's tap on a confirm/block gate (send, retry, think harder), which asks near.ai once (up to 10 s) and then reads the gate once more, never refetching on that re-read, a second tap meanwhile and a provider or model switch during the wait drop the tap; and prepareTurn. gate names the place (absent: prepareTurn). formal/KeyRejectedFirstSend.tla. 0.9.0 (1.1.2, android via pm 2026-11-27): before a send asks the user anything, it asks near.ai again when there is no record and the last fetch failed as unavailable (no network, a 5xx, a timeout), whatever the 60 s retry interval says, and it waits for that answer (up to the settle timeout) instead of reusing the earlier one: a key saved offline then rejected online gets the fix-key ask on the first send, not the list-failed or E2EE-unavailable ask. A last fetch near.ai answered keyRejected is not asked again within the interval (the same key gets the same answer); past the interval any failed fetch is retried, as before. A fetch still in flight answers the send itself (lastFetch none). The wait ends when the fetch fails, not only when a key arrives. Outside the TLA model (formal/MAPPING.md).",
+  "sendRefetchRule": "0.9.1 (android + audit via 2026-11-27): the rule holds at BOTH places a send can ask: the composer's tap on a confirm/block gate (send, retry, think harder), which asks near.ai once (up to 10 s) and then reads the gate once more, never refetching on that re-read, a second tap meanwhile and a provider or model switch during the wait drop the tap; and prepareTurn. gate names the place (absent: prepareTurn). formal/KeyRejectedFirstSend.tla. 0.9.0 (1.1.2, android via 2026-11-27): before a send asks the user anything, it asks near.ai again when there is no record and the last fetch failed as unavailable (no network, a 5xx, a timeout), whatever the 60 s retry interval says, and it waits for that answer (up to the settle timeout) instead of reusing the earlier one: a key saved offline then rejected online gets the fix-key ask on the first send, not the list-failed or E2EE-unavailable ask. A last fetch near.ai answered keyRejected is not asked again within the interval (the same key gets the same answer); past the interval any failed fetch is retried, as before. A fetch still in flight answers the send itself (lastFetch none). The wait ends when the fetch fails, not only when a key arrives. Outside the TLA model (formal/MAPPING.md).",
   "sendRefetch": [
     {"name": "unreachable-seconds-ago", "hasRecord": false, "lastFetch": "unavailable", "secondsSinceAttempt": 5, "refetch": true},
     {"name": "unreachable-past-the-interval", "hasRecord": false, "lastFetch": "unavailable", "secondsSinceAttempt": 120, "refetch": true},
@@ -262,8 +325,10 @@
     {"name": "composer-confirm-gate-unreachable-59s", "gate": "confirm", "hasRecord": false, "lastFetch": "unavailable", "secondsSinceAttempt": 59, "refetch": true},
     {"name": "composer-block-gate-key-rejected-5s", "gate": "block", "hasRecord": false, "lastFetch": "keyRejected", "secondsSinceAttempt": 5, "refetch": false}
   ],
-  "readNodeRule": "0.9.5 (backlog #11, docs/VERIFY_FAILURES.md rows 11 and 24, gap 6): readInstance:unreached is the direct GPU-node leg giving no report at all (transport errors, 5xx, an undecodable body or a misrouted node, every try) beside a loaded list. Nothing names the read enclave, so nothing is sent, but it is an outage, not a node near.ai doesn't list: a soft block (never the red 'verification failed' ask), reason 'couldn't reach the attestation server.', the 'end-to-end encryption unavailable' ask with retryVerification and dontSend only; the listed state is unfinished. A report that arrives but names no listed instance (unlisted, unnamed, empty, blank, no quote) stays evidence. formal/TeemoonTrust.tla unr, ReadNodeOutageRetries.",
-  "askChoicesRule": "0.9.3 (the maintainer 2026-12-04, 'Remove it'): a vector's choices, when present, are the ask's buttons in order (E2ESendChoice ids: retryVerification, sendAnyway = 'send without encryption', dontSend, sendSealedUnconfirmed = 'send anyway', wait, fixKey). The ask for an attested near.ai model with no verified enclave key ('end-to-end encryption unavailable … nothing has been sent.', title and body unchanged) offers retryVerification and dontSend only: that send can never go out (mustRefuseUnsealedSend), so it never offers sendAnyway. sendAnyway stays only where the gate really can send plaintext: the third-party tier downgrade ask. formal/TeemoonTrust.tla AskOffersPlainOnlyIfSendable; KeyRejectedFirstSend.tla NeverPlainAtTheAttestedPlace.",
+  "readNodeRule": "0.9.5 (docs/VERIFY_FAILURES.md rows 11 and 24, gap 6): readInstance:unreached is the direct GPU-node leg giving no report at all (transport errors, 5xx, an undecodable body or a misrouted node, every try) beside a loaded list. Nothing names the read enclave, so nothing is sent, but it is an outage, not a node near.ai doesn't list: a soft block (never the red 'verification failed' ask), reason 'couldn't reach the attestation server.', the 'couldn't lock this message' ask with retryVerification and dontSend only; the listed state is unfinished. A report that arrives but names no listed instance (unlisted, unnamed, empty, blank, no quote) stays evidence. formal/TeemoonTrust.tla unr, ReadNodeOutageRetries. 0.9.9: the record keeps why the GPU-node leg gave nothing (AttestationRecord.gpuLegFailure: unreachable for transport errors, 5xx and undecodable bodies on every try; rejected(status) for a 4xx, final at once; misrouted when every answer named another model). unreachedRejected and unreachedMisrouted gate, ask and read exactly as unreached; the kind is for the wording only.",
+  "wordingRule": "0.9.15 (2026-12-26, approved by the maintainer): reasonLine and unboundReasonLines text only. Intel, NVIDIA and AMD are capitalised, Intel or AMD out of reach reads 'teemoon couldn't reach ... to check ...', NVIDIA's check that ends with no result reads 'teemoon couldn't finish NVIDIA's GPU check.', and AMD's refused report reads 'AMD's hardware report failed teemoon's check.'. No vector's change, policy, alert, ask or choices moved.",
+  "endedAskRule": "0.9.14 (2026-12-24; draft words, the maintainer sets the final ones): alert stillChecking is the gate's class (soft, the send would be sealed), not the words. With a check still out (pendingSources) the question says 'still checking near.ai's hardware' and offers send anyway, wait. In every vector here the checks have ENDED, so 'still checking' isn't true: the question is titled 'couldn't check near.ai's hardware', says the vector's reason line and then 'if you send now, your message is locked to the model's key, but the hardware behind that key isn't confirmed.', and offers sendSealedUnconfirmed, dontSend (nothing to wait for). The same for a held message whose check ends that way (sendgate-legs.json question) and for a fresh tap on send. outage/gateway-no-evidence keeps its own question. ask notConfirmed and choices are written out on outage/nvidia-nras. No policy changes.",
+  "askChoicesRule": "0.9.3 (the maintainer 2026-12-04, 'Remove it'): a vector's choices, when present, are the ask's buttons in order (E2ESendChoice ids: retryVerification, sendAnyway = 'send without encryption', dontSend, sendSealedUnconfirmed = 'send anyway', wait, fixKey). The ask for an attested near.ai model with no verified enclave key ('couldn't lock this message … nothing has been sent.', title and body unchanged) offers retryVerification and dontSend only: that send can never go out (mustRefuseUnsealedSend), so it never offers sendAnyway. sendAnyway stays only where the gate really can send plaintext: the third-party tier downgrade ask. formal/TeemoonTrust.tla AskOffersPlainOnlyIfSendable; KeyRejectedFirstSend.tla NeverPlainAtTheAttestedPlace.",
   "modelNameRule": "0.9.3 (2026-12-04): the model leg (attestation/report?signing_algo=ed25519, direct host or gateway ?model=) gives a key only when its report names the requested model: model_name (or the first all_attestations / model_attestations entry's) present, non-empty and equal to the requested id ignoring case. Missing, empty or another model's name gives no key from that source (it is not retried: the host answered), so a record with no other source's key reads modelKey absent: confirm, alert unavailable, choices retryVerification and dontSend. The GPU node leg's check is unchanged: a GPU report that omits model_name still passes, because it feeds NVIDIA and provenance, never the key.",
   "modelName": [
     {"name": "name-absent", "requestedModel": "zai-org/GLM-5.1-FP8", "reportModelName": null, "key": "absent"},
@@ -278,7 +343,7 @@
     {"name": "unsupported-encryption-version-v3-message", "requestVersion": "4", "status": 400, "body": "{\"error\":{\"message\":\"Invalid X-Encryption-Version: 4. Must be 1, 2 or 3\",\"type\":\"bad_request\",\"param\":null,\"code\":null}}", "requests": 1, "versionsOnWire": ["4"], "turn": "fails"},
     {"name": "unsupported-encryption-version-as-500", "requestVersion": "4", "status": 500, "body": "{\"error\":{\"message\":\"unsupported_encryption_version\",\"type\":\"unsupported_encryption_version\",\"param\":null,\"code\":null}}", "requests": 1, "versionsOnWire": ["4"], "turn": "fails"}
   ],
-  "lockScopeRule": "0.9.6 (1.2.0 retro item, the maintainer 2026-12-13): a warning colour reaches the everyday lock (the trust page hero's mark: TitleLockTint.hero of TrustHero.severity) or the title lock (TitleLockTint.of over TitleTrust.chipMode, chipState and the same hero severity, as ChatView draws it) only for a condition that names this chat's model or route. The route is the provider and model the chat is sealed to and its current record, the node that serves it as a whole, and the services on its chat path; on a path that can't be traced (ambiguous) every service on that node is on it (exposurescope decision 3). scope own: the condition names that route, so the colour may change, to lock and hero when given. scope other: it names only another model's record (it was the previous model's, before a switch), or services off a resolved path. scope none: it names no route this node serves. other and none: lock and hero read exactly as that vector kind's baseline does. A near.ai incident is never an input, whatever it names (backlog #8). Vectors sharing a pair are one condition; every pair has an own vector and an other or none one. kind session: the sendgate baseline, then change (as in vectors), mismatches replies that failed their signature check; switched: then a switch to the next model (ConfidentialSession.clearDerivedState, counts reset) and that model's clean baseline record filled in only where the switch left nothing. kind audit: a verified session's lock under ModelNodeAudit.rollup of lockNode: the audits index holds only page (a recipe page is the node revision's manifests page with exposure {scope_kind recipe, services}; an image page is images/<image>/sha256-<digest>.md with exposure {scope_kind image, scoped_by when given} and, with onNode, is one of the enclave's own pages: the node runs its image); chatPath path is ChatPath's walk of lockNode from host (it must equal lockNode.path), ambiguous is unresolved; the baseline is the same with no page. kind incident: the sendgate baseline session with an audits index holding only one open incident scoped to incident; its baseline holds none. lock: red | warningMark | label | grey | green. hero: ok | advisory | failed | neutral. formal/TeemoonTrust.tla LockOnlyForOwnRoute. 0.9.7 (1.2.1 audit FIX 2, pm 2026-12-16): chatPath untraceable is a record the walk never runs on (the action log is not bound, the report has no compose_manager_attestation.actions, the record has no gpuNodeHost, a listed enclave has no report): it is judged as ambiguous, so a page on the node counts and colours, and a path-scoped page's sentence is never quoted (exposurescope quoteRule). A path still being traced in this attempt (pending: the trust scope not back yet, or a bound log with a host whose walk is not back) is the only state in which a path-scoped page is a gap; it is not a lockScope chatPath value, since it settles to path or ambiguous. formal/TeemoonTrust.tla UntraceableShowsFinding.",
+  "lockScopeRule": "0.9.6 (1.2.0 retro item, the maintainer's call, 2026-12-13): a warning colour reaches the everyday lock (the trust page hero's mark: TitleLockTint.hero of TrustHero.severity) or the title lock (TitleLockTint.of over TitleTrust.chipMode, chipState and the same hero severity, as ChatView draws it) only for a condition that names this chat's model or route. The route is the provider and model the chat is sealed to and its current record, the node that serves it as a whole, and the services on its chat path; on a path that can't be traced (ambiguous) every service on that node is on it (exposurescope decision 3). scope own: the condition names that route, so the colour may change, to lock and hero when given. scope other: it names only another model's record (it was the previous model's, before a switch), or services off a resolved path. scope none: it names no route this node serves. other and none: lock and hero read exactly as that vector kind's baseline does. A near.ai incident is never an input, whatever it names. Vectors sharing a pair are one condition; every pair has an own vector and an other or none one. kind session: the sendgate baseline, then change (as in vectors), mismatches replies that failed their signature check; switched: then a switch to the next model (ConfidentialSession.clearDerivedState, counts reset) and that model's clean baseline record filled in only where the switch left nothing. kind audit: a verified session's lock under ModelNodeAudit.rollup of lockNode: the audits index holds only page (a recipe page is the node revision's manifests page with exposure {scope_kind recipe, services}; an image page is images/<image>/sha256-<digest>.md with exposure {scope_kind image, scoped_by when given} and, with onNode, is one of the enclave's own pages: the node runs its image); chatPath path is ChatPath's walk of lockNode from host (it must equal lockNode.path), ambiguous is unresolved; the baseline is the same with no page. kind incident: the sendgate baseline session with an audits index holding only one open incident scoped to incident; its baseline holds none. lock: red | warningMark | label | grey | green. hero: ok | advisory | failed | neutral. formal/TeemoonTrust.tla LockOnlyForOwnRoute. 0.9.7 (1.2.1 audit FIX 2, 2026-12-16): chatPath untraceable is a record the walk never runs on (the action log is not bound, the report has no compose_manager_attestation.actions, the record has no gpuNodeHost, a listed enclave has no report): it is judged as ambiguous, so a page on the node counts and colours, and a path-scoped page's sentence is never quoted (exposurescope quoteRule). A path still being traced in this attempt (pending: the trust scope not back yet, or a bound log with a host whose walk is not back) is the only state in which a path-scoped page is a gap; it is not a lockScope chatPath value, since it settles to path or ambiguous. formal/TeemoonTrust.tla UntraceableShowsFinding. 0.9.8 (1.2.2, the maintainer's report 2026-12-17: a verified chat read \"a reply didn't check out\" until a relaunch): a reply that failed its signature check colours the lock for the record it was checked under, as an unsealed turn blocks only the record it went out under. reverified: after mismatches, a same-model re-verify whose fetch succeeded adopts a fresh record (ConfidentialSession.adopt), every verdict of the baseline in again; the failed reply then names the record before it, so scope other and the lock reads as the baseline. mismatchesAfter: replies that failed after that adoption, which colour again (scope own). Only an adopted record or a switch takes a failed reply off the lock: a re-verify whose fetch failed, a later reply that checks out, and time do not. The send gate never reads a failed reply. The shared report keeps counting it for the session. formal/TeemoonTrust.tla ReplyMismatchOnItsRecordOnly.",
   "lockNode": {"host": "glm-5-3-flash.completions.near.ai", "commit": "2a23eb9c0503d730cb87bf65628a08e0ee8f74b0", "file": "prod/pack-small-models.yaml", "fileSHA256": "f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4", "running": ["nginx", "proxy-glm53", "pd-router-glm53-a", "model-vllm-glm53-a-prefill0", "model-sg-flux2-klein-4b-tp1"], "path": ["nginx", "proxy-glm53", "pd-router-glm53-a", "model-vllm-glm53-a-prefill0"], "compose": "services:\n  nginx:\n    image: docker.io/library/nginx@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n    ports:\n      - \"443:443\"\n    configs:\n      - source: nginx_conf\n        target: /etc/nginx/conf.d/default.conf\n  proxy-glm53:\n    image: docker.io/nearaidev/vllm-proxy-rs@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    environment:\n      - VLLM_BACKEND_URLS=http://pd-router-glm53-a:8000\n  pd-router-glm53-a:\n    image: docker.io/lmsysorg/sglang-router@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    command: [\"--pd-disaggregation\", \"--prefill\", \"http://model-vllm-glm53-a-prefill0:9100\"]\n  model-vllm-glm53-a-prefill0:\n    image: docker.io/vllm/vllm-openai@sha256:abababababababababababababababababababababababababababababababab\n  model-sg-flux2-klein-4b-tp1:\n    image: docker.io/nearaidev/sglang@sha256:2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45\nconfigs:\n  nginx_conf:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name glm-5-3-flash.completions.near.ai \"~^glm-5-3-flash-b[0-9a-f]{12}\\.completions(-stg)?\\.near\\.ai$$\";\n        location / { proxy_pass http://proxy-glm53:8000; }\n      }\n"},
   "lockScope": [
     {"pair": "hard-evidence", "name": "own/dcap-failed", "scope": "own", "kind": "session", "change": {"dcap": "failed"}, "hero": "failed", "lock": "red"},
@@ -291,20 +356,507 @@
     {"pair": "provenance-unchecked", "name": "other/previous-models-provenance-lookup-unanswered", "scope": "other", "kind": "session", "change": {"image": "inconclusive"}, "switched": true},
     {"pair": "reply-mismatch", "name": "own/a-reply-failed-its-signature", "scope": "own", "kind": "session", "mismatches": 1, "lock": "red"},
     {"pair": "reply-mismatch", "name": "other/previous-models-reply-failed-its-signature", "scope": "other", "kind": "session", "mismatches": 1, "switched": true},
+    {"pair": "reply-mismatch", "name": "other/a-reply-failed-under-the-record-before-a-reverify", "scope": "other", "kind": "session", "mismatches": 1, "reverified": true},
+    {"pair": "reply-mismatch", "name": "own/a-reply-failed-after-the-reverify", "scope": "own", "kind": "session", "mismatches": 1, "reverified": true, "mismatchesAfter": 1, "lock": "red"},
     {"pair": "review-leaks", "name": "own/leaks-recipe-page-names-this-chats-engine", "scope": "own", "kind": "audit", "chatPath": "path", "page": {"kind": "recipe", "verdictClass": "leaks", "services": ["model-vllm-glm53-a-prefill0"]}, "hero": "advisory", "lock": "warningMark"},
-    {"pair": "review-leaks", "name": "other/leaks-recipe-page-names-flux-beside-it", "scope": "other", "kind": "audit", "chatPath": "path", "historical": "#7", "page": {"kind": "recipe", "verdictClass": "leaks", "services": ["model-sg-flux2-klein-4b-tp1"]}},
-    {"pair": "shared-node-ambiguous-path", "name": "own/flux-finding-on-an-untraced-path", "scope": "own", "kind": "audit", "chatPath": "ambiguous", "historical": "#7", "page": {"kind": "recipe", "verdictClass": "leaks", "services": ["model-sg-flux2-klein-4b-tp1"]}, "hero": "advisory", "lock": "warningMark"},
-    {"pair": "shared-node-ambiguous-path", "name": "other/flux-finding-once-nginx-names-this-chats-host", "scope": "other", "kind": "audit", "chatPath": "path", "historical": "#7", "page": {"kind": "recipe", "verdictClass": "leaks", "services": ["model-sg-flux2-klein-4b-tp1"]}},
+    {"pair": "review-leaks", "name": "other/leaks-recipe-page-names-flux-beside-it", "scope": "other", "kind": "audit", "chatPath": "path", "historical": "case 7", "page": {"kind": "recipe", "verdictClass": "leaks", "services": ["model-sg-flux2-klein-4b-tp1"]}},
+    {"pair": "shared-node-ambiguous-path", "name": "own/flux-finding-on-an-untraced-path", "scope": "own", "kind": "audit", "chatPath": "ambiguous", "historical": "case 7", "page": {"kind": "recipe", "verdictClass": "leaks", "services": ["model-sg-flux2-klein-4b-tp1"]}, "hero": "advisory", "lock": "warningMark"},
+    {"pair": "shared-node-ambiguous-path", "name": "other/flux-finding-once-nginx-names-this-chats-host", "scope": "other", "kind": "audit", "chatPath": "path", "historical": "case 7", "page": {"kind": "recipe", "verdictClass": "leaks", "services": ["model-sg-flux2-klein-4b-tp1"]}},
     {"pair": "untraceable-path", "name": "own/flux-finding-on-a-path-this-record-cant-trace", "scope": "own", "kind": "audit", "chatPath": "untraceable", "page": {"kind": "recipe", "verdictClass": "leaks", "services": ["model-sg-flux2-klein-4b-tp1"]}, "hero": "advisory", "lock": "warningMark"},
     {"pair": "untraceable-path", "name": "own/compromisable-flux-caveat-on-a-path-this-record-cant-trace", "scope": "own", "kind": "audit", "chatPath": "untraceable", "page": {"kind": "recipe", "verdictClass": "compromisable", "services": ["model-sg-flux2-klein-4b-tp1"]}, "hero": "advisory", "lock": "warningMark"},
     {"pair": "untraceable-path", "name": "other/flux-finding-once-the-path-is-traced-past-it", "scope": "other", "kind": "audit", "chatPath": "path", "page": {"kind": "recipe", "verdictClass": "leaks", "services": ["model-sg-flux2-klein-4b-tp1"]}},
     {"pair": "review-caveat", "name": "own/compromisable-recipe-page-names-this-chats-engine", "scope": "own", "kind": "audit", "chatPath": "path", "page": {"kind": "recipe", "verdictClass": "compromisable", "services": ["model-vllm-glm53-a-prefill0"]}, "hero": "advisory", "lock": "warningMark"},
-    {"pair": "review-caveat", "name": "other/compromisable-recipe-page-names-flux-beside-it", "scope": "other", "kind": "audit", "chatPath": "path", "historical": "#44", "page": {"kind": "recipe", "verdictClass": "compromisable", "services": ["model-sg-flux2-klein-4b-tp1"]}},
+    {"pair": "review-caveat", "name": "other/compromisable-recipe-page-names-flux-beside-it", "scope": "other", "kind": "audit", "chatPath": "path", "historical": "case 44", "page": {"kind": "recipe", "verdictClass": "compromisable", "services": ["model-sg-flux2-klein-4b-tp1"]}},
     {"pair": "image-page", "name": "own/leaks-image-page-for-this-chats-engine", "scope": "own", "kind": "audit", "chatPath": "path", "page": {"kind": "image", "image": "docker.io/vllm/vllm-openai", "digest": "abababababababababababababababababababababababababababababababab", "verdictClass": "leaks", "onNode": true}, "hero": "advisory", "lock": "warningMark"},
     {"pair": "image-page", "name": "other/leaks-image-page-for-flux-engine-beside-it", "scope": "other", "kind": "audit", "chatPath": "path", "page": {"kind": "image", "image": "docker.io/nearaidev/sglang", "digest": "2321e3c217f0757fe285187d28553183f051b8d1ceccb0deb6a7459c43ed3a45", "verdictClass": "leaks", "onNode": true}},
     {"pair": "image-page", "name": "none/leaks-image-page-for-an-image-this-node-never-runs", "scope": "none", "kind": "audit", "chatPath": "path", "page": {"kind": "image", "image": "docker.io/library/redis", "digest": "1212121212121212121212121212121212121212121212121212121212121212", "verdictClass": "leaks"}},
-    {"pair": "incident", "name": "own/open-incident-names-near-ai", "scope": "own", "kind": "incident", "historical": "#8", "incident": {"kind": "provider", "id": "nearai"}, "hero": "ok", "lock": "green"},
-    {"pair": "incident", "name": "other/open-incident-names-another-model", "scope": "other", "kind": "incident", "historical": "#8", "incident": {"kind": "model", "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017"}},
-    {"pair": "incident", "name": "none/open-incident-names-an-image-this-node-never-runs", "scope": "none", "kind": "incident", "historical": "#8", "incident": {"kind": "image", "id": "docker.io/library/redis@sha256:1212121212121212121212121212121212121212121212121212121212121212"}}
-  ]
+    {"pair": "incident", "name": "own/open-incident-names-near-ai", "scope": "own", "kind": "incident", "historical": "case 8", "incident": {"kind": "provider", "id": "nearai"}, "hero": "ok", "lock": "green"},
+    {"pair": "incident", "name": "other/open-incident-names-another-model", "scope": "other", "kind": "incident", "historical": "case 8", "incident": {"kind": "model", "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017"}},
+    {"pair": "incident", "name": "none/open-incident-names-an-image-this-node-never-runs", "scope": "none", "kind": "incident", "historical": "case 8", "incident": {"kind": "image", "id": "docker.io/library/redis@sha256:1212121212121212121212121212121212121212121212121212121212121212"}}
+  ],
+  "snpRule": "0.9.13 (1.2.2, the maintainer 2026-12-17): the rows first proposed as 0.9.8 in their own file, moved here unchanged so one file holds the whole gate. Every key under snp is what that file held; an enclave or read leg with an Intel quote is still judged by the vectors above.",
+  "snp": {
+    "hardwareRootRule": "1.2.2 (the maintainer's calls, 2026-12-17). A listed enclave or a read leg that carries an Intel quote is judged as TDX, exactly as kit 0.9.7 says, whatever else it carries. One with no Intel quote and a dstack AMD SEV-SNP attestation is judged by AMD's root and is verified only when ALL of this holds: the report is signed by the VCEK AMD certified for that chip at that TCB, chained to the pinned AMD root; the guest policy grants no more than the fleet's 0x30000 (no debug, no migration agent, no CXL); REPORT_DATA is the leg's 32-byte binding then the 32-byte nonce; the launch measurement recomputes from the OS image the entry names; HOST_DATA commits to the launch document and that document's compose hash is the entry's app compose; the TCB is at or above the pinned floor for the CPU; AMD's revocation list is current, signed by the root and does not revoke the intermediate; and the launch document says near.ai's key service gave the key (key_provider \"kms\"). Whether the document also names that key service (key_provider_id) does not decide one entry: an entry that names none is verified with the limit 'keyServiceUnnamed', and keyServiceRule decides the list. Each outcome below is one of formal/HardwareRoot.tla's. Only 'verified' lets a sealed send count the entry as checked.",
+    "outcomes": {
+     "verified": {
+      "policy": "allow",
+      "note": "with limit 'keyServiceUnnamed' when the signed launch names no key service: still allow, and the limit is shown"
+     },
+     "evidence": {
+      "policy": "block",
+      "alert": "blocked",
+      "reason": "amdFailed",
+      "note": "reason is amdFailed unless the row names another (the list rule's rows name theirs: otherKeyService for keyServiceDiffers, keyServicesDisagree for keyServicePartlyNamed and keyServiceNotComparable)"
+     },
+     "unjudged": {
+      "policy": "block",
+      "alert": "blocked",
+      "reason": "tcbNotJudged"
+     },
+     "unchecked": {
+      "policy": "block",
+      "alert": "unavailable",
+      "choices": [
+       "retryVerification",
+       "dontSend"
+      ],
+      "reason": "amdUnreachable",
+      "note": "never 'send anyway', and never the evidence alert: an outage is not evidence"
+     }
+    },
+    "limits": {
+     "keyServiceUnnamed": {
+      "when": "the entry is verified and its signed launch names no key service (no key_provider_id, or an empty one)",
+      "policy": "allow",
+      "everydayView": "verified, no extra line",
+      "expertView": "a key-service row with the line below",
+      "line": "near.ai's AMD hardware report doesn't name the key service, so teemoon can't confirm which one gave this enclave its key.",
+      "wording": "approved (the maintainer, 2026-12-17)"
+     }
+    },
+    "judged": [
+     {
+      "name": "snp/every-proof",
+      "facts": {},
+      "outcome": "verified"
+     },
+     {
+      "name": "snp/no-key-service-named-in-the-signed-launch",
+      "facts": {
+       "keyNamed": false
+      },
+      "outcome": "verified",
+      "limit": "keyServiceUnnamed"
+     },
+     {
+      "name": "snp/key-not-from-the-key-service",
+      "facts": {
+       "kms": false
+      },
+      "outcome": "evidence"
+     },
+     {
+      "name": "snp/certificates-missing",
+      "facts": {
+       "certs": "missing"
+      },
+      "outcome": "unchecked"
+     },
+     {
+      "name": "snp/certificates-missing-and-unnamed",
+      "facts": {
+       "certs": "missing",
+       "keyNamed": false
+      },
+      "outcome": "unchecked"
+     },
+     {
+      "name": "snp/revocation-list-missing",
+      "facts": {
+       "list": "missing"
+      },
+      "outcome": "unchecked"
+     },
+     {
+      "name": "snp/revocation-list-past-next-update",
+      "facts": {
+       "list": "stale"
+      },
+      "outcome": "unchecked"
+     },
+     {
+      "name": "snp/key-or-nonce-not-in-report-data",
+      "facts": {
+       "bound": false
+      },
+      "outcome": "evidence"
+     },
+     {
+      "name": "snp/key-not-bound-and-list-missing",
+      "facts": {
+       "bound": false,
+       "list": "missing"
+      },
+      "outcome": "evidence"
+     },
+     {
+      "name": "snp/another-compose",
+      "facts": {
+       "app": false
+      },
+      "outcome": "evidence"
+     },
+     {
+      "name": "snp/tcb-below-floor",
+      "facts": {
+       "tcb": "below"
+      },
+      "outcome": "evidence"
+     },
+     {
+      "name": "snp/cpu-with-no-floor",
+      "facts": {
+       "tcb": "noFloor"
+      },
+      "outcome": "unjudged"
+     },
+     {
+      "name": "snp/cpu-with-no-floor-and-unnamed",
+      "facts": {
+       "tcb": "noFloor",
+       "keyNamed": false
+      },
+      "outcome": "unjudged"
+     },
+     {
+      "name": "snp/another-root",
+      "facts": {
+       "chain": false
+      },
+      "outcome": "evidence"
+     }
+    ],
+    "keyServiceRule": "Rule A (the maintainer's call, 2026-12-17: match near.ai's inference SDK). key_provider must be \"kms\" on every entry. Over the verified AMD entries of one list: all naming the same key service, or none naming any, stands; none naming any carries the limit 'keyServiceUnnamed'. Two different names (keyServiceDiffers), a name on some entries and not on others (keyServicePartlyNamed), or Intel entries on the same list (keyServiceNotComparable: nothing shows the two roots' names are the same thing) leaves NO entry verified. An unnamed entry never borrows a neighbour's name. A read leg is covered by legsRule: it must be a listed guest with the same launch document, so it names what that guest names. A, B: two key_provider_id values; null: none in the signed launch.",
+    "keyService": [
+     {
+      "name": "every-entry-names-the-same",
+      "listed": [
+       "A",
+       "A",
+       "A",
+       "A"
+      ],
+      "besideIntelEntries": false,
+      "outcomes": [
+       "verified",
+       "verified",
+       "verified",
+       "verified"
+      ],
+      "policy": "allow"
+     },
+     {
+      "name": "none-named (near.ai 1214, 2026-12-17)",
+      "listed": [
+       null,
+       null,
+       null,
+       null
+      ],
+      "besideIntelEntries": false,
+      "outcomes": [
+       "verified",
+       "verified",
+       "verified",
+       "verified"
+      ],
+      "policy": "allow",
+      "limit": "keyServiceUnnamed"
+     },
+     {
+      "name": "first-entry-unnamed",
+      "listed": [
+       null,
+       "A",
+       "A",
+       "A"
+      ],
+      "besideIntelEntries": false,
+      "outcomes": [
+       "evidence",
+       "evidence",
+       "evidence",
+       "evidence"
+      ],
+      "policy": "block",
+      "evidence": "keyServicePartlyNamed",
+      "reason": "keyServicesDisagree"
+     },
+     {
+      "name": "last-entry-unnamed",
+      "listed": [
+       "A",
+       "A",
+       "A",
+       null
+      ],
+      "besideIntelEntries": false,
+      "outcomes": [
+       "evidence",
+       "evidence",
+       "evidence",
+       "evidence"
+      ],
+      "policy": "block",
+      "evidence": "keyServicePartlyNamed",
+      "reason": "keyServicesDisagree"
+     },
+     {
+      "name": "only-the-first-entry-named",
+      "listed": [
+       "A",
+       null,
+       null,
+       null
+      ],
+      "besideIntelEntries": false,
+      "outcomes": [
+       "evidence",
+       "evidence",
+       "evidence",
+       "evidence"
+      ],
+      "policy": "block",
+      "evidence": "keyServicePartlyNamed",
+      "reason": "keyServicesDisagree"
+     },
+     {
+      "name": "last-entry-names-another",
+      "listed": [
+       "A",
+       "A",
+       "A",
+       "B"
+      ],
+      "besideIntelEntries": false,
+      "outcomes": [
+       "evidence",
+       "evidence",
+       "evidence",
+       "evidence"
+      ],
+      "policy": "block",
+      "evidence": "keyServiceDiffers",
+      "reason": "otherKeyService"
+     },
+     {
+      "name": "first-entry-names-another",
+      "listed": [
+       "B",
+       "A",
+       "A",
+       "A"
+      ],
+      "besideIntelEntries": false,
+      "outcomes": [
+       "evidence",
+       "evidence",
+       "evidence",
+       "evidence"
+      ],
+      "policy": "block",
+      "evidence": "keyServiceDiffers",
+      "reason": "otherKeyService"
+     },
+     {
+      "name": "two-names-and-one-unnamed",
+      "listed": [
+       "B",
+       "A",
+       null
+      ],
+      "besideIntelEntries": false,
+      "outcomes": [
+       "evidence",
+       "evidence",
+       "evidence"
+      ],
+      "policy": "block",
+      "evidence": "keyServiceDiffers",
+      "reason": "otherKeyService"
+     },
+     {
+      "name": "named-beside-intel-entries",
+      "listed": [
+       "A",
+       "A",
+       "A",
+       "A"
+      ],
+      "besideIntelEntries": true,
+      "outcomes": [
+       "evidence",
+       "evidence",
+       "evidence",
+       "evidence"
+      ],
+      "policy": "block",
+      "evidence": "keyServiceNotComparable",
+      "reason": "keyServicesDisagree"
+     },
+     {
+      "name": "unnamed-beside-intel-entries",
+      "listed": [
+       null,
+       null,
+       null,
+       null
+      ],
+      "besideIntelEntries": true,
+      "outcomes": [
+       "evidence",
+       "evidence",
+       "evidence",
+       "evidence"
+      ],
+      "policy": "block",
+      "evidence": "keyServiceNotComparable",
+      "reason": "keyServicesDisagree"
+     }
+    ],
+    "legsRule": "The read legs carry the layouts a TDX quote carries, in REPORT_DATA: 32 bytes of binding, then the 32-byte nonce of that request. A leg comes from whichever guest the load balancer picked: it must be one the list names (same launch document and OS image), and it is worth no more than that listed guest's own outcome. With no list loaded the leg keeps its own outcome (the missing list blocks on its own, kit 0.9.7). A leg whose launch names a key service beside a list whose launches name none (or the reverse) is therefore no listed guest: evidence.",
+    "legs": [
+     {
+      "leg": "model",
+      "signingAlgo": "ed25519",
+      "binding": "the 32-byte Ed25519 public key",
+      "key": "9ea0eac49b49624d5567c5b4f2d093beabe610e98e5e494cb20b22f27d754aa7",
+      "prefix": "9ea0eac49b49624d5567c5b4f2d093beabe610e98e5e494cb20b22f27d754aa7"
+     },
+     {
+      "leg": "node",
+      "signingAlgo": "ecdsa",
+      "binding": "the 20-byte address, then 12 zero bytes",
+      "address": "8d3f0c2a5b7e91d4c6a80f13e2b4d5a697c8e0f1",
+      "prefix": "8d3f0c2a5b7e91d4c6a80f13e2b4d5a697c8e0f1000000000000000000000000"
+     },
+     {
+      "leg": "tlsProbe",
+      "signingAlgo": "ecdsa",
+      "binding": "SHA-256(20-byte address || SHA-256 of the certificate's SubjectPublicKeyInfo)",
+      "address": "8d3f0c2a5b7e91d4c6a80f13e2b4d5a697c8e0f1",
+      "certKeyFingerprint": "88df8dca4aac6d6db9630693df42bda162cfa6b8dffd25fc66b08abefe3fb426",
+      "prefix": "6a9a060b3fe099ecbe8dae5d9343005ae23fe4a4b4bcff38d2bc9fc96f9ff7cc"
+     }
+    ],
+    "legAmongListed": [
+     {
+      "name": "leg-is-a-listed-verified-guest",
+      "leg": "verified",
+      "listedCopy": "verified",
+      "outcome": "verified"
+     },
+     {
+      "name": "leg-is-no-listed-guest",
+      "leg": "verified",
+      "listedCopy": "absent",
+      "outcome": "evidence"
+     },
+     {
+      "name": "listed-copy-unchecked",
+      "leg": "verified",
+      "listedCopy": "unchecked",
+      "outcome": "unchecked"
+     },
+     {
+      "name": "listed-copy-is-evidence",
+      "leg": "verified",
+      "listedCopy": "evidence",
+      "outcome": "evidence"
+     },
+     {
+      "name": "no-list-loaded",
+      "leg": "verified",
+      "listedCopy": "noList",
+      "outcome": "verified"
+     },
+     {
+      "name": "leg-failed-on-its-own",
+      "leg": "evidence",
+      "listedCopy": "verified",
+      "outcome": "evidence"
+     },
+     {
+      "name": "leg-unchecked-on-its-own",
+      "leg": "unchecked",
+      "listedCopy": "verified",
+      "outcome": "unchecked"
+     },
+     {
+      "name": "leg-names-a-key-service-the-list-does-not",
+      "leg": "verified",
+      "listedCopy": "namesNoKeyService",
+      "outcome": "evidence"
+     },
+     {
+      "name": "unnamed-leg-among-an-unnamed-list",
+      "leg": "unnamed",
+      "listedCopy": "namesNoKeyService",
+      "outcome": "verified"
+     }
+    ],
+    "collateralRule": "AMD's intermediate, the chip's VCEK and the revocation list come from kdsintf.amd.com (the request names the chip id and firmware levels, nothing else) or from a cache. A VCEK is cached for good once it validates for that chip and TCB; the list until its nextUpdate and never past it. A 429 stops every request until Retry-After (else 60 s, doubling to 1 h) while the cache still answers. Whatever cannot be had is 'unchecked'. 'judged' below means the entry gets the outcome its evidence earns.",
+    "collateral": [
+     {
+      "name": "cold-cache-amd-up",
+      "cached": false,
+      "listAge": "current",
+      "amd": "up",
+      "result": "judged",
+      "asksAMD": true
+     },
+     {
+      "name": "cold-cache-amd-down",
+      "cached": false,
+      "listAge": "current",
+      "amd": "down",
+      "result": "unchecked",
+      "asksAMD": true
+     },
+     {
+      "name": "cold-cache-amd-429",
+      "cached": false,
+      "listAge": "current",
+      "amd": "429",
+      "result": "unchecked",
+      "asksAMD": true
+     },
+     {
+      "name": "warm-cache-amd-down",
+      "cached": true,
+      "listAge": "current",
+      "amd": "down",
+      "result": "judged",
+      "asksAMD": false
+     },
+     {
+      "name": "warm-cache-amd-429",
+      "cached": true,
+      "listAge": "current",
+      "amd": "429",
+      "result": "judged",
+      "asksAMD": false
+     },
+     {
+      "name": "warm-cache-list-expired-amd-down",
+      "cached": true,
+      "listAge": "pastNextUpdate",
+      "amd": "down",
+      "result": "unchecked",
+      "asksAMD": true
+     },
+     {
+      "name": "warm-cache-list-expired-amd-429",
+      "cached": true,
+      "listAge": "pastNextUpdate",
+      "amd": "429",
+      "result": "unchecked",
+      "asksAMD": true
+     }
+    ],
+    "reasons": {
+     "note": "Approved wording (the maintainer, 2026-12-17), shared with Android; the header and the key step show the same sentence. otherKeyService is kit 0.9.7's approved line, kept for two key-service names (keyServiceDiffers); keyServicesDisagree is for a name on some entries only (keyServicePartlyNamed) and for AMD entries beside Intel ones (keyServiceNotComparable).",
+     "amdUnreachable": "teemoon couldn't reach AMD to check the hardware.",
+     "amdFailed": "AMD's hardware report failed teemoon's check.",
+     "tcbNotJudged": "this model runs on an AMD processor teemoon has no minimum firmware level for.",
+     "otherKeyService": "near.ai's enclaves for this model name different key services for the same key.",
+     "keyServicesDisagree": "near.ai's hardware reports don't agree on which key service gave this enclave its key."
+    },
+    "privacy": {
+     "host": "kdsintf.amd.com",
+     "line": "to check a model running on AMD hardware, teemoon asks AMD's key server (kdsintf.amd.com) for that chip's certificate. the request names the chip, not you or your chat.",
+     "wording": "approved (the maintainer, 2026-12-17)",
+     "rule": "no request to this host for a record with no AMD leg"
+    }
+  }
 }

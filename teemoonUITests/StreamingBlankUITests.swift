@@ -34,7 +34,7 @@ final class StreamingBlankUITests: XCTestCase {
         app.launchEnvironment["UITEST_SEED_LONG_THREAD"] = String(turns)
         app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = endpoint
         app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = "fake-model"
-        app.launch()
+        ProductE2E.start(app)
         return app
     }
 

@@ -60,7 +60,7 @@ enum ChatFilters {
     }
 }
 
-/// Approved: the maintainer 2026-12-01 in pm ("Yes, both as written"), both apps. Guarded by ChatFilterBarTests.
+/// Approved: the maintainer 2026-12-01 in review ("Yes, both as written"), both apps. Guarded by ChatFilterBarTests.
 enum ChatFilterCopy {
     /// The filter button's VoiceOver label.
     static let button = "filter chats"

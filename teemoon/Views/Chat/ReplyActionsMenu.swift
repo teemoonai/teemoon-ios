@@ -112,7 +112,7 @@ private struct ReplyMenuAnchor: UIViewRepresentable {
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            !ownsPress || bounds.contains(touch.location(in: self))
+            !ownsPress || bounds.contains(touch.location(in: self)) && !TapClaim.claims(touch)
         }
 
         /// The reply text's own long-press (the selection loupe) waits on the menu's, so a
@@ -135,5 +135,24 @@ private struct ReplyMenuAnchor: UIViewRepresentable {
             })
         }
     }
+}
+
+/// Behind a control drawn over a view with `onTap` (the retry ring on a photo): that view's recognizers sit on the cell and hear every
+/// touch in its frame, so without this one tap on the ring asked again and opened the photo too.
+struct TapClaim: UIViewRepresentable {
+    private static let live = NSHashTable<UIView>.weakObjects()
+
+    static func claims(_ touch: UITouch) -> Bool {
+        live.allObjects.contains { $0.window != nil && $0.window === touch.window && $0.bounds.contains(touch.location(in: $0)) }
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        Self.live.add(view)
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {}
 }
 #endif

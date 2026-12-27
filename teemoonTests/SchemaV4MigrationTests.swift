@@ -3,7 +3,7 @@ import SwiftData
 import Testing
 @testable import teemoon
 
-/// V4 adds `Thread.titleSourceRaw` (generated titles; the maintainer approved 2026-11-30, pm features/chat-titles.md).
+/// V4 adds `Thread.titleSourceRaw` (generated titles; the maintainer approved 2026-11-30, review features/chat-titles.md).
 /// `schema-v3.store` was written by the frozen V3 models under a plan that ends at V3 (as a 1.1.2 build opens its store),
 /// by `writeTheV3Fixture` below, so these tests open a real on-disk V3 store.
 @Suite("Schema V4: one optional Thread field, lightweight")

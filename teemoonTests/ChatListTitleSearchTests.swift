@@ -5,7 +5,7 @@ import Testing
 /// chat-search-titles (the maintainer, 2026-11-06): the index is fts5 over message text,
 /// and an imported near.ai chat keeps a title that is usually in none of its
 /// messages, so searching that title answered "no results". Titles now match
-/// too, with Android's rule (f9fe44fb): case- and diacritic-insensitive
+/// too, with Android's rule: case- and diacritic-insensitive
 /// substring; title matches first in the list's order, then the index's hits in
 /// rank order, each chat once. A row that matched both keeps the index snippet.
 @Suite("Chat list title search")
@@ -79,7 +79,7 @@ struct ChatListTitleSearchTests {
         #expect(rows("nothing here", hits: []).isEmpty)
     }
 
-    // MARK: - The displayed title (pm features/chat-titles.md, 2026-11-30; Android ChatListTitleSearchTest)
+    // MARK: - The displayed title (review features/chat-titles.md, 2026-11-30; Android ChatListTitleSearchTest)
 
     private let fresh = Chat(title: nil)
     private func searchTitle(_ chat: Chat, first: String?) -> String? {

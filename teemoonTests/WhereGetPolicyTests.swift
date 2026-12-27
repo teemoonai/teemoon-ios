@@ -377,6 +377,63 @@ struct WhereGetPolicyTests {
         let custom = Provider(name: "mine", endpoint: "https://llm.example.com/v1/chat/completions", model: "m")
         let keyed = policy(providers: [custom], byEndpoint: [custom.endpoint: "sk"])
         #expect(!keyed.canBrowse(custom))
+        // With no model it has no other row: its list is the way to one.
+        var bare = custom
+        bare.model = ""
+        #expect(policy(providers: [bare], byEndpoint: [bare.endpoint: "sk"]).canBrowse(bare))
+    }
+
+    /// protects: a saved cloud setup with no model is in the list (the maintainer, 2026-12-26): in all and cloud, online, one
+    /// whose last model was taken off too; never a computer or a search service.
+    @Test func aSetupWithNoModelIsListed() {
+        let bare = Provider(name: "openai", endpoint: "https://api.openai.com/v1/chat/completions", model: "")
+        let emptied = Provider(name: "mistral", endpoint: "https://api.mistral.ai/v1/chat/completions", model: "m").unequipping("m")
+        var box = ollama(), brave = Provider.braveAnswers
+        box.model = ""
+        brave.model = ""
+        let all = [bare, box, grok(), brave, emptied]
+        func listed(_ tab: WhereLocality?, online: Bool = true) -> [String] {
+            policy(filter: tab, providers: all, network: online).withoutAModel.map(\.name)
+        }
+        #expect(listed(nil) == ["openai", "mistral"])
+        #expect(listed(.cloud) == ["openai", "mistral"])
+        #expect(listed(.home).isEmpty && listed(.phone).isEmpty && listed(nil, online: false).isEmpty)
+    }
+
+    /// protects: one row per setup that has no model (the maintainer, 2026-12-26): "choose a model", and no "browse" beside it for
+    /// the same list. Under a "show only" filter the first is hidden, so the second is there. One with a model is browsed.
+    @Test func aSetupWithNoModelHasNoBrowseRowToo() {
+        let bare = Provider(name: "mistral", endpoint: "https://api.mistral.ai/v1/chat/completions", model: "")
+        let picked = Provider(name: "deepseek", endpoint: "https://api.deepseek.com/v1/chat/completions", model: "m")
+        var near = Provider.nearAI
+        near.model = ""
+        let keys = [bare.endpoint: "sk", picked.endpoint: "sk", near.endpoint: "sk"]
+        for tab in [WhereLocality?.none, .cloud] {
+            var p = policy(filter: tab, providers: [bare, picked, near], byEndpoint: keys)
+            #expect(p.browseableProviders.contains(bare), "precondition: its list can be opened")
+            #expect(p.customBrowseRows.map(\.name) == ["deepseek"], "a preset has its own row, never this one")
+            p.show = WhereFilterPolicy(filters: [.vision])
+            #expect(p.customBrowseRows.map(\.name) == ["mistral", "deepseek"])
+        }
+    }
+
+    /// protects: "switch any time" (the maintainer, 2026-12-26). A setup whose provider gives a list is browsed like a preset, in
+    /// every tab of cloud setups, however long ago it was saved: read from the provider and the saved list, not from the setup.
+    @Test func aSetupWhoseServerListsIsBrowsable() {
+        let mistral = Provider(name: "mistral", endpoint: "https://api.mistral.ai/v1/chat/completions", model: "m")
+        let own = Provider(name: "mine", endpoint: "https://llm.example.com/v1/chat/completions", model: "m")
+        #expect(!mistral.supportsModelBrowsing && !own.supportsModelBrowsing)
+        let keys = [mistral.endpoint: "sk", own.endpoint: "sk"]
+        for filter in [WhereLocality?.none, .cloud] {
+            let unread = policy(filter: filter, providers: [mistral, own], byEndpoint: keys)
+            #expect(unread.browseableProviders.map(\.name) == ["mistral"], "no list was ever read from the other")
+            var read = policy(filter: filter, providers: [mistral, own], byEndpoint: keys), asked = 0
+            read.catalogCount = { asked += 1; return $0.name == "mine" ? 4 : nil }
+            #expect(read.browseableProviders.map(\.name) == ["mistral", "mine"])
+            let once = asked
+            #expect(read.browseableProviders.count == 2 && asked == once, "worked out again")
+        }
+        #expect(!policy(providers: [mistral]).canBrowse(mistral), "not without a key")
         let openRouter = Provider.openRouter
         #expect(policy(providers: [openRouter], byEndpoint: [openRouter.endpoint: "sk"]).canBrowse(openRouter))
     }

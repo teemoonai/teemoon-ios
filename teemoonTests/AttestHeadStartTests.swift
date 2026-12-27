@@ -2,11 +2,12 @@
 //  AttestHeadStartTests.swift
 //  teemoonTests
 //
-//  Backlog #52: the refetch a send would start, started on return to the app or a share; the TLS probe started
+//  : the refetch a send would start, started on return to the app or a share; the TLS probe started
 //  beside the record fetch. The gate still reads both only once their record is adopted (AttestLatencyTests).
 //
 
 import Foundation
+import NearAITrust
 import Testing
 @testable import teemoon
 
@@ -17,8 +18,8 @@ import Testing
 struct RefreshOnReturnTests {
     private func session() async throws -> ConfidentialSession {
         let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
-                                    dcapService: DCAPService(collateral: EnclaveListAskTests.Offline()),
-                                    nrasService: NRASService(http: EnclaveListAskTests.Offline()))
+                                    dcapService: DCAPService(services: .offline),
+                                    nrasService: NRASService(services: .offline))
         s.attestationTask?.cancel()
         s.freezeAttestationFixtures = true
         s.fetchRecord = { _, _, _ in .preview }
@@ -43,7 +44,8 @@ struct RefreshOnReturnTests {
         s.clearDerivedState(resetCounts: true)
     }
 
-    /// With no record the return keeps `refetchUnavailable`'s rule: only a failed fetch is asked again.
+    /// A failed latest fetch is asked again on return, the cached record kept beside it or not (the record
+    /// was fresh and keyed, so the stale rule never fired and the failure stood until a relaunch).
     @Test func noRecordKeepsTheFailedFetchRule() async throws {
         let s = try await session()
         s.fetchRecord = { _, _, _ in throw URLError(.cannotFindHost) }
@@ -52,12 +54,22 @@ struct RefreshOnReturnTests {
         let failed = s.attestationAttempt
         s.fetchRecord = { _, _, _ in try await Task.sleep(for: .milliseconds(300)); return .preview }
         s.refreshOnReturn()
-        // teemoon-backlog #78: failed fetch keeps a fresh preview record, so refreshOnReturn skips the refetch
-        // Strict (not intermittent): once #78 is fixed this records "known issue was not recorded" and turns red.
-        withKnownIssue("teemoon-backlog #78", isIntermittent: false) {
-            #expect(s.attestationAttempt == failed + 1)
-        }
+        #expect(s.attestationAttempt == failed + 1)
         s.attestationTask?.cancel()
+        s.clearDerivedState(resetCounts: true)
+    }
+
+    /// near.ai's rejection of the key still waits out its interval on return, record kept or not (sendgate.json
+    /// `sendRefetch`): the same key gets the same answer.
+    @Test func aRejectedKeyWaitsOutItsIntervalOnReturn() async throws {
+        let s = try await session()
+        s.fetchRecord = { _, _, _ in throw AttestationKeyRejected(status: 401) }
+        s.refreshAttestation()
+        #expect(try await EnclaveListAskTests.until { s.attestationFetchFailed && !s.attestationFetchInFlight })
+        #expect(s.attestationKeyRejected && s.attestation != nil)
+        let failed = s.attestationAttempt
+        s.refreshOnReturn()
+        #expect(s.attestationAttempt == failed, "a rejected key is not asked again inside its interval")
         s.clearDerivedState(resetCounts: true)
     }
 }
@@ -69,8 +81,8 @@ struct RefreshOnReturnTests {
 struct TLSHeadStartTests {
     private func session(probe: @escaping @Sendable (URL) async -> TLSAttestation) -> ConfidentialSession {
         let s = ConfidentialSession(providers: ConfidentialSessionTests.storeMatchingPreviewRecord(),
-                                    dcapService: DCAPService(collateral: EnclaveListAskTests.Offline()),
-                                    nrasService: NRASService(http: EnclaveListAskTests.Offline()))
+                                    dcapService: DCAPService(services: .offline),
+                                    nrasService: NRASService(services: .offline))
         s.attestationTask?.cancel()
         s.tlsHeadStart.cancel()
         s.directBase = { _ in URL(string: "https://model-node.example/v1") }

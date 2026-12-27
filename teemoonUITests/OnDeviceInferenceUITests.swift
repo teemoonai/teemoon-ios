@@ -47,7 +47,7 @@ final class OnDeviceInferenceUITests: XCTestCase {
         if let ignore = ProcessInfo.processInfo.environment["TEEMOON_IGNORE_BRAVE_KEY"] {
             app.launchEnvironment["TEEMOON_IGNORE_BRAVE_KEY"] = ignore
         }
-        app.launch()
+        ProductE2E.start(app)
         return app
     }
 

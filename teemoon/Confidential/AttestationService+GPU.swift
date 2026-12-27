@@ -9,28 +9,47 @@
 
 import Foundation
 import os
+import SEVSNPVerifier
 import TDXQuoteVerifier
 
 private let logger = Logger(subsystem: "ai.teemoon", category: "attestation")
 
+/// Why the direct GPU-node leg gave no report. Every kind reads as `readReportUnreached` at the send gate.
+enum GPULegFailure: Error, Equatable, Sendable {
+    /// No answer, a 5xx or an undecodable body, on every try.
+    case unreachable
+    /// A 4xx: final on the first answer.
+    case rejected(status: Int)
+    /// Every answer named another model than the one asked for.
+    case misrouted
+}
+
 extension AttestationService {
 
     /// Fetches GPU attestation data from a direct model inference node.
-    /// Retries up to 3 times with exponential backoff (1s, 2s, 4s) to handle
-    /// cold-start delays.
-    static func fetchGPUData(
-        nodeURL: URL, apiKey: String, expectedModel: String, http: any HTTPClient
-    ) async -> GPUNodeData? {
+    /// Retries up to 3 times with exponential backoff (1s, 2s) to handle
+    /// cold-start delays. `lookup` is the directory's host map (the alias check).
+    static func fetchGPULeg(
+        nodeURL: URL, expectedModel: String, http: any HTTPClient,
+        lookup: @Sendable (String) async -> URL? = { await EndpointDirectory.shared.directBase(forModel: $0) },
+        backoff: Duration = .seconds(1)
+    ) async -> Result<GPUNodeData, GPULegFailure> {
+        // The last try's kind: a node that misrouted, then timed out, reads as unreachable.
+        var failure = GPULegFailure.unreachable
+        var retry = ReportRetry()
         for attempt in 0..<3 {
             if attempt > 0 {
-                try? await Task.sleep(nanoseconds: UInt64(1_000_000_000 * (1 << (attempt - 1))))
+                try? await Task.sleep(for: retry.wait(orBackoff: backoff * (1 << (attempt - 1))))
             }
-            guard let (request, nonce) = makeAttestationRequest(baseURL: nodeURL, apiKey: apiKey) else { return nil }
+            // Given up, or the directory named another host: start no further attempt.
+            if Task.isCancelled { return .failure(failure) }
+            guard let (request, nonce) = makeNodeRequest(baseURL: nodeURL) else { return .failure(.unreachable) }
             let result: (Data, URLResponse)
             do {
                 result = try await http.data(for: request)
             } catch {
                 logger.warning("GPU fetch attempt \(attempt+1) failed for \(nodeURL.host ?? "", privacy: .public): \(error.localizedDescription)")
+                failure = .unreachable
                 continue
             }
             let data = result.0
@@ -40,14 +59,20 @@ extension AttestationService {
             // error body decodes cleanly into empty "evidence".
             if status >= 500 {
                 logger.warning("GPU fetch attempt \(attempt+1) HTTP \(status): server error — \(data.previewForLog(), privacy: .private)")
+                failure = .unreachable
+                continue
+            }
+            if attempt < 2, retry.takes(result.1) {
+                logger.warning("GPU fetch attempt \(attempt+1) HTTP \(status): asked once more")
                 continue
             }
             if status >= 400 {
                 logger.warning("GPU fetch HTTP \(status): no GPU attestation — \(data.previewForLog(), privacy: .private)")
-                return nil
+                return .failure(.rejected(status: status))
             }
             guard let report = try? JSONDecoder().decode(GPUNodeReport.self, from: data) else {
                 logger.warning("GPU fetch attempt \(attempt+1) HTTP \(status) — decode failed: \(data.previewForLog(), privacy: .private)")
+                failure = .unreachable
                 continue
             }
             // Reject a misrouted node before trusting anything in the report.
@@ -60,13 +85,12 @@ extension AttestationService {
                 // Anchor on the EXPECTED model's host, not the host we queried:
                 // a misroute/fallback that reached a different model's host must
                 // not authenticate that model just because its id maps there.
-                let servedHost = await EndpointDirectory.shared
-                    .directBase(forModel: report.modelName ?? "")?.host
-                let expectedHost = await EndpointDirectory.shared
-                    .directBase(forModel: expectedModel)?.host
+                let servedHost = await lookup(report.modelName ?? "")?.host
+                let expectedHost = await lookup(expectedModel)?.host
                 if !gpuReportServesExpectedModel(served: report.modelName, expected: expectedModel,
                                                  expectedModelHost: expectedHost, servedModelHost: servedHost) {
                     logger.warning("GPU node \(nodeURL.host ?? "?", privacy: .public) attempt \(attempt+1) serves \(report.modelName ?? "?", privacy: .public), expected \(expectedModel, privacy: .public) — rejected (misrouted node)")
+                    failure = .misrouted
                     continue
                 }
             }
@@ -83,7 +107,7 @@ extension AttestationService {
                     logger.debug("GPU signing address extracted from report_data: \(resolvedAddr ?? "", privacy: .public)")
                 }
             }
-            return GPUNodeData(
+            return .success(GPUNodeData(
                 arch:              report.nvidiaPayload?.arch,
                 composeHash:       report.info?.composeHash,
                 composeManifest:   report.info?.tcbInfo?.appCompose,
@@ -98,10 +122,13 @@ extension AttestationService {
                 intelQuote:        report.intelQuote,
                 nonce:             nonce,
                 reportJSON:        data,
-                advertisedReportData: report.reportData
-            )
+                advertisedReportData: report.reportData,
+                snpLeg: (try? JSONSerialization.jsonObject(with: data) as? [String: Any]).flatMap {
+                    SNPLeg(report: $0, prefix: SNPLeg.address(resolvedAddr).flatMap(SNPBinding.ecdsa(address:)), nonceHex: nonce)
+                }
+            ))
         }
-        return nil
+        return .failure(failure)
     }
 
 }

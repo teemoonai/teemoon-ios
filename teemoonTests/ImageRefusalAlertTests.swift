@@ -2,7 +2,7 @@
 //  ImageRefusalAlertTests.swift
 //  teemoonTests
 //
-//  the maintainer 2026-11-12: the send-refusal alert goes short (DRAFT strings, Android the same).
+//  The maintainer 2026-11-12: the send-refusal alert goes short (DRAFT strings, Android the same).
 //
 
 import Testing

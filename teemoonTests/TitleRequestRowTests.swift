@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import teemoon
 
-/// the maintainer 2026-12-01 (via pm): the developer card showed the "title request" row on later turns too — "i dont think
+/// The maintainer 2026-12-01 (via review): the developer card showed the "title request" row on later turns too — "i dont think
 /// this should be the case". The card read the thread's title request; the row belongs to the turn that fired it.
 struct TitleRequestRowTests {
     @Test func aThreeTurnChatShowsTheTitleRowOnTurnOnesCardOnly() {

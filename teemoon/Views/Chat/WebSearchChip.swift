@@ -83,7 +83,7 @@ struct WebSearchChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                // One glyph per action in both modes (q13, pm 2026-11-29): the magnifier, android's web glyph; the globe
+                // One glyph per action in both modes (q13, 2026-11-29): the magnifier, android's web glyph; the globe
                 // is the sources chip's. The word shows in light too (the maintainer 2026-11-25, android 372fe74c).
                 Image(systemName: "magnifyingglass")
                     .scaledFont(size: 12, weight: .semibold)
@@ -242,7 +242,7 @@ struct WebSearchChip: View {
         // iOS's own vocabulary, not to bother.
         case .unconfigured: return AnyShapeStyle(.secondary)
         case .off:          return AnyShapeStyle(.secondary)
-        // Ink in both modes: chrome is ink (pm 2026-11-29 pick 1, android dc229f5c).
+        // Ink in both modes: chrome is ink (2026-11-29 pick 1, android dc229f5c).
         case .on:           return AnyShapeStyle(.primary)
         case .disabled:     return AnyShapeStyle(.tertiary)
         }

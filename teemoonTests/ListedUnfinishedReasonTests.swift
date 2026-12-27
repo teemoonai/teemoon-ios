@@ -3,7 +3,7 @@
 //  teemoonTests
 //
 //  2026-11-20 (reuses A7 copy): a LISTED enclave's DCAP that Intel couldn't check names the listed enclaves, never
-//  the read enclave's "intel's hardware check couldn't be completed (service unreachable).", which keeps its own line.
+//  the read enclave's "teemoon couldn't reach Intel to check the hardware.", which keeps its own line.
 //
 
 import Foundation
@@ -14,7 +14,7 @@ import Testing
 @Suite("The listed-unfinished reason line")
 struct ListedUnfinishedReasonTests {
 
-    static let intel = "intel's hardware check couldn't be completed (service unreachable)."
+    static let intel = "teemoon couldn't reach Intel to check the hardware."
 
     @Test func aListedEnclavesUncheckedDCAPNamesTheListedEnclaves() {
         let s = EnclaveListAskTests.session(ModelCandidatesGateTests.listed([.clean]))

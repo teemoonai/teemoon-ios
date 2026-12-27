@@ -74,7 +74,11 @@ final class DisplayLinkPacer {
 
     private func step() {
         let shown = feed.frame(source: source(), origin: onDevice() ? .onDevice : .cloud, at: CACurrentMediaTime() * 1000)
-        if text != shown.text { text = shown.text }
+        if text != shown.text {
+            // Points of Interest: a chunk reaching the screen. Lengths only, never the text.
+            TranscriptSignposts.event("chunk applied", CGFloat(text.utf8.count), CGFloat(shown.text.utf8.count))
+            text = shown.text
+        }
         if fadeFrom != shown.fadeFrom { fadeFrom = shown.fadeFrom }
         if arrivals != feed.arrivals { arrivals = feed.arrivals }
     }

@@ -2,7 +2,7 @@
 //  ChatFilterBarTests.swift
 //  teemoonTests
 //
-//  Chat filter B (the maintainer's pick, "i like B", 2026-12-01 in pm; android ChatFilterBarTest at 4e430a8e): a filter button
+//  Chat filter B (the maintainer's pick, "i like B", 2026-12-01 in review; android ChatFilterBarTest at a dev commit): a filter button
 //  while any filter shows, tinted while one is active; a menu of "all" then each filter with its count; the active filter
 //  as a removable token in the search field, and its approved qualifier at the top of the list.
 //
@@ -83,7 +83,7 @@ struct ChatFilterBarTests {
         #expect(!bar.deleteOffered, "nothing to delete")
     }
 
-    /// The qualifier ends with the divider's "what happened" to the incident page, with matches or none (pm 2026-12-06).
+    /// The qualifier ends with the divider's "what happened" to the incident page, with matches or none (2026-12-06).
     @Test func theQualifierEndsWithWhatHappened() throws {
         let n = try named()
         let none = ExposureFilter.State(byChat: [:], qualifier: n, onList: true, reachableFromExpert: true, nearaiUser: true)
@@ -151,7 +151,7 @@ struct ChatFilterBarTests {
         #expect(ChatFilterBar(filters: [state.chatFilter(), other], activeID: "fixture-b").showsExposureBadges)
     }
 
-    /// Wording go, the maintainer 2026-12-01 in pm (features/incident-exposure-filter.md, "WORDING GO 2026-12-01"): both apps.
+    /// Wording go, the maintainer 2026-12-01 in review (features/incident-exposure-filter.md, "WORDING GO 2026-12-01"): both apps.
     @Test func theControlsSayTheApprovedWords() {
         #expect(ChatFilterCopy.button == "filter chats")
         #expect(ChatFilterCopy.removeFilter == "remove filter")

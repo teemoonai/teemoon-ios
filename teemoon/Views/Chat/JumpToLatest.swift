@@ -3,12 +3,12 @@
 //  teemoon
 //
 //  Jump to the latest message (1.1.2), ported from Android 541d440d and 2832817a: a round chevron floating over the text
-//  8pt above the composer panel, its right edge on the send disc's (the maintainer, pm 2026-11-28, "Right-aligned
+//  8pt above the composer panel, its right edge on the send disc's (the maintainer, 2026-11-28, "Right-aligned
 //  (Recommended)"); no band fades the text under it. The rule, the sizes and the tap's glide are plain values here
 //  (JumpToLatestTests); TranscriptViewController feeds them from its own scroll view.
 //
 
-/// Final wording (the maintainer, pm 2026-11-27: "jump to latest"); change only with his go. VoiceOver reads it.
+/// Final wording (the maintainer, 2026-11-27: "jump to latest"); change only with his go. VoiceOver reads it.
 /// Outside the iOS guard: JumpCharacterAccess reads it on every platform.
 enum JumpToLatestCopy {
     static let label = "jump to latest"
@@ -107,7 +107,7 @@ enum JumpToLatestGeometry {
 
 }
 
-/// The tap's plan (pm 2026-12-03, the Claude/ChatGPT pattern; Android e945e6ec): past `snapScreens` from the end, one
+/// The tap's plan (2026-12-03, the Claude/ChatGPT pattern; Android e945e6ec): past `snapScreens` from the end, one
 /// unanimated snap to a screen above it, then one glide of that last screen; nearer, the glide alone; Reduce Motion, one
 /// snap to the end. The glide starts from rest: a curve that starts at speed lurches out of the snap's long frame.
 struct JumpPlan: Equatable {
@@ -118,7 +118,7 @@ struct JumpPlan: Equatable {
     let end: CGFloat
 
     static let snapScreens: CGFloat = 2
-    /// pm's cap is 300 ms; Android glides 0.4 s. The cap: the snap's frame already delays the first movement.
+    /// The maintainer's cap is 300 ms; Android glides 0.4 s. The cap: the snap's frame already delays the first movement.
     static let duration: CFTimeInterval = 0.3
 
     static func make(offset: CGFloat, end: CGFloat, viewport: CGFloat, reduceMotion: Bool) -> JumpPlan {
@@ -213,7 +213,7 @@ struct JumpToLatestButton: View {
 
 /// The disc's surface: a plain value, so a test can pin that iOS 26 draws no opaque plate under the glass.
 enum JumpDiscLook: Equatable {
-    /// iOS 26, both modes (the maintainer, pm 2026-11-28, "True glass, both modes"): Liquid Glass alone, interactive, no plate
+    /// iOS 26, both modes (the maintainer, 2026-11-28, "True glass, both modes"): Liquid Glass alone, interactive, no plate
     /// under it, so the reply blurs through; the chevron takes the glass's own vibrant label.
     case glass
     /// Before iOS 26, dark: the raised #3A3A3C disc with its edge.
@@ -226,13 +226,10 @@ enum JumpDiscLook: Equatable {
         return dark ? .solidDark : .solidLift
     }
 
-    @MainActor static var glassAvailable: Bool {
-        if #available(iOS 26.0, *) { return true }
-        return false
-    }
+    @MainActor static var glassAvailable: Bool { true }
 }
 
-/// Draws `JumpDiscLook`: glass alone on iOS 26; before it, the raised dark disc or the light Lift disc.
+/// Draws `JumpDiscLook`: the app always asks for glass alone; the solid discs are kept for the look's other cases.
 private struct JumpDiscSurface: ViewModifier {
     @Environment(\.colorScheme) private var scheme
 
@@ -240,11 +237,7 @@ private struct JumpDiscSurface: ViewModifier {
         let fill = Color(uiColor: JumpToLatestColors.fill)
         switch JumpDiscLook.of(dark: scheme == .dark, glassAvailable: JumpDiscLook.glassAvailable) {
         case .glass:
-            if #available(iOS 26.0, *) {
-                content.glassEffect(.regular.interactive(), in: Circle())
-            } else {
-                content.background(Circle().fill(fill))
-            }
+            content.glassEffect(.regular.interactive(), in: Circle())
         case .solidDark:
             content.background(Circle().fill(fill))
                 .overlay(Circle().strokeBorder(Color(uiColor: JumpToLatestColors.edge), lineWidth: JumpToLatestColors.edgeWidth))

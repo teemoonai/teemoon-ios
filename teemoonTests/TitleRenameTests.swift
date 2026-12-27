@@ -2,7 +2,7 @@
 //  TitleRenameTests.swift
 //  teemoonTests
 //
-//  The chat title bar's rename (android CoconutTitleRenameTest at 3cab98b0): the long-press (a context menu on iOS) and
+//  The chat title bar's rename (android CoconutTitleRenameTest at a dev commit): the long-press (a context menu on iOS) and
 //  VoiceOver's custom action, named "rename" (the maintainer's approved word); the tap stays the trust ladder. Hosted in a real
 //  window.
 //

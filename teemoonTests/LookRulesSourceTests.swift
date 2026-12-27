@@ -2,8 +2,8 @@
 //  LookRulesSourceTests.swift
 //  teemoonTests
 //
-//  The 1.2.0 look's colour roles that a value test can't see, read from the sources (pm 2026-11-29, the design-system
-//  picks; android dc229f5c, 779f17d7, 1b9fbd72, 6fcbec3b, 4a1377d2 at a72975c9).
+//  The 1.2.0 look's colour roles that a value test can't see, read from the sources (2026-11-29, the design-system
+//  picks; android a dev commit, a dev commit, a dev commit, a dev commit, a dev commit at a dev commit).
 //
 
 import Foundation
@@ -24,7 +24,7 @@ struct LookRulesSourceTests {
         return try files.map { ($0.lastPathComponent, try String(contentsOf: $0, encoding: .utf8).components(separatedBy: "\n")) }
     }
 
-    /// A selected check is ink everywhere (pick 6, android 6fcbec3b): never the tint or the accent.
+    /// A selected check is ink everywhere (pick 6, android a dev commit): never the tint or the accent.
     @Test func aSelectedCheckIsInk() throws {
         var offenders: [String] = []
         for (name, lines) in try Self.allSources() {
@@ -36,7 +36,7 @@ struct LookRulesSourceTests {
         #expect(offenders.isEmpty, "a tinted selected check → \(offenders)")
     }
 
-    /// Row icons are plain ink; an action row keeps its tinted title (pick 4, the maintainer; android 779f17d7).
+    /// Row icons are plain ink; an action row keeps its tinted title (pick 4, the maintainer; android a dev commit).
     @Test func rowIconsAreInk() throws {
         var offenders: [String] = []
         for (name, lines) in try Self.allSources() {
@@ -49,7 +49,7 @@ struct LookRulesSourceTests {
         #expect(row.contains("var glyphTint: Color = .primary"), "a where row's glyph defaults to the ink")
     }
 
-    /// Non-trust warnings draw the warning role, not the system orange (pick 5, android 1b9fbd72).
+    /// Non-trust warnings draw the warning role, not the system orange (pick 5, android a dev commit).
     @Test func nonTrustWarningsDrawTheWarningRole() throws {
         let files = ["Views/Chat/DebugComponents.swift", "Views/Chat/RequestDebugView.swift", "Views/Chat/ErrorMessageView.swift",
                      "Views/Settings/DownloadingModelRow.swift", "Views/Settings/ModelDetailView.swift",
@@ -65,7 +65,7 @@ struct LookRulesSourceTests {
     }
 
     /// The request card's E2EE, encrypted and on-the-wire marks are the verified green, never the system green
-    /// (android 4a1377d2: a claim the session established takes trust.ok).
+    /// (android a dev commit: a claim the session established takes trust.ok).
     @Test func theRequestCardsSealedMarksAreTheVerifiedGreen() throws {
         var offenders: [String] = []
         for f in ["Views/Chat/DebugComponents.swift", "Views/Chat/RequestDebugView.swift"] {
@@ -76,7 +76,7 @@ struct LookRulesSourceTests {
         #expect(offenders.isEmpty, "the system green on the request card → \(offenders)")
     }
 
-    /// Chrome is ink in light and dark (pick 1, android dc229f5c): the composer's + and the web chip when on.
+    /// Chrome is ink in light and dark (pick 1, android a dev commit): the composer's + and the web chip when on.
     @Test func chromeIsInk() throws {
         let composer = try Self.lines("Views/Chat/ChatComposer.swift")
         let plus = try #require(composer.firstIndex { $0.contains(#"Image(systemName: "plus")"#) })

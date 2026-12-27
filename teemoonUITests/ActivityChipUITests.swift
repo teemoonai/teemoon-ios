@@ -57,6 +57,7 @@ final class ActivityChipUITests: XCTestCase {
 
     /// near.ai, the model the bug was reported on.
     func testTheChipCoversTheGapAfterAToolRound() throws {
+        try XCTSkipUnless(ProductE2E.isLiveRun, "a live near.ai generation: TEEMOON_LIVE=1 (TEST_RUNNER_TEEMOON_LIVE=1) only")
         try measureBlindWindow(seed: ("UITEST_SEED_NEARAI_MODEL", Self.model))
     }
 
@@ -81,7 +82,7 @@ final class ActivityChipUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting"]
         app.launchEnvironment[seed.key] = seed.value
-        app.launch()
+        ProductE2E.start(app)
 
         let composer = app.composer
         XCTAssertTrue(composer.waitForExistence(timeout: 30), "composer never appeared")

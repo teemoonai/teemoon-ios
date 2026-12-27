@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "ModelBackend",
     platforms: [
-        .iOS(.v17),
+        .iOS("26.0"),
         .macOS(.v14),
         .visionOS(.v2),
     ],

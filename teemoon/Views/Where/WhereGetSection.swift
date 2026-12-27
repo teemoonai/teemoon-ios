@@ -90,6 +90,8 @@ struct WhereGetSection<Header: View>: View {
             ForEach(Provider.presets) { preset in
                 presetRow(preset)
             }
+            // The setups that are no preset, as in the `cloud` filter: switching their model is as near as a preset's.
+            customBrowseRows
 
             // 5. The generic key, LAST — per the design. It is the fallback for
             //    a provider the four rows above don't cover, so putting it before
@@ -106,6 +108,24 @@ struct WhereGetSection<Header: View>: View {
         // glyph column stepped sideways and the rows got taller halfway down the
         // sheet. Applied to the Section so it can't be forgotten on a new row.
         .listRowInsets(WhereSheetView.rowInsets)
+    }
+
+    /// A cloud setup of the user's own whose server lists its models.
+    @ViewBuilder
+    private var customBrowseRows: some View {
+        ForEach(policy.customBrowseRows) { provider in
+            Button {
+                openBrowse(provider, policy.show.filters)
+            } label: {
+                WhereRow(
+                    glyph: "magnifyingglass",
+                    title: "browse \(policy.browseName(for: provider))",
+                    trailingGlyph: "chevron.right",
+                    caption: policy.browseCaption(for: provider)
+                )
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     /// Per-tier `get`. Three separate bodies rather than one with three sets of
@@ -137,20 +157,7 @@ struct WhereGetSection<Header: View>: View {
             case .cloud:
                 // Custom endpoints the user typed themselves — not presets, so
                 // they need their own browse row.
-                ForEach(policy.browseableProviders.filter(policy.isCustom)
-                    .filter { policy.serverRow(for: $0, keyed: true) != .hidden }) { provider in
-                    Button {
-                        openBrowse(provider, policy.show.filters)
-                    } label: {
-                        WhereRow(
-                            glyph: "magnifyingglass",
-                            title: "browse \(policy.browseName(for: provider))",
-                            trailingGlyph: "chevron.right",
-                            caption: policy.browseCaption(for: provider)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
+                customBrowseRows
                 // Every known provider, keyed or not — the same rows `all` shows,
                 // because "which clouds could I use" has one answer regardless of
                 // which segment asked it.

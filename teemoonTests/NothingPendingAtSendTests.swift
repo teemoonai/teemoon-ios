@@ -11,6 +11,7 @@
 //
 
 import Foundation
+import NearAITrust
 import SwiftData
 import Testing
 @testable import teemoon
@@ -32,12 +33,8 @@ import Testing
     struct Sent { let nonce: String?; let sealed: Bool; let chip: AttestationState }
 
     /// Holds DCAP until the test opens it; the open answer is an outage the cancelled task never writes.
-    struct HeldCollateral: CollateralProvider {
-        let gate: AsyncGate
-        func collateralJSON(forQuote rawQuote: Data) async throws -> Data {
-            await gate.pass()
-            throw URLError(.timedOut)
-        }
+    static func held(_ gate: AsyncGate) -> DCAPService {
+        DCAPService(check: { _ in await gate.pass(); return .unchecked("intel is out of reach") })
     }
 
     static let upToDate = DCAPVerification.verified(tcbStatus: .upToDate, mrConfigIdHex: "", reportDataHex: "")
@@ -45,7 +42,7 @@ import Testing
     /// The preview record for `model` with every verdict in and verified, the tier known own-fleet unless `knownTier`
     /// is false.
     private func verifiedSession(model: String, knownTier: Bool = true,
-                                 dcap: DCAPService = DCAPService()) -> (ProviderStore, ConfidentialSession) {
+                                 dcap: DCAPService = DCAPService(services: .offline)) -> (ProviderStore, ConfidentialSession) {
         var provider = Provider.nearAI
         provider.model = model
         provider.requiresAPIKey = false
@@ -71,7 +68,7 @@ import Testing
     }
 
     @MainActor final class Chat {
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         let llm = ChatGeneration()
         let transport = Recorder()
         let container: ModelContainer
@@ -130,13 +127,16 @@ import Testing
     @Test func aStaleRecordSendsOnlyToItsRefetchedRecordOnceItsChecksSettle() async throws {
         let fetchGate = AsyncGate(), dcapGate = AsyncGate()
         let (store, session) = verifiedSession(model: "zai-org/S30-STALE-PROBE",
-                                               dcap: DCAPService(collateral: HeldCollateral(gate: dcapGate)))
+                                               dcap: Self.held(dcapGate))
         session.directBase = { _ in nil }   // the new record's TLS check: no direct host, neutral
         let fetched = AttestationRecord.preview.fetchedAt
-        session.now = { fetched.addingTimeInterval(ConfidentialSession.attestationMaxAge + 1) }
         var fresh = try #require(session.attestation)
         fresh.gpuNonce = "s30-fresh"   // a new record key; the gateway nonce must still echo
         let started = LockedBox(false)
+        // The old record is past its hour; the new one, a copy with the same time, is not.
+        session.now = { [weak session] in
+            session?.attestation?.gpuNonce == "s30-fresh" ? fetched : fetched.addingTimeInterval(ConfidentialSession.attestationMaxAge + 1)
+        }
         session.fetchRecord = { [fresh] _, _, _ in
             started.value = true
             await fetchGate.pass()
@@ -150,7 +150,6 @@ import Testing
             #expect(chat.transport.calls.value == 0, "sent to the stale record while its refetch ran")
             try #require(refetching, "no refetch started for a record past attestationMaxAge")
 
-            // The copy keeps the old fetchedAt; past its age but adopted, it is not refetched again by this turn.
             await fetchGate.open()
             try #require(try await until { session.attestation?.gpuNonce == "s30-fresh" }, "the refetch was not adopted")
             session.provenanceTask?.cancel()
@@ -166,7 +165,7 @@ import Testing
             await dcapGate.open()
             try await chat.idle()
             #expect(chat.transport.calls.value == 1, "refused: \(chat.llm.lastError?.userMessage ?? "no error"); \(session.sendPolicy) \(session.attestationState) \(session.e2eeDegradedReason ?? "")")
-            #expect(!chat.vm.hardwareConfirmRequested, "nothing was left pending; no question")
+            #expect(chat.vm.raisedAsks.isEmpty, "nothing was left pending; no question")
             #expect(chat.sent.map(\.nonce) == ["s30-fresh"], "sealed to \(chat.sent.map(\.nonce)), not the new record")
             #expect(chat.sent.allSatisfy { $0.sealed })
             #expect(chat.sent.allSatisfy { $0.chip != .verifying }, "the chip read verifying as the request left")
@@ -207,7 +206,7 @@ import Testing
             try await chat.idle()
             #expect(chat.transport.calls.value == 1, "provenance held the send")
             #expect(chat.sent.map(\.sealed) == [true])
-            #expect(!chat.vm.hardwareConfirmRequested)
+            #expect(chat.vm.raisedAsks.isEmpty)
         }
     }
 
@@ -226,7 +225,7 @@ import Testing
             chat.send("hello")
             try await chat.idle()
             #expect(chat.transport.calls.value == 1)
-            #expect(!chat.vm.hardwareConfirmRequested)
+            #expect(chat.vm.raisedAsks.isEmpty)
             #expect(chat.sent.map(\.chip) == [.ok], "the chip read \(chat.sent.map(\.chip)) as the request left")
         }
     }
@@ -243,7 +242,7 @@ import Testing
                 chat.send("hello")
                 try await chat.idle()
                 #expect(chat.transport.calls.value == 0, "sent while the tier was unknown")
-                #expect(chat.vm.hardwareConfirmRequested && chat.vm.pendingAskKind == .hardware)
+                #expect(chat.vm.raisedAsks.values.first == .hardware)
 
                 chat.sendAnyway()
                 #expect(session.sealedButHardwareUnconfirmed, "the answered look is 'encrypted · hardware not confirmed'")
@@ -265,7 +264,7 @@ import Testing
             let chat = try Chat(store, session)
             chat.send("hello")
             try await chat.idle()
-            #expect(chat.vm.hardwareConfirmRequested && chat.vm.pendingAskKind == .hardware)
+            #expect(chat.vm.raisedAsks.values.first == .hardware)
             chat.sendAnyway()
             try await chat.idle()
             #expect(chat.transport.calls.value == 1)

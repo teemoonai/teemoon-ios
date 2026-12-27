@@ -10,10 +10,11 @@
 //         "signature_kind": "provider_tee" | "gateway" }
 //
 //  `.verified` needs all of: the exact text for the kind (provider_tee
-//  carries the request's model prefix, gateway does not); the signer
-//  recovered (ecdsa) or checked (ed25519) from the signature itself; and
-//  that signer being a model-node key bound to its quote's report_data.
-//  A gateway signature is at most `.gatewayTrustOnly`.
+//  carries the request's model prefix, gateway does not); a signature that
+//  checks; and its signer being the identity of a model report that verified.
+//  near.ai's shared SDK holds the last two (`NearReceipt`); the kinds, the
+//  words and the timing are here. A gateway signature is at most
+//  `.gatewayTrustOnly`.
 //
 //  Recipe validated live against near.ai (chat_verifier.py parity): the
 //  request hash covers the exact request body bytes; the response hash
@@ -23,6 +24,7 @@
 
 import CryptoKit
 import Foundation
+import NearAITrust
 import os
 
 private let logger = Logger(subsystem: "ai.teemoon", category: "tee")
@@ -138,7 +140,11 @@ enum TEESignatureVerifier {
     /// Asks for ed25519 first when the model key is attested: a model-node
     /// signature then checks against the key the model quote binds. A
     /// gateway signature is refetched as ecdsa, the only gateway key attested.
-    static func verify(chatID: String, ctx: TEEContext, exchange: SignedExchange? = nil) async -> ResponseVerification {
+    /// `plainTail`: something nobody authenticates stood before the stream's `[DONE]` (`SealedReplyBytes.hasPlainTail`). A response hash
+    /// that alone doesn't fit then says nothing of the reply; anything else that doesn't fit is a mismatch as ever.
+    /// `mayAsk` is read before each request, which carry the key: false once the setup or its key is not the turn's any more.
+    static func verify(chatID: String, ctx: TEEContext, exchange: SignedExchange? = nil, plainTail: Bool = false, over wire: NearWire = NearAI.wire,
+                       mayAsk: @Sendable () async -> Bool = { true }) async -> ResponseVerification {
         let att = ctx.attestation
         let attestedSigners = [att.signingAddress, att.gpuSigningAddress].compactMap { $0 }.filter { !$0.isEmpty }
         guard !attestedSigners.isEmpty || att.modelEd25519PubKey != nil else { return .unverified(.signatureUnavailable) }
@@ -148,24 +154,23 @@ enum TEESignatureVerifier {
         try? await Task.sleep(nanoseconds: 2_000_000_000)
 
         let first = att.modelEd25519PubKey != nil ? "ed25519" : "ecdsa"
-        var fetched = await fetch(chatID: chatID, ctx: ctx, algo: first)
+        var fetched = await fetch(chatID: chatID, ctx: ctx, algo: first, over: wire, mayAsk: mayAsk)
         if case .success(let sig) = fetched, sig.kind == .gateway, sig.signingAlgo.lowercased() != "ecdsa" {
-            fetched = await fetch(chatID: chatID, ctx: ctx, algo: "ecdsa")
+            fetched = await fetch(chatID: chatID, ctx: ctx, algo: "ecdsa", over: wire, mayAsk: mayAsk)
         }
         switch fetched {
-        case .success(let sig): return evaluate(sig, attestation: att, exchange: exchange)
+        case .success(let sig):
+            if plainTail, SignedText.onlyResponseDiffers(text: sig.text, kind: sig.kind, exchange: exchange) { return .unverified(.signatureUnavailable) }
+            let byAModelNode = sig.kind == .providerTEE && sig.signingAlgo.lowercased() == "ecdsa"
+            if byAModelNode, await !mayAsk() { return .unverified(.signatureUnavailable) }   // the signers' list goes with the key too
+            return evaluate(sig, attestation: att, exchange: exchange, ecdsa: byAModelNode ? await ECDSASigners.shared.of(ctx) : nil)
         case .failure(let verdict): return verdict
         }
     }
 
     private enum Fetched { case success(TEEMessageSignature), failure(ResponseVerification) }
 
-    /// /signature/{id} carries the API key to the gateway host: it rides the chat's pin whenever the context has one.
-    static func session(for ctx: TEEContext) -> URLSession {
-        ctx.pinnedFingerprint.map(GatewayPin.session(for:)) ?? .shared
-    }
-
-    private static func fetch(chatID: String, ctx: TEEContext, algo: String) async -> Fetched {
+    private static func fetch(chatID: String, ctx: TEEContext, algo: String, over wire: NearWire, mayAsk: @Sendable () async -> Bool) async -> Fetched {
         guard var components = URLComponents(url: ctx.baseURL.appendingPathComponent("signature/\(chatID)"),
                                              resolvingAgainstBaseURL: false) else {
             return .failure(.unverified(.signatureUnavailable))
@@ -173,16 +178,14 @@ enum TEESignatureVerifier {
         components.queryItems = [URLQueryItem(name: "model", value: ctx.model),
                                  URLQueryItem(name: "signing_algo", value: algo)]
         guard let sigURL = components.url else { return .failure(.unverified(.signatureUnavailable)) }
-        var request = URLRequest(url: sigURL, timeoutInterval: 10)
-        if !ctx.apiKey.isEmpty {
-            request.setValue("Bearer \(ctx.apiKey)", forHTTPHeaderField: "Authorization")
-        }
+        let headers = !KeyEntry.isClean(ctx.apiKey) ? [:] : ["Authorization": "Bearer \(ctx.apiKey)"]
 
         // 2 attempts: immediately, then after 4s.
         for attempt in 1...2 {
+            guard await mayAsk() else { return .failure(.unverified(.signatureUnavailable)) }
             do {
-                let (data, response) = try await session(for: ctx).data(for: request)
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                // The API key goes with it: on the chat's own terms, pinned to the gateway's attested key whenever there is one.
+                let (status, data) = try await wire.get(sigURL, headers: headers, pin: ctx.pinnedFingerprint)
                 logger.debug("Attempt \(attempt): HTTP \(status) algo=\(algo, privacy: .public)")
                 if status == 404 {
                     if attempt == 1 { try? await Task.sleep(nanoseconds: 4_000_000_000) }
@@ -204,66 +207,84 @@ enum TEESignatureVerifier {
         return .failure(.unverified(.signatureUnavailable))
     }
 
-    /// Pure verdict for one signature. `.verified` only for a model-node
-    /// (`provider_tee`) signature whose signer is a key bound to its quote;
-    /// a gateway signature is never more than `.gatewayTrustOnly`. Never
-    /// trust `signing_address` without checking the signature against it.
-    static func evaluate(_ sig: TEEMessageSignature, attestation att: AttestationRecord,
-                         exchange: SignedExchange) -> ResponseVerification {
-        let kind = sig.kind
+    /// Pure verdict for one signature. `.verified` only for a model node's (`provider_tee`) signature by the identity of a
+    /// verified report; a gateway's is never more than `.gatewayTrustOnly`. `signing_address` is only ever a claim: the SDK
+    /// checks the signature first. `ecdsa`: the listed enclaves' ECDSA identities; nil when none were asked for.
+    static func evaluate(_ sig: TEEMessageSignature, attestation att: AttestationRecord, exchange: SignedExchange,
+                         ecdsa: NearReceipt.Signers? = nil) -> ResponseVerification {
+        let kind = sig.kind, claimed = sig.signingAddress.lowercased(), algorithm = sig.signingAlgo.lowercased()
         guard kind != .unknown else {
             return .unverified(.signatureMismatch(expected: "a provider_tee or gateway signature",
                                                   got: "signature_kind \(sig.signatureKind ?? "")"))
         }
+        // Which half differs, in words; the SDK compares the whole text again.
         if let mismatch = SignedText.mismatch(text: sig.text, kind: kind, exchange: exchange) {
             logger.warning("[TEE] content binding failed — \(mismatch, privacy: .public)")
             return .unverified(.contentMismatch(detail: mismatch))
         }
+        guard ["ecdsa", "ed25519"].contains(algorithm) else {
+            return .unverified(.signatureMismatch(expected: "ecdsa or ed25519", got: "unsupported signing_algo \(sig.signingAlgo)"))
+        }
+        func check(_ signers: NearReceipt.Signers) -> NearReceipt.Verdict {
+            var worst = NearReceipt.Verdict.mismatch("the signed text")
+            for body in exchange.requestBodyCandidates where SignedText.expected(kind: kind, exchange: .init(requestBodyCandidates: [body], responseText: exchange.responseText)) == [sig.text] {
+                worst = NearReceipt.check(kind: kind == .gateway ? .gateway : .model, text: sig.text, signature: sig.signature, signingAddress: sig.signingAddress,
+                                          algorithm: algorithm, model: SignedText.model(of: body) ?? "", requestSHA256: Data(SHA256.hash(data: body)),
+                                          responseSHA256: Data(SHA256.hash(data: Data(exchange.responseText.utf8))), signers: signers)
+                if worst == .signed { break }
+            }
+            return worst
+        }
 
-        let signer: String
-        switch sig.signingAlgo.lowercased() {
-        case "ecdsa":
-            guard let recovered = EthereumSignature.recoverAddress(text: sig.text, signatureHex: sig.signature) else {
-                return .unverified(.signatureMismatch(expected: "a valid ecdsa signature", got: "unrecoverable signature"))
+        switch (kind, algorithm) {
+        case (.gateway, _):
+            // The gateway's Ed25519 key is in no report.
+            guard algorithm == "ecdsa", check(.init([att.gatewayCheck])) == .signed else {
+                return .unverified(.signatureMismatch(expected: att.signingAddress?.lowercased() ?? "an attested gateway key", got: claimed))
             }
-            signer = recovered
-        case "ed25519":
-            // Only the model's Ed25519 key is attested (and quote-bound); a
-            // gateway Ed25519 key never is.
-            guard kind == .providerTEE, let key = att.modelEd25519PubKey, key.count == 32,
-                  att.e2eeKeyBoundToModelTEE == true,
-                  sig.signingAddress.lowercased() == key.hexString,
-                  Ed25519Signature.isValid(text: sig.text, signatureHex: sig.signature, publicKey: key) else {
-                return .unverified(.signatureMismatch(expected: "a valid ed25519 signature by the attested model key",
-                                                      got: sig.signingAddress.lowercased()))
+            return .unverified(.gatewayTrustOnly(signingAddress: claimed))
+        case (_, "ed25519"):
+            guard check(.init([att.modelCheck])) == .signed else {
+                return .unverified(.signatureMismatch(expected: "a valid ed25519 signature by the attested model key", got: claimed))
             }
-            return .verified(.init(signingAddress: key.hexString))
+            return .verified(.init(signingAddress: claimed))
         default:
-            return .unverified(.signatureMismatch(expected: "ecdsa or ed25519",
-                                                  got: "unsupported signing_algo \(sig.signingAlgo)"))
+            // No verified report says which enclaves sign so: never a mismatch, and never a gate.
+            guard let ecdsa, !ecdsa.isEmpty else { return .unverified(.signerUnattested(signingAddress: claimed)) }
+            switch check(ecdsa) {
+            // NVIDIA was never asked about that machine: neither verified nor a mismatch.
+            case .otherSigner where check(ecdsa.gpuUnasked) == .signed: return .unverified(.signerUnattested(signingAddress: claimed))
+            case .signed: return .verified(.init(signingAddress: claimed))
+            case .mismatch(let why): return .unverified(.signatureMismatch(expected: "a valid ecdsa signature", got: why))
+            case .otherSigner:
+                let node = att.gpuSigningAddress?.lowercased()
+                // The address the model's own host gives as its own, in no verified report.
+                return .unverified(node == claimed ? .signerUnattested(signingAddress: claimed)
+                    : .signatureMismatch(expected: node ?? "an attested model key", got: claimed))
+            }
         }
+    }
+}
 
-        switch kind {
-        case .providerTEE:
-            if let model = att.gpuSigningAddress?.lowercased(), signer == model,
-               att.gpuSigningKeyBoundToHardware == true {
-                return .verified(.init(signingAddress: signer))
-            }
-            if att.gpuSigningKeyBoundToHardware != true, att.gpuSigningAddress?.lowercased() == signer {
-                return .unverified(.signerUnattested(signingAddress: signer))
-            }
-            return .unverified(.signatureMismatch(expected: att.gpuSigningAddress?.lowercased() ?? "an attested model key",
-                                                  got: signer))
-        case .gateway:
-            if let gw = att.signingAddress?.lowercased(), signer == gw,
-               att.signingKeyBoundToHardware == true, att.quoteVerification?.isVerified == true {
-                return .unverified(.gatewayTrustOnly(signingAddress: signer))
-            }
-            return .unverified(.signatureMismatch(expected: att.signingAddress?.lowercased() ?? "an attested gateway key",
-                                                  got: signer))
-        case .unknown:
-            return .unverified(.signatureMismatch(expected: "a known signature_kind", got: "unknown"))
+/// The listed enclaves by the key they sign answers with in ECDSA: asked for once a record, on its first such signature.
+actor ECDSASigners {
+    static let shared = ECDSASigners()
+    private var asked: (record: String, answer: Task<NearReceipt.Signers, Never>)?
+
+    /// nil without a gateway to pin the key to: it never goes to one that isn't verified.
+    func of(_ ctx: TEEContext) async -> NearReceipt.Signers? {
+        guard let pin = ctx.pinnedFingerprint.flatMap({ try? Data(hexString: $0) }) else { return nil }
+        let record = SentBeforeConfirmed.recordKey(for: ctx.attestation)
+        if let asked, asked.record == record { return await asked.answer.value }
+        let listed = Set((ctx.attestation.modelCandidates?.enclaves ?? []).map(\.instanceID).filter { !$0.isEmpty })
+        let answer = Task {
+            await NearAI.reports.ecdsaSigners(ctx.baseURL, model: ctx.model, apiKey: ctx.apiKey, pin: pin) { ModelCandidates.measuredInstance(ofEntry: $0).map(listed.contains) == true }
         }
+        asked = (record, answer)
+        let signers = await answer.value
+        // An outage is asked again with the next signature.
+        if signers.isEmpty, asked?.record == record { asked = nil }
+        return signers
     }
 }
 
@@ -278,12 +299,23 @@ enum SignedText {
             switch kind {
             case .gateway: return "\(req):\(resp)"
             case .providerTEE:
-                guard let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-                      let model = obj["model"] as? String, !model.isEmpty else { return nil }
-                return "\(model):\(req):\(resp)"
+                return model(of: body).map { "\($0):\(req):\(resp)" }
             case .unknown: return nil
             }
         }
+    }
+
+    static func model(of body: Data) -> String? {
+        guard let model = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["model"] as? String, !model.isEmpty else { return nil }
+        return model
+    }
+
+    /// `text` is what `kind` must sign for this exchange but for the response's hash: the model's name, the request and the form all fit.
+    static func onlyResponseDiffers(text: String, kind: TEEMessageSignature.Kind, exchange: SignedExchange) -> Bool {
+        let expected = expected(kind: kind, exchange: exchange)
+        guard !expected.contains(text), let colon = text.lastIndex(of: ":") else { return false }
+        let hash = text[text.index(after: colon)...]
+        return hash.count == 64 && hash.allSatisfy(\.isHexDigit) && expected.contains { $0.hasPrefix(text[...colon]) }
     }
 
     /// nil when `text` is exactly what `kind` must sign for this exchange.
@@ -299,14 +331,5 @@ enum SignedText {
 
     private static func sha256Hex(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
-}
-
-enum Ed25519Signature {
-    static func isValid(text: String, signatureHex: String, publicKey: Data) -> Bool {
-        let hex = signatureHex.hasPrefix("0x") ? String(signatureHex.dropFirst(2)) : signatureHex
-        guard let sig = try? Data(hexString: hex), sig.count == 64,
-              let key = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey) else { return false }
-        return key.isValidSignature(sig, for: Data(text.utf8))
     }
 }

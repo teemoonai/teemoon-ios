@@ -12,6 +12,10 @@ import SwiftUI
 
 struct ProviderModelSection: View {
     @Bindable var form: AddEditProviderModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.theme) private var theme
+    /// Bumped when the pull row appears for an empty server: its glyph bounces once ( 3a).
+    @State private var downloadEmphasis = 0
     /// In-flight pulls for THIS endpoint, shown as disabled progress rows right in
     /// the model list (replaces the old global banner). Active/reconnecting only —
     /// a finished pull re-probes into a normal installed row. Computed by the
@@ -81,6 +85,12 @@ struct ProviderModelSection: View {
     private var modelListSection: some View {
         Section {
             downloadingRows   // in-flight pulls sit at the TOP — the most active item
+            if form.layout != .edit {
+                if form.conn == .connected {
+                    modelPicker
+                    if form.fetchedModels.isEmpty, form.offersServerDownload { downloadModelButton }
+                }
+            } else {
             switch form.conn {
             case .testing:
                 HStack(spacing: 10) {
@@ -115,26 +125,33 @@ struct ProviderModelSection: View {
                     modelPicker
                 }
                 fetchButton
-                if case .failed(let kind) = form.conn { inlineError(kind) }
+                if let help = form.nothingAnswered {
+                    ProblemRow(title: help.title, tips: help.steps, tint: theme.color(\.red))
+                        .accessibilityIdentifier("provider.nothingAnswered")
+                } else if case .failed(let kind) = form.conn, !form.keyRejected {
+                    inlineError(kind)
+                }
 
             case .connected:
                 if form.fetchedModels.isEmpty {
                     // Connected with nothing installed — a fresh ollama. Say so
                     // rather than showing an empty picker, and let the download
                     // button below be the obvious next move.
-                    Text(form.isOllama ? "no models installed on this server yet"
-                                       : "this server returned no models")
-                        .scaledFont(size: 13)
-                        .foregroundStyle(.secondary)
-                        .textCase(.lowercase)
+                    if let line = form.connectedLine {
+                        Text(line)
+                            .scaledFont(size: 13)
+                            .foregroundStyle(.secondary)
+                            .textCase(.lowercase)
+                    }
                 } else {
                     modelPicker
                 }
                 fetchButton   // acts as "refresh models"
-                if form.isOllama { downloadModelButton }
+                if form.offersServerDownload { downloadModelButton }
+            }
             }
         } header: {
-            Text("model")
+            if form.layout == .edit || !form.fetchedModels.isEmpty || !downloads.isEmpty { Text("model") }
         } footer: {
             // The row above is the SELECTION, not a fixed recommendation — so the
             // note is conditional on the two coinciding. Naming it in the header
@@ -142,7 +159,9 @@ struct ProviderModelSection: View {
             // freezing the row to the recommendation would stop the sheet showing
             // what they actually chose.
             if let recommended = form.recommendedModelID, recommended == form.model {
-                Text("recommended for this provider.")
+                FormNote { Text("recommended for this provider.") }
+            } else if let why = form.whySaveIsGrey {
+                FormNote { Text(why).textCase(.lowercase) }.transition(.opacity)
             }
         }
     }
@@ -161,12 +180,15 @@ struct ProviderModelSection: View {
         Button {
             form.showDownloadSheet = true
         } label: {
-            Label("download a model", systemImage: "arrow.down.circle")
+            InkIconLabel(SetupCopy.downloadToComputer, systemImage: "arrow.down.circle")
                 .textCase(.lowercase)
+                .symbolEffect(.bounce, value: downloadEmphasis)
         }
+        .onAppear { if form.fetchedModels.isEmpty, !reduceMotion { downloadEmphasis += 1 } }
         #if os(macOS)
         .buttonStyle(.borderless)
         #endif
+        .accessibilityIdentifier("provider.downloadToComputer")
     }
 
     @ViewBuilder
@@ -188,14 +210,14 @@ struct ProviderModelSection: View {
                         // ambient "warm" (loaded in server memory) — a dot, not a badge.
                         HStack(spacing: 4) {
                             WarmDot()
-                            Text("warm").font(.caption2).foregroundStyle(.secondary)
+                            Text("warm").font(.caption2).foregroundStyle(theme.color(\.ink2))
                         }
                         .fixedSize()
                     }
                     Spacer(minLength: 6)
                     let sub = m.metaLabel      // same right-hand line as the browser
                     if !sub.isEmpty {
-                        Text(sub).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        Text(sub).font(.caption).foregroundStyle(theme.color(\.ink2)).monospacedDigit()
                             .lineLimit(1).fixedSize()
                     }
                     if form.model == m.id {
@@ -203,6 +225,7 @@ struct ProviderModelSection: View {
                             .foregroundStyle(.primary)
                     }
                 }
+                .contentShape(Rectangle())
             }
             #if os(iOS)
             // Ollama only: swipe a model row to delete it from the server (confirmed).
@@ -289,7 +312,7 @@ struct ProviderModelSection: View {
 /// Trust-tier badge — the "ink ladder": e2ee is filled + shield (proven),
 /// attested-unverified is a hairline outline (a claim without the substance),
 /// proxied is bare text (least ink for the least protection). One green
-/// (teeVerified ≈ #30d158) means a proof ran and held; everything else is gray.
+/// (teeVerified) means a proof ran and held; everything else is the theme's quiet ink.
 /// File-level so the browser and the inline add-provider rows render it identically.
 @ViewBuilder
 func confidentialityTag(_ tier: NearAIModelCatalog.Confidentiality) -> some View {
@@ -309,17 +332,23 @@ func confidentialityTag(_ tier: NearAIModelCatalog.Confidentiality) -> some View
         // near.ai's own. Name the fact, not a verdict.
         Text("tee · third-party")
             .font(.caption2).fontWeight(.medium)
-            .foregroundStyle(.secondary)
+            .modifier(QuietTagInk())
             .padding(.horizontal, 6).padding(.vertical, 3)
             .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.35), lineWidth: 1))
     case .proxied:
         Text("proxied")
             .font(.caption2).fontWeight(.medium)
-            .foregroundStyle(.secondary)
+            .modifier(QuietTagInk())
     case .unknown:
         Text("not yet confirmed")
             .font(.caption2).fontWeight(.medium)
-            .foregroundStyle(.secondary)
+            .modifier(QuietTagInk())
     }
 
+}
+
+/// ink2, never `.secondary`: in a row's plain button that is the ink at half strength, too pale to read in light.
+private struct QuietTagInk: ViewModifier {
+    @Environment(\.theme) private var theme
+    func body(content: Content) -> some View { content.foregroundStyle(theme.color(\.ink2)) }
 }

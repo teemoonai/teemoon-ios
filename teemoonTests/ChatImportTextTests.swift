@@ -21,7 +21,7 @@ struct ChatImportTextTests {
         let none = ImportSummary(chatsImported: 0, chatsAlreadyHere: 1, mayBeIncomplete: true)
         #expect(ChatImportText.finishedBody(none) == "there was nothing new to import.")
         #expect(ChatImportText.finishedNotes(none).first?.hasPrefix("part of this chat may be missing") == true)
-        #expect(!ChatImportText.finishedNotes(s).contains { $0.contains("comes back") }, "pm 11-01: that line is dropped")
+        #expect(!ChatImportText.finishedNotes(s).contains { $0.contains("comes back") }, "review 11-01: that line is dropped")
     }
 
     /// The file card says what the dry run found before anything is written, and only the notes that apply (placeholders).
@@ -61,7 +61,7 @@ struct ChatImportTextTests {
         #expect(ChatImportText.title(for: .finished(ImportSummary())) == "import finished")
     }
 
-    /// UI audit #8 (the maintainer approved the wording 2026-10-25): a failure is a system alert with a title that says
+    /// UI audit (the maintainer approved the wording 2026-10-25): a failure is a system alert with a title that says
     /// what happened; only a finished import gets the summary sheet.
     @Test func aFailureIsAnAlertAndOnlyAFinishedImportIsASheet() {
         #expect(ChatImportText.alert(for: .failed(.wrongFile))

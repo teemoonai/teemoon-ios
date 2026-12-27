@@ -2,8 +2,8 @@
 //  ThemeRowPickerTests.swift
 //  teemoonTests
 //
-//  The theme row (the maintainer 2026-12-03, "row", via pm) as data and pure motion, against the picked mock
-//  (pm/evidence/1.2.0-ui/row-picker/row-picker-v3.html): seven equal slots across the composer, the finger's nearest
+//  The theme row (the maintainer 2026-12-03, "row", via review) as data and pure motion, against the picked mock
+//  (the maintainer's evidence captures): seven equal slots across the composer, the finger's nearest
 //  slot, the open's wave out from the current theme (20 ms since 2026-12-06; the mock's 45 ms came ~1.3 s late) and the close's out from the pick (35 ms), the neighbours'
 //  lean, the label kept inside the screen, the release's rule (back on the start changes nothing), Reduce Motion's fades
 //  and one haptic per slot change. The screen is ThemeRowChatTests's.
@@ -147,7 +147,7 @@ struct ThemeRowPickerTests {
         #expect(early.phase == .closing(pick: 3))
     }
 
-    /// pm 2026-12-06 (the maintainer: "i have to also shift up to see the selections bounce"), iMessage's tapback row: any height
+    /// 2026-12-06 (the maintainer: "i have to also shift up to see the selections bounce"), iMessage's tapback row: any height
     /// from the row down to the screen's bottom follows x; more than 60 pt above the row, or off the panel's sides, is away.
     @Test func awayIsFarAboveTheRowOrOffItsSides() {
         var l = layout; l.panelMinY = 700

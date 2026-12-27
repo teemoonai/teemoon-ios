@@ -20,7 +20,7 @@ enum ProviderKeyValidator {
     static let nearAIDashboardURL = Provider.nearAI.signupURL ?? "https://cloud.near.ai"
     /// Brave Search API keys UI (unauth → login with redirect).
     static let braveDashboardURL = Provider.braveAnswers.signupURL ?? "https://api-dashboard.search.brave.com"
-    /// Cheap authenticated near.ai endpoint used to validate a key.
+    /// near.ai's public model list. Never sent a key.
     static let nearAIModelsURL = "https://cloud-api.near.ai/v1/models"
     /// Brave web-search endpoint used to validate a subscription token.
     static let braveWebSearchURL = "https://api.search.brave.com/res/v1/web/search"
@@ -50,22 +50,25 @@ enum ProviderKeyValidator {
 
     /// Performs a lightweight authenticated request against the given endpoint
     /// and maps the HTTP status to a `ValidationResult`.
-    static func validate(key: String, endpoint: Endpoint, http: any HTTPClient = URLSessionHTTP()) async -> ValidationResult {
+    static func validate(key: String, endpoint: Endpoint, http: any HTTPClient = KeyCheckHTTP()) async -> ValidationResult {
+        guard KeyEntry.isClean(key) else { return .unauthorized }
         var request: URLRequest
         switch endpoint {
         case .nearAI:
-            request = URLRequest(url: URL(string: nearAIModelsURL)!)
-            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+            // The report, through a verified gateway: /models answers 200 to any key.
+            request = URLRequest(url: SaveKeyProbe.nearAttestationReportURL(base: URL(string: "https://cloud-api.near.ai/v1")!, model: ""))
+            KeyedRedirectGuard.setBearer(key, on: &request)
         case .openRouter:
             request = URLRequest(url: URL(string: openRouterAuthKeyURL)!)
-            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+            KeyedRedirectGuard.setBearer(key, on: &request)
         case .braveSearch:
             var components = URLComponents(string: braveWebSearchURL)!
             components.queryItems = [URLQueryItem(name: "q", value: "test"), URLQueryItem(name: "count", value: "1")]
             request = URLRequest(url: components.url!)
-            request.setValue(key, forHTTPHeaderField: "X-Subscription-Token")
+            KeyedRedirectGuard.setKey(key, header: "X-Subscription-Token", on: &request)
         }
         request.timeoutInterval = 10
+        KeyedRedirectGuard.keepToOrigin(&request)
 
         do {
             let (_, response) = try await http.data(for: request)

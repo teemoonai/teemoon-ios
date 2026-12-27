@@ -2,9 +2,13 @@
 //  ComposerKeyboardTests.swift
 //  teemoonTests
 //
-//  the maintainer's phone (pm 2026-11-30 14:47: "Cant send message"): with the keyboard up, the composer's send row went under the
-//  keyboard. Every theme, empty and mid-chat, keyboard up and down: the composer stays whole above it. Hosted with the
+//  a test phone (2026-11-30, "Cant send message"): with the keyboard up, the composer's send row went under
+//  the keyboard. Every theme, empty and mid-chat, keyboard up and down: the composer stays whole above it. Hosted with the
 //  keyboard's 336 pt as a bottom safe-area inset (a 16 Pro's keyboard).
+//
+//  One test per theme (1.2.2): the single every-theme loop overran its 2-minute allowance. 112 hosts each slept a fixed
+//  2.4 s and drew a screenshot nobody saved; the settle now ends once the composer's frame holds still, and the image
+//  is drawn only with TEEMOON_RENDER_OUT. `testEveryThemeHasItsOwnTest` keeps a new theme from going unchecked.
 //
 
 #if os(iOS)
@@ -20,8 +24,7 @@ final class ComposerKeyboardTests: XCTestCase {
     private static let keyboard: CGFloat = 336
 
     private func host(theme: ThemeTokens, dark: Bool, turns: Int, keyboard: Bool) -> UIWindow {
-        let container = try! ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try! TestStore.inMemory()
         Self.keep.append(container)
         var thread: ChatThread?
         if turns > 0 {
@@ -51,8 +54,21 @@ final class ComposerKeyboardTests: XCTestCase {
         if keyboard { controller.additionalSafeAreaInsets.bottom = Self.keyboard }
         window.rootViewController = controller
         window.makeKeyAndVisible()
-        for _ in 0..<12 { window.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
+        settle(window)
         return window
+    }
+
+    /// Up to the old 2.4 s, but done once the composer has held the same frame for three 50 ms steps.
+    private func settle(_ window: UIWindow) {
+        var last: CGRect?, still = 0
+        let deadline = Date().addingTimeInterval(2.4)
+        while Date() < deadline, still < 3 {
+            window.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            let frame = first("chat.composer", in: window).map { $0.convert($0.bounds, to: window) }
+            if let frame, frame == last { still += 1 } else { still = 0 }
+            last = frame
+        }
     }
 
     private func first(_ id: String, in v: UIView) -> UIView? {
@@ -73,21 +89,38 @@ final class ComposerKeyboardTests: XCTestCase {
         try? img.pngData()?.write(to: url)
     }
 
-    /// Every theme, keyboard up and down, mid-chat and empty: the composer whole above the keyboard (pm's gate before
-    /// any install, 2026-11-30). Screenshots only land with TEEMOON_RENDER_OUT.
-    func testEveryThemeKeepsTheComposerAboveTheKeyboard() throws {
-        for t in Themes.all { for turns in [0, 2] { for dark in [false, true] { for kb in [false, true] {
+    /// Keyboard up and down, mid-chat and empty: the composer whole above the keyboard (the maintainer's gate before any install,
+    /// 2026-11-30). Screenshots only land with TEEMOON_RENDER_OUT.
+    private func checkComposerAboveTheKeyboard(_ id: ThemeID) throws {
+        let t = Themes.of(id)
+        XCTAssertEqual(t.id, id, "\(id) is not in Themes.all")
+        for turns in [0, 2] { for dark in [false, true] { for kb in [false, true] {
             let name = "\(t.id.rawValue)-\(turns == 0 ? "empty" : "chat")-\(dark ? "dark" : "light")\(kb ? "-keyboard" : "")"
             let w = host(theme: t, dark: dark, turns: turns, keyboard: kb)
             defer { w.isHidden = true }
-            save(image(w), "all/" + name)
+            if ProcessInfo.processInfo.environment["TEEMOON_RENDER_OUT"] != nil { save(image(w), "all/" + name) }
             let field = try XCTUnwrap(first("chat.composer", in: w), name)
             let f = field.convert(field.bounds, to: w)
             let bottom = w.bounds.height - (kb ? Self.keyboard : w.safeAreaInsets.bottom)
             XCTAssertLessThanOrEqual(f.maxY + 44, bottom, "\(name): the send row is under the keyboard or off screen")
             XCTAssertGreaterThan(f.minY, w.safeAreaInsets.top, "\(name)")
-        } } } }
+        } } }
     }
+
+    /// The themes the tests below cover; a theme added to Themes.all needs its own test and a line here.
+    private static let covered: Set<ThemeID> = [.teemoon, .mochi, .napCat, .pond, .slowSloth, .axolotl, .shiba]
+
+    func testEveryThemeHasItsOwnTest() {
+        XCTAssertEqual(Set(Themes.all.map(\.id)), Self.covered, "a theme has no composer-above-keyboard test")
+    }
+
+    func testTeemoonKeepsTheComposerAboveTheKeyboard() throws { try checkComposerAboveTheKeyboard(.teemoon) }
+    func testMochiKeepsTheComposerAboveTheKeyboard() throws { try checkComposerAboveTheKeyboard(.mochi) }
+    func testNapCatKeepsTheComposerAboveTheKeyboard() throws { try checkComposerAboveTheKeyboard(.napCat) }
+    func testPondKeepsTheComposerAboveTheKeyboard() throws { try checkComposerAboveTheKeyboard(.pond) }
+    func testSlowSlothKeepsTheComposerAboveTheKeyboard() throws { try checkComposerAboveTheKeyboard(.slowSloth) }
+    func testAxolotlKeepsTheComposerAboveTheKeyboard() throws { try checkComposerAboveTheKeyboard(.axolotl) }
+    func testShibaKeepsTheComposerAboveTheKeyboard() throws { try checkComposerAboveTheKeyboard(.shiba) }
 }
 
 #endif

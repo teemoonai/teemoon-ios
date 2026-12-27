@@ -2,7 +2,7 @@
 //  HostedSessionAsksNoLiveHostTests.swift
 //  teemoonTests
 //
-//  Backlog #102. `ConfidentialSession.init` refreshes: for a near.ai provider that asked near.ai's `/endpoints`
+//  . `ConfidentialSession.init` refreshes: for a near.ai provider that asked near.ai's `/endpoints`
 //  directory, started the model node's TLS probe beside the record fetch, fetched the record, and loaded the public
 //  model list for an unknown tier. 69 test sites cancelled only `attestationTask`, which stops none of the other
 //  three, and the fixtures the hosted-view tests share (`previewSession`) cancelled nothing.
@@ -12,6 +12,8 @@
 //
 
 import Foundation
+import NearAITrust
+import SwiftUI
 import XCTest
 @testable import teemoon
 
@@ -73,8 +75,8 @@ final class HostedSessionAsksNoLiveHostTests: XCTestCase {
         let store = ConfidentialSessionTests.storeMatchingPreviewRecord()
         // Intel's and NVIDIA's legs have their own injected clients; this is about the ones that hold a URLSession.
         let session = ConfidentialSession(providers: store,
-                                          dcapService: DCAPService(collateral: EnclaveListAskTests.Offline()),
-                                          nrasService: NRASService(http: EnclaveListAskTests.Offline()))
+                                          dcapService: DCAPService(services: .offline),
+                                          nrasService: NRASService(services: .offline))
         session.attestationTask?.cancel()
         let provider = try XCTUnwrap(store.activeProvider)
         session.adopt(.preview, for: provider)
@@ -85,13 +87,32 @@ final class HostedSessionAsksNoLiveHostTests: XCTestCase {
         session.clearDerivedState(resetCounts: true)
     }
 
-    /// `AttestationService.fetch` takes its HTTP client from the test, but looks the model's direct host up in
-    /// `EndpointDirectory.shared` by itself (KeyRejectedTests, AttestLatencyTests). `shared` keeps a failure for a
+    #if os(iOS)
+    /// The autodetect page drawn with a paste checks its keys as soon as it appears.
+    func testAnAutodetectPageDrawnWithAPasteAsksNoLiveHost() async throws {
+        try XCTSkipUnless(NoLiveNet.enforced, "TEEMOON_LIVE=1")
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let collecting = NoLiveNet.beginCollecting()
+        let page = NavigationStack { AddKeysView(previewPaste: "XAI_API_KEY=xai-TESTxTESTxTESTxTEST0123456789abcdef") }
+            .environment(ProviderStore(inMemory: true)).environment(AppSettings())
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: page)
+        window.isHidden = false
+        window.layoutIfNeeded()
+        try await settle()
+        window.isHidden = true
+        window.rootViewController = nil
+        let seen = NoLiveNet.endCollecting(collecting)
+        XCTAssertEqual(seen.map(\.description), [], "a page drawn for a test sent its key to a live host")
+    }
+    #endif
+
+    /// `liveFetch` looks the model's direct host up in `EndpointDirectory.shared` by itself. `shared` keeps a failure for a
     /// minute, so before the fix this is red only when nothing else asked in that minute.
     func testAFetchLooksItsDirectHostUpWithoutAskingNearAI() async throws {
         try XCTSkipUnless(NoLiveNet.enforced, "TEEMOON_LIVE=1")
         let collecting = NoLiveNet.beginCollecting()
-        _ = await AttestationService.directSources(forModel: "no-live-net/never-listed")
+        _ = await EndpointDirectory.shared.directBase(forModel: "no-live-net/never-listed")
         let seen = NoLiveNet.endCollecting(collecting)
         XCTAssertEqual(seen.map(\.description), [], "the shared endpoint directory asked near.ai")
     }
@@ -104,5 +125,71 @@ final class HostedSessionAsksNoLiveHostTests: XCTestCase {
         let seen = NoLiveNet.endCollecting(collecting)
         XCTAssertEqual(seen.map(\.description), [], "a default deadline asked near.ai for its model list")
         XCTAssertFalse(arrived, "no list arrives in a hosted test unless the test supplies one")
+    }
+
+    /// The where sheet's `.task` refreshes every configured server's list through `LiveCatalogStore.shared`, whose
+    /// default lister used `URLSession.shared` (SheetControlContrastTests.testWhereClose, Mac run 2026-12-19:
+    /// "GET https://cloud-api.near.ai/v1/models"). A store built with defaults lists nobody in a hosted test.
+    func testADefaultCatalogueStoreListsNoLiveHost() async throws {
+        try XCTSkipUnless(NoLiveNet.enforced, "TEEMOON_LIVE=1")
+        let collecting = NoLiveNet.beginCollecting()
+        let store = LiveCatalogStore(directory: nil)
+        let listed = await store.refresh(.nearAI, apiKey: "", maxAge: 0)
+        await store.refreshAll([.nearAI, .grok], maxAge: 0, credential: { _ in "" })
+        let seen = NoLiveNet.endCollecting(collecting)
+        XCTAssertEqual(seen.map(\.description), [], "a default catalogue store asked a live host")
+        XCTAssertNil(listed, "no list arrives in a hosted test unless the test supplies one")
+    }
+
+    /// full run on the Mac (2026-12-19): 22 hosted window tests (ComposerKeyboard, LiftLayout, ThemeMascotChat,
+    /// TurnGapTitle, PhotoTurnGap, ChatTypingCost) were each failed by a refused `GET https://cloud-api.near.ai/v1/models`.
+    /// The only code that asks that URL is `NearAIModelCatalog.fetchLive`, reached through `ModelCatalog.liveCatalog`,
+    /// whose session defaulted to `URLSession.shared`: every door that lists models (the store's refresh, the tier
+    /// list, the editor's probe) reached the live host from a hosted run. The refusal lands on whichever slow XCTest
+    /// case is running, which is why the six window suites took it. The list now takes `publicHostSession`.
+    func testNoModelListAsksALiveHost() async throws {
+        try XCTSkipUnless(NoLiveNet.enforced, "TEEMOON_LIVE=1")
+        let collecting = NoLiveNet.beginCollecting()
+        let store = LiveCatalogStore(directory: nil)
+        let refreshed = await store.refresh(.nearAI, apiKey: "", maxAge: 0)
+        let tiers = await VerdictDeadline.publicTierList(from: store)(.nearAI)
+        let probed = await EndpointProbe.Catalog.live.liveCatalog("cloud-api.near.ai", URL(string: "https://cloud-api.near.ai/v1")!, "", nil)
+        let anthropic = await ModelCatalog.liveCatalog(for: .anthropic, baseURL: URL(string: "https://api.anthropic.com/v1")!,
+                                                       apiKey: "sk-ant-test")
+        let seen = NoLiveNet.endCollecting(collecting)
+        XCTAssertEqual(seen.map(\.description), [], "a model list asked a live host from a hosted run")
+        XCTAssertNil(refreshed, "nothing answered, so nothing was listed")
+        XCTAssertFalse(tiers)
+        if case .connected = probed { XCTFail("the editor's probe listed near.ai from a hosted run") }
+        if case .connected = anthropic { XCTFail("Anthropic's list answered from a hosted run") }
+    }
+
+    /// From a clean install: no saved model list, near.ai's tier list never seen, a fresh catalogue store. A Mac run
+    /// right after `simctl uninstall` (2026-12-19) had 21 hosted window tests refused `GET https://cloud-api.near.ai/v1/models`
+    /// on two branches; the same branch without the uninstall was clean. Every door that lists models is asked here,
+    /// because the refusal lands on whichever XCTest case is running, not on the caller.
+    /// protects: : a hosted run from a fresh install reaches no live host
+    func testAFreshInstallListsNoModelFromALiveHost() async throws {
+        try XCTSkipUnless(NoLiveNet.enforced, "TEEMOON_LIVE=1")
+        let empty = FileManager.default.temporaryDirectory.appendingPathComponent("fresh-install-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: empty) }
+        try await NearAIModelCatalog.$tierListSeenOverride.withValue(false) {
+            let collecting = NoLiveNet.beginCollecting()
+            let catalogue = LiveCatalogStore(directory: empty)
+            XCTAssertTrue(catalogue.models(for: .nearAI, apiKey: "").isEmpty, "precondition: nothing saved")
+            let session = ConfidentialSession(providers: previewStore())
+            let listed = await catalogue.refresh(.nearAI, apiKey: "", maxAge: 3600)
+            let tiers = await VerdictDeadline.publicTierList(from: catalogue)(.nearAI)
+            let probed = await EndpointProbe.Catalog.live.liveCatalog("cloud-api.near.ai", URL(string: "https://cloud-api.near.ai/v1")!, "", nil)
+            _ = await WhereProviderPresentation.liveModelsLoader(for: .nearAI, apiKey: "", homeKind: nil)?()
+            try await Task.sleep(for: .milliseconds(600))
+            let seen = NoLiveNet.endCollecting(collecting)
+            session.attestationTask?.cancel()
+            session.clearDerivedState(resetCounts: true)
+            XCTAssertEqual(seen.map(\.description), [], "a fresh install asked a live host for a model list")
+            XCTAssertNil(listed, "nothing answered, so nothing was listed")
+            XCTAssertFalse(tiers)
+            if case .connected = probed { XCTFail("the editor's probe listed near.ai from a hosted run") }
+        }
     }
 }

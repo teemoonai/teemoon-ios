@@ -86,7 +86,7 @@ extension WhereSheetView {
                 //
                 // These are two sections of one list showing the same models, and
                 // they described them differently: `ready now` said "ollama · warm",
-                // this said "ringzero.tailnet-name.ts.net". A machine's hostname is the
+                // this said "my-mac.tailnet-name.ts.net". A machine's hostname is the
                 // least useful true thing about it — the user typed it — and warmth
                 // is the difference between an answer now and a model load first,
                 // which doesn't stop mattering because the row moved down a section.

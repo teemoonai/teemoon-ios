@@ -2,7 +2,7 @@
 //  SearchKeyFieldReleaseTests.swift
 //  teemoonTests
 //
-//  F-1, the settings key field (pm 2026-12-16; Android 7f5a8a3). With search off and a
+//  F-1, the settings key field (2026-12-16; Android 7f5a8a3). With search off and a
 //  stored key, tapping into the Brave key field and out again sent the stored key to
 //  Brave and switched search on, though the user changed nothing.
 //
@@ -116,5 +116,72 @@ struct SearchKeyFieldReleaseTests {
 
         #expect(await run.fieldReleased(other))
         #expect(asked.keys == [other])
+    }
+
+    // MARK: - 1.2.1 delta audit
+
+    /// Spaces alone are no key: nothing goes to Brave, and search is left as it was.
+    @Test func aBlankFieldSendsNothing() async {
+        let (run, asked) = field(storedKey: stored)
+
+        #expect(await run.fieldReleased("   ") == false)
+        #expect(asked.keys.isEmpty, "whitespace was sent to Brave as a key")
+        #expect(run.result == nil)
+    }
+
+    /// The key Brave is asked about is the trimmed one, the one the keychain keeps.
+    @Test func aKeyWithSpacesAroundItIsSentTrimmed() async {
+        let (run, asked) = field(storedKey: "")
+
+        #expect(await run.fieldReleased("  \(other) "))
+        #expect(asked.keys == [other])
+    }
+
+    /// Switched off while Brave was still checking: the pass does not switch it back on.
+    @Test func aSwitchOffDuringTheCheckWins() async {
+        let run = BraveKeyCheckRun()
+        run.fieldOpened(storedKey: "")
+        let turnsSearchOn = await run.fieldReleased(other, using: { _ in
+            await MainActor.run { run.userSwitched(false, llm: nil) }
+            return .valid
+        })
+
+        #expect(!turnsSearchOn, "a pass overrode the switch the user turned off")
+        #expect(run.result == .valid, "brave's answer is still shown")
+    }
+
+    /// A switch-off from before this visit's field opened does not hold back this visit's pass.
+    @Test func aSwitchOffBeforeTheVisitOpenedDoesNotCount() async {
+        let run = BraveKeyCheckRun(checker: { _ in .valid })
+        run.userSwitched(false, llm: nil)
+        run.fieldOpened(storedKey: "")
+
+        #expect(await run.fieldReleased(other), "an earlier switch-off held back a pass in a new visit")
+    }
+
+    /// Paste, done: the pass lights the chip. The field's own write is not a user flip, so a close that follows
+    /// still lights it too, and the visit records no switch-off.
+    @Test func pasteThenDoneLightsTheChip() async {
+        let llm = ChatGeneration()
+        llm.searchKeyCheck = SearchKeyCheck(run: { _ in .valid })
+        llm.searchKeyVisit.opened(savedKey: nil)
+        let run = BraveKeyCheckRun()
+        run.fieldOpened(storedKey: "")
+        var enabled = false
+
+        if await run.fieldReleased(other, using: llm.searchKeyChecker) { enabled = true }
+
+        #expect(enabled, "a key Brave accepted did not light the chip")
+        #expect(!llm.searchKeyVisit.switchedOff, "the field's write counted as the user switching search")
+    }
+
+    /// The user's flip reaches the sheet's visit, which the close reads.
+    @Test func aUserFlipReachesTheSheetsVisit() {
+        let llm = ChatGeneration()
+        let run = BraveKeyCheckRun()
+        run.userSwitched(false, llm: llm)
+        #expect(llm.searchKeyVisit.switchedOff)
+        run.userSwitched(true, llm: llm)
+        #expect(!llm.searchKeyVisit.switchedOff)
     }
 }

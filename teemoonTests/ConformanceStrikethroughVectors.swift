@@ -3,7 +3,7 @@
 //  teemoonTests
 //
 //  Only a `~~` pair strikes through; a lone `~` (or a run of three or more) is text, and code spans and fences stay
-//  byte for byte (android MarkdownStrikethroughTest at f4b50a14). the maintainer's iPhone, 2026-11-30: "driving ~15–17% EPS
+//  byte for byte (android MarkdownStrikethroughTest at a dev commit). a test phone, 2026-11-30: "driving ~15–17% EPS
 //  growth (~$430)" struck "15–17% EPS growth (". Expected spans are written by hand from the rule.
 //
 

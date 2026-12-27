@@ -73,9 +73,9 @@ final class StructuredTextMeasurementTests: XCTestCase {
                                             height: UIView.layoutFittingExpandedSize.height)).height
     }
 
-    /// Long code lines wrap inside the block (the maintainer via pm, 2026-10-25): Textual's default scrolled them
+    /// Long code lines wrap inside the block (the maintainer via 2026-10-25): Textual's default scrolled them
     /// sideways with nothing to say so, and the stream rig filmed lines cut at the right edge
-    /// (pm/evidence/1.1-ui/ios/stream/3-code-block-20tps.mp4).
+    /// (the maintainer's evidence captures).
     func testALongCodeLineWrapsInsideTheBlock() {
         func block(_ line: String) -> some View {
             StructuredText.cached("```swift\n\(line)\n```").chatTextualStyles()

@@ -35,7 +35,7 @@ enum DesignTokensKit {
     static let fixtureClass = "designtokens"
     static var kitVersion: String { ConformanceVectors.kitVersion(for: fixtureClass) }
     /// The committed kit's sha256. A change to tokens.json moves this and `kitVersionByClass["designtokens"]` together.
-    static let sha256 = "78724595c96c4d119a55e3cce2e21a7e69f58586fe13c15e8f060ec131534e03"
+    static let sha256 = "e20b807bbdf2ab79b54e7365c027b26fe9d7c8483e5b4c7745c61068d197fa8c"
     static let path = "design/tokens.json"
 
     struct Role {
@@ -93,7 +93,7 @@ enum DesignTokensKit {
     /// Themes the committed kit does not carry yet. Empty since 0.2.0: all of Themes.all is in the kit.
     static let pendingThemes: Set<ThemeID> = []
 
-    /// The dark sheet ladder: dark-only. A light record carries null for these (pm 2026-12-01).
+    /// The dark sheet ladder: dark-only. A light record carries null for these (2026-12-01).
     static let darkOnly: Set<String> = ["sheetGround", "sheetCard", "sheetRaised"]
 
     /// The themes the kit writes, in `Themes.all`'s order.
@@ -114,7 +114,7 @@ enum DesignTokensKit {
     static func colours(_ c: ColorTokens, dark: Bool) -> DesignJSON {
         var o: [String: DesignJSON] = [:]
         for r in roles { o[r.name] = !dark && darkOnly.contains(r.name) ? .null : colour(c[keyPath: r.token]) }
-        // Dark's stop disc is the theme's fill (pm 2026-11-30): written as an alias so android maps one to the other.
+        // Dark's stop disc is the theme's fill (2026-11-30): written as an alias so android maps one to the other.
         if dark, case .object(var stop) = colour(c.stopFill) { stop["$alias"] = .string("fill"); o["stopFill"] = .object(stop) }
         if let rim = c.rim { o["rim"] = colour(rim) }
         if !c.titleCycle.isEmpty {
@@ -217,7 +217,7 @@ enum DesignTokensKit {
         }
     }
 
-    /// ThemeContrastTests' pairs (android ThemeContrastTest at a72975c9) as data: 715 over the seven themes.
+    /// ThemeContrastTests' pairs (android ThemeContrastTest at a dev commit) as data: 715 over the seven themes.
     static let pairs: [Pair] = {
         let both = ["light", "dark"], dark = ["dark"], light = ["light"]
         var p: [Pair] = []
@@ -251,7 +251,7 @@ enum DesignTokensKit {
               Pair(fg: "ink2", bg: "surface", floor: "text", modes: light),
               Pair(fg: "sendIdleGlyph", bg: "sendIdle", floor: "glyph", modes: light, bgOver: "surface"),
               Pair(fg: "stopGlyph", bg: "stopFill", floor: "glyph", modes: light),
-              // pm 2026-11-30: dark's stop disc must stand off the composer panel (raised #2C2C2E read 1.07–1.29).
+              // 2026-11-30: dark's stop disc must stand off the composer panel (raised #2C2C2E read 1.07–1.29).
               Pair(fg: "stopFill", bg: "secondaryBackground", floor: "disc", modes: dark, fgOver: "secondaryBackground"),
               Pair(fg: "stopGlyph", bg: "stopFill", floor: "glyph", modes: dark, bgOver: "secondaryBackground")]
         // "pattern": the theme's background colour (dots, the palm) at full strength over the ground; none, no pair.
@@ -263,7 +263,7 @@ enum DesignTokensKit {
             p.append(Pair(fg: fg, bg: "pattern", floor: "text", modes: both, bgOver: "ground"))
         }
         p.append(Pair(fg: "ink3", bg: "pattern", floor: "glyph", modes: both, bgOver: "ground"))
-        // contrast.sheetControl (WCAG 1.4.11, pm + android 2026-12-02): a sheet's close/back glyph on its disc and on the ground.
+        // contrast.sheetControl (WCAG 1.4.11, review + android 2026-12-02): a sheet's close/back glyph on its disc and on the ground.
         let c = sheetControl
         p += [Pair(fg: "ink", bg: "sheetCard", floor: "glyph", modes: dark, control: c),
               Pair(fg: "ink", bg: "sheetGround", floor: "glyph", modes: dark, control: c),
@@ -284,7 +284,7 @@ enum DesignTokensKit {
         "panels[*].finePrint", "lead/ground", "marker/ground",
     ]
 
-    /// contrast.capsuleInk (kit 0.2.5; pm's 0.2.1 proposal, android CapsuleInk): the derived ink wherever it differs from
+    /// contrast.capsuleInk (kit 0.2.5; the maintainer's 0.2.1 proposal, android CapsuleInk): the derived ink wherever it differs from
     /// the tone, with the tone's ratio before and the ink's after on each of the kit's cards.
     static func capsuleInk() -> DesignJSON {
         func r2(_ x: Double) -> DesignJSON { .number((x * 100).rounded() / 100) }
@@ -379,7 +379,7 @@ enum DesignTokensKit {
                 "sheetControl": .object([
                     "control": .string(sheetControl), "nearGround": .number(sheetControlNearGround),
                     "note": .string("A sheet's close and back controls (the circle's xmark / chevron.left, and a close, back or cancel pill), non-text, WCAG 1.4.11, all themes x modes x font scales (the control is 44 with a 22 glyph at every scale). The glyph is ink; the disc is sheetCard in dark and the light style's surface in light; the ground is sheetGround in dark and ground in light. A flat shape draws the circle's glyph bare (no disc: the glyph/ground pair only). The pairs tagged control: sheetCloseBack hold the glyph on its disc and the glyph on the ground. The disc against the ground is not itself a pair while it stays under nearGround (a surface tone, near-ground by design: 1.06-1.29 in every 1.2.0 theme); a disc at nearGround or more is a circle meant to be seen and must reach the glyph floor (3) on the ground."),
-                    "source": .string("iOS 5f9e3c76 dev install (pm 2026-12-02): pond dark at AX3 read 1.65:1 beside the close glyph. Android: SheetControlSurface (DesignKit.kt), ThemeContrastTest.everySheetCloseAndBackControlReads, and the rendered sweep (ThemeSweep.sheetControls)."),
+                    "source": .string("iOS an earlier commit dev install (2026-12-02): pond dark at AX3 read 1.65:1 beside the close glyph. Android: SheetControlSurface (DesignKit.kt), ThemeContrastTest.everySheetCloseAndBackControlReads, and the rendered sweep (ThemeSweep.sheetControls)."),
                 ]),
                 "capsuleInk": capsuleInk(),
                 "knownBelow": .array(knownBelow.map { .object(["theme": .string($0.theme), "mode": .string($0.mode), "fg": .string($0.fg), "bg": .string($0.bg)]) }),
@@ -552,7 +552,7 @@ struct DesignTokensKitTests {
         #expect(try Self.committed() == fresh, "conformance/design/tokens.json is stale: run make conformance")
     }
 
-    /// Dark's stopFill is written as an alias of the theme's `fill` (pm 2026-11-30), so android maps one to the other.
+    /// Dark's stopFill is written as an alias of the theme's `fill` (2026-11-30), so android maps one to the other.
     @Test(.enabled(if: TestFixture.sourceTreeAvailable()))
     func darkStopFillAliasesFill() throws {
         let themes = try #require(try Self.kit()["themes"] as? [String: [String: Any]])
@@ -643,7 +643,7 @@ struct DesignTokensKitTests {
             } else { #expect(ch["glow"] is NSNull, "\(id).character.glow") }
             if let m = DesignTokensKit.slotted(t) {
                 let slots = try #require(ch["mascotSlots"] as? [String: Any])
-                // kit 0.2.7 (pm 2026-12-05, one size): `empty` stays in the shape and equals `peek`
+                // kit 0.2.7 (2026-12-05, one size): `empty` stays in the shape and equals `peek`
                 #expect(slots["peek"] as? Double == Double(m.peek) && slots["empty"] as? Double == Double(m.peek), "\(id).character.mascotSlots")
             } else { #expect(ch["mascotSlots"] is NSNull, "\(id).character.mascotSlots") }
             for mode in ["light", "dark"] {

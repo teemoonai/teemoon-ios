@@ -130,10 +130,16 @@ struct TranscriptRowChrome: ViewModifier {
     let llm: ChatGeneration
     let settings: AppSettings
     let providerStore: ProviderStore?
+    /// The chat's own Think Harder supersession: a hosted row does not inherit the host's environment.
+    var supersession = SupersessionReader()
+    /// A hosted row's margin follows the layout (TranscriptRowPadding); it inherits nothing from the host.
+    var windowLayout: WindowLayout = .stack
 
     func body(content: Content) -> some View {
         content
+            .environment(\.windowLayout, windowLayout)
             .environment(llm)
+            .environment(\.replySupersession, supersession)
             .environment(settings)
             .environment(providerStore)
             // A hosted row reads Reduce Motion from its own context; without this its \.themeMotion is never reduced.
@@ -149,7 +155,10 @@ struct TranscriptRowChrome: ViewModifier {
 struct ConversationView: View {
     @Environment(\.themeMotion) private var motion
     @Environment(ChatGeneration.self) var llm
+    @Environment(\.replySupersession) private var supersession
     @Environment(AppSettings.self) private var settings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.windowLayout) private var windowLayout
     // Optional lookup: a non-optional @Observable @Environment *traps* when absent,
     // which crashes any standalone render of ConversationView (e.g. the perf-test
     // harness that doesn't inject a store). nil → the grounding-recovery gate below
@@ -159,6 +168,20 @@ struct ConversationView: View {
     let threadID: UUID
     let generatingThreadID: UUID?
     var onRetry: ((Message) -> Void)? = nil
+    /// A question left with no reply and no turn (ChatViewModel.unsentQuestionID): it wears the retry, as a failed one.
+    var unsentQuestionID: UUID? = nil
+    /// Phone-only questions: "not sent" rows and where their retry goes (ChatViewModel.heldRows).
+    var heldRows = ChatViewModel.HeldRows()
+    /// "remove" on a row HeldRows marks removable (ChatViewModel.removeQuestion).
+    var onRemoveQuestion: ((Message) -> Void)? = nil
+    /// What the error card retries (ChatViewModel.errorRetryQuestionID); nil: the card offers no retry.
+    var errorRetryQuestionID: UUID? = nil
+    /// This chat's failed turn (ChatViewModel.lastError(in:)); never read the engine's last error here.
+    var turnError: LLMError? = nil
+    /// ChatViewModel.cardPlaceStands: false, and the card asks for no key and offers no "turn off web search".
+    var cardPlaceStands = true
+    /// ChatViewModel.turnUnderWay: a tap on a retry would be refused, so none is drawn.
+    var turnUnderWay = false
     var onThinkHarder: ((Message) -> Void)? = nil
     /// Whether the active provider has a higher level to ask for, asked when a menu opens.
     var thinkHarderAvailable: () -> Bool = { true }
@@ -174,6 +197,10 @@ struct ConversationView: View {
     /// See `ChatFadeBand` — this edge has been got wrong three ways and the
     /// reasoning lives there, with tests.
     var fadeBand = ChatFadeBand(chipTop: 16, chipBottom: 60, insetHeight: 132)
+    /// The live fade from the chat screen's chrome (ChatGeometry.swift): read here, so the composer's motion redraws this
+    /// view and not the whole chat screen. Nil: `fadeBand`.
+    var fadeSource: ChatFadeSource? = nil
+    private var liveFadeBand: ChatFadeBand { fadeSource?.band ?? fadeBand }
     @Environment(ExposureWatch.self) private var exposureWatch: ExposureWatch?
     /// D1: where the exposure rule sits; re-read when the messages or the incidents change.
     @State private var exposureDivider: ExposureFilter.Divider?
@@ -242,7 +269,7 @@ struct ConversationView: View {
     /// Whether the transcript should be pinned to the newest text right now:
     /// a reply is arriving into THIS thread and the user has not scrolled away
     /// from it. Gates the explicit follow below — and nothing else; the
-    /// `.sizeChanges` anchor it used to drive is deleted, see 1f415ca.
+    /// `.sizeChanges` anchor it used to drive is deleted, see a dev commit.
     private var isFollowingStream: Bool { isGenerating && !llm.scrollInterrupted }
     private var isPendingGeneration: Bool {
         threadID == generatingThreadID && !llm.running && llm.output.isEmpty
@@ -251,7 +278,9 @@ struct ConversationView: View {
     @ViewBuilder
     private var pendingChip: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            GenerationActivityChipView(state: .init(llm.pendingReplyPhase(at: context.date)), elapsedTime: llm.elapsedTime)
+            GenerationActivityChipView(state: .init(llm.pendingReplyPhase(at: context.date, thinkingHarder: supersession.value.isActive)),
+                                       // No number: `startTime` is still the last turn's until this one's request is built.
+                                       elapsedTime: nil)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -273,6 +302,7 @@ struct ConversationView: View {
             .padding(.bottom, 8)
             .id("weboffer-\(message.id.uuidString)")
             .accessibilityIdentifier("chat.webSearchOffer")
+            // The Mac's; on iOS the offer is its own cell, which the transcript fades in (`fadeInIfArriving`).
             .transition(.opacity.animation(motion.fade.animation))
         }
     }
@@ -302,7 +332,7 @@ struct ConversationView: View {
     /// two implementations cannot drift on what an error, a retry affordance or
     /// a fresh-start rule means.
     private struct Shape {
-        let hasError: Bool
+        let retry: TurnRetry
         let lastUserMessageID: UUID?
         /// Indices into `messages` that the provider will answer without sight
         /// of the conversation above them. See `FreshStartRule`.
@@ -310,13 +340,10 @@ struct ConversationView: View {
     }
 
     private var shape: Shape {
-        let hasLLMError = llm.lastError != nil && llm.lastErrorThreadID == threadID
-        // Also catch malformed responses (e.g. raw XML tool calls in output) that
-        // complete with HTTP 200 so llm.lastError is never set.
-        let lastIsMalformed = messages.last?.role == .assistant &&
-            messages.last?.content.contains("<tool_call>") == true
-        return Shape(
-            hasError: hasLLMError || lastIsMalformed,
+        Shape(
+            retry: TurnRetry(messages: messages, heldRows: heldRows,
+                             card: TurnRetry.card(for: turnError, keyFix: turnError.flatMap { keyFixKind(for: $0) }),
+                             failed: errorRetryQuestionID, unsent: unsentQuestionID, underWay: turnUnderWay || isGenerating),
             lastUserMessageID: messages.last(where: { $0.role == .user })?.id,
             freshStarts: FreshStart.indices(
                 roles: messages.map(\.role),
@@ -333,7 +360,7 @@ struct ConversationView: View {
     /// estimate). The card arrives a beat later as its own animated tail.
     private var showsDebugCard: Bool {
         settings.developerModeEnabled && showDebugInfo
-            && llm.lastRequestDebugInfo?.threadID == threadID && llm.lastError == nil
+            && llm.lastRequestDebugInfo?.threadID == threadID && turnError == nil
     }
 
     var body: some View {
@@ -355,22 +382,75 @@ struct ConversationView: View {
         let incidents: [String: AuditIndex.Incident]
     }
 
+    /// The failure is plausibly tool-related: a 400 while web-search grounding was attached (enabled globally + provider has no built-in
+    /// grounding). The model likely can't call tools and its capabilities weren't known up front (generic endpoint). Only while the place
+    /// that answered is the chosen one: the offer names "this model".
+    private func turnsOffSearch(_ error: LLMError) -> Bool {
+        error.httpStatus == 400 && cardPlaceStands && !turnUnderWay && settings.braveGroundingEnabled
+            && !(providerStore?.activeProvider?.capabilities.contains(.builtInGrounding) ?? false)
+    }
+
+    private func keyFixKind(for error: LLMError) -> KeyFixModel.Kind? {
+        guard cardPlaceStands, let provider = providerStore?.activeProvider else { return nil }
+        return KeyFixModel.kind(for: error, provider: provider, hasKey: providerStore?.hasCredential(for: provider) ?? true)
+    }
+
+    /// The failed turn's card, both platforms'. Its retry is `TurnRetry`'s.
+    private func errorBlock(_ error: LLMError, retry: TurnRetry.Target?) -> some View {
+        ErrorMessageView(
+            error: error,
+            onRetry: retry.flatMap { target in messages.first { $0.id == target.question } }.map { question in { onRetry?(question) } },
+            retryLabel: retry?.label,
+            onDisableWebSearch: turnsOffSearch(error) ? {
+                settings.braveGroundingEnabled = false
+                // TURNING SEARCH OFF IS NOT ENOUGH ON ITS OWN. Keyless, makeGroundingTools still attaches web_search (it is the offer's
+                // trigger), so the retry re-sent the same schema and the model refused it with the same 400: the button could never
+                // work. Declining the thread drops the keyless tool here (Android's B4 journey found it, 2026-10-04).
+                llm.declineOffer(inThread: threadID, messageIDs: messages.map(\.id))
+                Haptics.play()
+                if let m = errorQuestion(in: messages) { onRetry?(m) }
+            } : nil,
+            consoleRecovery: Provider.consoleRecovery(for: error, activeProvider: providerStore?.activeProvider))
+    }
+
+    /// F1: under the unsent message, a key the provider refused gets its fix here; the message is sent again.
+    @ViewBuilder
+    private func keyFixCard(for error: LLMError, retrying message: Message?) -> some View {
+        if let provider = providerStore?.activeProvider, let kind = keyFixKind(for: error) {
+            KeyFixCard(kind: kind, provider: provider, onSaved: { resend in
+                if resend, let message { onRetry?(message) }
+            })
+            .id("keyfix-\(provider.id.uuidString)-\(kind == .rejected ? "rejected" : "missing")")
+            // MOTION.md §5: unfolds out of the unsent message, which keeps its place; folds back when the retry clears it.
+            .transition(KeyFixCard.unfold(reduceMotion: reduceMotion))
+        }
+    }
+
     // MARK: - macOS: the SwiftUI transcript
     //
     // The Mac keeps the ScrollView + LazyVStack this project spent two days
     // hardening, unchanged. It has none of the symptoms the UIKit transcript
     // exists for — no device freeze, no blank screen, no near-end flash — and
     // there is no UICollectionView here to move it to. Everything below is the
-    // implementation as it stood at b124889; the iOS-only modifiers that were
+    // implementation as it stood at a dev commit; the iOS-only modifiers that were
     // no-ops on macOS (the fade band, `scrollDismissesKeyboard`, the keyboard
     // observer) are the only things gone.
+
+    /// A row's retry asks the question `TurnRetry` names: its own, or a reply's.
+    private func retryAction(_ row: ChatViewModel.HeldRows.Row) -> (() -> Void)? {
+        row.retryOf.flatMap { id in messages.first { $0.id == id } }.map { question in { onRetry?(question) } }
+    }
+
+    /// The failed turn's question, only while it is the newest (ChatViewModel.errorRetryQuestionID); never a fallback.
+    private func errorQuestion(in messages: [Message]) -> Message? {
+        errorRetryQuestionID.flatMap { id in messages.first { $0.id == id } }
+    }
 
     #if os(macOS)
     private var macTranscript: some View {
         let sortedMessages = messages
         let shape = self.shape
-        let hasError = shape.hasError
-        let lastUserMessage = sortedMessages.last(where: { $0.role == .user })
+        let errorQuestion = self.errorQuestion(in: sortedMessages)
         let freshStarts = shape.freshStarts
 
         return ScrollViewReader { scrollView in
@@ -427,19 +507,22 @@ struct ConversationView: View {
                             if freshStarts.contains(index) {
                                 FreshStartRule()
                             }
-                            let showRetry = hasError && message.role == .user && message.id == lastUserMessage?.id
                             // Scoped to the last row. Passing `isGenerating` to
                             // every row made each one auto-expand its reasoning
                             // block whenever the thread had a generation running;
                             // under a lazy stack that would additionally fire
                             // every time an old row scrolled back into view.
                             let isLast = message.id == sortedMessages.last?.id
-                            let retryQuestion = ReplyMarkerWords.offersRetry(message, isNewest: isLast && !isGenerating)
-                                ? sortedMessages[..<index].last(where: { $0.role == .user }) : nil
+                            let row = shape.retry.row(message)
+                            let retry = retryAction(row)
                             MessageView(message: message,
-                                        isLLMRunning: isGenerating && isLast && !llm.superseding.replyIDs.contains(message.id),
-                                        onRetry: showRetry ? { onRetry?(message) }
-                                            : retryQuestion.map { question in { onRetry?(question) } },
+                                        isLLMRunning: isGenerating && isLast && !supersession.value.replyIDs.contains(message.id),
+                                        onRetry: retry,
+                                        retryLabel: row.retryLabel,
+                                        heldNote: row.note,
+                                        keptOnPhone: row.keptOnPhone,
+                                        endSaidByCard: shape.retry.hidesEnd(of: message),
+                                        onRemove: row.removable ? { onRemoveQuestion?(message) } : nil,
                                         onThinkHarder: thinkHarderAction(for: message),
                         thinkHarderAvailable: thinkHarderAvailable)
                                 .padding()
@@ -490,10 +573,10 @@ struct ConversationView: View {
                         // the reply had been written but not scrolled to:
                         //
                         //     main      worst  +71pt   span  364pt
-                        //     bad245c   worst +761pt   span 1077pt
+                        //     an earlier commit worst +761pt span 1077pt
                         //     this      worst -188pt   span    0pt
                         //
-                        // The bad245c profile is the report, line by line:
+                        // The an earlier commit profile is the report, line by line:
                         // velocity starts at 140pt/s while "behind" climbs to
                         // 593pt, then halfway through it spikes to 1552pt/s and
                         // "behind" collapses to zero. Slow, then a jump, then
@@ -543,8 +626,8 @@ struct ConversationView: View {
                        showDebugInfo,
                        let info = llm.lastRequestDebugInfo,
                        info.threadID == threadID,
-                       llm.lastError == nil {
-                        // one card per turn, the title request folded in as on iOS (e405a6cf)
+                       turnError == nil {
+                        // one card per turn, the title request folded in as on iOS
                         RequestDebugView(info: info, titleRequest: llm.titleRequestDebugInfo[threadID]?
                             .row(forTurnEndingWith: messages.last(where: { $0.role == .assistant })?.id))
                             .accessibilityIdentifier("chat.debugCard")
@@ -557,63 +640,18 @@ struct ConversationView: View {
                             ))
                     }
 
-                    if let error = llm.lastError, llm.lastErrorThreadID == threadID {
-                        // Offer a one-tap "turn off web search & retry" only when the
-                        // failure is plausibly tool-related: a 400 while web-search
-                        // grounding was attached (enabled globally + provider has no
-                        // built-in grounding). The model likely can't call tools and
-                        // its capabilities weren't known up front (generic endpoint).
-                        let groundingAttached = settings.braveGroundingEnabled
-                            && !(providerStore?.activeProvider?.capabilities.contains(.builtInGrounding) ?? false)
-                        let toolLikely400 = error.httpStatus == 400 && groundingAttached
-                        ErrorMessageView(
-                            error: error,
-                            onDisableWebSearch: toolLikely400 ? {
-                                settings.braveGroundingEnabled = false
-                                // TURNING SEARCH OFF IS NOT ENOUGH ON ITS OWN. Keyless,
-                                // makeGroundingTools still attaches web_search (it is the
-                                // offer's trigger), so the retry re-sent the same schema and
-                                // the model refused it with the same 400: the button could
-                                // never work. Declining the thread drops the keyless tool
-                                // here (Android's B4 journey found it, 2026-10-04).
-                                llm.declineOffer(inThread: threadID, messageIDs: messages.map(\.id))
-                                Haptics.play()
-                                if let m = lastUserMessage { onRetry?(m) }
-                            } : nil,
-                            consoleRecovery: Provider.consoleRecovery(
-                                for: error,
-                                activeProvider: providerStore?.activeProvider
-                            )
-                        )
+                    if let error = turnError {
+                        errorBlock(error, retry: shape.retry.card)
                         .padding()
                         .id("error")
+                        keyFixCard(for: error, retrying: errorQuestion)
+                            .padding(.horizontal)
                     }
 
                     // Sentinel that scrollTo targets — always at the very end of content.
                     Color.clear.frame(height: 0).id("bottom")
                 }
-                // A LINE OF TEXT HAS A MAXIMUM USEFUL LENGTH, AND A MAC WINDOW
-                // IS WIDER THAN IT.
-                //
-                // Assistant replies were laid out edge to edge. At the default
-                // 1000pt window that is ~95 characters per line; maximised on a
-                // 27" display it is closer to 200. Typographic practice — and
-                // every Apple app with a reading surface, Notes, Mail, Safari
-                // Reader — puts the comfortable range at 45-75 characters,
-                // because the eye loses the start of the next line on the
-                // return sweep past that.
-                //
-                // Nothing was visibly broken, which is why it survived: text
-                // that is merely hard to read has no error state. It is also the
-                // clearest signal that a layout was designed on a phone, where
-                // the window is narrow enough that this never comes up.
-                //
-                // 720pt lands around 80 characters at the default size, so the
-                // column stops growing before it becomes tiring but still uses a
-                // large window. Centred, so the conversation stays under the
-                // toolbar title and the composer rather than hugging the
-                // sidebar.
-                .frame(maxWidth: 720)
+                // ChatView caps the transcript's width (ChatColumn); never a second cap here.
                 .frame(maxWidth: .infinity, alignment: .center)
                 .ignoresSafeArea(.keyboard)
             }
@@ -705,7 +743,7 @@ struct ConversationView: View {
             // and the fix is architectural, not another rescue.
             .scrollTrace(isGenerating: isGenerating, interrupted: llm.scrollInterrupted,
                          dragged: userDraggedAway, following: isFollowingStream)
-            .chatBottomScrollFade(fadeBand)
+            .chatBottomScrollFade(liveFadeBand)
             // Track when the user has scrolled more than 50pt above the bottom.
             // Auto-scroll to bottom is suppressed while this flag is set, but
             // content continues streaming so it's current when the user scrolls back.
@@ -861,6 +899,7 @@ struct ConversationView: View {
         let shape = self.shape
         // One policy pass per body pass: both lists come out of the same call,
         // and it walks every message id to produce them.
+        let card = tailCard(shape)
         let lists = itemLists(shape)
         return TranscriptView(
             transcript: lists.transcript,
@@ -869,10 +908,13 @@ struct ConversationView: View {
             isGenerating: isGenerating,
             interrupted: llm.scrollInterrupted,
             volatileItems: volatileItems(shape),
-            chrome: ChatChrome(bottom: fadeBand),
+            volatileDrawn: volatileDrawn(shape),
+            chrome: ChatChrome(bottom: liveFadeBand),
             streamingContent: isGenerating ? AnyView(streamingRow) : nil,
-            tailCard: tailCard?.view,
-            tailCardKey: tailCard?.key,
+            tailCard: card?.view,
+            tailCardKey: card?.key,
+            tailCardFace: card?.face ?? "",
+            tailCardFadesOut: turnError != nil,
             anchorItem: shape.lastUserMessageID.map(TranscriptItem.message),
             scrollToEndToken: scrollToEndToken,
             scrollToEndAnimated: scrollToEndAnimated,
@@ -888,9 +930,11 @@ struct ConversationView: View {
             },
             rowBuilder: { item in AnyView(row(for: item, shape: shape)) }
         )
+        // Its own width too: at once, not a new wrap for every step of the slide.
+        .modifier(StillWhilePanesSlide())
         // Full-bleed: the transcript runs under the title and the composer. The bottom dissolve is sized from the
         // measured chrome (`ChatChrome.bottom`), never a constant; the top is the system's edge effect on iOS 26.
-        .ignoresSafeArea(.container, edges: [.top, .bottom])
+        .ignoresSafeArea(.container, edges: windowLayout.transcriptRunsUnderTopBar ? [.top, .bottom] : [.bottom])
         .id(threadID)
         // Consume the search deep-link for this thread. Keyed on the STAMP:
         // a result tap for the thread already on screen changes no other
@@ -1006,15 +1050,18 @@ struct ConversationView: View {
         return items
     }
 
-    /// The card under the reply, and its identity. One turn's card is one
-    /// view: re-pushing it on every update would reset its open sections.
-    private var tailCard: (view: AnyView, key: String)? {
+    /// The card under the reply, its identity, and what it draws beyond it. One turn's card is one view: a new `key` is
+    /// a new card (it fades in, its sections closed); a new `face` redraws the card in place, its sections as they are.
+    private func tailCard(_ shape: Shape) -> (view: AnyView, key: String, face: String)? {
         if showsDebugCard, let info = llm.lastRequestDebugInfo {
             return (AnyView(debugCard(info)),
-                    "debug-\(llm.scrollToBottomToken)-\(titleRow != nil)")
+                    "debug-\(llm.scrollToBottomToken)", "\(titleRow != nil)")
         }
-        if let error = llm.lastError, llm.lastErrorThreadID == threadID {
-            return (AnyView(errorCard), "error-\(String(describing: error))")
+        if let error = turnError {
+            // What the card offers is its face: another place, a new key or the turn's end changes its button.
+            return (AnyView(errorCard(shape.retry)),
+                    "error-\(String(describing: error))",
+                    "\(String(describing: shape.retry.card))-\(String(describing: keyFixKind(for: error)))-\(turnsOffSearch(error))")
         }
         return nil
     }
@@ -1025,7 +1072,7 @@ struct ConversationView: View {
     }
 
     /// One card per turn: the chat's title request is a row inside it (docs/CHAT_TITLES.md "Honesty"), never a second
-    /// card (the maintainer, pm 2026-11-30: "Bug debug shows twice").
+    /// card (the maintainer, 2026-11-30: "Bug debug shows twice").
     private func debugCard(_ info: LastRequestDebugInfo) -> some View {
         RequestDebugView(info: info, titleRequest: titleRow)
             .accessibilityIdentifier("chat.debugCard")
@@ -1038,8 +1085,23 @@ struct ConversationView: View {
     /// fails, without becoming a different message. A cell that is already on
     /// screen holds the view it was built with, so this is how it hears.
     private func volatileItems(_ shape: Shape) -> Set<TranscriptItem> {
-        guard shape.hasError, let id = shape.lastUserMessageID else { return [] }
-        return [.message(id)]
+        var items: Set<TranscriptItem> = unsentQuestionID.map { [.message($0)] } ?? []
+        // A phone-only row's note and retry come and go with a live turn.
+        for id in heldRows.phoneOnly { items.insert(.message(id)) }
+        for id in heldRows.keptOnPhone { items.insert(.message(id)) }
+        // The ring, and the "didn't finish" line, go while the card is up.
+        if turnError != nil, let id = errorQuestion(in: messages)?.id { items.insert(.message(id)) }
+        if turnError != nil, let last = messages.last { items.insert(.message(last.id)) }
+        if let ring = shape.retry.ring { items.insert(.message(ring)) }
+        return items
+    }
+
+    /// What those rows, and the newest one, draw now. The set alone stays the same while a phone-only question's retry or the
+    /// "didn't finish" line's goes with a turn that starts: the row on screen kept a retry that does nothing.
+    private func volatileDrawn(_ shape: Shape) -> [TranscriptItem: TurnRetry.Drawn] {
+        var ids = heldRows.phoneOnly.union(heldRows.keptOnPhone).union([unsentQuestionID, errorRetryQuestionID, shape.retry.ring].compactMap { $0 })
+        if let last = messages.last { ids.insert(last.id) }
+        return messages.reduce(into: [:]) { if ids.contains($1.id) { $0[.message($1.id)] = shape.retry.drawn($1) } }
     }
 
     // MARK: Rows
@@ -1068,7 +1130,7 @@ struct ConversationView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             case .error:
-                errorCard
+                errorCard(shape.retry)
             }
         }
         .modifier(rowChrome)
@@ -1089,23 +1151,27 @@ struct ConversationView: View {
     /// Textual table styling — reaches a row or the streaming view unless it is
     /// set here.
     private var rowChrome: TranscriptRowChrome {
-        TranscriptRowChrome(llm: llm, settings: settings, providerStore: providerStore)
+        TranscriptRowChrome(llm: llm, settings: settings, providerStore: providerStore, supersession: supersession,
+                            windowLayout: windowLayout)
     }
 
     @ViewBuilder
     private func messageRow(_ id: UUID, shape: Shape) -> some View {
         if let message = messages.first(where: { $0.id == id }) {
-            let showRetry = shape.hasError && message.role == .user
-                && message.id == shape.lastUserMessageID
-            let retryQuestion = ReplyMarkerWords.offersRetry(message, isNewest: message.id == messages.last?.id && !isGenerating)
-                ? messages.prefix(while: { $0.id != message.id }).last(where: { $0.role == .user }) : nil
+            let row = shape.retry.row(message)
+            let retry = retryAction(row)
             // `isLLMRunning` stays scoped to the turn in flight. Passed to
             // every row it auto-expands every historic reasoning block the
             // moment a generation starts.
             MessageView(message: message,
                         isLLMRunning: isGenerating && message.id == messages.last?.id
-                            && !llm.superseding.replyIDs.contains(message.id),
-                        onRetry: showRetry ? { onRetry?(message) } : retryQuestion.map { question in { onRetry?(question) } },
+                            && !supersession.value.replyIDs.contains(message.id),
+                        onRetry: retry,
+                        retryLabel: row.retryLabel,
+                        heldNote: row.note,
+                        keptOnPhone: row.keptOnPhone,
+                        endSaidByCard: shape.retry.hidesEnd(of: message),
+                        onRemove: row.removable ? { onRemoveQuestion?(message) } : nil,
                         onThinkHarder: thinkHarderAction(for: message),
                         thinkHarderAvailable: thinkHarderAvailable)
                 .transcriptRowPadding()
@@ -1114,31 +1180,12 @@ struct ConversationView: View {
     }
 
     @ViewBuilder
-    private var errorCard: some View {
-        if let error = llm.lastError, llm.lastErrorThreadID == threadID {
-            // Offer a one-tap "turn off web search & retry" only when the
-            // failure is plausibly tool-related: a 400 while web-search
-            // grounding was attached (enabled globally + provider has no
-            // built-in grounding). The model likely can't call tools and its
-            // capabilities weren't known up front (generic endpoint).
-            let groundingAttached = settings.braveGroundingEnabled
-                && !(providerStore?.activeProvider?.capabilities.contains(.builtInGrounding) ?? false)
-            let toolLikely400 = error.httpStatus == 400 && groundingAttached
-            ErrorMessageView(
-                error: error,
-                onDisableWebSearch: toolLikely400 ? {
-                    settings.braveGroundingEnabled = false
-                    // as above: decline the thread, or the keyless tool rides the retry
-                    llm.declineOffer(inThread: threadID, messageIDs: messages.map(\.id))
-                    Haptics.play()
-                    if let m = messages.last(where: { $0.role == .user }) { onRetry?(m) }
-                } : nil,
-                consoleRecovery: Provider.consoleRecovery(
-                    for: error,
-                    activeProvider: providerStore?.activeProvider
-                )
-            )
-            .transcriptRowPadding()
+    private func errorCard(_ retry: TurnRetry) -> some View {
+        if let error = turnError {
+            errorBlock(error, retry: retry.card)
+                .transcriptRowPadding()
+            keyFixCard(for: error, retrying: errorQuestion(in: messages))
+                .transcriptRowPadding()
         }
     }
     #endif

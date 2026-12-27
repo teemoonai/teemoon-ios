@@ -99,7 +99,7 @@ private struct LiftFloat<S: InsettableShape>: ViewModifier {
 }
 
 /// The theme's ink on the hierarchical styles (`.primary`, `.secondary`, `.tertiary`). Light takes all three; dark keeps
-/// the system's primary and secondary and takes the tertiary, #78787C, a glyph at 3:1 on #2C2C2E (1.2.0, pm 2026-11-29;
+/// the system's primary and secondary and takes the tertiary, #78787C, a glyph at 3:1 on #2C2C2E (1.2.0, 2026-11-29;
 /// the system's was 2.33). Always the same modifier: an `if` on the scheme would rebuild the tree and drop its state.
 struct LiftInk: ViewModifier {
     @Environment(\.colorScheme) private var scheme
@@ -119,15 +119,18 @@ struct LiftInk: ViewModifier {
 /// 12 above and below (24 between turns) in light. The streaming row and the saved row must take the same one.
 struct TranscriptRowPadding: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.windowLayout) private var windowLayout
 
-    /// nil: the system's default amount, exactly what `.padding()` draws.
-    static func insets(_ lift: LiftStyle?) -> (horizontal: CGFloat?, vertical: CGFloat?) {
-        guard let lift else { return (nil, nil) }
-        return (lift.transcriptMargin, lift.turnGap / 2)
+    /// nil: the system's default amount, exactly what `.padding()` draws. Split's side margin is ChatColumn's in light and
+    /// dark alike, so the composer that shares it is one width in both ( round 5).
+    static func insets(_ lift: LiftStyle?, layout: WindowLayout = .stack) -> (horizontal: CGFloat?, vertical: CGFloat?) {
+        let side: CGFloat? = layout == .split ? ChatColumn.margin : lift?.transcriptMargin
+        guard let lift else { return (side, nil) }
+        return (side, lift.turnGap / 2)
     }
 
     func body(content: Content) -> some View {
-        let i = Self.insets(LiftStyle.current(colorScheme))
+        let i = Self.insets(LiftStyle.current(colorScheme), layout: windowLayout)
         content.padding(.horizontal, i.horizontal).padding(.vertical, i.vertical)
     }
 }
@@ -190,7 +193,7 @@ struct NameThenPlaceLayout: Layout {
     static func widths(available width: CGFloat?, name: CGFloat, place: CGFloat, spacing: CGFloat,
                        floor: CGFloat, nameFloor: CGFloat = 0) -> (name: CGFloat, place: CGFloat) {
         guard let width else { return (name, place) }
-        // Whole or not at all: a truncated place says less than the glyph already does (pm 2026-12-01, both apps).
+        // Whole or not at all: a truncated place says less than the glyph already does (2026-12-01, both apps).
         if name + spacing + place <= width { return (name, place) }
         return (max(min(name, nameFloor), min(name, max(width, 0))), 0)
     }

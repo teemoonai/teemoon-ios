@@ -147,7 +147,7 @@ actor LauncherIndex {
 
     /// `outcome` is the index attestation's verdict; anything not signed by `builder` is refused.
     nonisolated static func signedByItsBuilder(_ outcome: ImageProvenance) -> ImageProvenance {
-        guard case .verified(let repo, let identity, let ref, _, _) = outcome else { return outcome }
+        guard case .verified(let repo, let identity, let ref, _) = outcome else { return outcome }
         if repo == builderRepository && identity == builder && ref == builderRef { return outcome }
         let inOrg = BuildIdentityPolicy.nearAI.contains { $0.repository(forIdentity: identity) != nil }
         return .unverified(inOrg ? .identityNotThisBuild(got: identity) : .identityNotTrusted(got: identity))

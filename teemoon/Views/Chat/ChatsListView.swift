@@ -54,6 +54,9 @@ struct ChatListRow: View {
     var markedTitle: String? = nil
     /// 4A: the orange capsule, while the warning runs; never on an unmarked chat.
     var exposed = false
+    /// The sidebar's open chat ( call 4): its text takes the selection's colours.
+    var selectedLook: SidebarSelectionLook? = nil
+    @Environment(\.colorScheme) private var scheme
 
     private var title: String {
         ThreadListTitle.text(title: thread.title,
@@ -80,6 +83,10 @@ struct ChatListRow: View {
         }
     }
 
+    private var meta: Color {
+        selectedLook.map { $0.meta(theme.tokens(for: scheme)).color } ?? theme.color(\.ink2)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             // At the accessibility sizes the date goes under the title, or a long first word breaks mid-word.
@@ -91,13 +98,13 @@ struct ChatListRow: View {
                     ChatSearchHighlight.attributed($0)
                 } ?? AttributedString(title))
                     .themeBodyFont(size: ControlMetrics.sidebarTitleSize)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(selectedLook.map { AnyShapeStyle($0.title(theme.tokens(for: scheme)).color) } ?? AnyShapeStyle(.primary))
                     .lineLimitGrowing(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(compactTime)
                     .monospacedDigit()
                     .themeBodyFont(size: ControlMetrics.sidebarDateSize)
-                    .foregroundStyle(theme.color(\.ink2))
+                    .foregroundStyle(meta)
             }
             // A search result shows WHY it matched. The ordinary list shows the
             // last assistant reply — the old behaviour, unchanged when the
@@ -108,12 +115,12 @@ struct ChatListRow: View {
                 // truncated away. See ChatSearchHighlight.centred.
                 Text(ChatSearchHighlight.attributed(ChatSearchHighlight.centred(matchSnippet)))
                     .themeBodyFont(size: ControlMetrics.sidebarPreviewSize)
-                    .foregroundStyle(theme.color(\.ink2))
+                    .foregroundStyle(meta)
                     .lineLimitGrowing(2)
             } else if let preview, !preview.isEmpty {
                 Text(preview)
                     .themeBodyFont(size: ControlMetrics.sidebarPreviewSize)
-                    .foregroundStyle(theme.color(\.ink2))
+                    .foregroundStyle(meta)
                     .lineLimitGrowing(1)
             }
             if exposed { ExposureCapsule() }
@@ -121,16 +128,187 @@ struct ChatListRow: View {
     }
 }
 
-/// A date bucket's or the results' header.
+/// A date bucket's or the results' header. The sidebar's is plain sans, semibold, lowercase ( call 7, round 7).
 struct ChatListSectionHeader: View {
     let title: String
+    var plain = false
 
     var body: some View {
-        Text(title).listSectionHeader()
+        if plain {
+            Text(ChatListHeaderCase.sidebar(title))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .textCase(nil)
+        } else {
+            Text(title).listSectionHeader()
+        }
     }
 }
 
+#if os(iOS)
+/// The sidebar's open chat: the accent fill in the row's own inset frame. The phone's sheet keeps the system's look.
+private struct SidebarRowFill: ViewModifier {
+    let layout: WindowLayout
+    let selected: Bool
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        if layout == .split {
+            let look = SidebarSelectionLook.of(theme, dark: scheme == .dark)
+            let shape = RoundedRectangle(cornerRadius: SidebarSelectionLook.cornerRadius, style: .continuous)
+            content.listRowBackground(
+                shape.fill(selected ? look.fill.color : .clear)
+                    .overlay(alignment: .leading) {
+                        if selected, let bar = look.bar {
+                            Rectangle().fill(bar.color).frame(width: SidebarSelectionLook.barWidth)
+                        }
+                    }
+                    .clipShape(shape))
+        } else {
+            content
+        }
+    }
+}
+#endif
+
+/// A filter token: UIKit draws it from the label and the icon as a template, so a foregroundStyle never reaches it.
+private struct FilterTokenLabel: View {
+    let token: ChatFilterBar.Token
+
+    var body: some View {
+        Label {
+            Text(token.label)
+        } icon: {
+            if token.warn { Image(systemName: "exclamationmark.triangle.fill") }
+        }
+    }
+}
+
+#if os(iOS)
+/// The phone's sheet: the system's search on top. Split: our own field at the sidebar's foot over the same query and
+/// filter token, the list ending and fading above it (the system's search item stays at the top on iPadOS 27).
+private struct ChatsListSearch: ViewModifier {
+    let layout: WindowLayout
+    @Binding var text: String
+    @Binding var tokens: [ChatFilterBar.Token]
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        if layout.sidebarSearchAtFoot {
+            let field = SidebarSearchField(text: $text, tokens: $tokens, focused: $focused)
+                .padding(.horizontal, SidebarSearchLook.side)
+                .padding(.top, SidebarSearchLook.above)
+                .padding(.bottom, SidebarSearchLook.below)
+            let keyboard: Edge.Set = SidebarSearchKeyboard.ignoresKeyboard(searchFocused: focused) ? .bottom : []
+            content.safeAreaBar(edge: .bottom, spacing: 0) { field }
+                .ignoresSafeArea(.keyboard, edges: keyboard)
+        } else {
+            content.searchable(text: $text, tokens: $tokens, placement: .automatic, prompt: "search") {
+                FilterTokenLabel(token: $0)
+            }
+        }
+    }
+}
+
+/// Split's search field: the query, the active filter as a removable token, and a clear button.
+private struct SidebarSearchField: View {
+    @Binding var text: String
+    @Binding var tokens: [ChatFilterBar.Token]
+    var focused: FocusState<Bool>.Binding
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        let shape = RoundedRectangle(cornerRadius: SidebarSearchLook.height / 2, style: .continuous)
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            ForEach(tokens) { token in
+                Button { tokens.removeAll { $0.id == token.id } } label: {
+                    HStack(spacing: 4) {
+                        FilterTokenLabel(token: token).labelStyle(.titleAndIcon)
+                        Image(systemName: "xmark").imageScale(.small)
+                    }
+                    .font(.footnote.weight(.medium))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(.quaternary))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(token.label)
+                .accessibilityHint(ChatFilterCopy.removeFilter)
+                .accessibilityIdentifier("threads.searchToken")
+            }
+            TextField("search", text: $text)
+                .focused(focused)
+                .submitLabel(.search)
+                .accessibilityIdentifier("threads.search")
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("clear")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: SidebarSearchLook.height)
+        .background(shape.fill(SidebarSearchLook.fill(theme, dark: dark).color))
+    }
+}
+#endif
+
 // MARK: - ChatsListView
+
+#if os(iOS)
+/// The phone's boxed rows in its sheet; plain sidebar rows with the system's highlight beside the chat ( A2).
+private struct ChatsListStyle: ViewModifier {
+    let layout: WindowLayout
+
+    func body(content: Content) -> some View {
+        switch layout {
+        case .split: footed(content.listStyle(.sidebar))
+        case .stack: content.listStyle(.insetGrouped)
+        }
+    }
+
+    /// The sidebar's list ends above the search field at its foot, and fades under it rather than cutting a row.
+    @ViewBuilder
+    private func footed(_ list: some View) -> some View {
+        let margined = list
+            .contentMargins(.horizontal, SidebarSelectionLook.rowInset, for: .scrollContent)
+            .contentMargins(.bottom, SidebarSelectionLook.listFoot, for: .scrollContent)
+        margined.scrollEdgeEffectStyle(.soft, for: .bottom)
+    }
+}
+
+/// The sidebar's pane on its own tone (the environment's pane theme); the phone's sheet keeps `themePage`.
+private struct ChatsListGround: ViewModifier {
+    let layout: WindowLayout
+
+    func body(content: Content) -> some View {
+        switch layout {
+        case .stack: content.themePage()
+        case .split: content.paneGround()
+        }
+    }
+}
+
+/// The divider at the sidebar column's trailing edge, the bar's height included, where SidebarPaneLook keeps one.
+private struct SidebarPane: ViewModifier {
+    let layout: WindowLayout
+    /// The chat's theme: the environment here carries the pane's.
+    let chat: ThemeTokens
+
+    func body(content: Content) -> some View {
+        if layout == .split {
+            content.overlay(alignment: .trailing) { PaneHairline(chat: chat) }
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 struct ChatsListView: View {
     @Environment(AppSettings.self) private var settings
@@ -140,7 +318,10 @@ struct ChatsListView: View {
     @Binding var currentThread: Thread?
     @FocusState.Binding var isPromptFocused: Bool
     @Environment(\.modelContext) var modelContext
-    @Query(sort: \Thread.timestamp, order: .reverse) var threads: [Thread]
+    @Query(sort: \Thread.timestamp, order: .reverse) private var storedThreads: [Thread]
+    /// The store's chats less the ones being deleted: every reader of the list goes through this.
+    private var threads: [Thread] { deletion.visible(storedThreads, id: \.id) }
+    @State private var deletion = ChatListDeletion()
     @State var search = ""
     /// True only after the index DECLINED to answer (nil hits) — the sole
     /// state in which the in-memory fallback scan may run.
@@ -165,6 +346,7 @@ struct ChatsListView: View {
     /// The chat whose rename sheet is up.
     @State private var threadRenaming: Thread?
     @Environment(ExposureWatch.self) private var exposureWatch: ExposureWatch?
+    @Environment(ChatGeneration.self) private var llm: ChatGeneration?
     /// Chat filter B: the active filter's id; the menu and the search token change it (ChatFilterBar).
     @State private var activeFilterID: String?
     @State private var confirmDeleteExposed = false
@@ -174,6 +356,22 @@ struct ChatsListView: View {
     #endif
 
     @Environment(\.requestReview) private var requestReview
+    @Environment(\.windowLayout) private var windowLayout
+    @Environment(\.sidebarToggle) private var sidebarToggle
+    /// The iOS sidebar's own look ( calls 4 and 7); the Mac's sidebar and the phone's sheet keep theirs.
+    private var sidebarLook: Bool {
+        #if os(iOS)
+        windowLayout == .split
+        #else
+        false
+        #endif
+    }
+
+    /// The sidebar draws with its own tone of the theme beside the chat (PaneTone); the phone's sheet and the Mac don't.
+    private var paneTheme: ThemeTokens {
+        let theme = Themes.of(settings.appTheme)
+        return sidebarLook ? PaneTone.theme(theme, beside: .chat) : theme
+    }
 
     var body: some View {
         let sections = bucketedSections
@@ -217,7 +415,13 @@ struct ChatsListView: View {
                                             bucket: DateBucket.bucket(for: thread.timestamp),
                                             matchSnippet: row.snippet,
                                             markedTitle: row.markedTitle,
-                                            exposed: bar.showsExposureBadges && exposure.badge(thread.id, filtering: false))
+                                            exposed: bar.showsExposureBadges && exposure.badge(thread.id, filtering: false),
+                                            selectedLook: sidebarLook && selection?.id == thread.id
+                                                ? SidebarSelectionLook.of(theme, dark: scheme == .dark) : nil)
+                                    .accessibilityIdentifier("threads.row." + thread.id.uuidString)
+                                    #if os(iOS)
+                                    .modifier(SidebarRowFill(layout: windowLayout, selected: selection?.id == thread.id))
+                                    #endif
                                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                         // The swipe ROUTES THROUGH the same
                                         // confirmation as every other door:
@@ -231,6 +435,7 @@ struct ChatsListView: View {
                                             Label("delete", systemImage: "trash")
                                         }
                                         .tint(.red)
+                                        .accessibilityIdentifier("threads.rowDelete")
                                     }
                                     // rename, then delete through its confirm (android 25e438ac's row menu)
                                     .contextMenu {
@@ -248,7 +453,7 @@ struct ChatsListView: View {
                                     .tag(thread)
                             }
                         } header: {
-                            ChatListSectionHeader(title: section.title)
+                            ChatListSectionHeader(title: section.title, plain: sidebarLook)
                         }
                     }
                     // 4A: a separate, deliberate action, offered only while filtered, behind a confirm.
@@ -261,7 +466,17 @@ struct ChatsListView: View {
                     }
                 }
                 .onChange(of: selection) {
+                    guard SidebarSelection.opens(selected: selection?.id, open: currentThread?.id,
+                                                 layout: windowLayout) else { return }
                     setCurrentThread(selection)
+                }
+                // A2: the sidebar highlights the open chat, a new one included; the phone's sheet keeps its own.
+                .onChange(of: currentThread?.id, initial: true) {
+                    let next = SidebarSelection.after(openChanged: currentThread?.id, selected: selection?.id,
+                                                      layout: windowLayout)
+                    // A change is only ever to the open chat: stack hands back the selection it already has.
+                    guard next != selection?.id else { return }
+                    selection = currentThread
                 }
                 #if os(macOS)
                 // THE DELETE KEY, AND THE CONFIRMATION THAT HAS TO COME WITH IT.
@@ -298,11 +513,22 @@ struct ChatsListView: View {
                         deleteThread(thread)
                         threadPendingDeletion = nil
                     }
+                    .accessibilityIdentifier("threads.confirmDelete")
                     Button("cancel", role: .cancel) { threadPendingDeletion = nil }
                 } message: { _ in
                     Text("this conversation is removed from this device. it cannot be undone.")
                 }
-                .sheet(item: $threadRenaming) { RenameChatSheet(thread: $0) }
+                .alert(
+                    "couldn't delete this chat",
+                    isPresented: Binding(get: { deletion.failed != nil }, set: { if !$0 { deletion.failed = nil } })
+                ) {
+                    Button("ok", role: .cancel) { deletion.failed = nil }
+                        .accessibilityIdentifier("threads.deleteFailedOK")
+                } message: {
+                    Text("the chat is back in your list. nothing was removed.")
+                }
+                // a sheet is its own page: the theme's, not the pane's tone
+                .sheet(item: $threadRenaming) { RenameChatSheet(thread: $0).environment(\.theme, Themes.of(settings.appTheme)) }
                 .confirmationDialog(ExposureFilterCopy.deleteTitle(exposedIDs.count), isPresented: $confirmDeleteExposed,
                                     titleVisibility: .visible) {
                     Button(ExposureFilterCopy.delete, role: .destructive) { deleteExposed(exposedIDs) }
@@ -311,11 +537,12 @@ struct ChatsListView: View {
                     Text(ExposureFilterCopy.deleteMessage(exposedIDs.count))
                 }
                 #if os(iOS)
-                .listStyle(.insetGrouped)
+                .modifier(ChatsListStyle(layout: windowLayout))
+                .modifier(ChatsListGround(layout: windowLayout))
                 #elseif os(macOS) || os(visionOS)
                 .listStyle(.sidebar)
-                #endif
                 .themePage()
+                #endif
                 #if os(iOS)
                 // the token's own .accessibilityAction never reaches VoiceOver; the field carries it
                 .background(SearchFieldActions(actions: bar.active == nil ? [] : [
@@ -361,11 +588,17 @@ struct ChatsListView: View {
                 .onChange(of: threads.count) { firstWordsStoreChanged() }
                 .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)
                     .receive(on: DispatchQueue.main)) { _ in firstWordsStoreChanged() }
-            #if os(iOS) || os(visionOS)
+            #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
-                .searchable(text: $search, tokens: filterTokens, prompt: "search") { filterToken($0) }
+                .modifier(ChatsListSearch(layout: windowLayout, text: $search, tokens: filterTokens))
+                .modifier(SplitBand(layout: windowLayout, identifier: "duo.band.sidebar") { sidebarBand(bar) })
+            #elseif os(visionOS)
+                .navigationBarTitleDisplayMode(.inline)
+                .searchable(text: $search, tokens: filterTokens,
+                            placement: windowLayout == .split ? .sidebar : .automatic,
+                            prompt: "search") { FilterTokenLabel(token: $0) }
             #elseif os(macOS)
-                .searchable(text: $search, tokens: filterTokens, placement: .sidebar, prompt: "search") { filterToken($0) }
+                .searchable(text: $search, tokens: filterTokens, placement: .sidebar, prompt: "search") { FilterTokenLabel(token: $0) }
                 // ⌘F lands here. The command is declared in the App scene, which
                 // cannot reach this view's focus state, so it arrives by
                 // notification — the same route File ▸ New Chat uses.
@@ -376,7 +609,7 @@ struct ChatsListView: View {
             #endif
                 .toolbar {
                     #if os(iOS) || os(visionOS)
-                    if DeviceLayout.current == .phone {
+                    if windowLayout.chatsListShowsClose {
                         ToolbarItem(placement: .topBarLeading) {
                             Button(action: { dismiss() }) {
                                 Image(systemName: "xmark")
@@ -385,28 +618,20 @@ struct ChatsListView: View {
                         }
                     }
 
+                    #if os(iOS)
+                    // Split hides this bar and draws its own band (sidebarBand); these are the phone's sheet's.
+                    if !windowLayout.drawsOwnBand {
+                        if bar.buttonShown {
+                            ToolbarItem(placement: .topBarTrailing) { filterMenu(bar) }
+                        }
+                        ToolbarItem(placement: .topBarTrailing) { newChatButton }
+                    }
+                    #else
                     if bar.buttonShown {
                         ToolbarItem(placement: .topBarTrailing) { filterMenu(bar) }
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(action: {
-                            selection = nil
-                            // create new thread
-                            setCurrentThread(nil)
-                            // Same notification the Mac + / ⌘N path posts, so
-                            // the composer draft (private to ChatView) clears.
-                            NotificationCenter.default.post(name: .teemoonNewChat, object: nil)
-
-                            // ask for review if appropriate
-                            requestReviewIfAppropriate()
-                        }) {
-                            Image(systemName: "plus")
-                        }
-                        .keyboardShortcut("N", modifiers: [.command])
-                        #if os(visionOS)
-                            .buttonStyle(.bordered)
-                        #endif
-                    }
+                    ToolbarItem(placement: .topBarTrailing) { newChatButton }
+                    #endif
                     #elseif os(macOS)
                     if bar.buttonShown {
                         ToolbarItem(placement: .primaryAction) { filterMenu(bar) }
@@ -436,13 +661,58 @@ struct ChatsListView: View {
                     #endif
                 }
         }
+        #if os(iOS)
+        .modifier(SidebarPane(layout: windowLayout, chat: Themes.of(settings.appTheme)))
+        #endif
         #if !os(visionOS)
         .tint(Themes.of(settings.appTheme).accentColor)
         .modifier(ThemeMotionScope())
-        .environment(\.theme, Themes.of(settings.appTheme))
+        .environment(\.theme, paneTheme)
         #endif
         .appTextSize(settings.appFontSize)
     }
+
+    #if os(iOS) || os(visionOS)
+    private var newChatButton: some View {
+        Button(action: {
+            selection = nil
+            // create new thread
+            setCurrentThread(nil)
+            // Same notification the Mac + / ⌘N path posts, so
+            // the composer draft (private to ChatView) clears.
+            NotificationCenter.default.post(name: .teemoonNewChat, object: nil)
+
+            // ask for review if appropriate
+            requestReviewIfAppropriate()
+        }) {
+            newChatLabel
+        }
+        .keyboardShortcut("N", modifiers: [.command])
+        .accessibilityIdentifier("threads.newChat")
+        #if os(visionOS)
+            .buttonStyle(.bordered)
+        #endif
+    }
+
+    /// The sidebar's: the theme's card disc with a hairline and no shadow (SidebarNewChatLook); the phone's sheet keeps
+    /// the plain glyph.
+    @ViewBuilder
+    private var newChatLabel: some View {
+        let glyph = Image(systemName: windowLayout.newChatGlyph)
+        if windowLayout == .split {
+            let dark = scheme == .dark
+            glyph
+                .foregroundStyle(SidebarNewChatLook.glyph(theme, dark: dark).color)
+                .frame(width: SidebarNewChatLook.diameter, height: SidebarNewChatLook.diameter)
+                .background(Circle().fill(SidebarNewChatLook.fill(theme, dark: dark).color))
+                .overlay(Circle().strokeBorder(SidebarNewChatLook.edge(theme, dark: dark).color, lineWidth: 1))
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        } else {
+            glyph
+        }
+    }
+    #endif
 
     private var exposure: ExposureFilter.State { exposureWatch?.state ?? .none }
 
@@ -460,19 +730,46 @@ struct ChatsListView: View {
         Binding(get: { filterBar.tokens }, set: { activeFilterID = filterBar.activeID(afterTokens: $0) })
     }
 
-    private func filterToken(_ token: ChatFilterBar.Token) -> some View {
-        // UIKit draws the token from the label and the icon as a template: a foregroundStyle here never reaches it
-        Label {
-            Text(token.label)
-        } icon: {
-            if token.warn { Image(systemName: "exclamationmark.triangle.fill") }
+    #if os(iOS)
+    /// Split's band over the sidebar, android's order: toggle, "chats", then the filter (while offered) and compose.
+    private func sidebarBand(_ bar: ChatFilterBar) -> some View {
+        let items = ChatBand.sidebar(filterShown: bar.buttonShown)
+        return HStack(spacing: ChatBand.gap) {
+            ForEach(items.leading, id: \.self) { sidebarBandItem($0, bar) }
+            Spacer(minLength: 0)
+            ForEach(items.trailing, id: \.self) { sidebarBandItem($0, bar) }
         }
     }
+
+    @ViewBuilder
+    private func sidebarBandItem(_ item: ChatBand.SidebarItem, _ bar: ChatFilterBar) -> some View {
+        switch item {
+        case .toggle:
+            Button {
+                Haptics.play()
+                sidebarToggle.show(false)
+            } label: {
+                Image(systemName: SidebarToggle.glyph).fontWeight(.light).imageScale(.large)
+                    .frame(width: ChatBand.item, height: ChatBand.item).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.primary)
+            .accessibilityLabel(SidebarToggle.label(shown: true))
+            .accessibilityIdentifier(SidebarToggle.identifier)
+        case .title:
+            ThemeTitle(text: "chats", place: .chatsList).accessibilityAddTraits(.isHeader)
+        case .filter:
+            filterMenu(bar).frame(width: ChatBand.item, height: ChatBand.item)
+        case .compose:
+            newChatButton
+        }
+    }
+    #endif
 
     /// B's button: shown while any filter is offered, filled while one is on; its menu is "all", then each filter and count.
     private func filterMenu(_ bar: ChatFilterBar) -> some View {
         Menu {
-            // toggles, not a Picker: a Picker's row drops its second Text, so the count never showed (pm 2026-12-07)
+            // toggles, not a Picker: a Picker's row drops its second Text, so the count never showed (2026-12-07)
             ForEach(bar.menu) { item in
                 Toggle(isOn: Binding(get: { item.checked }, set: { on in if on { activeFilterID = bar.picking(item.id) } })) {
                     // a menu row reads its label's Texts as title then subtitle, and its Image as the icon
@@ -584,25 +881,37 @@ struct ChatsListView: View {
     }
 
     private func deleteThread(_ thread: Thread) {
-        if let currentThread = currentThread {
-            if currentThread.id == thread.id {
-                setCurrentThread(nil)
-            }
+        // The row leaves first and un-animated: an animated List removal outlives the 100 ms budget
+        // (ChatListDeleteUITests). Nothing may run before this hide.
+        // The settle keeps the store delete clear of the sheet's dismissal on iPhone (a crash otherwise); the row
+        // does not wait for it. Delete means delete: ThreadDeletion cascades messages and images.
+        let container = modelContext.container
+        let llm = llm
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        _ = withTransaction(instant) {
+            deletion.delete(thread.id, settle: DeviceLayout.current == .phone ? .seconds(1) : .zero,
+                            stopTurn: { await llm?.stopTurn(in: $0) },
+                            store: { try ThreadDeletion.delete(id: $0, in: container) },
+                            deleted: { HeldSendStore.dropDeleted($0) },
+                            restored: { id in
+                                // The row came back: its chat may send again (ChatViewModel.chatRestored).
+                                NotificationCenter.default.post(name: .teemoonChatRestored, object: id)
+                                Task { await ChatSearchService.shared.reconcile(in: modelContext) }
+                            })
         }
-        // Drop the index rows now rather than after the delay below: the id is
-        // already known, and the search field must not offer a row that is on
-        // its way out.
+        // Before the chat is let go: its ask and turn state go, and nothing comes back to the composer.
+        NotificationCenter.default.post(name: .teemoonChatWillDelete, object: thread.id)
+        // The open chat is let go, and the list stays up as after any other delete (the maintainer, 2026-12-26). Never
+        // `setCurrentThread`: it closes the sheet.
+        if currentThread?.id == thread.id {
+            currentThread = nil
+            Haptics.play()
+        }
+        // Drop the index rows now: the search field must not offer a row that is on its way out.
         ChatSearchService.shared.didDeleteThread(thread.id)
         Task { await LiteRTTransport.forgetKeptConversations() }
         StoreCompaction.requestAfterDelete()
-        // Adding a delay fixes a crash on iOS following a deletion
-        let delay = DeviceLayout.current == .phone ? 1.0 : 0.0
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            // Delete means delete: the messages cascade app-side — a bare
-            // `delete(thread)` here NULLIFIED them into invisible orphans.
-            // See ThreadDeletion.
-            ThreadDeletion.delete(thread, in: modelContext)
-        }
     }
 
     /// Each chat goes as a single delete does: the open chat is let go and the index rows dropped first.
@@ -610,11 +919,18 @@ struct ChatsListView: View {
         activeFilterID = nil
         let container = modelContext.container
         Task {
-            await ExposureDelete.run(ids, tellOpen: { id in
+            let outcome = await ExposureDelete.run(ids, tellOpen: { id in
+                NotificationCenter.default.post(name: .teemoonChatWillDelete, object: id)
                 if currentThread?.id == id { currentThread = nil }
                 ChatSearchService.shared.didDeleteThread(id)
             }, settle: DeviceLayout.current == .phone ? .seconds(1) : .zero,
                delete: { ExposureDelete.delete($0, in: container) })
+            // As the single delete: marks go only for chats whose save landed; a chat that stayed may send again.
+            HeldSendStore.dropDeleted(outcome.deletedMessages)
+            for id in outcome.failed {
+                NotificationCenter.default.post(name: .teemoonChatRestored, object: id)
+            }
+            if !outcome.failed.isEmpty { await ChatSearchService.shared.reconcile(in: modelContext) }
             await LiteRTTransport.forgetKeptConversations()
             StoreCompaction.requestAfterDelete()
             exposureWatch?.refresh(context: modelContext)

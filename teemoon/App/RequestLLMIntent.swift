@@ -50,6 +50,7 @@ struct RequestLLMIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let llm = ChatGeneration()
         let settings = AppSettings()
+        // The turn's own copy: its selection is this turn's, whatever is picked in the app meanwhile.
         let providers = ProviderStore()
         let session = ConfidentialSession(providers: providers)
         
@@ -62,12 +63,50 @@ struct RequestLLMIntent: AppIntent {
             }
         }
 
+        let output: String
+        switch await Self.answer(prompt: prompt, in: thread, systemPrompt: systemPrompt, maxCharacters: maxCharacters,
+                                 llm: llm, settings: settings, providers: providers, saved: ProviderStore.app ?? providers, session: session) {
+        case .refusal(let said): return .result(value: said, dialog: "\(said)")
+        case .reply(let reply): output = reply
+        }
+        let responseMessage = Message(role: .assistant, content: output, thread: thread)
+        thread.messages.append(responseMessage)
+        await MainActor.run { ChatSearchService.shared.didWrite(responseMessage) }
+
+        if continuous {
+            throw $prompt.requestValue("\(output)")
+        }
+        
+        return .result(value: output, dialog: "\(output)")
+    }
+
+    /// What a Shortcuts turn says: a refusal or stop to read out as it is, or the reply. The whole turn as perform()
+    /// runs it, so a test drives the call itself (RoundGateTests, item 2).
+    enum Answer: Equatable { case refusal(String), reply(String) }
+
+    /// `saved`: the places as they are saved now, read by the last look; never `providers` in the app (a copy).
+    @MainActor
+    static func answer(prompt: String, in thread: Thread, systemPrompt: String, maxCharacters: Int?, llm: ChatGeneration,
+                       settings: AppSettings, providers: ProviderStore, saved: ProviderStore,
+                       session: ConfidentialSession) async -> Answer {
         guard let provider = providers.activeProvider else {
             let error = "No provider configured. Open the app and set up a provider first."
-            return .result(value: error, dialog: "\(error)")
+            return .refusal(error)
         }
 
+        // Same gate as the chat composer: a keyed provider with no stored key
+        // would go out with no auth header and come back as a validation error.
+        // Before `prepareTurn`: nothing is asked or waited for on behalf of a send that can't go.
+        guard providers.hasCredential(for: provider) else {
+            let refusal = "\(provider.name) needs an API key — open teemoon to add one."
+            return .refusal(refusal)
+        }
+        // And the same for a setup saved before its model was picked.
+        if ChatViewModel.mustRefuseMissingModel(provider: provider) { return .refusal(SetupCopy.chooseModelInApp(provider.name)) }
         let place = ConfidentialSession.TurnPlace(provider)
+        // Read with the address, before the wait: never read the key again for the request or the last look.
+        let apiKey = providers.credential(for: provider)
+        let sentTo = SendTap.Place(provider, key: apiKey)
         let teeContext = await session.prepareTurn(for: place)
         // Fail-closed send gate: the chat UI consults
         // `session.sendPolicy` before generating; this headless entry point
@@ -81,19 +120,13 @@ struct RequestLLMIntent: AppIntent {
             providerIsAttested: provider.capabilities.contains(.attestation),
             canSeal: teeContext?.e2eePeer != nil
         ) {
-            return .result(value: refusal, dialog: "\(refusal)")
+            return .refusal(refusal)
         }
         // Same hold as the composer: `prepareTurn` waited for the verdicts;
         // one still missing is not a pass.
         if provider.capabilities.contains(.attestation), session.sendPending {
             let refusal = "Verification is still running — try again in a moment."
-            return .result(value: refusal, dialog: "\(refusal)")
-        }
-        // Same gate as the chat composer: a keyed provider with no stored key
-        // would go out with no auth header and come back as a validation error.
-        guard providers.hasCredential(for: provider) else {
-            let refusal = "\(provider.name) needs an API key — open teemoon to add one."
-            return .result(value: refusal, dialog: "\(refusal)")
+            return .refusal(refusal)
         }
         let message = Message(role: .user, content: prompt, thread: thread,
                               isE2EE: session.canSeal)
@@ -104,24 +137,45 @@ struct RequestLLMIntent: AppIntent {
         // intent isn't silently unindexed.
         await MainActor.run { ChatSearchService.shared.didWrite(message) }
         llm.onReplyVerified = { [weak session] verification in session?.recordVerification(verification) }
-        var output = await llm.generate(
+        // The chat's two gates: nobody is asked here, so a block before the first request or a hard failure between
+        // two rounds ends the turn. The verdict sink stays the one set above (a turn context would replace it).
+        var turn = ChatGeneration.TurnContext()
+        turn.onReplyVerified = llm.onReplyVerified
+        let gates = TurnGates(session: session, place: place, sentTo: sentTo, providers: saved, seal: TurnSeal(teeContext))
+        turn.seal = gates.seal
+        turn.roundGate = { await gates.beforeNext() }
+        turn.handOverGate = { gates.beforeFirst() }
+        turn.placeStands = { gates.placeStillSaved }
+        turn.retryGate = { await gates.beforeRetry() }
+        turn.placeLeft = { gates.placeLeft }
+        let result = await llm.generateTurn(
             provider: provider,
             thread: thread,
             systemPrompt: settings.systemPrompt + systemPrompt,
             groundingAPIKey: provider.capabilities.contains(.builtInGrounding)
                 ? nil : settings.groundingAPIKey,
-            apiKey: providers.credential(for: provider),
-            teeContext: teeContext
+            apiKey: apiKey,
+            teeContext: teeContext,
+            turn: turn
         )
+        var output = result.output
         await Task.yield()
-        session.finishTurn(for: place, debugInfo: llm.lastRequestDebugInfo, error: llm.lastError)
+        if result.withdrawn {
+            session.abandonTurn(for: place, reason: result.error?.userMessage)
+        } else {
+            session.finishTurn(for: place, debugInfo: llm.lastRequestDebugInfo, error: llm.lastError)
+        }
+        // Stopped between two rounds: the block's own words, never half an answer read out as the reply.
+        if let stopped = result.stoppedBetweenRounds {
+            return .refusal(stopped)
+        }
 
         // A failed request leaves `output` empty; without this Siri would speak
         // an empty string (silence), and continuous mode would ask a blank
         // follow-up. Say what went wrong and stop.
         if let dialog = Self.failureDialog(errorMessage: llm.lastError?.userMessage,
                                            output: output) {
-            return .result(value: dialog, dialog: "\(dialog)")
+            return .refusal(dialog)
         }
 
         let maxCharacters = maxCharacters ?? .max
@@ -129,15 +183,7 @@ struct RequestLLMIntent: AppIntent {
             output = String(output.prefix(maxCharacters)).trimmingCharacters(in: .whitespaces) + "…"
         }
         
-        let responseMessage = Message(role: .assistant, content: output, thread: thread)
-        thread.messages.append(responseMessage)
-        await MainActor.run { ChatSearchService.shared.didWrite(responseMessage) }
-
-        if continuous {
-            throw $prompt.requestValue("\(output)")
-        }
-        
-        return .result(value: output, dialog: "\(output)")
+        return .reply(output)
     }
 
     static var openAppWhenRun: Bool = false

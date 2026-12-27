@@ -1,0 +1,5 @@
+*.wasm binary
+test-fixtures/** -text
+verifier-fixtures/** -text
+test-modules/*.wasm binary
+engine-glue/** -text

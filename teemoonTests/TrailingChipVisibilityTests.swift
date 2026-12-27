@@ -4,9 +4,9 @@ import Testing
 
 /// Pins the trailing activity chip's visibility rule.
 ///
-/// The rule was regressed once already, silently: 047e4fc removed
+/// The rule was regressed once already, silently: an earlier commit removed
 /// `scrollInterrupted` from the decision (hiding a progress indicator from a
-/// user who scrolled away to wait is backwards), and 47ef09b re-added it by
+/// user who scrolled away to wait is backwards), and an earlier commit re-added it by
 /// accident while moving the chip back inline — leaving the doc comment and
 /// the code in contradiction for four days. During a second web-search round
 /// on a real DeepSeek generation the transcript legitimately sits still for

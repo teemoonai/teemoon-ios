@@ -11,7 +11,7 @@ import SwiftUI
 import UIKit
 @testable import teemoon
 
-/// Lift's colours: the default theme's light tokens (`ThemeTokens.default.light`, 1.2.0's warm pair, pm 2026-11-29).
+/// Lift's colours: the default theme's light tokens (`ThemeTokens.default.light`, 1.2.0's warm pair, 2026-11-29).
 enum LiftPalette {
     private static var t: ColorTokens { ThemeTokens.default.light }
     static var ground: LiftRGB { t.ground }
@@ -23,7 +23,7 @@ enum LiftPalette {
     static var secondaryLabel: LiftRGB { t.ink2 }
     /// The tertiary: a glyph tier at 3:1 (chevrons, row glyphs), never text (android 109f9779).
     static var placeholder: LiftRGB { t.ink3 }
-    /// The composer's "ask anything": its own dimmed role, a hint at ~3.1:1 on the composer (pm 2026-11-30).
+    /// The composer's "ask anything": its own dimmed role, a hint at ~3.1:1 on the composer (2026-11-30).
     static var composerPlaceholder: LiftRGB { t.placeholder }
     static var accentText: LiftRGB { t.accentText }
     static var green: LiftRGB { t.ok }

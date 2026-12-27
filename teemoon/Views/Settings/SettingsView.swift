@@ -23,6 +23,7 @@ struct SettingsView: View {
     @Binding var openToSearch: Bool
     @State private var navigateToPlaces = false
     @State private var navigateToSearch = false
+    @State private var pasteDoor = KeyPasteDoor()
 
     private var placesSummary: String {
         // What the destination can actually show — see `WhereLocality.managed`.
@@ -38,12 +39,139 @@ struct SettingsView: View {
             .textCase(.lowercase)
     }
 
+    /// The phone's sheet, or the window as two columns at regular width ( V2).
+    var presentation: SettingsPresentation = .sheet
+    /// The page beside the list in two columns.
+    @State private var page: SettingsPage?
+    @State private var windowWidth: CGFloat = 0
+
     var body: some View {
-        @Bindable var settings = settings
+        Group {
+            switch presentation {
+            case .sheet: sheet
+            case .columns: columns
+            }
+        }
+        #if !os(visionOS)
+        .tint(Themes.of(settings.appTheme).accentColor)
+        .modifier(ThemeMotionScope())
+        .environment(\.theme, Themes.of(settings.appTheme))
+        #endif
+        .appTextSize(settings.appFontSize)
+        .environment(\.keyPasteDoor, pasteDoor)
+    }
+
+    private var sheet: some View {
         NavigationStack {
-            Form {
+            Form { sections }
+            .formStyle(.grouped)
+            .themePage()
+            .themeNavigationTitle("settings", place: .settings)
+            .navigationDestination(isPresented: $navigateToPlaces) {
+                PlacesKeysHubView()
+            }
+            .navigationDestination(isPresented: $navigateToSearch) {
+                // DEEP-LINKED, so it exits with "done" straight back to the
+                // thread. The NavigationLink in the list above passes no
+                // handler and keeps its back chevron.
+                SearchSettingsView(onDone: { dismiss() })
+            }
+            .onAppear {
+                if openToProviders {
+                    navigateToPlaces = true
+                    openToProviders = false
+                }
+                if openToSearch {
+                    navigateToSearch = true
+                    openToSearch = false
+                }
+            }
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar { closeItem }
+        }
+    }
+
+    /// Category list | page, the selected row highlighted, the page at its stack's root (no back chevron), the X in
+    /// the list's bar back to the chat.
+    private var columns: some View {
+        NavigationSplitView(columnVisibility: .constant(.all)) {
+            List(selection: $page) { sections }
+                .paneGround()
+                .themeNavigationTitle("settings", place: .settings)
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar { closeItem }
+                .toolbar(removing: .sidebarToggle)
+                // the list column's own tone of the page beside it; the page keeps the theme's
+                .environment(\.theme, PaneTone.theme(Themes.of(settings.appTheme), beside: .settings))
+                .navigationSplitViewColumnWidth(WindowLayout.sidebarWidth(window: windowWidth))
+        } detail: {
+            NavigationStack { pageView(page ?? .appearance) }
+                // A new category starts at its own root, not under the last one's pushes.
+                .id(page)
+        }
+        .navigationSplitViewStyle(.balanced)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+        .onAppear {
+            page = SettingsPage.initial(openToSearch: openToSearch, openToProviders: openToProviders)
+            openToSearch = false
+            openToProviders = false
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var closeItem: some ToolbarContent {
+        #if os(iOS) || os(visionOS)
+        ToolbarItem(placement: .topBarLeading) {
+            Button(action: { pasteDoor.closes(); dismiss() }) {
+                Image(systemName: "xmark")
+            }
+            .accessibilityLabel("close settings")
+            .accessibilityIdentifier("settings.close")
+            .sheetControl()
+        }
+        #elseif os(macOS)
+        ToolbarItem(placement: .cancellationAction) {
+            Button(action: { pasteDoor.closes(); dismiss() }) {
+                Text("close")
+            }
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    private func pageView(_ page: SettingsPage) -> some View {
+        switch page {
+        case .appearance: AppearanceSettingsView()
+        case .chats: ChatsSettingsView(currentThread: $currentThread)
+        case .search: SearchSettingsView()
+        case .places: PlacesKeysHubView()
+        case .credits: CreditsView()
+        }
+    }
+
+    /// The sheet pushes with view-destination links; never a value link there: the pushes of places & keys sit on
+    /// top of this row and a value entry under them pops the stack to the root. Two columns select by value.
+    @ViewBuilder
+    private func pageLink<RowLabel: View>(_ page: SettingsPage, @ViewBuilder label: () -> RowLabel) -> some View {
+        switch presentation.rowLink {
+        case .destination: NavigationLink { pageView(page) } label: { label() }
+        case .value: NavigationLink(value: page) { label() }
+        }
+    }
+
+    private var developerMode: Binding<Bool> {
+        Binding(get: { settings.developerModeEnabled }, set: { settings.developerModeEnabled = $0 })
+    }
+
+    /// The list's rows: pushed in the sheet, selected beside the page in two columns. One list for both.
+    @ViewBuilder
+    private var sections: some View {
                 Section {
-                    NavigationLink(destination: AppearanceSettingsView()) {
+                    pageLink(.appearance) {
                         // one long word: at accessibility sizes it shrinks to fit rather than hyphenating
                         Label {
                             Text("appearance").lineLimit(1).minimumScaleFactor(0.6)
@@ -52,11 +180,11 @@ struct SettingsView: View {
                         }
                     }
 
-                    NavigationLink(destination: ChatsSettingsView(currentThread: $currentThread)) {
+                    pageLink(.chats) {
                         Label("chats", systemImage: "message")
                     }
 
-                    NavigationLink(destination: SearchSettingsView()) {
+                    pageLink(.search) {
                         Label("search", systemImage: "magnifyingglass")
                     }
                 } header: {
@@ -65,7 +193,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    NavigationLink(destination: PlacesKeysHubView()) {
+                    pageLink(.places) {
                         // Stacked only at accessibility sizes, where side by side breaks the words. Not
                         // ViewThatFits: in a Form row it chose the stacked layout at default size and lost the label.
                         if dynamicTypeSize.isAccessibilitySize {
@@ -95,12 +223,12 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle(isOn: $settings.developerModeEnabled) {
+                    Toggle(isOn: developerMode) {
                         Label("developer mode", systemImage: "hammer")
                     }
                     .accessibilityIdentifier("settings.developerMode")
 
-                    NavigationLink(destination: CreditsView()) {
+                    pageLink(.credits) {
                         Text("credits")
                             .textCase(.lowercase)
                     }
@@ -111,57 +239,17 @@ struct SettingsView: View {
                     SettingsVersionLine()
                 }
 
-            }
-            .formStyle(.grouped)
-            .themePage()
-            .themeNavigationTitle("settings", place: .settings)
-            .navigationDestination(isPresented: $navigateToPlaces) {
-                PlacesKeysHubView()
-            }
-            .navigationDestination(isPresented: $navigateToSearch) {
-                // DEEP-LINKED, so it exits with "done" straight back to the
-                // thread. The NavigationLink in the list above passes no
-                // handler and keeps its back chevron.
-                SearchSettingsView(onDone: { dismiss() })
-            }
-            .onAppear {
-                if openToProviders {
-                    navigateToPlaces = true
-                    openToProviders = false
-                }
-                if openToSearch {
-                    navigateToSearch = true
-                    openToSearch = false
-                }
-            }
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                #if os(iOS) || os(visionOS)
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: { dismiss() }) {
-                        Image(systemName: "xmark")
+                #if PLAY
+                Section {
+                    NavigationLink(destination: StartOverView()) {
+                        Label("start over", systemImage: "arrow.counterclockwise")
                     }
-                    .accessibilityLabel("close settings")
-                    .accessibilityIdentifier("settings.close")
-                    .sheetControl()
-                }
-                #elseif os(macOS)
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(action: { dismiss() }) {
-                        Text("close")
-                    }
+                    .accessibilityIdentifier("settings.startOver")
+                } header: {
+                    Text("teemoon play")
+                        .listSectionHeader()
                 }
                 #endif
-            }
-        }
-        #if !os(visionOS)
-        .tint(Themes.of(settings.appTheme).accentColor)
-        .modifier(ThemeMotionScope())
-        .environment(\.theme, Themes.of(settings.appTheme))
-        #endif
-        .appTextSize(settings.appFontSize)
     }
 }
 
@@ -215,4 +303,16 @@ private struct SettingsVersionLine: View {
         .environment(AppSettings())
         .environment(store)
         .environment(ConfidentialSession(providers: store))
+}
+
+/// V2: settings at regular width, the window as two columns (13" iPad landscape).
+#Preview("settings · two columns (V2)", traits: .fixedLayout(width: 1376, height: 1032)) {
+    let store = ProviderStore(inMemory: true)
+    store.providers = [.nearAI, .grok]
+    return SettingsView(currentThread: .constant(nil), openToProviders: .constant(false),
+                        openToSearch: .constant(false), presentation: .columns)
+        .environment(AppSettings())
+        .environment(store)
+        .environment(ConfidentialSession(providers: store))
+        .environment(\.horizontalSizeClass, .regular)
 }

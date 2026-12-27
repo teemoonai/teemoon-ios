@@ -15,6 +15,8 @@ xcuserdata/
 *.xcuserstate
 *.xcuserdata
 *.xcconfig
+# Shared, no personal values: optimizes near.ai's verifier in every Debug build.
+!Packages/NearAITrust/NearAIVerifierOptimized.xcconfig
 
 # Personal release configuration (contains Apple Team ID)
 ExportOptions.plist
@@ -39,6 +41,8 @@ GoogleService-Info.plist
 Packages/*/.build/
 Packages/AnyLanguageModel/
 Packages/*/Package.resolved
+# Committed: CI resolves NearAITrust's WasmKit from it, at the app's revision (tools/check_sdk_pins.py).
+!Packages/NearAITrust/Package.resolved
 
 # Scratch / temp files
 tmp/

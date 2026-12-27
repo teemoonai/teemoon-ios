@@ -1,0 +1,27 @@
+// Every Debug build of teemoon passes this file: unoptimized, WasmKit runs near.ai's verifier modules past
+// VerifierLimits.mobile's 15 s deadline. It sets only the targets named below, by TARGET_NAME; every other target keeps its own.
+// Never move these lines into the project's own xcconfig or build settings: package targets do not read them.
+//
+//   xcodebuild … -xcconfig Packages/NearAITrust/NearAIVerifierOptimized.xcconfig   (every script, CI job and dev install)
+//   make xcode                                                                    (the IDE, through XCODE_XCCONFIG_FILE)
+//
+// .github/scripts/check_verifier_wiring.py fails if a Debug xcodebuild in the repo drops it or this file stops naming
+// the targets; .github/scripts/check_test_log.py fails a log that compiled them unoptimized.
+
+SWIFT_OPTIMIZATION_LEVEL = $(NEARAI_OPT_$(TARGET_NAME):default=$(inherited))
+SWIFT_COMPILATION_MODE = $(NEARAI_WMO_$(TARGET_NAME):default=$(inherited))
+
+NEARAI_OPT_WasmKit = -O
+NEARAI_OPT_WasmParser = -O
+NEARAI_OPT_WasmTypes = -O
+NEARAI_OPT_WASI = -O
+NEARAI_OPT_WasmKitWASI = -O
+NEARAI_OPT_SystemExtras = -O
+NEARAI_OPT_NearAIVerifier = -O
+NEARAI_OPT_NearAIInferenceSDK = -O
+
+NEARAI_WMO_WasmKit = wholemodule
+NEARAI_WMO_WasmParser = wholemodule
+NEARAI_WMO_WasmTypes = wholemodule
+NEARAI_WMO_NearAIVerifier = wholemodule
+NEARAI_WMO_NearAIInferenceSDK = wholemodule

@@ -106,6 +106,8 @@ struct ChatImportWriter {
         do {
             try context.save()
         } catch {
+            // Its own context (ChatImportModel makes one per import): never hand it the main context, whose pending
+            // changes (a reply's take-back) this rollback would discard.
             context.rollback()
             throw error
         }

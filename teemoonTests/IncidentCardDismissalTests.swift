@@ -2,8 +2,8 @@
 //  IncidentCardDismissalTests.swift
 //  teemoonTests
 //
-//  Backlog #60 (the maintainer 2026-12-13: "shouldnt the near incident card have an X button?"). The card has been information
-//  only since 2026-12-12 (#8), so its X hides the card and nothing else: the incident stays in the trust sheet's
+//   (the maintainer 2026-12-13: "shouldnt the near incident card have an X button?"). The card has been information
+//  only since 2026-12-12, so its X hides the card and nothing else: the incident stays in the trust sheet's
 //  incidents list and its own sheet, and no lock, verdict or send gate reads the dismissal.
 //
 //  Dismissal is per incident revision: the record's page (its id in index.json) plus its last update. The index

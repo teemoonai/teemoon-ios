@@ -128,12 +128,29 @@ final class SSEStreamParser {
     /// llama.cpp's own `timings` object, on its last chunk. Other servers send none.
     var engineTimings: EngineTimings? = nil
 
-    init(hasTools: Bool, tools: [RecoveryToolSpec] = []) {
+    /// Set for the Messages wire: every `data:` object goes to it instead of the `choices` reader below.
+    let anthropic: AnthropicStreamDecoder?
+
+    /// The Messages wire's tool calls are structured blocks, never text, so its markup elision stays off.
+    init(hasTools: Bool, tools: [RecoveryToolSpec] = [], wire: Provider.WireFormat = .openAIChat) {
         self.recoveryTools = tools
+        self.anthropic = wire == .anthropicMessages ? AnthropicStreamDecoder() : nil
         // `hasTools` gates elision: with no tools configured, markup can't be a
         // tool call, so content passes through untouched.
-        self.elider = ToolMarkupElider(enabled: hasTools)
+        self.elider = ToolMarkupElider(enabled: hasTools && wire == .openAIChat)
     }
+
+    /// A Messages `error` event arrived: the turn has failed and nothing after it is read.
+    var streamFailed: Bool { anthropic?.error != nil }
+    /// The Messages wire's round is complete only at `message_stop`; true on every other wire.
+    /// Everything the model wrote so far, by size: text, reasoning, calls and their arguments. It grows with progress only.
+    var written: Int {
+        accumulatedContent.utf8.count + accumulatedReasoning.utf8.count
+            + (anthropic?.callBytes ?? toolCallStates.values.reduce(0) { $0 + $1.name.utf8.count + $1.arguments.utf8.count })
+    }
+    /// A tool call stands in the reply, structured or as markup in its text: finish_reason "stop" isn't the turn's end then.
+    var holdsToolCall: Bool { !toolCallStates.isEmpty || textToolCallMarkerSeen }
+    var messagesStopped: Bool { anthropic?.terminated ?? true }
 
     /// Keys a server may stream thinking tokens under. vLLM / near.ai / Fireworks
     /// use `reasoning_content`; **Ollama (0.32+) uses `reasoning`**. Reading only
@@ -201,6 +218,8 @@ final class SSEStreamParser {
 
             if jsonStr == "[DONE]" {
                 sawDone = true
+                // Not the Messages wire's end: the turn reads cut short (`messagesStopped` stays false), no tool runs.
+                if anthropic != nil { elider.finish(); continue }
                 if !toolCallStates.isEmpty {
                     toolCallDetected = true
                 } else if textToolCallMarkerSeen {
@@ -230,6 +249,12 @@ final class SSEStreamParser {
                 if toolCallStates.isEmpty && !isSuppressingMarkup {
                     toForward.append(eventData); toForward.append(sep)
                 }
+                continue
+            }
+
+            if let anthropic {
+                guard !sawDone else { continue }
+                if consumeAnthropic(json, anthropic, onNonToolFinish: onNonToolFinish) { toolCallDetected = true }
                 continue
             }
 
@@ -406,6 +431,28 @@ final class SSEStreamParser {
         }
 
         return (toForward, toolCallDetected)
+    }
+
+    /// One Messages event into the same fields the `choices` reader fills. Returns whether a tool round ended here.
+    private func consumeAnthropic(_ json: [String: Any], _ decoder: AnthropicStreamDecoder,
+                                  onNonToolFinish: (() -> Void)?) -> Bool {
+        let step = decoder.consume(json)
+        if firstDeltaAt == nil, !step.reasoning.isEmpty || !step.text.isEmpty { firstDeltaAt = Date() }
+        if firstVisibleAt == nil, !step.text.isEmpty { firstVisibleAt = Date() }
+        accumulatedReasoning = decoder.reasoning
+        if !step.text.isEmpty { appendContent(step.text) }
+        chatCompletionID = decoder.messageID ?? chatCompletionID
+        promptTokens = decoder.promptTokens ?? promptTokens
+        cachedTokens = decoder.cachedTokens ?? cachedTokens
+        completionTokens = decoder.completionTokens ?? completionTokens
+        toolCallStates = decoder.toolCalls
+        lastFinishReason = decoder.finishReason
+        guard decoder.terminated, !sawDone else { return false }
+        sawDone = true   // message_stop is this wire's [DONE]
+        if !toolCallStates.isEmpty { return true }
+        elider.finish()
+        onNonToolFinish?()
+        return false
     }
 }
 

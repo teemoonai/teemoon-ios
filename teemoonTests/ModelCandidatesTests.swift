@@ -9,6 +9,8 @@
 //
 
 import Foundation
+import NearAIInferenceSDK
+@testable import NearAITrust
 import Testing
 import os
 @testable import teemoon
@@ -19,6 +21,10 @@ enum LiveCandidates {
         let nonce: String
         let list: [[String: Any]]
         var key: Data { try! Data(hexString: list[0]["signing_public_key"] as! String) }
+        /// The same enclaves, served for `model`.
+        func list(named model: String) -> Data {
+            try! JSONSerialization.data(withJSONObject: ["model_attestations": list.map { $0.merging(["model_name": model]) { $1 } }])
+        }
     }
 
     static func load() throws -> Capture {
@@ -26,6 +32,23 @@ enum LiveCandidates {
         let report = root["report"] as! [String: Any]
         return Capture(body: try JSONSerialization.data(withJSONObject: report), nonce: root["nonce"] as! String,
                        list: report["model_attestations"] as! [[String: Any]])
+    }
+
+    /// The entry whose boot wrote `payload` for its last `event`: a digest that is the event's own and a quote whose RTMR3 the
+    /// log replays to, so only the quote's signature is off.
+    static func rebooted(_ c: [String: Any], _ event: String, _ payload: String) -> [String: Any] {
+        var c = editTcb(c) { tcb in
+            var events = tcb["event_log"] as! [[String: Any]]
+            let i = events.lastIndex { ($0["event"] as? String) == event }!
+            events[i]["event_payload"] = payload
+            events[i]["digest"] = BootLogReplay.digest(of: BootLogReplay.entries(from: [events[i]])![0]).hexString
+            tcb["event_log"] = events
+        }
+        let tcb = (c["info"] as! [String: Any])["tcb_info"] as! [String: Any]
+        var quote = try! Data(hexString: c["intel_quote"] as! String)
+        quote.replaceSubrange(520..<568, with: BootLogReplay.replay(BootLogReplay.entries(from: tcb["event_log"])!))
+        c["intel_quote"] = quote.hexString
+        return c
     }
 
     static func editTcb(_ c: [String: Any], _ edit: (inout [String: Any]) -> Void) -> [String: Any] {
@@ -115,11 +138,101 @@ struct ModelCandidatesTests {
     /// The fetch keeps the list and each enclave's result; the expert view (C4) reads instance, compose and key service.
     @Test func aFetchKeepsEveryEnclave() async throws {
         let c = try LiveCandidates.load()
-        let record = AttestationService.adoptCandidates(body: c.body, nonce: c.nonce, sealedKey: c.key)
+        let record = ModelCandidates.enclaves(body: c.body, nonce: c.nonce, sealedKey: c.key)
         #expect(record?.enclaves.count == 3)
         #expect(record?.enclaves.allSatisfy { $0.result == .clean } == true)
         #expect(Set(record?.enclaves.map(\.composeHash) ?? []).count == 3)
         #expect(record?.enclaves.allSatisfy { $0.mrKMS?.isEmpty == false } == true)
+    }
+
+    /// An entry near.ai's SDK refuses is never clean, though teemoon's own reading of it is; one it only could not check stays
+    /// unrefused here (its DCAP verdict holds the send); an entry both refuse keeps teemoon's reason.
+    @Test func anEntryIsCleanOnlyWhenTheSDKSaysSoToo() throws {
+        let c = try LiveCandidates.load()
+        func check(_ why: NearReportCheck.Why, _ outcome: NearSDK.Outcome = .hard) -> NearReportCheck { NearReportCheck(outcome: outcome, quote: .failed("planted"), why: why) }
+        func results(_ checks: [NearReportCheck]?, body: Data? = nil) -> [ModelCandidates.Result]? {
+            ModelCandidates.enclaves(body: body ?? c.body, nonce: c.nonce, sealedKey: c.key, checks: checks)?.enclaves.map(\.result)
+        }
+        #expect(results([check(.bootLog), check(.compose), check(.unchecked, .cant)]) == [.mismatch(.bootLog), .mismatch(.mrConfig), .clean])
+        #expect(results([check(.quote), check(.key), check(.nonce)]) == [.mismatch(.quoteInvalid), .mismatch(.keyNotInQuote), .mismatch(.nonce)])
+        #expect(results([check(.quote)]) == nil, "one check per listed entry")
+        var bad = c.list
+        bad[0]["report_data"] = String(repeating: "ab", count: 64)
+        let body = try JSONSerialization.data(withJSONObject: ["model_attestations": bad])
+        #expect(results([check(.bootLog), check(.bootLog), check(.bootLog)], body: body)?.first == .mismatch(.quotePolicy))
+    }
+
+    /// protects: for an enclave near.ai's SDK verified, what the SDK measured counts: its instance, its key service, its guest
+    /// image against the one the report claims unsigned, and a boot that named no compose file.
+    @Test func aVerifiedEntryIsReadAsTheSDKMeasuredIt() async throws {
+        let c = try LiveCandidates.load()
+        let boots = c.list.map { BootLogReplay.read(info: $0["info"] as? [String: Any], nodeQuoteHex: $0["intel_quote"] as? String).measured }
+        func listed(_ name: String? = nil, _ value: String? = nil, list: [[String: Any]]? = nil) throws -> ModelCandidates.Listed {
+            let checks = boots.enumerated().map { i, boot in
+                var named = ["instance_id": boot?.instanceID, "mr_kms": boot?.mrKMS, "os_image_hash": boot?.osImageHash, "compose_hash": boot?.composeHash].compactMapValues { $0.map { "0x" + $0.uppercased() } }
+                if i == 0, let name { named[name] = value }
+                return NearReportCheck.signing(c.key.hexString, .ed25519, measured: named)
+            }
+            let body = try list.map { try JSONSerialization.data(withJSONObject: ["model_attestations": $0]) } ?? c.body
+            return try #require(ModelCandidates.enclaves(body: body, nonce: c.nonce, sealedKey: c.key, checks: checks))
+        }
+        let good = try listed(), other = String(repeating: "ab", count: 32)
+        #expect(good.enclaves.allSatisfy { $0.result == .clean } && good.enclaves.map(\.instanceID) == boots.map { $0?.instanceID })
+        #expect(good.enclaves.map(\.mrKMS) == boots.map { $0?.mrKMS })
+        // The app's own list is there and says something else: refused, whatever it is about.
+        for name in ["instance_id", "os_image_hash", "mr_kms", "compose_hash"] {
+            #expect(try listed(name, other).enclaves.map(\.result) == [.mismatch(.bootLog), .clean, .clean], "\(name)")
+        }
+        // With no list of the app's own the SDK's reading is enough, and the key provider is read from the list the SDK read.
+        let without = c.list.map { LiveCandidates.editTcb($0) { $0["event_log"] = nil } }
+        let bare = try listed(list: without)
+        #expect(bare.enclaves.map(\.result) == [.clean, .clean, .clean] && bare.enclaves.map(\.keyProviderID) == good.enclaves.map(\.keyProviderID))
+        #expect(bare.enclaves[0].keyProviderID != nil && bare.enclaves.map(\.instanceID) == good.enclaves.map(\.instanceID))
+        #expect(try listed("mr_kms", other, list: without).enclaves.map(\.result) == [.clean, .mismatch(.keyProviderDiffers), .mismatch(.keyProviderDiffers)])
+        #expect(try listed("os_image_hash", other, list: without).enclaves.map(\.result) == [.mismatch(.bootLog), .clean, .clean])
+        // The SDK doesn't look at key-provider: a boot that names two, which it passes, is refused here.
+        var twice = c.list
+        twice[0] = LiveCandidates.editTcb(twice[0]) { tcb in
+            var events = tcb["event_log"] as! [[String: Any]]
+            let i = events.firstIndex { ($0["event"] as? String) == "key-provider" }!
+            events.insert(events[i], at: i)
+            tcb["event_log"] = events
+        }
+        #expect(try listed(list: twice).enclaves.map(\.result) == [.mismatch(.bootLog), .clean, .clean])
+        let scopes = await ModelCandidates.trustScopes(try listed("compose_hash", list: without)) { _, _ in nil }
+        #expect(scopes.map(\.boot) == [.absent, .matches, .matches], "a boot that names no compose file blocks, as before")
+    }
+
+    /// protects: NVIDIA is asked about the evidence near.ai's SDK held to this request's nonce. The SDK reads the member's name in any
+    /// capitals and takes the last; two of them are refused, and neither is sent (conformance/gpupayload.json).
+    @Test(.enabled(if: TestFixture.sourceTreeAvailable())) func gpuEvidenceUnderTwoNamesIsRefused() throws {
+        let c = try LiveCandidates.load(), payload = try #require(c.list[0]["nvidia_payload"] as? String)
+        func first(_ members: [String]) throws -> ModelCandidates.Enclave {
+            var list = c.list
+            list[0]["nvidia_payload"] = nil
+            for name in members { list[0][name] = payload }
+            let body = try JSONSerialization.data(withJSONObject: ["model_attestations": list])
+            return try #require(ModelCandidates.enclaves(body: body, nonce: c.nonce, sealedKey: c.key)?.enclaves.first)
+        }
+        let data = try TestFixture.conformance("gpupayload.json")
+        for row in try #require((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["entries"] as? [[String: Any]]) {
+            let takes = try #require(row["takes"] as? Bool), enclave = try first(try #require(row["members"] as? [String]))
+            #expect(enclave.result == (takes ? .clean : .mismatch(.nonce)) && enclave.nvidiaPayload == (takes ? payload : nil), "\(row["name"] ?? "")")
+        }
+    }
+
+    /// The record carries the read enclave's own entry when it passed, else the first that passed, else the first.
+    @Test func theCarriedEntryIsTheReadOneWhenItPassed() throws {
+        let c = try LiveCandidates.load()
+        var listed = try #require(ModelCandidates.enclaves(body: c.body, nonce: c.nonce, sealedKey: c.key)).enclaves
+        let second = try JSONSerialization.data(withJSONObject: c.list[1])
+        #expect(ModelCandidates.carried(.init(enclaves: listed), readInstance: second) == 1)
+        listed[1].result = .mismatch(.bootLog)
+        #expect(ModelCandidates.carried(.init(enclaves: listed), readInstance: second) == 0)
+        listed[0].result = .mismatch(.nonce)
+        #expect(ModelCandidates.carried(.init(enclaves: listed), readInstance: nil) == 2)
+        listed[2].result = .mismatch(.nonce)
+        #expect(ModelCandidates.carried(.init(enclaves: listed), readInstance: second) == 0)
     }
 
     // MARK: one key, one key service (audit 1.1.1 A13)
@@ -135,7 +248,7 @@ struct ModelCandidatesTests {
     /// Live 2026-11-19: the three glm-5.3-flash enclaves name one key provider (near.ai's KMS, a P-256 key) and one mr-kms.
     @Test func everyLiveEnclaveNamesOneKeyService() throws {
         let c = try LiveCandidates.load()
-        let listed = try #require(AttestationService.adoptCandidates(body: c.body, nonce: c.nonce, sealedKey: c.key))
+        let listed = try #require(ModelCandidates.enclaves(body: c.body, nonce: c.nonce, sealedKey: c.key))
         #expect(Set(listed.enclaves.map(\.keyProviderID)).count == 1)
         #expect(Set(listed.enclaves.map(\.mrKMS)).count == 1)
         #expect(listed.enclaves[0].keyProviderID?.hasPrefix("3059301306072a8648ce3d0201") == true)
@@ -175,21 +288,41 @@ struct ModelCandidatesTests {
         #expect(Self.results([e("a", "k"), e("b", "k", .mismatch(.mrConfig))]) == [.clean, .mismatch(.mrConfig)])
     }
 
-    /// Through the list as served: the first enclave's mr-kms event rewritten, the other two no longer agree with it.
-    @Test func aLiveListWhoseFirstEnclaveNamesAnotherKMSMarksTheRest() throws {
+    private static func listed(_ change: (inout [[String: Any]]) -> Void) throws -> [ModelCandidates.Enclave] {
         let c = try LiveCandidates.load()
         var list = c.list
-        list[0] = LiveCandidates.editTcb(list[0]) { tcb in
-            var events = tcb["event_log"] as! [[String: Any]]
-            let i = events.lastIndex { ($0["event"] as? String) == "mr-kms" }!
-            events[i]["event_payload"] = String(repeating: "00", count: 32)
-            tcb["event_log"] = events
-        }
+        change(&list)
         let body = try JSONSerialization.data(withJSONObject: ["model_attestations": list])
-        let listed = try #require(ModelCandidates.enclaves(body: body, nonce: c.nonce, sealedKey: c.key))
-        #expect(listed.enclaves[0].mrKMS == String(repeating: "00", count: 32))
-        #expect(listed.enclaves[1].result == .mismatch(.keyProviderDiffers))
-        #expect(listed.enclaves[2].result == .mismatch(.keyProviderDiffers))
+        return try #require(ModelCandidates.enclaves(body: body, nonce: c.nonce, sealedKey: c.key)).enclaves
+    }
+
+    /// Through the list as served: the first enclave booted with another key service, and the other two don't agree with it.
+    @Test func aLiveListWhoseFirstEnclaveNamesAnotherKMSMarksTheRest() throws {
+        let other = String(repeating: "00", count: 32)
+        let listed = try Self.listed { $0[0] = LiveCandidates.rebooted($0[0], "mr-kms", other) }
+        #expect(listed[0].mrKMS == other)
+        #expect(listed[0].result != .clean, "its quote was changed with it")
+        #expect(listed[1].result == .mismatch(.keyProviderDiffers))
+        #expect(listed[2].result == .mismatch(.keyProviderDiffers))
+    }
+
+    /// protects: an enclave whose boot log is refused is itself evidence, wherever it stands in the list: it names no key
+    /// service and no instance, blames nobody else, and the send is blocked.
+    @Test func anEnclaveWhoseBootLogIsRefusedIsAHardMismatchItself() throws {
+        for at in 0..<3 {
+            let listed = try Self.listed { list in
+                list[at] = LiveCandidates.editTcb(list[at]) { tcb in
+                    var events = tcb["event_log"] as! [[String: Any]]
+                    events[events.lastIndex { ($0["event"] as? String) == "mr-kms" }!]["event_payload"] = String(repeating: "00", count: 32)
+                    tcb["event_log"] = events
+                }
+            }
+            #expect(listed.indices.map { listed[$0].result } == listed.indices.map { $0 == at ? .mismatch(.bootLog) : .clean }, "entry \(at)")
+            #expect(listed[at].mrKMS == nil && listed[at].keyProviderID == nil && listed[at].instanceID == "")
+            var record = AttestationRecord.preview
+            record.modelCandidates = .init(enclaves: listed)
+            #expect(record.candidatesBroken, "entry \(at)")
+        }
     }
 }
 
@@ -257,7 +390,7 @@ struct ModelCandidatesGateTests {
     }
 
     /// docs/VERIFY_FAILURES.md rows 11 and 24, gap 6: the direct GPU-node leg gave no report at all (3 tries of transport
-    /// errors, 5xx, an undecodable body or a misrouted node: `fetchGPUData` returns nil) while near.ai's list loaded. That
+    /// errors, 5xx, an undecodable body or a misrouted node: `fetchGPULeg` fails) while near.ai's list loaded. That
     /// is an outage, not a node near.ai doesn't list: before the fix it read `readInstanceUnlisted` and showed the hard
     /// "this enclave isn't on near.ai's list …" with the tamper ask. It must still send nothing (fail closed: nothing
     /// names the read enclave), but as a retryable failure: re-verify or don't send, never "send anyway", never red.
@@ -276,7 +409,7 @@ struct ModelCandidatesGateTests {
             #expect(s.e2eeDegradedReason != ReadEnclaveReason.notListed)
             let ask = ChatViewModel().e2eeAsk(session: s)
             #expect(ask.choices == [.retryVerification, .dontSend], "\(ask.choices.map(\.label))")
-            #expect(ask.title == "end-to-end encryption unavailable", "\(ask.title)")
+            #expect(ask.title == "couldn't lock this message", "\(ask.title)")
             #expect(ask.message == E2EESendChoice.unavailableMessage)
             #expect(!s.e2eeBindingIntact)
             #expect(!s.sealedButHardwareUnconfirmed)
@@ -408,7 +541,7 @@ struct ModelCandidatesGateTests {
         #expect(noEvent.enclaves[1].result != .clean, "removing an RTMR3 event breaks the replay too")
     }
 
-    /// Audit read of 3fddf63a: an entry with no instance_id parses to "", so a read report naming "" or blanks must never
+    /// Audit read of an earlier commit: an entry with no instance_id parses to "", so a read report naming "" or blanks must never
     /// count as listed through it, nor have that entry's lines read as its own.
     @Test func aBlankReadInstanceNeverMatchesABlankListedEntry() {
         NearAIModelCatalog.$tierListSeenOverride.withValue(true) {
@@ -477,7 +610,7 @@ struct ModelCandidatesGateTests {
             #expect(s.sendPolicy == .block)
             #expect(s.e2eeDegradedReason == "an enclave near.ai lists for this model failed verification.")
             s.dcapVerification?.model = .failed("signature invalid")
-            #expect(s.e2eeDegradedReason == "the hardware quote failed intel dcap verification.")
+            #expect(s.e2eeDegradedReason == "the hardware quote failed Intel DCAP verification.")
         }
     }
 

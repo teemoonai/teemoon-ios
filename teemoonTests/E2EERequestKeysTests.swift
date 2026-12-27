@@ -40,7 +40,7 @@ struct E2EERequestKeysTests {
         var provider = Provider(name: "near.ai", endpoint: "https://cloud-api.near.ai/v1", model: "z-ai/glm-5.3-flash")
         provider.extraParams = extras
         let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
-        let peer = try E2EEPeer(modelEd25519PubKey: key)
+        let peer = try E2EEPeer.sealing(to: key)
         let record = AttestationRecord(
             composeHash: "t", mrtd: "t", osImageHash: "t", intelQuote: "", composeManifest: nil, gpuArch: nil,
             gpuNodeComposeHash: nil, modelFileHash: nil, signingAddress: nil, gpuSigningAddress: nil,
@@ -53,7 +53,7 @@ struct E2EERequestKeysTests {
         let transport = HTTPTransport(provider: provider, apiKey: "k", teeContext: context,
                                       tools: tools ? [BraveWebSearchTool(apiKey: "b")] : [],
                                       urlSession: URLSession(configuration: config), effort: effort,
-                                      e2eeVersions: .v3Only())
+                                      wire: .stubbed(URLSession(configuration: config)))
         let content: Any = image
             ? [["type": "text", "text": "what is this?"],
                ["type": "image_url", "image_url": ["url": "data:image/png;base64,iVBORw0KGgo="]]]
@@ -71,7 +71,7 @@ struct E2EERequestKeysTests {
                 for image in [false, true] {
                     let request = try #require(try await sealedRequest(effort: effort, tools: tools, image: image),
                                                "the sealed request reached the wire")
-                    #expect(request.value(forHTTPHeaderField: "X-Encrypt-All-Fields") == "true", "precondition: sealed")
+                    #expect(request.value(forHTTPHeaderField: "X-Encryption-Version") == "4", "precondition: sealed")
                     #expect(request.url?.path.hasSuffix(kit.allowedPathSuffix) == true, "\(request.url?.path ?? "")")
                     let body = try JSONSerialization.jsonObject(with: try #require(SealedCapture.body(of: request)))
                     let found = Self.keys(in: body).intersection(kit.forbiddenKeys)
@@ -104,7 +104,7 @@ struct E2EERequestKeysTests {
         // The sealed wire body is the codec's re-serialization of the plaintext one; check the plaintext keys too.
         let plaintext: Set<String> = ["model", "messages", "stream", "stream_options", "tools", "reasoning_effort", "max_tokens"]
         #expect(plaintext.isSubset(of: allowed), "\(plaintext.subtracting(allowed))")
-        #expect(seen.subtracting(allowed).isEmpty, "\(seen.subtracting(allowed))")
+        #expect(seen == ["model", "stream", "encrypted_request"], "one envelope: \(seen)")
     }
 
     /// Any top-level key outside the allow-list is refused before the wire, not only the eight named ones.
@@ -114,16 +114,13 @@ struct E2EERequestKeysTests {
             #expect(request == nil, "\(key): refused before the wire")
         }
         let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
-        let codec = E2EEStreamCodec(peer: try E2EEPeer(modelEd25519PubKey: key))
+        let peer = try E2EEPeer.sealing(to: key)
         let provider = Provider(name: "near.ai", endpoint: "https://cloud-api.near.ai/v1", model: "z-ai/glm-5.3-flash")
         let transport = HTTPTransport(provider: provider, apiKey: "k", teeContext: nil, tools: [], urlSession: .shared)
         let endpoint = URL(string: "https://cloud-api.near.ai/v1/chat/completions")!
-        var request = URLRequest(url: endpoint)
         #expect(throws: LLMError.self) {
-            _ = try transport.e2eeSealedBody(Data(#"{"messages":[],"model":"m","stop":"x"}"#.utf8),
-                                             codec: codec, endpoint: endpoint, request: &request)
+            _ = try transport.seal(Data(#"{"messages":[],"model":"m","stop":"x"}"#.utf8), to: peer, model: "m", endpoint: endpoint, headers: [:])
         }
-        #expect(request.value(forHTTPHeaderField: "X-Encrypt-All-Fields") == nil)
     }
 
     /// B14 option 1 (the maintainer): numeric sampling parameters may ride a sealed body, but only as JSON numbers. A place's
@@ -147,15 +144,13 @@ struct E2EERequestKeysTests {
         }
         // makeBody can't build an array or object from a place's extras; the gate still refuses one.
         let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
-        let codec = E2EEStreamCodec(peer: try E2EEPeer(modelEd25519PubKey: key))
+        let peer = try E2EEPeer.sealing(to: key)
         let provider = Provider(name: "near.ai", endpoint: "https://cloud-api.near.ai/v1", model: "z-ai/glm-5.3-flash")
         let transport = HTTPTransport(provider: provider, apiKey: "k", teeContext: nil, tools: [], urlSession: .shared)
         let endpoint = URL(string: "https://cloud-api.near.ai/v1/chat/completions")!
         for value in ["[0.5]", "{\"v\":0.5}", "\"0.5\"", "true", "null"] {
-            var request = URLRequest(url: endpoint)
             #expect(throws: LLMError.self, "temperature: \(value)") {
-                _ = try transport.e2eeSealedBody(Data(#"{"messages":[],"model":"m","temperature":\#(value)}"#.utf8),
-                                                 codec: codec, endpoint: endpoint, request: &request)
+                _ = try transport.seal(Data(#"{"messages":[],"model":"m","temperature":\#(value)}"#.utf8), to: peer, model: "m", endpoint: endpoint, headers: [:])
             }
         }
         // The eight plaintext-reply keys stay refused as numbers too (logprobs and top_logprobs are numeric upstream).
@@ -179,15 +174,13 @@ struct E2EERequestKeysTests {
             #expect(request == nil, "tool_choice=\(value): refused")
         }
         let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
-        let codec = E2EEStreamCodec(peer: try E2EEPeer(modelEd25519PubKey: key))
+        let peer = try E2EEPeer.sealing(to: key)
         let provider = Provider(name: "near.ai", endpoint: "https://cloud-api.near.ai/v1", model: "z-ai/glm-5.3-flash")
         let transport = HTTPTransport(provider: provider, apiKey: "k", teeContext: nil, tools: [], urlSession: .shared)
         let endpoint = URL(string: "https://cloud-api.near.ai/v1/chat/completions")!
         for value in [#"{"type":"function","function":{"name":"web_search"}}"#, #"["auto"]"#, "null"] {
-            var request = URLRequest(url: endpoint)
             #expect(throws: LLMError.self, "tool_choice: \(value)") {
-                _ = try transport.e2eeSealedBody(Data(#"{"messages":[],"model":"m","tool_choice":\#(value)}"#.utf8),
-                                                 codec: codec, endpoint: endpoint, request: &request)
+                _ = try transport.seal(Data(#"{"messages":[],"model":"m","tool_choice":\#(value)}"#.utf8), to: peer, model: "m", endpoint: endpoint, headers: [:])
             }
         }
     }
@@ -197,7 +190,7 @@ struct E2EERequestKeysTests {
     @Test func aSealedImageNeverReachesTheWireInTheClear() async throws {
         let request = try #require(try await sealedRequest(effort: nil, tools: false, image: true),
                                    "the sealed request reached the wire")
-        #expect(request.value(forHTTPHeaderField: "X-Encrypt-All-Fields") == "true", "precondition: sealed")
+        #expect(request.value(forHTTPHeaderField: "X-Encryption-Version") == "4", "precondition: sealed")
         let wire = String(decoding: try #require(SealedCapture.body(of: request)), as: UTF8.self)
         for clear in ["data:image", "image_url", "iVBORw0KGgo", "what is this?"] {
             #expect(!wire.contains(clear), "\(clear) went out in the clear")
@@ -218,20 +211,17 @@ struct E2EERequestKeysTests {
 
     @Test func aSealedRequestOffChatCompletionsIsRefused() throws {
         let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
-        let codec = E2EEStreamCodec(peer: try E2EEPeer(modelEd25519PubKey: key))
+        let peer = try E2EEPeer.sealing(to: key)
         let provider = Provider(name: "near.ai", endpoint: "https://cloud-api.near.ai/v1", model: "z-ai/glm-5.3-flash")
         let transport = HTTPTransport(provider: provider, apiKey: "k", teeContext: nil, tools: [], urlSession: .shared)
         let body = Data(#"{"messages":[{"role":"user","content":"hi"}],"model":"m"}"#.utf8)
         for path in ["https://cloud-api.near.ai/v1/completions", "https://cloud-api.near.ai/v1/responses"] {
-            var request = URLRequest(url: URL(string: path)!)
             #expect(throws: LLMError.self, "\(path)") {
-                _ = try transport.e2eeSealedBody(body, codec: codec, endpoint: URL(string: path)!, request: &request)
+                _ = try transport.seal(body, to: peer, model: "m", endpoint: URL(string: path)!, headers: [:])
             }
-            #expect(request.value(forHTTPHeaderField: "X-Encrypt-All-Fields") == nil, "no E2EE headers on a refused request")
-        }
-        var ok = URLRequest(url: URL(string: "https://cloud-api.near.ai/v1/chat/completions")!)
+            }
         #expect(throws: Never.self) {
-            _ = try transport.e2eeSealedBody(body, codec: codec, endpoint: URL(string: "https://cloud-api.near.ai/v1/chat/completions")!, request: &ok)
+            _ = try transport.seal(body, to: peer, model: "m", endpoint: URL(string: "https://cloud-api.near.ai/v1/chat/completions")!, headers: [:])
         }
     }
 

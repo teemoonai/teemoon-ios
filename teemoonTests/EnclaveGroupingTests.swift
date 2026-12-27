@@ -153,6 +153,24 @@ struct EnclaveGroupingTests {
         #expect(groups.first { !$0.primary }?.images.contains { $0.kind == .guestOS } != true)
     }
 
+    /// protects: the trust page names an image's maker only by the release its hash matches: never near.ai for one dstack
+    /// published, and nobody for one that matches none.
+    @Test(arguments: [("9b69bb1698bacbb6985409a2c272bcb892e09cdcea63d5399c6768b67d3ff677", "nearai/private-ml-sdk", "near.ai's private-ml-sdk release"),
+                      ("3bb7d262416f47db06855d7b7cf7d380538747206014b3c0adcddfef9b7c4ef2", "dstack guest os", "dstack's published release"),
+                      ("da9a3d5cc196a1a76d953fb27069be428ddf60a1ce10b0534c3cf968d3053fde", "guest os", nil)] as [(String, String, String?)])
+    func theGuestOSRowNamesOnlyTheMakerItsHashMatches(hash: String, name: String, built: String?) throws {
+        let groups = grouping(attestation: record(osHash: hash),
+                              provenance: .allVerified(verified: [ref("nearaidev/engine", hosts: ["model"])], thirdParty: [])).groups()
+        let row = try #require(groups.first { $0.primary }?.images.first)
+        let note = try #require(row.note)
+        #expect(row.kind == .guestOS && row.name == name)
+        #expect(note.contains("this enclave reports"), "an Intel guest says itself what it booted")
+        #expect(ImageRowPresentation.capsuleLabel(row) == "sees your message")
+        for maker in ["near.ai", "dstack"] { #expect(note.contains(maker) == (built?.contains(maker) ?? false), "\(maker): \(note)") }
+        if let built { #expect(note.contains(built)) }
+        #expect(!GuestOSDraftCopy.unmatchedCaution.contains("near.ai") && !GuestOSDraftCopy.unmatchedCaution.contains("dstack"))
+    }
+
     @Test func unverifiedOutranksVerifiedInTheModelGroup() {
         let digest = Self.digest
         let bad = ProvenanceService.Failure(

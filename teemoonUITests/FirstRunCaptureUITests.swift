@@ -56,7 +56,7 @@ final class FirstRunCaptureUITests: XCTestCase {
     func test0StartHereCapture() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting-capture"]
-        app.launch()
+        ProductE2E.start(app)
 
         let chip = app.buttons["chat.whereChip"].firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 10), "no where chip")
@@ -97,11 +97,7 @@ final class FirstRunCaptureUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.0)
         app.staticTexts["near.ai"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 1.0)
-        // By placeholder, not "first text field": the chat composer sits
-        // behind the sheet and is the first one in the hierarchy.
-        let key = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "placeholderValue == %@", "api key"))
-            .firstMatch
+        let key = app.secureTextFields["provider.keyField"].firstMatch
         XCTAssertTrue(key.waitForExistence(timeout: 5), "no key field on the near.ai form")
         key.tap()
         dismissKeyboardIntro(app)
@@ -133,7 +129,7 @@ final class FirstRunCaptureUITests: XCTestCase {
     func test1FirstRunFlow() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting-capture"]
-        app.launch()
+        ProductE2E.start(app)
 
         // 1 — the chat surface with nothing configured.
         save(XCUIScreen.main.screenshot(), as: "01-first-run-chat", app: app)
@@ -176,7 +172,7 @@ final class FirstRunCaptureUITests: XCTestCase {
     /// working. Worth seeing what it actually says.
     func test2SendWithNothingConfigured() throws {
         let app = XCUIApplication()
-        app.launch()
+        ProductE2E.start(app)
 
         let field = app.composer
         XCTAssertTrue(field.waitForExistence(timeout: 10), "no composer to type into")
@@ -194,7 +190,7 @@ final class FirstRunCaptureUITests: XCTestCase {
         // Follow the alert's own recommendation and see where it lands. This is
         // the path that forces `filter = .cloud`, which would skip the
         // first-run screen entirely — the thing worth checking.
-        let addProvider = app.buttons["add a provider"]
+        let addProvider = app.alerts.buttons["choose where"].firstMatch
         if addProvider.waitForExistence(timeout: 3) {
             addProvider.tap()
             Thread.sleep(forTimeInterval: 1.4)
@@ -202,7 +198,7 @@ final class FirstRunCaptureUITests: XCTestCase {
             // sheet — byte-identical to 21-onboarding-2-start-here. Assert the
             // landing instead of duplicating the frame.
             XCTAssertTrue(app.staticTexts["where"].waitForExistence(timeout: 5),
-                          "add-a-provider did not land on the Where sheet")
+                          "choose where did not land on the Where sheet")
         }
     }
 
@@ -224,7 +220,8 @@ final class FirstRunCaptureUITests: XCTestCase {
     func test3OnboardingFlowCapture() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting-capture"]
-        app.launch()
+        try ProductE2E.useDownloadHub(app)
+        ProductE2E.start(app)
 
         // 1 — the composer, both chips, nothing set up. "choose where" carries
         // the accent fill here; that is the whole call to action on first run.
@@ -276,7 +273,9 @@ final class FirstRunCaptureUITests: XCTestCase {
     func test4WhereSheetPopulatedCapture() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting-capture"]
-        app.launch()
+        // installs the model: the real E2B file, unthrottled (fake_hub.py --file <E2B> as UITEST_FAKE_HUB)
+        try ProductE2E.useDownloadHub(app, key: "UITEST_FAKE_HUB")
+        ProductE2E.start(app)
 
         // `.firstMatch`, not the bare query. The chip resolves to a nested
         // pair — Button(chat.whereChip) → Button → Button(chat.whereChip) —

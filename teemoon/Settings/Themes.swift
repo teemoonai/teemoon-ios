@@ -2,8 +2,8 @@
 //  Themes.swift
 //  teemoon
 //
-//  The 1.2.0 themes (the maintainer, pm 2026-11-29: "Lets include themes in 1.2"; scope pm features/themes-1.1.md), ported
-//  as data from android Themes.kt at a72975c9 — values, re-solved values and all; the reasons for each re-solve are
+//  The 1.2.0 themes (the maintainer, 2026-11-29: "Lets include themes in 1.2"; scope review features/themes-1.1.md), ported
+//  as data from android Themes.kt at a dev commit — values, re-solved values and all; the reasons for each re-solve are
 //  there. The eight cute themes of round 2 (the maintainer 2026-12-01, "Add to 1.2.0", themes-1.1.md:475; names WORDING GO :476)
 //  from android 6e60748d, except the placeholder: ink2's hue and chroma at ~3.1:1 on what iOS's composer draws (light the
 //  surface, dark the glass: ThemeContrastTests.iosDarkGlass), as the first seven's. ThemeContrastTests holds every pair; ThemeEngineTests the values the commits name. Never edit a value here

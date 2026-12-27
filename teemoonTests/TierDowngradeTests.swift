@@ -6,6 +6,7 @@
 //  third-party or proxied, asks once before its first plain send.
 //
 
+import CryptoKit
 import Foundation
 import SwiftData
 import Testing
@@ -44,6 +45,66 @@ struct TierDowngradeTests {
         return s
     }
 
+    /// round 3 audit F8: near.ai's tier list demoting the model turned a standing hard block into the
+    /// "send without encryption" ask. A known mismatch outranks it: no plain-send offer (kit tier-downgrade/known-mismatch).
+    /// protects: one unbound-log rule on both platforms (the maintainer's ).
+    @Test func aKnownMismatchOutranksTheDowngradeAsk() {
+        let sealed = Self.sealedModels()
+        sealed.arm(model)
+        let s = session(tier: .teeThirdParty, sealed: sealed)
+        #expect(s.sealedModelWentPlain && s.sendPolicy == .confirm, "precondition: the downgrade ask is owed")
+        func row(_ outcome: RunningPairCheck.Outcome) -> TrustScope.RunningRow {
+            var row = TrustScope.RunningRow(
+                service: .init(service: "proxy", source: .init(commit: String(repeating: "a1", count: 20), file: "prod/a.yaml", fileSHA256: "s"),
+                               tag: nil, since: nil),
+                outcome: outcome)
+            row.logConfirmed = false
+            return row
+        }
+        s.knownMismatches.note([row(.mismatch)])
+        #expect(s.sendPolicy == .block, "the downgrade ask outranked a standing block")
+        #expect(s.e2eeAskTierDowngrade == nil)
+        let ask = ChatViewModel().e2eeAsk(session: s)
+        #expect(!ask.choices.contains(.sendAnyway), "a plain send was offered: \(ask.choices.map(\.label))")
+        // Round 4 audit M3: no comparison can run for a demoted model, so "retry check" would do nothing.
+        // The ask offers only the way that exists and its line names the other: switch model (kit cannotRecheck).
+        #expect(ask.choices == [.dontSend], "\(ask.choices.map(\.label))")
+        #expect(ask.message.contains("switch models to keep chatting"), "\(ask.message)")
+        Self.expectKitRow("tierDowngraded", s)
+        s.knownMismatches.settle([row(.verified)], everyLogSeen: true)
+        #expect(s.sendPolicy == .confirm && s.e2eeAskTierDowngrade != nil, "the downgrade ask returns once the file matches")
+    }
+
+    /// Round 4 audit M4: the block stood before the first sealed send, so the model was never armed. near.ai then
+    /// relists it third-party: no capability, no downgrade ask, and the send went out plain with no ask at all.
+    /// Block-first holds whether or not the model was ever sealed. Kit tier-downgrade/never-sealed-known-mismatch.
+    /// protects: one unbound-log rule on both platforms (the maintainer's ).
+    @Test func aKnownMismatchBlocksADemotedModelThatWasNeverSealed() {
+        let s = session(tier: .teeThirdParty, sealed: Self.sealedModels())
+        #expect(!s.sealedModelWentPlain && s.sendPolicy == .allow, "precondition: an ordinary plain model")
+        var row = TrustScope.RunningRow(
+            service: .init(service: "proxy", source: .init(commit: String(repeating: "a1", count: 20), file: "prod/a.yaml", fileSHA256: "s"),
+                           tag: nil, since: nil),
+            outcome: .mismatch)
+        row.logConfirmed = false
+        s.knownMismatches.note([row])
+        #expect(s.sendPolicy == .block, "a plain send past a known mismatch")
+        let ask = ChatViewModel().e2eeAsk(session: s)
+        #expect(ask.choices == [.dontSend], "\(ask.choices.map(\.label))")
+        #expect(ask.message.contains("switch models to keep chatting"), "\(ask.message)")
+        Self.expectKitRow("tierDowngradedNeverSealed", s)
+    }
+
+    /// The kit's tier-downgrade rows (sendgate unboundCases): policy, the cannotRecheck ask and its line.
+    static func expectKitRow(_ beside: String, _ s: ConfidentialSession) {
+        guard let v = try? SendGateRuleTests.vectors(), let row = v.unboundCases.first(where: { $0.beside == beside }) else {
+            Issue.record("kit row beside \(beside) is missing"); return
+        }
+        #expect(row.policy == "block" && s.sendPolicy == .block, "\(row.name)")
+        #expect(row.ask == "cannotRecheck" && s.blockFraming == .cannotRecheck, "\(row.name): \(String(describing: s.blockFraming))")
+        #expect(s.e2eeDegradedReason == v.unboundReasonLines[row.reason ?? ""], "\(row.name): \(s.e2eeDegradedReason ?? "nil")")
+    }
+
     @Test func aListThatDemotesASealedModelMakesTheNextSendAsk() {
         let sealed = Self.sealedModels()
         sealed.arm(model)
@@ -56,18 +117,28 @@ struct TierDowngradeTests {
         #expect(ask?.choices == [.sendAnyway, .dontSend])
     }
 
-    /// Card tier-downgrade-ask v4 + follow-ups (approved 2026-11-19T06:26:42Z), word for word: the model is named once,
-    /// in the title, and the way through is "send without encryption".
+    /// Approved by the maintainer 2026-12-26, word for word; the way through is "send without encryption".
     @Test func theAskIsTheApprovedCopyExactly() throws {
         let sealed = Self.sealedModels()
         sealed.arm(model)
         let ask = try #require(session(tier: .teeThirdParty, sealed: sealed).e2eeAskTierDowngrade)
         let name = ModelCatalog.compactName(forID: model)
         #expect(ask.title == "\(name) isn't end-to-end encrypted anymore")
-        #expect(ask.message == "near.ai now lists it as running outside its own enclaves, so this message would reach near.ai over ordinary TLS. your earlier messages to it were sealed.")
-        #expect(!ask.message.contains(name))
+        #expect(ask.message == "near.ai now lists \(name) as running outside its secure enclaves, so near.ai could read new messages. earlier messages to \(name) were locked.")
         #expect(ask.choices.map(\.label) == ["send without encryption", "don't send"])
         #expect(ask.choices.filter(\.isDestructive) == [.sendAnyway])
+    }
+
+    /// protects: no earlier sealed send is claimed when the record can't be read (Android's rule since D4).
+    @Test func anUnreadableRecordClaimsNoEarlierLockedMessages() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "sealed-\(UUID().uuidString)/nearai-sealed-models.json")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: url)
+        let sealed = SealedModels(defaults: Self.defaults(), file: ProtectedFile(url: url))
+        #expect(sealed.read == .unreadable, "precondition")
+        let ask = try #require(session(tier: .teeThirdParty, sealed: sealed).e2eeAskTierDowngrade, "unreadable: ask, never plain")
+        let name = ModelCatalog.compactName(forID: model)
+        #expect(ask.message == "near.ai now lists \(name) as running outside its secure enclaves, so near.ai could read new messages.")
     }
 
     /// The label is "send without encryption" everywhere (audit 1.1.1 B1): no app source says the old one.
@@ -335,7 +406,7 @@ struct DowngradeConsentIsTheShownAskTests {
         #expect(c.vm.prepareSend(hasProvider: true, hasKey: true, isDownloading: false,
                                  trust: c.session.sendPolicyAfterConfirmations) == .confirmE2EE)
         let shown = c.shownAsk
-        #expect(shown.title == E2EESendChoice.stillCheckingTitle && shown.kind == .verification)
+        #expect(shown.title == E2EESendChoice.tierUncheckedTitle && shown.kind == .verification)
 
         NearAIModelCatalog.recordTiers([model: .teeThirdParty])   // near.ai's list moves it while the ask is up
         #expect(c.session.sealedModelWentPlain, "precondition: the tier flipped")
@@ -406,7 +477,9 @@ struct DowngradeConsentIsTheShownAskTests {
         }
         #expect(scanned == 3)
         let view = try String(contentsOf: app.appendingPathComponent("Views/Chat/ChatView.swift"), encoding: .utf8)
-        #expect(view.contains("let ask = e2eeAsk"), "the alert builds its ask in the pass that draws its buttons")
+        //  round 2: built only while the alert is up (the hidden alert's closures read the check every pass).
+        #expect(view.contains("let ask = showE2EEDegradedAlert ? e2eeAsk : nil"),
+                "the alert builds its ask in the pass that draws its buttons")
         #expect(view.contains("generateBypassing(answering: ask.kind)"))
         // The detector catches what it is for.
         for bad in ["    @State private var shownAsk: E2EEAsk?", "    private var tierDowngradeShown = false",
@@ -452,7 +525,7 @@ struct DowngradeConsentIsTheShownAskTests {
         c.vm.generate(currentThread: &c.thread, modelContext: c.container.mainContext, settings: AppSettings(),
                       providers: c.store, session: c.session, llm: c.llm)
         try await c.settle()
-        try #require(c.vm.hardwareConfirmRequested, "precondition: the still-checking ask")
+        try #require(!c.vm.raisedAsks.isEmpty, "precondition: the still-checking ask")
         let shown = c.shownAsk
         #expect(shown.title == E2EESendChoice.stillCheckingTitle && shown.kind == .verification)
 
@@ -489,6 +562,8 @@ struct SealedArmingTests {
         s.attestation = record(.preview)
         s.now = { AttestationRecord.preview.fetchedAt }
         s.lastRequestUsedE2EE = true
+        // The preview record has no verified report, so its own peer seals nothing.
+        s.makePeer = { $0.modelEd25519PubKey == nil ? nil : try? .sealing(to: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation) }
         s.imageProvenance = .allVerified(verified: [], thirdParty: [])
         s.provenanceSettled = true
         var dcap = RecordDCAPVerification()
@@ -515,7 +590,7 @@ struct SealedArmingTests {
         let llm = ChatGeneration()
         llm.makeLanguageModel = { provider, key, prior, context, events, _ in
             ConfidentialLanguageModel(provider: provider, apiKey: key, priorMessages: prior, context: context,
-                                      events: events, urlSession: urlSession)
+                                      events: events, urlSession: urlSession, wire: .stubbed(urlSession))
         }
         return llm
     }

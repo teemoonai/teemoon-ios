@@ -14,6 +14,7 @@
 //  the live session and hands it here. See TrustLadderView for the binding.
 //
 
+import NearAITrust
 import SwiftUI
 
 // UN-GATED. This screen is the product's central claim; it was iOS-only
@@ -34,46 +35,11 @@ enum TrustRung: String, CaseIterable, Identifiable {
 }
 
 /// One node in the plaintext→model chain.
-/// The proof's sections under the rung picker, in 1.1.1's order (the maintainer, pm 2026-11-28). Do not regroup the
+/// The proof's sections under the rung picker, in 1.1.1's order (the maintainer, 2026-11-28). Do not regroup the
 /// expert rung or fold sections behind taps; the incidents card (2026-11-25) is the one 1.1.2 addition.
 /// ExpertRung111LayoutTests pins this.
 enum TrustLadderSection: CaseIterable, Hashable {
     case chain, incidents, knownCode, hardware, transport, limits, trust, reverify
-}
-
-struct ChainNode: Identifiable {
-    typealias Status = TrustClaim.Status
-    let id: String
-    var status: Status
-    let title: String
-    /// Plain sentence; backtick-marked spans are literal attested tokens and
-    /// render monospaced (see `proofText`).
-    let detail: String
-    /// A copyable attested value shown at expert (e.g. "ed25519:9f8e…").
-    var value: String? = nil
-    /// The FULL value the copy button yields (display stays truncated).
-    var copyValue: String? = nil
-    /// Re-verify destinations shown at expert (source, sigstore, egress…).
-    var links: [RunLink] = []
-    /// An in-view jump (e.g. "provenance ↓") to another section; expert only
-    /// unless `jumpAtEveryday` opts the node in.
-    var jumpTitle: String? = nil
-    /// Scroll target for the jump when it differs from the button label
-    /// (`jumpTitle` doubles as both by default).
-    var jumpTarget: String? = nil
-    /// Everyday hides links and jumps by contract — EXCEPT a jump that goes UP
-    /// the ladder (the handler flips the rung to expert, then scrolls): that's
-    /// proof-one-tap-away, not an external link. Only the audit node opts in.
-    var jumpAtEveryday: Bool = false
-    /// The rail below this node, into the next one, is grey (`TrustVerdict.greyRails`).
-    var railGrey = false
-    /// True for nodes downstream of a broken link — rendered dimmed.
-    var dimmed: Bool = false
-    /// Plain-language rewrites for the `everyday` rung — no jargon, no acronyms.
-    /// Fall back to `title`/`detail` when nil. This is what makes the ladder
-    /// lower the *reading level*, not just hide the values.
-    var everydayTitle: String? = nil
-    var everydayDetail: String? = nil
 }
 
 // MARK: - Rung picker
@@ -178,6 +144,19 @@ private struct ChainRow: View {
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
                 .opacity(node.dimmed ? 0.55 : 1)
+            if let part = node.part {
+                Text(part.title).font(.footnote).fontWeight(.semibold).foregroundStyle(titleColor)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 5)
+                Text(part.detail).font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .opacity(node.dimmed ? 0.55 : 1)
+            }
+            if rung == .expert {
+                if let line = node.line {
+                    Text(verbatim: NearFailureText.clean(line)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                NearFailureRows(errors: node.errors, said: node.detail)
+            }
             if rung.showsValues, let value = node.value {
                 ValuePill(value: value, fullValue: node.copyValue)
                     .opacity(node.dimmed ? 0.55 : 1)
@@ -196,7 +175,7 @@ private struct ChainRow: View {
                 Button { onJump?(node) } label: {
                     HStack(spacing: 3) {
                         Text(jump)
-                        Image(systemName: "arrow.down")
+                        Image(systemName: node.jumpUp ? "arrow.up" : "arrow.down")
                     }
                     .font(.caption2.weight(.medium))
                 }
@@ -337,7 +316,7 @@ private struct VLine: Shape {
     ScrollView {
         VStack(alignment: .leading, spacing: 22) {
             RungPicker(rung: .constant(.expert))
-            Text("how your words reach GLM-5.1, sealed to its enclave key")
+            Text("how your message reaches GLM-5.1")
                 .font(.subheadline).fontWeight(.semibold)
             ChainRailView(nodes: ChainNode.sampleVerified, rung: .expert)
         }
@@ -349,7 +328,7 @@ private struct VLine: Shape {
     ScrollView {
         VStack(alignment: .leading, spacing: 22) {
             RungPicker(rung: .constant(.expert))
-            Text("how your words reach GLM-5.1, sealed to its enclave key")
+            Text("how your message reaches GLM-5.1")
                 .font(.subheadline).fontWeight(.semibold)
             ChainRailView(nodes: ChainNode.sampleFailed, rung: .expert)
         }
@@ -362,14 +341,14 @@ extension ChainNode {
         [
             ChainNode(id: "msg", status: .origin, title: "your message",
                       detail: "plaintext, on your device"),
-            ChainNode(id: "target", status: .ok, title: "encryption target · Ed25519 public key",
-                      detail: "your device seals this chat to GLM-5.1's public key before it ever leaves your phone.",
+            ChainNode(id: "target", status: .ok, title: "GLM-5.1's public key · Ed25519",
+                      detail: "your phone encrypts this chat to GLM-5.1's public key before sending.",
                       value: "ed25519:9f8e7d6c5b4a…"),
-            ChainNode(id: "bound", status: .ok, title: "key bound in the model's TDX quote",
-                      detail: KeyCustodyCopy.keyInQuoteExpert(model: "GLM-5.1", listed: .checked),
-                      value: "d41de5f2c9a7…"),
-            ChainNode(id: "compose", status: .ok, title: "the same quote measures the booted compose",
-                      detail: "GLM-5.1's quote carries an `mr_config` that measures exactly what the enclave booted.",
+            ChainNode(id: "bound", status: .ok, title: KeyCustodyCopy.keyInQuoteTitle(amd: false),
+                      detail: KeyCustodyCopy.keyInQuoteExpert(model: "GLM-5.1"),
+                      value: "d41de5f2c9a7…", part: KeyCustodyCopy.whoGetsTheKeyExpert(listed: .checked)),
+            ChainNode(id: "compose", status: .ok, title: "the same quote carries the compose file's fingerprint",
+                      detail: "GLM-5.1's quote carries an `mr_config`: the fingerprint of the compose file it serves.",
                       value: "e5f2d41d8cd9…"),
             ChainNode(id: "yaml", status: .ok, title: "model-layer YAML pins the image",
                       detail: "the inner glm-5.1.yaml pins the weights by immutable revision.",
@@ -380,11 +359,11 @@ extension ChainNode {
                       value: "sha256:7a3f9c2e1b8d…",
                       links: [RunLink(title: "v0.4.2 → a1b2c3d", url: "https://github.com/nearai/private-ml-sdk"),
                               RunLink(title: "sigstore", url: "https://search.sigstore.dev"),
-                              RunLink(title: "egress review", url: "https://example.com")]),
+                              RunLink(title: "egress audit", url: "https://example.com")]),
             ChainNode(id: "plaintext", status: .ok, title: "who sees plaintext · vllm-proxy-rs + sglang",
                       detail: "these two handle your message decrypted, inside the enclave. the network and gateway carry ciphertext.",
                       jumpTitle: "provenance"),
-            ChainNode(id: "decrypt", status: .ok, title: "sealed to GLM-5.1's enclave key",
+            ChainNode(id: "decrypt", status: .ok, title: KeyCustodyCopy.sealedTitle(model: "GLM-5.1"),
                       detail: KeyCustodyCopy.keyNotHeldRow),
         ]
     }
@@ -393,16 +372,16 @@ extension ChainNode {
         [
             ChainNode(id: "msg", status: .origin, title: "your message",
                       detail: "plaintext, on your device"),
-            ChainNode(id: "target", status: .ok, title: "encryption target · Ed25519 public key",
-                      detail: "your device seals this chat to GLM-5.1's public key before it ever leaves your phone.",
+            ChainNode(id: "target", status: .ok, title: "GLM-5.1's public key · Ed25519",
+                      detail: "your phone encrypts this chat to GLM-5.1's public key before sending.",
                       value: "ed25519:9f8e7d6c5b4a…"),
-            ChainNode(id: "bound", status: .fail, title: "key binding · could not be established",
-                      detail: "the encryption key was NOT found in GLM-5.1's `report_data` — end-to-end encryption isn't established.",
+            ChainNode(id: "bound", status: .fail, title: "key not found in the quote",
+                      detail: "this chat isn't end-to-end encrypted. the encryption key wasn't in GLM-5.1's `report_data`.",
                       value: "nonce b7f3…a19c"),
-            ChainNode(id: "compose", status: .ok, title: "the same quote measures the booted compose",
-                      detail: "GLM-5.1's quote carries an `mr_config` that measures exactly what the enclave booted.",
+            ChainNode(id: "compose", status: .ok, title: "the same quote carries the compose file's fingerprint",
+                      detail: "GLM-5.1's quote carries an `mr_config`: the fingerprint of the compose file it serves.",
                       dimmed: true),
-            ChainNode(id: "decrypt", status: .ok, title: "sealed to GLM-5.1's enclave key",
+            ChainNode(id: "decrypt", status: .ok, title: KeyCustodyCopy.sealedTitle(model: "GLM-5.1"),
                       detail: KeyCustodyCopy.keyNotHeldRow, dimmed: true),
         ]
     }

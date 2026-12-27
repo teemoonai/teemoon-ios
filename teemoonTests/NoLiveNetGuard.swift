@@ -2,7 +2,7 @@
 //  NoLiveNetGuard.swift
 //  teemoonTests
 //
-//  Backlog #102: a hosted test must never reach a live host. A Mac full run on the 1.2.1 merge started 92 live
+//  : a hosted test must never reach a live host. A Mac full run on the 1.2.1 merge started 92 live
 //  attestation fetches in 8 minutes (56 of them in ComposerKeyboardTests.testEveryThemeKeepsTheComposerAboveTheKeyboard),
 //  and near.ai's model list landing mid-test is the likely cause of the full-suite-only failure of
 //  ChatTypingCostTests.testAKeystrokeInANearAIChatNeverReEvaluatesTheSession.
@@ -28,6 +28,7 @@
 import Foundation
 import Testing
 import XCTest
+@testable import teemoon
 
 @objc(NoLiveNetGuard)
 final class NoLiveNetGuard: NSObject, XCTestObservation {
@@ -87,32 +88,13 @@ enum NoLiveNet {
             return true
         }
         guard first else { return }
-        URLProtocol.registerClass(NoLiveNetProtocol.self)
-        swizzle("defaultSessionConfiguration", with: "noLiveNet_defaultSessionConfiguration")
-        swizzle("ephemeralSessionConfiguration", with: "noLiveNet_ephemeralSessionConfiguration")
-    }
-
-    private static func swizzle(_ original: String, with replacement: String) {
-        let type: AnyClass = URLSessionConfiguration.self
-        guard let a = class_getClassMethod(type, NSSelectorFromString(original)),
-              let b = class_getClassMethod(type, NSSelectorFromString(replacement)) else {
-            fputs("[no-live-net] could not guard \(original): sessions built from it are NOT watched\n", stderr)
-            return
-        }
-        method_exchangeImplementations(a, b)
+        // The app's own refusal (LiveNetRefusal), the one a UI test's launch argument installs in the app process.
+        LiveNetRefusal.enforced = enforced
+        LiveNetRefusal.install(onRefused: { refused($0) })
     }
 
     /// http(s) or ws(s) to anything but this machine.
-    static func isLive(_ url: URL?) -> Bool {
-        guard let url, let scheme = url.scheme?.lowercased(),
-              ["http", "https", "ws", "wss"].contains(scheme),
-              let host = url.host?.lowercased(), !host.isEmpty else { return false }
-        if host == "localhost" || host.hasSuffix(".localhost") { return false }
-        if host == "::1" || host == "[::1]" { return false }
-        let octets = host.split(separator: ".", omittingEmptySubsequences: false)
-        if octets.count == 4, octets.allSatisfy({ UInt8($0) != nil }), octets[0] == "127" { return false }
-        return true
-    }
+    static func isLive(_ url: URL?) -> Bool { LiveNetRefusal.isLive(url) }
 
     static func setRunning(_ testCase: XCTestCase?) { locked { $0.running = testCase } }
 
@@ -127,7 +109,7 @@ enum NoLiveNet {
         locked { $0.collectors.removeValue(forKey: id) ?? [] }
     }
 
-    fileprivate static func refused(_ request: URLRequest) {
+    static func refused(_ request: URLRequest) {
         let url = request.url
         let (entry, running, collected) = locked { state -> (Request, XCTestCase?, Bool) in
             let entry = Request(method: request.httpMethod ?? "GET", host: url?.host ?? "?", path: url?.path ?? "",
@@ -164,36 +146,5 @@ enum NoLiveNet {
     }
 }
 
-final class NoLiveNetProtocol: URLProtocol {
-    override class func canInit(with request: URLRequest) -> Bool {
-        NoLiveNet.enforced && NoLiveNet.isLive(request.url)
-    }
-
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        NoLiveNet.refused(request)
-        client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
-    }
-
-    override func stopLoading() {}
-}
-
-extension URLSessionConfiguration {
-    /// After the exchange these names hold the system's implementations, so each calls through to the original.
-    @objc(noLiveNet_defaultSessionConfiguration)
-    dynamic class func noLiveNet_defaultSessionConfiguration() -> URLSessionConfiguration {
-        noLiveNetGuarded(noLiveNet_defaultSessionConfiguration())
-    }
-
-    @objc(noLiveNet_ephemeralSessionConfiguration)
-    dynamic class func noLiveNet_ephemeralSessionConfiguration() -> URLSessionConfiguration {
-        noLiveNetGuarded(noLiveNet_ephemeralSessionConfiguration())
-    }
-
-    /// First, ahead of the system's own HTTP loader; a test's stub goes in front of it or replaces the list.
-    fileprivate static func noLiveNetGuarded(_ configuration: URLSessionConfiguration) -> URLSessionConfiguration {
-        configuration.protocolClasses = [NoLiveNetProtocol.self] + (configuration.protocolClasses ?? [])
-        return configuration
-    }
-}
+/// The refusing protocol is the app's; the name stays for the guard's own pins.
+typealias NoLiveNetProtocol = LiveNetRefusalProtocol

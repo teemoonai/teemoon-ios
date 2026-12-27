@@ -36,11 +36,11 @@ final class ChatFilterUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting", "-appColorScheme", "light"]
         app.launchEnvironment["UITEST_SEED_INCIDENT"] = "1"
-        app.launch()
+        ProductE2E.start(app)
         return app
     }
 
-    /// Parity with android 11e7d36c (pm 2026-12-07): the menu reads "all" first, then "may have been exposed" with its
+    /// Parity with android 11e7d36c (2026-12-07): the menu reads "all" first, then "may have been exposed" with its
     /// count beside it (iOS draws the count as the row's subtitle, an accepted deviation). The list sheet sits low, so an
     /// automatic menu order put the filter above "all".
     @MainActor
@@ -69,7 +69,7 @@ final class ChatFilterUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting", "-appColorScheme", "light"]
         app.launchEnvironment["UITEST_AUDITS_INDEX"] = try AuditsFixture.body(AuditsFixture.clean)
-        app.launch()
+        ProductE2E.start(app)
         let chats = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chats.waitForExistence(timeout: 20), "chats-list button never appeared")
         chats.tap()

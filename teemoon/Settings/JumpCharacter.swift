@@ -2,11 +2,11 @@
 //  JumpCharacter.swift
 //  teemoon
 //
-//  The jump character (1.2.0), ported from android 980df11d, 2330ed2e and 87be0217 (the maintainer picked it there): the theme's
+//  The jump character (1.2.0), ported from android 980df11d, 2330ed2e and a dev commit (the maintainer picked it there): the theme's
 //  character stands whole on the composer's top edge, is the jump to latest while the chat is scrolled up (it beckons
 //  then), plays its reaction on every tap, and opens the theme row (ThemeRowPicker.swift) on a long press. Plain data and policy; the
 //  view is JumpCharacterView.swift. Nothing here names a theme: the character is `ThemeTokens.mascot`.
-//  At the end of the chat a tap opens the same row, sticky (backlog #13, variant A, pm 2026-12-12; ThemeRowStickyTests).
+//  At the end of the chat a tap opens the same row, sticky (variant A, 2026-12-12; ThemeRowStickyTests).
 //
 
 import CoreGraphics
@@ -52,7 +52,7 @@ struct JumpPose: Equatable, Sendable {
     }
 }
 
-/// The poses (android JumpReactions at 87be0217; the round-2 seven at 6e60748d), pure so every frame can be checked.
+/// The poses (android JumpReactions at a dev commit; the round-2 seven at a dev commit), pure so every frame can be checked.
 enum JumpReactions {
     /// Every reaction rests in the plain pose.
     static func rest(_ kind: JumpReaction) -> JumpPose { JumpPose() }
@@ -144,7 +144,7 @@ enum JumpReactions {
 }
 
 /// What the character does over its idle to say "tap to jump": nothing more at the bottom, the hops while scrolled up, or
-/// Reduce Motion's still cue (the maintainer 2026-12-02 via pm: "Original idle everywhere", superseding 2026-12-01's still bottom).
+/// Reduce Motion's still cue (the maintainer 2026-12-02 via review: "Original idle everywhere", superseding 2026-12-01's still bottom).
 enum JumpBeckon: Equatable, Sendable {
     case none, moving, still
 
@@ -174,7 +174,7 @@ enum JumpCharacterMotion {
     }
 }
 
-/// The character's size and target (android JumpCharacterGeometry at 87be0217): the strip it stands in is all of it.
+/// The character's size and target (android JumpCharacterGeometry at a dev commit): the strip it stands in is all of it.
 enum JumpCharacterGeometry {
     static let minTarget: CGFloat = 44
     /// How far a `size` character's art box reaches below the panel's top edge: none for a stander; for a peeker, the
@@ -226,7 +226,7 @@ enum JumpCharacterGeometry {
     }
 }
 
-/// One touch on the character, read from a single drag: released before the hold without travelling, a tap; held, the
+/// One touch on the character (JumpTouchTracker): released before the hold without travelling, a tap; held, the
 /// theme row. Not a long press `exclusively(before:)` a tap: the long press goes active on touch-down and the tap
 /// never fires (JumpCharacterTapUITests).
 struct JumpPress: Equatable {
@@ -241,6 +241,9 @@ struct JumpPress: Equatable {
     private(set) var travelled = false
     /// The hold came: the row is open for this touch.
     private(set) var holding = false
+    /// The hold came due while no source could see the finger (JumpTouchTracker.holdDue): a lift reported after that
+    /// was before the gate let the touch through, so it is a tap, as 1.2.1's drag read it.
+    private(set) var holdUnseen = false
 
     init(start: Date, origin: CGPoint) {
         self.start = start
@@ -258,13 +261,209 @@ struct JumpPress: Equatable {
         return true
     }
 
+    mutating func holdCameUnseen() {
+        if !holding, !travelled { holdUnseen = true }
+    }
+
     func released(at now: Date) -> Release {
         if holding { return .row }
-        return !travelled && now.timeIntervalSince(start) < Self.hold ? .tap : .nothing
+        return !travelled && (holdUnseen || now.timeIntervalSince(start) < Self.hold) ? .tap : .nothing
+    }
+
+    /// What the touch's end does. `below`: it started under the panel's edge; `cancelled`: the system took the touch.
+    enum End: Equatable { case focusComposer, tap, releaseRow, cancelRow, nothing }
+
+    static func end(_ press: JumpPress?, at now: Date, cancelled: Bool, below: Bool, composerTakesBelow: Bool) -> End {
+        guard let press else { return .nothing }
+        if cancelled { return press.holding ? .cancelRow : .nothing }
+        switch press.released(at: now) {
+        case .tap where below && composerTakesBelow: return .focusComposer
+        case .tap: return .tap
+        case .row: return .releaseRow
+        case .nothing: return .nothing
+        }
     }
 }
 
-/// VoiceOver's theme switch (android ThemeSwitchCopy). Wording go: the maintainer 2026-11-30, pm features/themes-1.1.md ("Yes, as
+/// One phase of the character's touch, with the press as it stands after it (window points, wall clock).
+struct JumpTouchEvent: Equatable {
+    enum Phase: Equatable { case began, moved, held, ended, cancelled }
+    let phase: Phase
+    let press: JumpPress
+    let location: CGPoint
+    let time: Date
+}
+
+/// The character's one touch, reported by two sources: JumpTouchRecognizer (at touch-down, but SwiftUI's gesture graph
+/// can fail it mid-press, and then UIKit sends it nothing more) and the SwiftUI drag (late behind the system gesture
+/// gate, but kept to the lift). Either may start, move or end the press; the other's report of the same touch joins it
+/// or is dropped. Do not make a recognizer reset an end: that is the hold that never opened (JumpTouchTests).
+struct JumpTouchTracker {
+    enum Source: String { case recognizer, drag }
+
+    private(set) var press: JumpPress?
+    private var location = CGPoint.zero
+    /// The recognizer stopped reporting this press without its end.
+    private(set) var recognizerLost = false
+    /// The drag has reported this press.
+    private(set) var dragJoined = false
+    /// A press the recognizer ended before the drag reported it: the drag's late copy of that touch is dropped.
+    private var finished: JumpPress?
+    /// The drag session under way (its start location), and whether it is a dropped copy.
+    private var dragOrigin: CGPoint?
+    private var dragDropped = false
+
+    /// The press is held only by a recognizer UIKit has dropped and the drag has not shown up: if the drag never
+    /// does (the system took the touch), the press is an orphan (`orphaned`).
+    var awaitingDrag: Bool { press != nil && recognizerLost && !dragJoined }
+
+    private static func near(_ press: JumpPress?, _ p: CGPoint) -> Bool {
+        guard let press else { return false }
+        return hypot(p.x - press.origin.x, p.y - press.origin.y) <= JumpPress.slop
+    }
+
+    // MARK: the recognizer
+
+    /// A press already under way (its recognizer was dropped, or a second finger) keeps the touch.
+    mutating func began(at p: CGPoint, time: Date) -> JumpTouchEvent? {
+        guard press == nil else { return nil }
+        start(at: p, time: time)
+        return event(.began, p, time)
+    }
+
+    mutating func moved(to p: CGPoint, time: Date) -> JumpTouchEvent? {
+        guard press != nil, !recognizerLost else { return nil }
+        press?.moved(to: p)
+        return event(.moved, p, time)
+    }
+
+    mutating func ended(at p: CGPoint, time: Date) -> JumpTouchEvent? {
+        guard !recognizerLost else { return nil }
+        return finish(.ended, p, time, by: .recognizer)
+    }
+
+    /// The system took the touch (a home swipe): the press is over.
+    mutating func cancelled(time: Date) -> JumpTouchEvent? {
+        guard !recognizerLost else { return nil }
+        return finish(.cancelled, location, time, by: .recognizer)
+    }
+
+    /// UIKit reset the recognizer while the finger was down (SwiftUI failed it): it reports nothing more of this touch.
+    /// The press and its hold go on; the drag carries the rest.
+    mutating func recognizerReset() {
+        if press != nil { recognizerLost = true }
+    }
+
+    // MARK: the drag
+
+    /// A drag `onChanged`: its touch started at `origin` (`time` starts the press if this source is first).
+    mutating func dragChanged(origin: CGPoint, at p: CGPoint, time: Date) -> JumpTouchEvent? {
+        var phase = JumpTouchEvent.Phase.moved
+        if dragOrigin != origin {
+            dragOrigin = origin
+            if press == nil {
+                dragDropped = Self.near(finished, origin)
+                finished = nil
+                if !dragDropped {
+                    start(at: origin, time: time)
+                    recognizerLost = true  // the recognizer never had this touch
+                    phase = .began
+                }
+            } else {
+                dragDropped = !Self.near(press, origin)
+            }
+            if !dragDropped { dragJoined = true }
+        }
+        guard !dragDropped, press != nil else { return nil }
+        press?.moved(to: p)
+        return event(phase, p, time)
+    }
+
+    /// A drag `onEnded`.
+    mutating func dragEnded(origin: CGPoint, at p: CGPoint, time: Date) -> JumpTouchEvent? {
+        let dropped = dragDropped || dragOrigin != origin
+        dragOrigin = nil
+        dragDropped = false
+        guard !dropped else { return nil }
+        return finish(.ended, p, time, by: .drag)
+    }
+
+    // MARK: the clock
+
+    /// The hold's timer fired: the row's moment unless the touch travelled. The timer is the hold, so a fire a hair
+    /// before `start + hold` on the wall clock still counts. While `awaitingDrag` nothing can say the finger is still
+    /// down: no row (a tap's lift may be in the gate); the session asks again once the drag joins. Never open it blind.
+    mutating func holdDue(at time: Date) -> JumpTouchEvent? {
+        guard let start = press?.start else { return nil }
+        if awaitingDrag {
+            press?.holdCameUnseen()
+            return nil
+        }
+        guard press?.held(at: max(time, start.addingTimeInterval(JumpPress.hold))) == true else { return nil }
+        return event(.held, location, time)
+    }
+
+    /// The orphan check: still `awaitingDrag`, the touch is gone.
+    mutating func orphaned(at time: Date) -> JumpTouchEvent? {
+        guard awaitingDrag else { return nil }
+        return finish(.cancelled, location, time, by: .recognizer)
+    }
+
+    private mutating func start(at p: CGPoint, time: Date) {
+        press = JumpPress(start: time, origin: p)
+        location = p
+        recognizerLost = false
+        dragJoined = false
+        finished = nil
+    }
+
+    private mutating func finish(_ phase: JumpTouchEvent.Phase, _ p: CGPoint, _ time: Date, by source: Source) -> JumpTouchEvent? {
+        guard let ended = press else { return nil }
+        let e = event(phase, p, time)
+        // the drag's own end, or a drag already joined (its later reports find no press): nothing to drop later
+        finished = source == .drag || dragJoined ? nil : ended
+        press = nil
+        recognizerLost = false
+        dragJoined = false
+        return e
+    }
+
+    private mutating func event(_ phase: JumpTouchEvent.Phase, _ p: CGPoint, _ time: Date) -> JumpTouchEvent? {
+        guard let press else { return nil }
+        location = p
+        return JumpTouchEvent(phase: phase, press: press, location: p, time: time)
+    }
+}
+
+/// A touch's own time (`UITouch.timestamp`, seconds since boot) on the wall clock `JumpPress` keeps.
+enum JumpTouchClock {
+    static func date(touchTime: TimeInterval, uptime: TimeInterval, now: Date) -> Date {
+        now.addingTimeInterval(touchTime - uptime)
+    }
+
+    /// A DragGesture value's `time` on the wall clock. SwiftUI stamps it with the touch's boot-clock timestamp as seconds
+    /// since 2001 (a Mac trace, 2026-12-14, read 818,723,965 s "after the touch"); a wall-clock stamp, if a
+    /// later OS sends one, passes through.
+    static func date(dragTime: Date, uptime: TimeInterval, now: Date) -> Date {
+        abs(dragTime.timeIntervalSince(now)) < 86_400 ? dragTime
+            : date(touchTime: dragTime.timeIntervalSinceReferenceDate, uptime: uptime, now: now)
+    }
+
+    /// How long from `now` the hold of a press that started at `start` is due: it counts from touch-down, not from
+    /// the delivery.
+    static func holdDelay(start: Date, now: Date) -> TimeInterval {
+        max(0, JumpPress.hold - now.timeIntervalSince(start))
+    }
+
+    /// The jump-press log line: where the touch landed in the window and how late it reached `path`.
+    static func trace(path: String, window p: CGPoint, windowHeight: CGFloat, safeBottom: CGFloat,
+                      touchTime: TimeInterval, uptime: TimeInterval) -> String {
+        "\(path) delivery: " + String(format: "window (%.1f, %.1f), %.1f above the window's bottom (safe inset %.1f), lag %.3f s",
+                                      p.x, p.y, windowHeight - p.y, safeBottom, uptime - touchTime)
+    }
+}
+
+/// VoiceOver's theme switch (android ThemeSwitchCopy). Wording go: the maintainer 2026-11-30, review features/themes-1.1.md ("Yes, as
 /// written"). Do not reword without a new go.
 enum ThemeSwitchCopy {
     static let next = "next theme"
@@ -272,7 +471,7 @@ enum ThemeSwitchCopy {
 }
 
 /// VoiceOver: "jump to latest" (the jump button's approved label) while the jump is available; at the bottom, the theme's
-/// name, and activation opens the theme row. Either way two custom actions switch the theme, not the adjustable one.
+/// name, and activation opens the theme row (`activateForVoiceOver`: no hold there). Two custom actions switch the theme.
 enum JumpCharacterAccess {
     /// The custom actions, in the rotor's order, and the step each takes through `Themes.shown`.
     static let themeActions: [(name: String, delta: Int)] = [(ThemeSwitchCopy.next, 1), (ThemeSwitchCopy.previous, -1)]
@@ -281,14 +480,14 @@ enum JumpCharacterAccess {
         jumpAvailable ? JumpToLatestCopy.label : theme.label
     }
 
-    /// A button either way: the jump, or at the bottom the row (backlog #13).
+    /// A button either way: the jump, or at the bottom the row.
     static func activates(jumpAvailable: Bool) -> Bool { true }
 }
 
-/// What a tap on the character did.
-enum JumpCharacterTap: Equatable { case jumped, openedRow, closedRow, reacted }
+/// What a tap on the character, or VoiceOver's activation, did.
+enum JumpCharacterTap: Equatable { case jumped, openedRow, closedRow }
 
-/// A touch while a tapped-open row is up: it picked a theme (applied), or only closed the row; `.none` when no such row
+/// A touch while VoiceOver's sticky row is up: it picked a theme (applied), or only closed the row; `.none` when no such row
 /// is up and the touch is the screen's.
 enum ThemeRowTouch: Equatable { case picked(ThemeID), closed, none }
 
@@ -333,8 +532,8 @@ final class JumpCharacterModel {
     @ObservationIgnored private var rowTicks = RowTicks()
     /// When the tap's reaction started; nil when none plays.
     private(set) var reactionStart: Date?
-    /// The row a long press or a tap opened, and the character it was opened from (kept while the preview changes theme, so the
-    /// composer's strip never moves); both stay until the close's motion ends.
+    /// The row a long press or VoiceOver's activation opened, and the character it was opened from (kept while the
+    /// preview changes theme, so the composer's strip never moves); both stay until the close's motion ends.
     private(set) var row: ThemeRowPicker?
     private(set) var rowCharacter: ThemeMascot?
     /// The row's clock: its t = 0.
@@ -344,7 +543,7 @@ final class JumpCharacterModel {
 
     func rowTime(_ now: Date) -> TimeInterval { now.timeIntervalSince(rowStart) }
 
-    /// The row a tap opened: up after the lift until a pick, a tap on the character or a tap anywhere outside it. While
+    /// The row VoiceOver's activation opened: up until a pick, a second activation or a touch anywhere outside it. While
     /// `stickyRowOpen`, every touch on the screen is the row's (`stickyTouch`); none reaches the chat under it.
     private(set) var rowSticky = false
     var stickyRowOpen: Bool { rowSticky && row?.released == false }
@@ -355,7 +554,7 @@ final class JumpCharacterModel {
         open(current: current, character: character, globalX: x, reduceMotion: reduceMotion, now: now)
     }
 
-    /// `globalX` nil: no finger (a tap's row), so the start hops as the hover once the wave settles.
+    /// `globalX` nil: no finger (VoiceOver's row), so the start hops as the hover once the wave settles.
     private func open(current: ThemeID, character: ThemeMascot, globalX: CGFloat?, reduceMotion: Bool, now: Date) -> Bool {
         guard row == nil, let layout = rowLayout, let start = Themes.shown.firstIndex(where: { $0.id == current }),
               layout.count == Themes.shown.count else { return false }
@@ -402,8 +601,34 @@ final class JumpCharacterModel {
         rowClosed()
     }
 
-    /// A tap on the character (or VoiceOver's activation): closes a tapped-open row; while the jump is available, the
-    /// reaction and the jump as before; at the end, the row, sticky. No row to open (no layout yet): the reaction.
+    /// What the view still does after `touch`: animate a preview, hand a low tap to the composer, or play the tap.
+    enum TouchOutcome: Equatable { case none, preview(ThemeID), focusComposer, tap }
+
+    /// One phase of the long press (JumpTouchSession): the hold opens the row under the finger, a move previews the slot
+    /// under it, the lift saves. `edgeY`: the panel's top edge on screen (a tap below it is the composer's).
+    func touch(_ event: JumpTouchEvent, current: ThemeID, character: ThemeMascot, reduceMotion: Bool, edgeY: CGFloat,
+               composerTakesBelow: Bool, switcher: ThemeSwitcher, now: Date) -> TouchOutcome {
+        switch event.phase {
+        case .began, .moved:
+            return moveRow(to: event.location, now: now).map(TouchOutcome.preview) ?? .none
+        case .held:
+            openRow(current: current, character: character, atGlobalX: event.location.x, reduceMotion: reduceMotion, now: now)
+            return .none
+        case .ended, .cancelled:
+            switch JumpPress.end(event.press, at: event.time, cancelled: event.phase == .cancelled,
+                                 below: event.press.origin.y > edgeY, composerTakesBelow: composerTakesBelow) {
+            case .focusComposer: return .focusComposer
+            case .tap: return .tap
+            case .releaseRow: releaseRow(now: now, switcher: switcher)
+            case .cancelRow: cancelRow(switcher: switcher)
+            case .nothing: break
+            }
+            return .none
+        }
+    }
+
+    /// A finger's tap on the character: the reaction and the jump, at the end too. Never open the row here: only the hold
+    /// (`touch`'s `.held`) and VoiceOver (`activateForVoiceOver`) open it.
     @discardableResult
     func tapCharacter(current: ThemeID, character: ThemeMascot, reduceMotion: Bool, now: Date,
                       switcher: ThemeSwitcher) -> JumpCharacterTap {
@@ -411,17 +636,25 @@ final class JumpCharacterModel {
             closeStickyRow(now: now, switcher: switcher)
             return .closedRow
         }
-        if !jumpAvailable, open(current: current, character: character, globalX: nil, reduceMotion: reduceMotion, now: now) {
+        tap(reduceMotion: reduceMotion, now: now)
+        return .jumped
+    }
+
+    /// VoiceOver's activation (as Android's TalkBack): at the end it opens the row, sticky, and again closes it; scrolled
+    /// up it jumps. VoiceOver has no hold, so this is its way into the row.
+    @discardableResult
+    func activateForVoiceOver(current: ThemeID, character: ThemeMascot, reduceMotion: Bool, now: Date,
+                              switcher: ThemeSwitcher) -> JumpCharacterTap {
+        if !stickyRowOpen, !jumpAvailable,
+           open(current: current, character: character, globalX: nil, reduceMotion: reduceMotion, now: now) {
             wake(now: now)
             rowSticky = true
             return .openedRow
         }
-        let jumps = jumpAvailable
-        tap(reduceMotion: reduceMotion, now: now)
-        return jumps ? .jumped : .reacted
+        return tapCharacter(current: current, character: character, reduceMotion: reduceMotion, now: now, switcher: switcher)
     }
 
-    /// A touch at `p` on screen while the tapped-open row is up: on a slot it picks that theme, anywhere else it only
+    /// A touch at `p` on screen while VoiceOver's sticky row is up: on a slot it picks that theme, anywhere else it only
     /// closes the row.
     @discardableResult
     func stickyTouch(at p: CGPoint, now: Date, switcher: ThemeSwitcher) -> ThemeRowTouch {
@@ -433,7 +666,7 @@ final class JumpCharacterModel {
         return pickInRow(slot, now: now, switcher: switcher)
     }
 
-    /// Slot `index` picked in the tapped-open row: applied and saved through the switcher; the start changes nothing.
+    /// Slot `index` picked in VoiceOver's sticky row: applied and saved through the switcher; the start changes nothing.
     @discardableResult
     func pickInRow(_ index: Int, now: Date, switcher: ThemeSwitcher) -> ThemeRowTouch {
         guard stickyRowOpen, var r = row else { return .none }
@@ -449,18 +682,20 @@ final class JumpCharacterModel {
         return .picked(id)
     }
 
-    /// The tapped-open row closes on the start: nothing applied.
+    /// The sticky row closes on the start: nothing applied.
     func closeStickyRow(now: Date, switcher: ThemeSwitcher) {
         guard let start = row?.start else { return }
         pickInRow(start, now: now, switcher: switcher)
     }
 
-    /// Every tap reacts; it jumps only while the jump is available. Reduce Motion: the jump, no reaction.
+    /// Every tap reacts and jumps; at the end the transcript's jump lands where it is and resumes the follow. Do not gate
+    /// it on `jumpAvailable`: short of the threshold the reader is still up and the tap must bring them down. Reduce
+    /// Motion: the jump, no reaction.
     func tap(reduceMotion: Bool, now: Date = Date()) {
         wake(now: now)
         // Reaction first: a far jump then holds the screen while it builds, and the hold must read as the answer.
         if !reduceMotion { reactionStart = now }
-        if jumpAvailable { performJump?() }
+        performJump?()
     }
 
     /// Clears a finished reaction.

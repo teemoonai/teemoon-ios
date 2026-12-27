@@ -17,17 +17,20 @@ struct RecipeCardView: View {
     let rung: TrustRung
     /// Trust scope for this record: (a) on top of the card, (c) below its rows.
     var scope: TrustScope? = nil
+    /// What the log names is proven only on a log whose quote stands: else grey, with no tick.
+    var proof = CardProof()
 
     /// A recipe-hash mismatch is an adversarial integrity break — the whole card
     /// turns red, never a quiet dropped row (silence reads as safe).
-    private var isFailure: Bool { recipe.verification == .hashMismatch }
+    private var isFailure: Bool { recipe.verification == .hashMismatch || recipe.wording.known }
 
     /// The tint that colors the border/background and the verdict line.
     private var tint: Color {
+        if recipe.wording.known { return .red }
         switch recipe.verification {
-        case .some(.verified):    return teeVerified
+        case .some(.verified):    return proof.actionLog ? teeVerified : .secondary
         case .some(.hashMismatch): return .red
-        case .some(.fetchFailed):  return .orange
+        case .some(.fetchFailed), .some(.tooLarge):  return .orange
         case .none:                return .secondary
         }
     }
@@ -43,14 +46,15 @@ struct RecipeCardView: View {
     /// (green stays; orange/red here would fabricate a failure), but the
     /// orange scope caption below names what that hash doesn't pin.
     private var verdict: (icon: String, text: String)? {
+        if recipe.wording.known { return ("xmark.octagon.fill", TrustScopeText.recipeKnownMismatch) }
         switch recipe.verification {
         case .some(.verified):
-            return ("checkmark.seal.fill",
-                    tagPinnedImages.isEmpty ? "verified on this device \u{2713}"
-                                            : "recipe file verified on this device \u{2713}")
+            let text = tagPinnedImages.isEmpty ? "verified on this device \u{2713}" : "recipe file verified on this device \u{2713}"
+            return proof.actionLog ? ("checkmark.seal.fill", text) : ("minus.circle", TrustScopeLine.unticked(text))
         case .some(.hashMismatch):
-            return ("xmark.octagon.fill",
-                    "\u{2717} does not match the action log \u{2014} recipe unverified, do not trust")
+            return ("xmark.octagon.fill", TrustScopeText.recipeMismatch(recipe.wording))
+        case .some(.tooLarge):
+            return ("exclamationmark.triangle.fill", TrustScopeText.recipeTooLarge)
         case .some(.fetchFailed):
             return ("exclamationmark.triangle.fill",
                     "source unreachable \u{2014} could not verify (transient)")
@@ -96,7 +100,7 @@ struct RecipeCardView: View {
             if let split = partitionRecipeRows(images, handlesMessage: Self.handlesMessage) {
                 subHeader("handles your message")
                 ForEach(split.handlers) { image in
-                    ImageRowView(image: image, rung: rung)
+                    ImageRowView(image: image, rung: rung, proof: proof)
                 }
                 if !split.telemetry.isEmpty {
                     subHeader("telemetry sidecars")
@@ -118,7 +122,7 @@ struct RecipeCardView: View {
                         $0.kind == .tagPinned && $0.capability == nil && $0.plaintextRole == nil
                     }
                     ForEach(split.telemetry.filter { !collapsible($0) }) { image in
-                        ImageRowView(image: image, rung: rung)
+                        ImageRowView(image: image, rung: rung, proof: proof)
                     }
                     let collapsed = split.telemetry.filter(collapsible)
                     if !collapsed.isEmpty {
@@ -129,11 +133,11 @@ struct RecipeCardView: View {
                 }
             } else {
                 ForEach(images) { image in
-                    ImageRowView(image: image, rung: rung)
+                    ImageRowView(image: image, rung: rung, proof: proof)
                 }
             }
             if let running = scope?.activeRunning, !running.isEmpty {
-                RunningNowSection(rows: running)
+                RunningNowSection(rows: running, proof: proof)
                     .padding(.top, 4)
             }
             // A mismatch drops the inner compose, so the card can be image-less.
@@ -176,12 +180,11 @@ struct RecipeCardView: View {
             // member exists (a tag names, it doesn't pin) — narrow to
             // "declares" only then; the unqualified copy stays for the
             // all-digest case.
-            if let line = TrustScopeText.actionLogLine(scope?.binding) {
+            if let line = TrustScopeText.actionLogLine(scope?.binding, proof: proof) {
                 TrustScopeLineView(line: line)
             }
-            Text(.init(tagPinnedImages.isEmpty
-                ? "\(TrustScopeText.imagesTheActionLogNames) \u{2014} the engine + proxy that handle your message, plus their telemetry sidecars \u{2014} checked on this device against its `file_sha256`."
-                : TrustScopeText.recipeDeclaresCaption(scope?.binding)))
+            Text(.init((tagPinnedImages.isEmpty ? TrustScopeText.recipeNames : TrustScopeText.recipeDeclaresCaption(scope?.binding))
+                + (recipe.verification == .verified && !isFailure ? TrustScopeText.recipeChecked(device: DeviceNoun.boundary) : "")))
                 .font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             // The verdict — full width so the mismatch sentence wraps rather

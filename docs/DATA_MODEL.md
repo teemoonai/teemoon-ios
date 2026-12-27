@@ -1,13 +1,10 @@
 # The persisted chat data model
 
-Answers the three questions in the FTS session's handoff (`docs/DATA_MODEL_INVESTIGATION.md`, 2026-08-26 — it lives on
-`feat/fts-chat-search`, not on main): whether `sourcesJSON` belongs on the message, where orphans come from, and
-what the model actually looks like. Diagram: `docs/data-model.html`.
+Answers three questions about the persisted chat data: whether `sourcesJSON` belongs on the message, where orphans come from, and what the model actually looks like. Diagram: `docs/data-model.html`.
 
-**Current as of 2026-08-31.** The investigation was drafted against a pre-2026-08-30 tree. Three of
-its premises have since changed on main and the text below reflects the tree, not the draft:
-`SavedPlace` was excised (`ee7f375`), the per-thread orphan bug was fixed (`ThreadDeletion`), and the
-container no longer `fatalError`s on an unmigratable store. **Q1 is the one thing still open.**
+**Current as of 2026-08-31.** `SavedPlace` was excised (2026-08-30), the per-thread orphan bug was
+fixed (`ThreadDeletion`), and the container no longer `fatalError`s on an unmigratable store.
+**Q1 is the one thing still open.**
 
 ## The shape
 
@@ -25,9 +22,8 @@ disk with `thread == nil`. That is unchanged and deliberate — the cascade live
 `ThreadDeletion` (see Q2). `DataModelTests` pins both the raw `.nullify` behaviour and the
 application-level cascade, so a future editor cannot "simplify" either into the other.
 
-A store written by a build older than `ee7f375` still carries a `ZSAVEDPLACE` table on disk with no
-model behind it. `store_shape.py` reads it when it is there (`savedPlaces.danglingThreadID`) and
-skips it when it is not; that conditional is why the tool runs against both old and new stores.
+A store written before `SavedPlace` was excised still carries a `ZSAVEDPLACE` table on disk with no
+model behind it. Pre-plan stores open under the plan (`SchemaMigrationFixtureTests`).
 
 ## Q1 — does `sourcesJSON` belong on the message? **(open)**
 
@@ -68,43 +64,24 @@ exist. The model consumed the full passage at generation time; that context is a
    shorter strings is **not a schema change and needs no new `VersionedSchema`**. It only affects
    new messages — old rows keep their bulk until something compacts them.
 2. **Do not build a shared `Source` @Model on speculation.** Adding a new `@Model` is a
-   lightweight-stage change per `CLAUDE.md`, but the payoff is entirely the duplicate-citation
-   rate, and nobody has measured it. `store_shape.py` reports it directly (`sources.dedup.savedPct`).
+   lightweight-stage change per the project's rules, but the payoff is entirely the duplicate-citation
+   rate, and nobody has measured it.
    Measure first — and note that step 1 shrinks the column by roughly an order of magnitude,
    which likely retires this option rather than informing it.
 
 ### The numbers
 
-The handoff's figures — **93 MB of a 234 MB store, 7.7× the 12 MB of message text** — came
-from a backup, via a session whose transcript was deleted. They are the best evidence we have
-and they are stale: the live device store was 117.8 MB at last look. **Re-derive before acting.**
+There are no current figures for how much of a store `sourcesJSON` takes; earlier estimates were never reproduced. **Measure before acting.**
 
-`tools/store_shape.py` is the instrument, and it is built so the re-derivation does not cost
-anyone's privacy: every value it emits is a number, and `assert_numeric_only` enforces that on
-the way out rather than trusting the author. It answers all of Q1 and Q2 in one pass —
-`bytes.sourcesOverContent`, `sources.snippetShareOfSources`, `sources.dedup`, `orphans.*`.
-
-```
-tools/store_shape.py /path/to/default.store
-tools/store_shape.py /path/to/default.store --shapes teemoon/thread_shapes.json
-```
-
-The `--shapes` mode is the handoff's "extend the shapes exporter" item: it regenerates
-`thread_shapes.json` with `sourcesBytes` and `sourceCount` added per message. The Swift
-seeder ignores keys it does not know, so an older build still loads the file.
-
-**This has not been run against the real store.** It lives on the phone, and pulling a copy of
-the maintainer's conversations off the device is his call, not a thing to do quietly. The tool is
-verified end-to-end against a real SwiftData store file (schema, history tables, the lot) and
-by 14 unit tests including a deliberate leak that the guard catches (`tools/test_store_shape.py`).
+Any measurement reports numbers only, never message text, and is not run against a person's store without
+their say: the store lives on their phone.
 
 ## Q2 — where orphans came from **(fixed)**
 
 **Thread deletion was the only source**, and the two delete paths disagreed about it. The bulk
 path swept messages a second time; the per-thread swipe deleted the `Thread` alone and nullified
-every message in it into an invisible row. That asymmetry was the bug, and 266 single-message runs
-among the reference store's 330 is what it looked like from the data side: abandoned one-message
-threads, swiped away one at a time.
+every message in it into an invisible row. That asymmetry was the bug; from the data side it looked
+like runs of single orphaned messages: abandoned one-message threads, swiped away one at a time.
 
 `ThreadDeletion` (`teemoon/Chat/ThreadDeletion.swift`) now owns both paths:
 
@@ -115,14 +92,13 @@ threads, swiped away one at a time.
 | `ChatViewModel` retry truncation (`:147`) | each `Message` directly | no |
 
 The cascade is application-level on purpose. Switching `@Relationship` to `.cascade` reaches the
-same behaviour through `CLAUDE.md`'s "ask first" door, for no benefit — **do not.**
+same behaviour through the "ask first" rule, for no benefit — **do not.**
 
 **The existing orphan backlog is a separate decision and it is the maintainer's.** Those rows are
 unreachable from any UI, excluded from the search index by design, and cost disk. They cannot be
 re-parented: the nullify already destroyed the only link, and there is no `threadID` left on the
 message to reattach *to*. So the real choice is **leave them** or **sweep them**, sweeping is
-destructive and irreversible, and it should be made against a fresh count from `store_shape.py`,
-not the stale 915.
+destructive and irreversible, and it should be made against a fresh count, not an old one.
 
 ## Where the store lives (1.1.0)
 
@@ -136,7 +112,7 @@ its first launch and left the 1.0.6 file behind, out of reach of every later del
 
 A build-61 install has its live chats in the group's `Library/Application Support/default.store`. On the
 first launch of a later build, that store moves back to the app container once (the maintainer, 2026-11-15, "Pin, with
-pm's 2 fixes"). The 1.0.6 path (the public update) has no group store, so nothing moves.
+the review's 2 fixes"). The 1.0.6 path (the public update) has no group store, so nothing moves.
 
 Names used below, all in the app container's `Application Support` unless noted:
 - **data**: `default.store`.
@@ -177,10 +153,8 @@ Every launch matches the files on disk against this table; the first matching ro
 - **resumeOld** (killed while the data set was moving into old): the group store is untouched. Write
   `expected.json` if it is missing, move the rest of the data set into old, then continue as in move.
 - **resumeIncoming** (killed while incoming was moving in): move the rest of incoming in, remove it, then finish.
-- **finish** (killed after the move, before old was deleted): compare the data store's counts with
-  `expected.json`. If they are equal, delete old. If both are readable and they differ, roll back. If either is
-  missing or unreadable (for example a locked relaunch), open the data store, keep old, and finish on a later
-  launch. It never restores the 1.0.6 set while the moved store is complete.
+- **finish** (killed after the move, before old was deleted): compare the data store's counts with `expected.json`. If they are equal, delete old. If both are readable and they differ, roll back. If either is missing or unreadable (for example a locked relaunch), open the data store, keep old, and finish on a later launch. The doubt has an end: each launch on which the container then opens the moved data store whole (no group store, no incoming, no marker) is counted in `StoreMove/opened`; once that count reaches 3, the next doubtful finish deletes old only on evidence the move was complete: both stores' counts are readable now and the data store has at least old's threads AND at least old's messages AND at least old's images. Opens alone are not that evidence. If either store is unreadable, or the data store has fewer threads, fewer messages or fewer images than old, old is kept. A locked launch cannot open the store, so it never counts. The live store is never touched. It never restores the 1.0.6 set while the moved store is complete.
+  Limit: no evidence of the move is recorded outside `expected.json` (builds 61 and 62 record none), so a move that could not be compared at the time, followed by chats the user deleted, leaves the data store with fewer rows than old, and old (deleted chats included) is kept.
 - **rollBack** (doubt after the move, or a kill during one):
   1. Write the marker.
   2. Move the data set into incoming.
@@ -190,7 +164,7 @@ Every launch matches the files on disk against this table; the first matching ro
   6. Open the group store in place. The next launch tries the move again.
   If a rollback fails halfway, no store is opened from disk. The app runs in memory with the store banner and
   every file is kept: a store away from its `-wal` would show fewer chats.
-  A 61 phone never shows the 1.0.6 chats in place of its live ones, and nothing is deleted while in doubt.
+  A 61 phone never shows the 1.0.6 chats in place of its live ones, and nothing is deleted while in doubt (the one exception is finish's end, above).
 - **openGroupInPlace**: open the group store where it is, for this launch only. Nothing moves and nothing is
   deleted.
 - **restoreOld** (no live store anywhere, only old; not reachable by the steps above): move old's set back
@@ -203,6 +177,26 @@ would open its stale 1.0.6 copy. That build would also break sharing, so it is a
 
 Launch cost: the table needs four existence checks and one `contentsOfDirectory`. Only a build-61 install
 reads counts, once, which takes milliseconds.
+
+## The system prompt (1.1.1)
+
+The user's system prompt is not in SwiftData: it lives in `Application Support/system-prompt.txt` (`SystemPromptFile`), written atomically with the chat store's protection class (`.completeUnlessOpen`) and excluded from backup, set again after every write.
+
+1.1.0 and earlier kept it in UserDefaults (the preferences plist, which is in device backups). The first 1.1.1 launch writes it to the file, reads it back, and only then removes the UserDefaults key; a write that fails or doesn't read back leaves the key and tries again next launch.
+
+An edit whose file write fails is kept, not lost: it goes back into UserDefaults (and any older file is removed so it can't win) until the next launch moves it out. On that failure path alone the prompt briefly sits in the preferences plist again.
+
+A Siri or Shortcuts request that starts the app cold while the phone is locked can't read the file (the class is the store's, `.completeUnlessOpen`); that request uses the default prompt. Accepted (the maintainer, 2026-11-19): the prompt keeps the chat store's protection.
+
+## The near.ai sealed-model list (1.1.1)
+
+The near.ai model ids a request went out sealed to (the tier-downgrade ask, docs/TIER_DOWNGRADE.md) live in `Application Support/nearai-sealed-models.json` (`SealedModels` on `ProtectedFile`, the same class and backup exclusion as the system prompt); the `nearai.sealedModels` UserDefaults key only holds ids the file can't take yet, and is removed once the file reads back their union.
+
+If the list can't be read (a locked phone, cold start), the active near.ai model counts as sealed before: a plain one asks, and a Siri or Shortcuts request on it is refused rather than sent unencrypted, even if that model was never sealed. Accepted (the maintainer, 2026-11-20): the file keeps `.completeUnlessOpen`.
+
+If the list can't be read (a locked, cold start), the active plain near.ai model asks rather than sends plain; an id is never dropped on a failed write.
+
+Reset removes the file and any UserDefaults copy. Limits: device backups made before 1.1.1 still hold the old plist, and the plist on disk drops the key when cfprefsd next flushes it.
 
 ## Constraints on any of this
 

@@ -33,7 +33,6 @@ struct SearchSettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ProviderStore.self) private var providerStore
     @State private var braveGroundingKey = ""
-    @State private var showGroundingKey = false
     @State private var groundingKeyCopied = false
 
     private var activeProviderHasBuiltInGrounding: Bool {
@@ -49,7 +48,6 @@ struct SearchSettingsView: View {
                 SearchSetupSections(
                     key: $braveGroundingKey,
                     enabled: $settings.braveGroundingEnabled,
-                    showKey: $showGroundingKey,
                     copied: $groundingKeyCopied
                 )
             }
@@ -75,7 +73,9 @@ struct SearchSettingsView: View {
         #endif
         .onAppear { braveGroundingKey = settings.braveSearchKey }
         .onChange(of: braveGroundingKey) { _, newValue in
-            settings.braveSearchKey = newValue
+            // Only a whole key is stored as it is typed or pasted; anything else waits until the field is left.
+            let typed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if typed.isEmpty || KeyEntry.take(newValue, for: .service(.braveSearch)) == .key(typed) { settings.braveSearchKey = typed }
         }
     }
 }
@@ -116,7 +116,6 @@ private struct SearchSetupSections: View {
     @State private var keyCheck = BraveKeyCheckRun()
     @Binding var key: String
     @Binding var enabled: Bool
-    @Binding var showKey: Bool
     @Binding var copied: Bool
 
     private var hasKey: Bool { !key.isEmpty }
@@ -231,6 +230,7 @@ private struct SearchSetupSections: View {
                             .scaledFont(size: 13, weight: .semibold)
                             .foregroundStyle(Color.accentColor)
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("search.getKey")
@@ -241,11 +241,12 @@ private struct SearchSetupSections: View {
             // The TOGGLE tracks the real key, because enabling search with no
             // key is meaningless — only the surrounding layout is snapshotted.
             if hasKey {
-                Toggle(isOn: $enabled) {
+                // The user's own flip only: the field's pass also writes `enabled`, and must not count as one.
+                Toggle(isOn: Binding(get: { enabled }, set: { enabled = $0; keyCheck.userSwitched($0, llm: llm) })) {
                     Label("enabled", systemImage: "magnifyingglass")
                 }
             }
-            KeyField(key: $key, showKey: $showKey, copied: $copied)
+            KeyField(key: $key, copied: $copied)
                 .focused($editingKey)
                 // A return key that says "done" and actually dismisses.
                 //
@@ -266,6 +267,8 @@ private struct SearchSetupSections: View {
                         .scaledFont(size: 13)
                         .foregroundStyle(.secondary)
                 }
+            } else if let line = keyCheck.refusedLine {
+                Text(line).scaledFont(size: 13).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else if let check = keyCheck.result, check != .valid {
                 Label {
                     Text(KeyCheckCopy.message(for: check))
@@ -294,18 +297,29 @@ private struct SearchSetupSections: View {
             showsGetKeyPath = key.isEmpty
             keyCheck.fieldOpened(storedKey: settings?.braveSearchKey ?? key)
         }
-        .onChange(of: key) { keyCheck.keyEdited() }
+        .onChange(of: key) { keyCheck.keyEdited(key) }
         .onChange(of: editingKey) { _, focused in
             // CHECK ON RELEASE, never per keystroke — a check per character
             // would spend a real search on every letter of a 40-character key.
             guard !focused else { return }
-            let key = key
+            let entered: String
+            switch KeyEntry.take(key, for: .service(.braveSearch)) {
+            case .empty: entered = ""
+            case .key(let found):
+                entered = found
+                if key != found { key = found }
+            case .refused(let why):
+                // The field goes back to what is saved: nothing of this text is.
+                keyCheck.refuse(why)
+                key = settings?.savedSearchKey ?? ""
+                return
+            }
             // Through `llm`: the sheet may close mid-check, and the waiting question's retry awaits this request.
             let checker = llm?.searchKeyChecker
             Task {
                 // Only a key brave ACCEPTED turns search on by itself; out of
                 // credit is kept but must not light the chip.
-                if await keyCheck.fieldReleased(key, using: checker) { enabled = true }
+                if await keyCheck.fieldReleased(entered, using: checker) { enabled = true }
             }
         }
         .onChange(of: editingKey) { _, focused in
@@ -364,14 +378,17 @@ enum KeyCheckCopy {
     }
 }
 
-private struct KeyField: View {
+struct KeyField: View {
     @Binding var key: String
-    @Binding var showKey: Bool
     @Binding var copied: Bool
+    @State private var reveal = KeyReveal()
+    @ReadsKeyScreen private var keyScreen
+
+    private var shown: Bool { reveal.shows(on: keyScreen) }
 
     var body: some View {
         HStack {
-            if showKey {
+            if shown {
                 TextField("api key", text: $key, axis: .vertical)
                     .lineLimit(1...4)
                     .autocorrectionDisabled()
@@ -401,15 +418,19 @@ private struct KeyField: View {
                 #endif
             }
             Button {
-                showKey.toggle()
+                reveal.toggle(on: keyScreen)
             } label: {
-                Image(systemName: showKey ? "eye.slash" : "eye")
+                Image(systemName: shown ? "eye.slash" : "eye")
                     .foregroundStyle(.secondary)
             }
+            .accessibilityLabel(shown ? "hide the key" : "show the key")
+            .accessibilityIdentifier("search.showKey")
             #if os(macOS)
             .buttonStyle(.borderless)
             #endif
         }
+        // Scrolled off and back it is masked again.
+        .onDisappear { reveal.hideAll() }
     }
 }
 
@@ -424,14 +445,12 @@ private struct PreviewShell: View {
     var asOwnSheet: Bool = false
     @State var key: String
     @State private var enabled = true
-    @State var showKey = false
     @State private var copied = false
 
     var body: some View {
         NavigationStack {
             Form {
-                SearchSetupSections(key: $key, enabled: $enabled,
-                                    showKey: $showKey, copied: $copied)
+                SearchSetupSections(key: $key, enabled: $enabled, copied: $copied)
             }
             .formStyle(.grouped)
             .themePage()
@@ -455,13 +474,6 @@ private struct PreviewShell: View {
 
 #Preview("search · key saved", traits: .fixedLayout(width: 402, height: 700)) {
     PreviewShell(title: "has key", key: "BSA-xxxxxxxxxxxxxxxxxxxxxxxx")
-}
-
-/// Same state with the key revealed. Exists because `SecureField` renders its
-/// dots as an empty row in a static preview snapshot, which makes a populated
-/// field look like a lost one — this separates the artifact from a real bug.
-#Preview("search · key saved, revealed", traits: .fixedLayout(width: 402, height: 700)) {
-    PreviewShell(title: "has key", key: "BSA-xxxxxxxxxxxxxxxxxxxxxxxx", showKey: true)
 }
 
 /// THE PROPOSAL: presented DIRECTLY as its own sheet from the chip or the offer

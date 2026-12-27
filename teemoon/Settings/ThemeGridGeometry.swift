@@ -2,7 +2,7 @@
 //  ThemeGridGeometry.swift
 //  teemoon
 //
-//  Settings → appearance opens on the theme grid (the maintainer's pick "A", 2026-12-01; android ThemeGrid.kt at d36b7a88).
+//  Settings → appearance opens on the theme grid (the maintainer's pick "A", 2026-12-01; android ThemeGrid.kt at a dev commit).
 //  Plain data: the grid's measures, its columns and its cells. ThemeGridView draws them; ThemeGridTests pins them.
 //
 

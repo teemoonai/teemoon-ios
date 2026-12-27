@@ -1,0 +1,7 @@
+[
+  {"name":"warm","force":false,"attestations":1,"catalogs":1},
+  {"name":"reuse","force":false,"attestations":1,"catalogs":1},
+  {"name":"refresh both","force":true,"attestations":2,"catalogs":2},
+  {"name":"reuse refreshed inputs","force":false,"attestations":2,"catalogs":2},
+  {"name":"refresh again","force":true,"attestations":3,"catalogs":3}
+]

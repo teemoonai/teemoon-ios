@@ -17,7 +17,8 @@ extension ConfidentialSession {
     /// Cancels any in-flight fetch and starts a new one if the active provider supports attestation.
     /// The network request runs off the main thread via URLSession; state updates land back on the main actor.
     /// A same-context refresh keeps the current record visible while the fresh one loads; a context change clears.
-    func refreshAttestation() {
+    /// `reloadingDirectory`: a user re-verify. Either it or a record with no GPU-node report asks /endpoints again first.
+    func refreshAttestation(reloadingDirectory: Bool = false) {
         #if TEEMOON_FRAME_LOG
         RowFrameLog.transcript("trust-fetch", "start")
         #endif
@@ -52,6 +53,7 @@ extension ConfidentialSession {
         }
         #endif
         attestationTask?.cancel()
+        again.start()
         attestationFetchInFlight = false
         attestationAttempt += 1
         attestationFetchFailed = false
@@ -60,10 +62,18 @@ extension ConfidentialSession {
         // a same-context refresh never does. Don't make the clear conditional on the caller.
         let context = activeProvider.map { "\($0.id.uuidString)|\($0.model)" }
         logger.warning("[refresh] context \(self.attestedContext ?? "nil", privacy: .public) -> \(context ?? "nil", privacy: .public)")
-        if context != attestedContext {
+        let switched = context != attestedContext
+        if switched {
             clearDerivedState(resetCounts: true)
+            lastReverify = nil
         }
+        let listUnanswered = endpointListUnanswered
+        endpointListUnanswered = false
+        let reloadsDirectory = listUnanswered || Self.reloadsDirectory(userReverify: reloadingDirectory, previous: attestation)
         attestedContext = context
+        // What was found for this provider and model, in an earlier launch or before a switch away, before anything
+        // reads the gate. With no provider nothing is saved (`knownMismatches.didSet` needs a context).
+        if switched { knownMismatches = context.map(knownMismatchStore.load) ?? KnownMismatches() }
         guard let provider = activeProvider,
               provider.capabilities.contains(.attestation),
               let base = provider.openAIBaseURL else {
@@ -80,13 +90,31 @@ extension ConfidentialSession {
         let fetch = fetchRecord
         let attempt = attestationAttempt
         // Beside the fetch, not after it: the probe needs only the direct host. `adopt` takes it for this attempt.
-        if !freezeAttestationFixtures {
-            tlsHeadStart.start(context: context, attempt: attempt, model: provider.model,
-                               lookup: directBase, probe: tlsProbe)
+        // After a directory reload, never before it: the probe must ask the host the fetch will use.
+        let startHeadStart = { [weak self] in
+            guard let self, !self.freezeAttestationFixtures, self.attestationAttempt == attempt else { return }
+            self.tlsHeadStart.start(context: context, attempt: attempt, model: provider.model,
+                                    lookup: self.directBase, probe: self.tlsProbe)
         }
+        let reloadDirectory = listUnanswered ? askDirectoryAgain : refreshDirectory
+        if !reloadsDirectory { startHeadStart() }
         attestationFetchInFlight = true
+        // NVIDIA is asked the moment the list lands. Never read by the gate before the record is adopted.
+        let gpu = gpuHeadStart, nvidia = askNVIDIA, frozen = freezeAttestationFixtures
+        gpu.begin(attempt: attempt)
+        let links = FetchLinks(onList: { body, nonce in if !frozen { gpu.landed(body, nonce: nonce, attempt: attempt, ask: nvidia) } }, front: front)
         attestationTask = Task { [weak self] in
-            defer { if self?.attestationAttempt == attempt { self?.attestationFetchInFlight = false } }
+            defer {
+                if let self, self.attestationAttempt == attempt {
+                    self.attestationFetchInFlight = false
+                    // The network came back while a fetch that then failed was out: nothing else would ask again.
+                    if self.attestationFetchFailed, !Task.isCancelled { self.checkEnded(attempt) }
+                }
+            }
+            if reloadsDirectory {
+                await reloadDirectory()
+                if !Task.isCancelled { startHeadStart() }
+            }
             // Adopt results only while this task still speaks for the CURRENT
             // (provider, model): a cancelled-but-completing fetch from the
             // previous selection must never write its record back over the
@@ -94,7 +122,7 @@ extension ConfidentialSession {
             // context clear alone can't stop an in-flight task that is
             // already past its last cancellation checkpoint).
             do {
-                let fetched = try await fetch(provider, base, apiKey)
+                let fetched = try await FetchLinks.$current.withValue(links) { try await fetch(provider, base, apiKey) }
                 guard !Task.isCancelled, self?.attestedContext == context else {
                     logger.info("Discarding stale attestation result (context switched mid-fetch)")
                     self?.tlsHeadStart.cancel(attempt: attempt)
@@ -132,6 +160,11 @@ extension ConfidentialSession {
                 logger.error("Attestation fetch failed: \(error)")
                 self?.tlsHeadStart.cancel(attempt: attempt)
                 guard !Task.isCancelled, let self, self.attestedContext == context else { return }
+                if error is EndpointListUnanswered {
+                    self.attestation = nil
+                    guard ConfidentialSession.outcome(whenNoDirectHostFor: provider.model) == .degraded else { self.noConfidentialEndpoint = true; return }
+                    self.endpointListUnanswered = true
+                }
                 // Keep the cached record for E2EE — a stale key is better than plaintext.
                 if self.attestation?.providerID == provID {
                     logger.info("Keeping cached attestation (age: \(Int(Date().timeIntervalSince(self.attestation?.fetchedAt ?? .distantPast)))s)")
@@ -168,21 +201,61 @@ extension ConfidentialSession {
         return true
     }
 
-    /// The send ask's "retry verification": a refetch already in flight for this provider and model answers it. Never
+    /// The send ask's "retry check": a refetch already in flight for this provider and model answers it. Never
     /// start a second on top (each asks near.ai for a fresh record and list, and cancels the one in flight).
     func retryVerification() {
         let context = activeProvider.map { "\($0.id.uuidString)|\($0.model)" }
         if attestationFetchInFlight, attestationTask?.isCancelled == false, context == attestedContext { return }
-        refreshAttestation()
+        refreshAttestation(reloadingDirectory: true)
     }
 
-    /// near.ai's live /endpoints directory is the only host map: without the model's direct host the model-enclave
-    /// manifest is never fetched and the E2EE key cannot bind to the node.
-    nonisolated static func liveFetch(provider: Provider, base: URL, apiKey: String) async throws -> AttestationRecord? {
-        guard let gpuNodeURL = await EndpointDirectory.shared.directBase(forModel: provider.model) else { return nil }
-        logger.warning("[refresh] fetching model=\(provider.model, privacy: .public) gpuNode=\(gpuNodeURL.absoluteString, privacy: .public)")
-        let record = try await AttestationService.fetch(baseURL: base, apiKey: apiKey, model: provider.model,
-                                                        providerID: provider.id, gpuNodeURL: gpuNodeURL)
+    /// A tap on re-verify (the send ask's or the trust page's). Returns once no fetch is in flight: the one it started,
+    /// the one already in flight for this model, or a later one (a switch's). Never return on the record the tap was
+    /// about (formal ReverifyDone); each leg of the fetch has its own timeout.
+    func reverify() async {
+        reverifyWaits += 1
+        defer { reverifyWaits -= 1 }
+        let before = verifyFailure
+        retryVerification()
+        let context = attestedContext
+        while attestationFetchInFlight, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        // A switch mid-wait: the tap was about another model, so it leaves no line on this one.
+        if !Task.isCancelled, attestedContext == context { lastReverify = ReverifyAttempt(at: now(), before: before) }
+    }
+
+    /// A user re-verify, or a record whose GPU node gave no report: the host it was read from may be the bad one.
+    nonisolated static func reloadsDirectory(userReverify: Bool, previous: AttestationRecord?) -> Bool {
+        userReverify || (previous.map { $0.gpuNodeReportJSON == nil } ?? false)
+    }
+
+    /// The model has no known host because near.ai's list gave no answer, not because the list leaves it out.
+    struct EndpointListUnanswered: Error {}
+
+    /// near.ai's /endpoints directory is the only host map: without the model's direct host the model-enclave manifest is
+    /// never fetched. A saved copy of it is used at once, and the directory's own answer, when it is another host, moves the
+    /// node's leg (`NodeHost`). `lease` opens the node leg's client; `fetch` is `AttestationService.fetch`. Tests hold all.
+    nonisolated static func liveFetch(
+        provider: Provider, base: URL, apiKey: String,
+        lookup: @escaping @Sendable (String) async -> URL? = { await EndpointDirectory.shared.directBase(forModel: $0) },
+        saved: @Sendable (String) -> URL? = { EndpointDirectory.persistedBase(forModel: $0) },
+        listAnswered: @Sendable () async -> Bool = { await EndpointDirectory.shared.hasAnswered },
+        lease: @Sendable () -> AttestationLease = { AttestationLease.fresh() },
+        fetch: @Sendable (_ base: URL, _ apiKey: String, _ model: String, _ providerID: UUID, _ node: NodeHost,
+                          _ http: any HTTPClient) async throws -> AttestationRecord = {
+            try await AttestationService.fetch(baseURL: $0, apiKey: $1, model: $2, providerID: $3, node: $4, http: $5)
+        }
+    ) async throws -> AttestationRecord? {
+        let model = provider.model
+        let node: NodeHost
+        if let known = saved(model) { node = NodeHost(saved: known, current: { await lookup(model) }) }
+        else if let host = await lookup(model) { node = NodeHost(saved: host, current: { host }) }
+        else if await listAnswered() { return nil } else { throw EndpointListUnanswered() }
+        logger.warning("[refresh] fetching model=\(model, privacy: .public) gpuNode=\(node.saved?.absoluteString ?? "", privacy: .public)")
+        let client = lease()
+        defer { client.finish() }
+        let record = try await fetch(base, apiKey, model, provider.id, node, client.http)
         logger.info("Attestation loaded — gateway: \(record.signingAddress ?? "nil", privacy: .public), gpu: \(record.gpuSigningAddress ?? "nil", privacy: .public)")
         return record
     }
@@ -196,11 +269,61 @@ extension ConfidentialSession {
             lastRequestUsedE2EE = nil
             lastE2EEFailReason = nil
         }
+        // A failed reply reddens the record it was checked under; this record's own verdicts colour the lock from here.
+        clearedMismatchCount += mismatchedResponseCount
+        mismatchedResponseCount = 0
         attestation = record
         verifyImageProvenance(for: record)
         verifyQuotes(for: record)
         verifyGPU(for: record)
         verifyTLS(for: provider, headStart: tlsHeadStart.take(context: attestedContext, attempt: attestationAttempt))
+        awaitCheckEnd()
+    }
+
+    // MARK: A check that couldn't reach a service is made again (`CheckAgain`, 2026-12-24)
+
+    /// Every verdict of the adopted record is in, or its task was cancelled.
+    private func awaitCheckEnd() {
+        let attempt = attestationAttempt, dcap = dcapTask, gpu = nrasTask, tls = tlsTask, scope = trustScopeTask, listed = listedTrustScopeTask
+        again.end?.cancel()
+        again.end = Task { [weak self] in
+            await dcap?.value; await gpu?.value; await tls?.value; await scope?.value; await listed?.value
+            guard !Task.isCancelled, let self, self.attestationAttempt == attempt else { return }
+            self.again.end = nil
+            self.checkEnded(attempt)
+        }
+    }
+
+    /// What the last finished check ended on for want of an answer; nil when it passed, found evidence, near.ai refused
+    /// the key, or a verdict is still out. Evidence is never asked away.
+    var unreached: Unreached? {
+        guard let provider = activeProvider, provider.capabilities.contains(.attestation), !attestationKeyRejected, !standingBlock else { return nil }
+        guard let attestation else { return attestationFetchFailed ? Unreached(busy: nil) : nil }
+        guard !attestation.keyRejected, !degradeIsHardFailure else { return nil }
+        if attestationFetchFailed { return Unreached(busy: nil) }
+        let managers = ([trustScope].compactMap { $0 } + (listedTrustScopes ?? [])).compactMap(\.composeManagerNotCheckedHere)
+        return Unreached.of(attestation, dcap: dcapVerification, gpu: gpuAttestation, tls: tlsAttestation, managers: managers, gatewayUnchecked: gatewayUnchecked)
+    }
+
+    /// The check of `attempt` is over, with a record or without.
+    private func checkEnded(_ attempt: Int) {
+        let asked = again.tried, early = again.returnedMeanwhile
+        again.returnedMeanwhile = false
+        guard let unreached else { again.tried = 0; return }
+        if early { refreshAttestation(); return }
+        guard let wait = CheckAgain.wait(unreached, tried: asked) else { return }
+        logger.warning("[refresh] a service was busy: the check runs again in \(wait.components.seconds, privacy: .public) s")
+        let sleep = again.sleep, front = front
+        again.next?.cancel()
+        again.next = Task { [weak self] in
+            try? await sleep(wait)
+            await front.inFront()
+            guard !Task.isCancelled, let self, self.attestationAttempt == attempt else { return }
+            self.again.next = nil   // this one: the refresh cancels what waits
+            guard self.unreached != nil else { return }
+            self.refreshAttestation()
+            self.again.tried = asked + 1
+        }
     }
 
     /// Resets all attestation-derived display state on a provider/model switch
@@ -213,6 +336,7 @@ extension ConfidentialSession {
         // a handle with no answer reads as a verdict still pending.
         dcapTask?.cancel(); dcapTask = nil
         nrasTask?.cancel(); nrasTask = nil
+        gpuHeadStart.cancel()
         tlsTask?.cancel(); tlsTask = nil
         tlsHeadStart.cancel()
         trustScopeTask?.cancel(); trustScopeTask = nil
@@ -223,10 +347,13 @@ extension ConfidentialSession {
         attestation = nil
         noConfidentialEndpoint = false
         directHostMissing = false
+        endpointListUnanswered = false
         modelArtifact = nil
         imageProvenance = nil
         provenanceInconclusive = false
         modelLayerVerification = nil
+        // `knownMismatches` is NOT cleared here: writing it now would save an empty set under the context being left.
+        // `refreshAttestation` swaps in the new context's stored set once the context is set.
         modelLayerManifest = nil
         dcapVerification = nil
         gpuAttestation = nil
@@ -237,6 +364,7 @@ extension ConfidentialSession {
         if resetCounts {
             verifiedResponseCount = 0
             mismatchedResponseCount = 0
+            clearedMismatchCount = 0
             gatewayTrustResponseCount = 0
         }
     }
@@ -244,18 +372,31 @@ extension ConfidentialSession {
     /// Refetches attestation if the current record is older than `attestationMaxAge`
     /// or if the Ed25519 key is missing (e.g. model TEE was cold-starting during initial fetch).
     /// Called before each generation to keep the Ed25519 key fresh.
-    /// A return to the foreground or of the network: only a failed fetch with nothing in flight acts, through
-    /// `refreshAttestationIfStale`'s rule (a key near.ai rejected waits out its interval). Never poll from here.
+    /// A return to the foreground or of the network: a check that couldn't be done is made again (`unreached`), and a
+    /// failed fetch through `refreshAttestationIfStale`'s rule (a key near.ai rejected waits out its interval). Never poll
+    /// from here.
+    /// A failed latest fetch is asked again whether or not a cached record survived it (formal RefetchAfterFailedFetch).
     func refetchUnavailable() {
-        guard attestationFetchFailed, !attestationFetchInFlight else { return }
-        refreshAttestationIfStale()
+        // A check is running: if it ends on a service it couldn't reach, it was asked too early.
+        if attestationFetchInFlight || again.end != nil { again.returnedMeanwhile = true; return }
+        guard attestationFetchFailed else {
+            // A record that came while a service did not. One waiting out a busy service stays on its wait.
+            if again.next == nil, unreached != nil { refreshAttestation() }
+            return
+        }
+        if Self.sendRefetches(hasRecord: false, lastFetchFailed: true, keyRejected: attestationKeyRejected,
+                              secondsSinceAttempt: attestationAttemptedAt.map { Date().timeIntervalSince($0) }) {
+            refreshAttestation()
+        } else {
+            refreshAttestationIfStale()
+        }
     }
 
     /// A foreground or a share arriving: the refetch the next send's `prepareTurn` would start, started now. Once per
-    /// return, never on a timer; a fetch in flight is never doubled, and with no record only the failed-fetch rule acts.
+    /// return, never on a timer; a fetch in flight is never doubled, and a failed latest fetch takes the failed-fetch rule.
     func refreshOnReturn() {
         if attestationFetchInFlight, attestationTask?.isCancelled == false { return }
-        guard attestation != nil else { refetchUnavailable(); return }
+        guard attestation != nil, !attestationFetchFailed, unreached == nil else { refetchUnavailable(); return }
         refreshAttestationIfStale()
     }
 
@@ -271,10 +412,11 @@ extension ConfidentialSession {
             }
             return
         }
-        let age = now().timeIntervalSince(record.fetchedAt)
         let keyMissing = record.modelEd25519PubKey == nil
+        // Never start over a refetch that is still out: one slower than the gap between two sends would never land.
+        if attestationFetchInFlight, attestationTask?.isCancelled == false { return }
         if recordNeedsRefetch(record) || keyMissing {
-            logger.debug("Attestation refetch: \(keyMissing ? "Ed25519 key missing" : "stale (\(Int(age))s old)")")
+            logger.debug("Attestation refetch: \(keyMissing ? "Ed25519 key missing" : "past its hour, or its pin was refused")")
             refreshAttestation()
         }
     }

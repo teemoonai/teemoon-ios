@@ -217,12 +217,14 @@ enum FireworksAdapter {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
         let key = apiKey.trimmingCharacters(in: .whitespaces)
-        if !key.isEmpty { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        guard key.isEmpty || KeyEntry.isClean(key) else { return .failure(.unauthorized) }
+        if !key.isEmpty { KeyedRedirectGuard.setBearer(key, on: &request) }
+        KeyedRedirectGuard.keepToOrigin(&request)
 
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await session.data(for: request, delegate: KeyedRedirectGuard.delegate(for: request))
         } catch {
             return .failure(EndpointModelCatalog.failureKind(forTransport: error))
         }

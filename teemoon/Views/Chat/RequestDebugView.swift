@@ -54,8 +54,8 @@ struct RequestDebugView: View {
     @Environment(\.theme) private var theme
     private var light: Bool { LiftStyle.current(colorScheme) != nil }
 
-    /// Full debug dump copied to the clipboard. Credentials are redacted here
-    /// and NOT on screen — see `DebugHeaderRedaction.copyValue`.
+    /// Full debug dump copied to the clipboard. Credentials keep less here
+    /// than on screen — see `DebugHeaderRedaction`.
     var debugText: String {
         var parts: [String] = []
         // The FULL id here, unlike the header — a pasted card is read away from the
@@ -245,11 +245,7 @@ struct RequestDebugView: View {
                 .padding(.vertical, 6)
             }
             if let headers = info.requestHeaders, !headers.isEmpty {
-                let formatted = headers
-                    .sorted { $0.key < $1.key }
-                    .map { "\($0.key): \(DebugHeaderRedaction.value($0.value, for: $0.key))" }
-                    .joined(separator: "\n")
-                CollapsibleDebugRow(label: "headers (\(headers.count))", content: formatted)
+                CollapsibleDebugRow(label: "headers (\(headers.count))", content: DebugHeaderRedaction.headerBlock(headers))
             }
             if let body = info.requestBodyJSON {
                 if info.isE2EEActive {
@@ -523,7 +519,7 @@ func compactRequestBody(_ json: String) -> String {
                 // the model — so this is "gemma 4 e2b", never a place like "on this
                 // phone". This preview said the latter, which is why it did not show
                 // the model printing twice; a preview that invents a string the app
-                // can't produce is the same trap 265518b fixed for "OpenAI".
+                // can't produce is the same trap an earlier commit fixed for "OpenAI".
                 providerName: "gemma 4 e2b",
                 modelID: "google/gemma-4-e2b-it-litert-lm",
                 url: nil,
@@ -563,39 +559,15 @@ func compactRequestBody(_ json: String) -> String {
                 "Authorization": "Bearer ••••••••",
                 "Content-Type": "application/json",
                 "X-Signing-Algo": "ed25519",
-                "X-Encryption-Version": "2",
-                "X-Encrypt-All-Fields": "true",
+                "X-Encryption-Version": "4",
                 "X-Client-Pub-Key": "25a56ed8edcd075800b3e46bc51db79ccf639feee3a21f7ae6a05eb6d3a8fcb1",
                 "X-Model-Pub-Key": "40ef1aadbb12f26cf4c2d499b9e7a7b043da4388200715abed573fa135a561bb",
                 "Accept": "text/event-stream"
             ],
             requestBodyJSON: """
             {
-              "messages" : [
-                {
-                  "content" : "437bcbd1e9b1889d28c468fe75bd5fff838953bd4f02cedaa5befa29fcf4c018e61af95ba7465764a56c27af92591ae050c4ea428d350ecb3c87df019ddbc29bad23486942f6b96d20bf67af4daa20d205d79a511f04cc6d86c3055bf5b9e18be45c61c9188442522e5d6c459bbafbaca6b8670297e652a8d3bb756fc142901053e862f671fa66925172da140bc9714111820de3e070b224050c017ff6b4f070b2eb3e5a27fc99b88aae9bae282cb48c23add3609f8691991b0d2990e09a91e5aa29702842cc2a55708c120a9e9cef0bd0a37110017c28da4fc18b44f0abbf6d6f895422e8e4a3e457d4304e4f7ec65cb03eed63ec98749014f1f2b387533442fb861673e7e4236aeacac16a99952d1f4c9e70efcccef286ed615123b762ba953215492a8ed49a9cb45024bd68841a55c417456b1cfda57dcd3b720ecc37e1bbfef5250f109e333d254e4ee78201aaccdc0afe00f78a8ac276c9f9bba176ec6b574e45bb57a743e35f66eca5394a251cad3877d608ac21ebba611f2679bf86abe5c33997fc9e971b1cd69b1666a7f03be12c08f221c6056ef720c13f1fc9047482b82cfc372b0ed63b243d135e8bd3eebbfab49c44615ec6e8564e33e92529f7ae7ae00e568d08bab4b1be2591ed763e74013a7075b0c9d1bd065f06682c47ee2b6f01791d57de65aa0cf4015be2636bfe494a669d5690a77259c2ca74c1bf761e0ca3fd914fb45bf03689a7523e406486ca7b4261512392fced87748218d52d478a9da5851c0c94ca12ade64bd19d9686f8e3c3c662e551f7ed26ea8e2b3c2656325cc61f6c7b74c4f3df49db43816e22a20a357626db4e47d1a5e5c80c136e3a9e427057b4831d1c858c4efbad0ff577c755997c8a6cac9bb73d827b5939be44b7c6e57ab27f673432f1489129c9f726999e27aca57f3a529d2489da97201ca85c36ac318809cc581bb284c086d6425258bda9f680c8abbe0957ad03b0538858833f67644804d57bf15023803aca1061a635d2d2c242af2d9be87644409ae3c11281d514b2cd590676c9ebcb8ed38463524953874f9495c652103fc49cf46503b13f689f4d09ef4259274ef44641f66020aa1f",
-                  "role" : "system"
-                },
-                {
-                  "content" : "cec2c588a87e71889ee2dc89da572b8590ac69ef2094fb89349765a1670ce23d1d378234fdf39ea4791b941050b6ffe62ebe3cad74fd2352c89ae81a088729f0393bcc2fe9f1347053aaa85b982eb0d3d391eb421f90d5c61026218f06f21eccaa7e0a12893ecff9d4272823aa3699d5972ed7542b0f44ad06eb2e87dfd13a763a4708dd0045bd4aeda5e220473f7fa01f1120eef2b79ec102f8edc40bb74fc6df96f9a33bf0ba17",
-                  "role" : "user"
-                },
-                {
-                  "content" : "",
-                  "role" : "assistant",
-                  "tool_calls" : [
-                    {
-                      "type" : "function",
-                      "id" : "call_568a520752f6490e887e8536",
-                      "function" : {
-                        "name" : "891ab5883d36cb984f0fb8110808cfb8c6d2d45678db1e5ef049208b5e58050bdc4c79154138d711f9d0e6f332f8f7c88472757c4cd81c406d9d83e2fe061b38de5f8ee09fd24e14ae87477d62be3f41c464",
-                        "arguments" : "d3b9a03a316d9e2846841869cd5dee6b74fab7f1a27ce313919651cddb35b75124af8e0e9d2db3391a8f88e2bddd3a528ca618efb67b7fc978594f15b1b217b603651d4dec08c0689389ce445d8a51736f7243b9b49dd995bbe77c8fe6d053f0aacebcc179b78dbe388d5dbad65a170cee2cd3e2238379311eb99f2778f1b55bfa52ab3b067766799ed11c34a2aa3ecd44f167115179b1c1a46e7aacc090dfc465488e20318edb232458f30fb154f9b69310313ba168b6d95b413e958add1c5cb66fb07efd83b5a4f086d660b86ef2"
-                      }
-                    }
-                  ]
-                }
-              ],
-              "model" : "zai-org/GLM-5.1-FP8",
+              "encrypted_request" : "d4c3153f80e220012744ec19b710052211e0ff5df190b2d031227907536a2f75815e89c4e24a45745d8aee8e0ad290c15d3427db4a607739be16c597a62e9461cf3a9f3691f288e756e7755e2bbbd62f6f091d59dd2cc63384e73e07825384fddc24c83e53b7431c65011a372b782d918bb72d92840e7bfc70bfbb27d2cd021dd3082ab5db7a6d71661d88f0dd689fcce41452a4a73a1f54a46520d88fe55aa3b2965e754f63ddb314e9db2ff7adb5df90f5895fa1957d1235de47f7f4feffcb209beaec892df003792e85d2c8e2d7bb53d72dc211f32253cc9aed88321458060b3326b2b1d866ee7beed82906429d6022ad971f3943cceaa841bf291945c7709dab68368f7525e0f5a2283dbe6ddaceffdeba299fd988de694d3bcc48cf61d88fe809691fa9cb95b789141e22aab1740ba788dfaf6c8769707132d6ea3ed5988ff06dd2e3251e43f0ce2d7ae5b3c57f34142918bfa1c0a0725597f100d85acb040075aee1a46c2552a5347276e34ea31cb1ea0911c2504914dd8a9872381774747a0a616a0c346d93c21be2c34fa99194db2b126247ec93e436266bc716c0390d06559bfa8f4c85d718cf22db827845bcbc1894bba063b7d89ec4e4921005484702a77dea50ccf7cb2b22c62ed1335956a82fe5a5f60df23ee0c386e43060474be53dc510968aee058fa2ec32e193e514a13e3e27cc057d2cc3cdda607aba48fe549b76802e12124e174e6e8ce395a64af318adace552182774175b56bb7ae2c455b89a69ef648cf32a69a7b216ee2e4612ff21e0f6752923714cebdf8defa4d3aae4d4ab5f3606",
+              "model" : "z-ai/glm-5.2",
               "stream" : true
             }
             """,

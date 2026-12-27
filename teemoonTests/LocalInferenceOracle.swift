@@ -135,6 +135,13 @@ enum LocalInferenceOracle {
         "teemoon couldn't read",
         "took too long to answer",
         "something went wrong talking to",
+        // The busy card (round 12). Interpolated since, so the catalogue test no longer sees its literal.
+        "another reply wasn't finished",
+        // The gate's save failed (round 19).
+        "couldn't save chat",
+        // The Messages wire: a TEE context refused before the wire (DRAFT copy), and the allowlist's refusal.
+        "this place can't encrypt end to end, so nothing was sent.",
+        "teemoon stopped this request before sending it",
     ]
 
     /// The reply a model gives when it has lost the thread. Non-empty, fluent,

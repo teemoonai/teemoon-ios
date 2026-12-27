@@ -3,7 +3,7 @@
 //  teemoonTests
 //
 //  No "verified" claim on a trust surface unless the verdict is ok (formal/ NoVerifiedClaimUnlessOk). the maintainer's wording
-//  go, pm 2026-12-02 (pm/features/intel-pcs-tls.md "WORDING GO 2026-12-02"): the hero meta line reads "checked …" in
+//  go, 2026-12-02 (the maintainer's feature notes "WORDING GO 2026-12-02"): the hero meta line reads "checked …" in
 //  every state ("could not verify" while paused); the copied report's first line says "(VERIFIED)" only when every
 //  check passed, otherwise "(NOT FULLY VERIFIED)".
 //
@@ -13,19 +13,13 @@
 //
 
 import Foundation
+import NearAITrust
 import Testing
 @testable import teemoon
 
 @Suite("No verified claim unless the verdict is ok")
 @MainActor
 struct NoVerifiedClaimTests {
-
-    /// Intel's PCS is down: every collateral request fails the way the outage did.
-    struct PCSDown: CollateralHTTPClient {
-        func get(_ url: URL) async throws -> (body: Data, headers: [String: String]) {
-            throw URLError(.cannotConnectToHost)
-        }
-    }
 
     static let upToDate = DCAPVerification.verified(tcbStatus: .upToDate, mrConfigIdHex: "", reportDataHex: "")
 
@@ -55,9 +49,8 @@ struct NoVerifiedClaimTests {
 
     /// The model quote's DCAP verdict, run through the real verifier against a PCS that doesn't answer.
     static func pcsOutage() async throws -> ConfidentialSession {
-        let snapshot = try CollateralServiceTests.loadSnapshot()
-        let result = await DCAPVerifier(collateral: IntelPCSCollateralProvider(http: PCSDown()))
-            .verify(quoteHex: snapshot.quoteHex, nowSecs: snapshot.nowSecs)
+        let snapshot = try CollateralSnapshot.load()
+        let result = await DCAPService(services: .intel(snapshot, failing: ("://", -1))).check(snapshot.quoteHex)
         #expect(result.isUnchecked, "precondition: an unreachable PCS is a couldn't-check, not evidence: \(result)")
         let session = healthy()
         session.dcapVerification?.model = result
@@ -89,6 +82,7 @@ struct NoVerifiedClaimTests {
             lastRequestUsedE2EE: s.lastRequestUsedE2EE, lastE2EEFailReason: s.lastE2EEFailReason,
             verifiedResponseCount: s.verifiedResponseCount, mismatchedResponseCount: s.effectiveMismatchCount,
             gatewayTrustResponseCount: s.gatewayTrustResponseCount,
+            openChatSignatures: s.openChatSignatures,
             attestationFetchFailed: s.attestationFetchFailed, imageProvenance: s.imageProvenance,
             dcapVerification: s.dcapVerification, nrasVerification: s.gpuAttestation,
             listedTrustScopes: s.listedTrustScopes,
@@ -279,7 +273,7 @@ struct NoVerifiedClaimTests {
     }
 
     /// The copied report's per-check rows say "Verified" for that one check, whatever the verdict (not the label). Known
-    /// claims, listed so a new one can't arrive unseen; a wording change to these needs the maintainer's go (pm 2026-12-02).
+    /// claims, listed so a new one can't arrive unseen; a wording change to these needs the maintainer's go (2026-12-02).
     static let knownReportRowClaims = [
         "Intel DCAP (dcap-qvl): Verified",
         "Code identity (manifest \u{2194} MRCONFIGID): Verified",

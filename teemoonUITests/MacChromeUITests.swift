@@ -33,7 +33,7 @@ final class MacChromeUITests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments = ["--uitesting"]
-        app.launch()
+        ProductE2E.start(app)
     }
 
     override func tearDownWithError() throws {
