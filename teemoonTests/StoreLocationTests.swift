@@ -510,9 +510,13 @@ struct StoreLocationTests {
         let schema = Schema(versionedSchema: TeemoonSchemaV4.self)
         let kept = UUID(), gone = UUID()
         func seed(at dir: URL, deleteGone: Bool) throws {
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let container = try ModelContainer(for: schema, migrationPlan: TeemoonMigrationPlan.self,
-                                               configurations: ModelConfiguration(schema: schema, url: dir.appending(path: "default.store")))
+            // Written elsewhere and copied: the move below finds files nothing here has open.
+            let workshop = FileManager.default.temporaryDirectory.appending(path: "store-seed-\(UUID().uuidString)",
+                                                                            directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: workshop, withIntermediateDirectories: true)
+            let written = workshop.appending(path: "default.store")
+            let container = try TestStore.keep(ModelContainer(for: schema, migrationPlan: TeemoonMigrationPlan.self,
+                                               configurations: ModelConfiguration(schema: schema, url: written)))
             let context = container.mainContext
             for id in [kept, gone] {
                 let thread = teemoon.Thread()
@@ -528,6 +532,7 @@ struct StoreLocationTests {
             if deleteGone, let thread = try context.fetch(FetchDescriptor<teemoon.Thread>()).first(where: { $0.id == gone }) {
                 ThreadDeletion.delete(thread, in: context)
             }
+            try TestStore.copyAsAKilledAppLeavesIt(written, into: dir)
         }
         try seed(at: d.data, deleteGone: false)
         try seed(at: d.group, deleteGone: true)

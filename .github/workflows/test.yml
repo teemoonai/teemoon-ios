@@ -148,9 +148,9 @@ jobs:
   # sends, hang probes). Offline: embedded fake SSE, no API keys.
   teemoon-ui-e2e:
     runs-on: xcode-27
-    # On this image: about 20 min to build (6 on the image before: swift-syntax is now compiled from source),
-    # 5 to start the simulator and the app, and 16 of tests.
-    timeout-minutes: 75
+    # On this image the build compiles swift-syntax from source (about 20 min; 6 on the image before). Whole runs
+    # measured so far: 46.7, 58 and 70.6 min.
+    timeout-minutes: 120
     steps:
       # lfs: see the note on the teemoon-tests checkout.
       - uses: actions/checkout@v4

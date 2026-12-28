@@ -45,11 +45,13 @@ struct StoreResidueTests {
                            configurations: ModelConfiguration(url: url))
     }
 
-    /// Two chats of 300 messages each; the first is deleted.
+    /// Two chats of 300 messages each; the first is deleted. Written elsewhere and copied to `url`: the compaction
+    /// must be the only connection to the file, as at a launch.
     @MainActor static func storeWithADeletedChat(_ url: URL) throws {
+        let written = tempDir().appending(path: url.lastPathComponent)
         let filler = String(repeating: "lorem ipsum dolor sit amet ", count: 60)
         do {
-            let container = try container(url)
+            let container = try TestStore.keep(Self.container(written))
             let context = container.mainContext
             for marker in [gone, kept] {
                 let thread = ChatThread()
@@ -62,13 +64,14 @@ struct StoreResidueTests {
             try context.save()
         }
         do {
-            let container = try container(url)
+            let container = try TestStore.keep(Self.container(written))
             let context = container.mainContext
             let doomed = try context.fetch(FetchDescriptor<ChatThread>())
                 .first { $0.messages.contains { $0.content.hasPrefix(gone) } }
             ThreadDeletion.delete(try #require(doomed), in: context)
             try context.save()
         }
+        try TestStore.copyAsAKilledAppLeavesIt(written, into: url.deletingLastPathComponent())
     }
 
     @Test @MainActor func theNextLaunchRewritesTheStoreWithoutTheDeletedChat() throws {
@@ -126,15 +129,7 @@ struct StoreResidueTests {
         let dir = Self.tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appending(path: "default.store")
         try Self.storeWithADeletedChat(url)
-        // Core Data's post-save maintenance (incremental_vacuum) can still rewrite the file after the save returns:
-        // take `before` once it has stopped changing, or the comparison below measures that, not the skip.
-        var before = try Data(contentsOf: url)
-        for _ in 0..<20 {
-            Foundation.Thread.sleep(forTimeInterval: 0.1)
-            let now = try Data(contentsOf: url)
-            if now == before { break }
-            before = now
-        }
+        let before = try Data(contentsOf: url)
         let defaults = try #require(UserDefaults(suiteName: "residue-\(UUID().uuidString)"))
         StoreCompaction.requestAfterDelete(defaults: defaults)
         let outcome = StoreCompaction.runIfPending(storeURL: url, defaults: defaults,
