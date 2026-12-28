@@ -85,6 +85,7 @@ final class WireProofCaptureUITests: XCTestCase {
     }
 
     func testChatAndWireCapture() throws {
+        try XCTSkipUnless(ProductE2E.isLiveRun, "a live near.ai send: TEEMOON_LIVE=1 (TEST_RUNNER_TEEMOON_LIVE=1) only")
         let app = XCUIApplication()
         // Developer mode via the ARGUMENT DOMAIN, not the settings UI.
         //
@@ -102,7 +103,7 @@ final class WireProofCaptureUITests: XCTestCase {
         // DeveloperModeLocalUITests; this test only needs the state.
         app.launchArguments = ["--uitesting", "-developerModeEnabled", "YES"]
         app.launchEnvironment["UITEST_SEED_NEARAI_MODEL"] = Self.model
-        app.launch()
+        ProductE2E.start(app)
 
         // 1 — send.
         let composer = app.composer

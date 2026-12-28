@@ -25,7 +25,7 @@ extension Provider {
         id:                   UUID(uuidString: "A0000000-0000-0000-0000-000000000001")!,
         name:                 "near.ai",
         endpoint:             "https://cloud-api.near.ai/v1/chat/completions",
-        model:                "z-ai/glm-5.3-flash",   // the E2EE flagship near.ai still serves (5.2 retired 2026-09-12)
+        model:                "deepseek-ai/DeepSeek-V4.1-Flash-1214",   // the maintainer's pick (2026-12-27), near.ai's own fleet: sealed
         supportsModelBrowsing: true,
         presetDescription:    "open models running inside attested secure enclaves. for its attested models, your chats are sealed to the model's enclave key, and teemoon checks the proof on the device.",
         // cloud.near.ai CTAs ("Get an API key") land here; app.near.ai redirects to marketing.
@@ -98,8 +98,26 @@ extension Provider {
         signupURL:            "https://build.nvidia.com/settings/api-keys"
     )
 
+    /// Not a listed provider (the maintainer, 2026-12-22): what a recognised Anthropic key is saved as, a custom server
+    /// at Anthropic's address. The Messages wire, plain TLS. No model id here: the newest one its `/v1/models` lists
+    /// once a key exists (`defaultModelRules`). Never add a compiled Claude list, and never put it back in `presets`.
+    static let anthropic = Provider(
+        id:                   UUID(uuidString: "A0000000-0000-0000-0000-000000000007")!,
+        name:                 "anthropic",
+        endpoint:             "https://api.anthropic.com/v1/messages",
+        model:                "",
+        authHeaderName:       "x-api-key",
+        supportsModelBrowsing: true,
+        presetDescription:    "anthropic's claude models with your own anthropic key. ordinary tls to anthropic, not end-to-end encrypted.",
+        signupURL:            "https://platform.claude.com/settings/keys"
+    )
+
     /// Order here controls the button order in the quick-start row.
     static let presets: [Provider] = [.nearAI, .grok, .fireworks, .openRouter, .nvidia, .braveAnswers]
+
+    /// Every server teemoon knows by address: the listed presets, and Anthropic, whose key is recognised but which is
+    /// added as a custom server. For what a saved setup IS (its name, rules, console); lists read `presets`.
+    static let recognised: [Provider] = presets + [.anthropic]
 
     /// Endpoints whose MODEL LIST is gated behind the api key, so asking without
     /// one can only 401.
@@ -128,21 +146,25 @@ extension Provider {
     static let modelListRequiresKeyHosts: Set<String> = [
         "api.x.ai",
         "api.fireworks.ai",
+        "api.anthropic.com",
     ]
 
 
     /// Per-provider rule for picking the default/highlighted model from the LIVE
-    /// catalogue — never a pinned version. Cloud users want the biggest model they
-    /// can't run locally, so near.ai defaults to the most-expensive E2EE (flagship);
+    /// catalogue. near.ai, Fireworks and NVIDIA start on the model the maintainer chose
+    /// (2026-12-27), which is the preset's own; the rule after it is for a list that no
+    /// longer has it, and names no version: cloud users want the biggest model they
+    /// can't run locally, so near.ai then takes the most expensive E2EE one (flagship).
     /// Brave has no /models endpoint so its model is fixed. See [[ModelDefaultRule]].
     static let defaultModelRules: [UUID: ModelDefaultRule] = [
-        Provider.nearAI.id:       .mostExpensive(e2eeOnly: true),
+        Provider.nearAI.id:       .preferring(Provider.nearAI.model, otherwise: .mostExpensive(e2eeOnly: true)),
         Provider.grok.id:         .first,                 // closed weights; the list is newest-first
+        Provider.anthropic.id:    .first,                 // closed weights; /v1/models lists newest first
         // Open-weight hosts: the strongest published model wins, by price
         // tier, then parameter count, then recency — no shortlist to keep.
-        Provider.fireworks.id:    .strongestOpenWeight,
+        Provider.fireworks.id:    .preferring(Provider.fireworks.model, otherwise: .strongestOpenWeight),
         Provider.openRouter.id:   .strongestOpenWeight,
-        Provider.nvidia.id:       .strongestOpenWeight,
+        Provider.nvidia.id:       .preferring(Provider.nvidia.model, otherwise: .strongestOpenWeight),
         Provider.braveAnswers.id: .fixed("brave"),        // no /models endpoint
     ]
 
@@ -157,7 +179,7 @@ extension Provider {
     /// a raw `==`: the saved spelling may carry `/chat/completions` or a trailing
     /// slash, and matching literally made a keyed setup read as unconfigured.
     var matchingPreset: Provider? {
-        Provider.presets.first { $0.sameEndpoint(as: self) }
+        Provider.recognised.first { $0.sameEndpoint(as: self) }
     }
 
     /// Vendor console / keys / credits URL for this provider when it matches a
@@ -337,7 +359,7 @@ extension KnownModel {
     // fails a priced row past its date).
     //
     // And `rune`: a decision model that never writes output ($0.042 in, $0.00 out on the page). It still lists, because no
-    // record field tells it apart from a chat model (pm 2026-12-09: filter only on what the live record says), so it
+    // record field tells it apart from a chat model (2026-12-09: filter only on what the live record says), so it
     // takes no price rather than a chat-looking one.
     //
     // Cached-input tiers are deliberately not modelled: a picker row quotes the

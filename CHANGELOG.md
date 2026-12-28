@@ -2,6 +2,75 @@
 
 Changes to the teemoon iPhone app, one section per public release, newest first. The date is that of the release commit on public `main`. Older sections state only what their GitHub release notes and audit pages say.
 
+## 1.3.0 (77) — 2026-12-28
+
+teemoon 1.3.0 adds Claude and AMD enclave checks.
+
+- verify and use near.ai models on AMD hardware, e.g. DeepSeek V4.1 Flash 1214 and Kimi K3.1 Pro
+- supports Anthropic Messages API
+- autodetect API keys and providers from pasted text for easier key import
+- alpha: a layout for iPhone Duo. it works, but expect rough edges.
+
+before you update
+
+- needs iOS 26. older iPhones stay on 1.2.1.
+
+fixed
+
+- in 1.2.1, several keys pasted on one line into one provider's form were saved as one key and sent to that provider. if you did that, replace those keys.
+
+known limits
+
+- a reply with a wrong signature turns the lock red but doesn't block the next message yet.
+
+### Added
+
+- near.ai models on AMD hardware. DeepSeek V4.1 Flash 1214, Kimi K3.1 Pro and their abliterated variants run in AMD SEV-SNP enclaves, which earlier versions could not check, so sending was blocked. teemoon now checks each of these enclaves: its hardware report against AMD's certificate chain and revocation list, a minimum firmware level, the key your chat is sealed to, the request's nonce, and the launch record for the code it runs. When every check passes, the chat reads verified. Intel TDX models are checked as before.
+- One limit, stated in the trust screen's expert view on a "key service" row: near.ai's AMD hardware report doesn't name the key service, so teemoon can't confirm which one gave the enclave its key. If near.ai's enclaves for one model name different key services, or only some name one, sending is blocked.
+- If AMD's key server can't be reached and no valid certificate for the chip is kept on the phone, sending is blocked and the trust screen says so. There is no "send anyway". Certificates are kept on the phone after a report verifies with them, and AMD's revocation list until its own end date.
+- Privacy: to check a model running on AMD hardware, teemoon asks AMD's key server (kdsintf.amd.com) for that chip's certificate. The request names the chip, not you or your chat. A model on Intel hardware causes no request to AMD.
+- Anthropic's Messages API, with your own key. Add an Anthropic key, or a custom server at any address ending /messages, and teemoon talks to it in Anthropic's own format, with the provider's live model list and web search. It is plain TLS: never labelled end-to-end encrypted, attested or verified, near.ai's /v1/messages included.
+- A custom server needs only an address and a key: teemoon finds out whether it speaks chat completions or Messages, and in which header it takes the key. "advanced" shows what was found and lets you choose.
+- Autodetect keys: paste a key, or any text containing keys, like a .env file. teemoon finds each provider from the key's name or prefix, and you choose the model each one starts with.
+- Alpha: a layout for iPhone Duo. On the unfolded screen the chats list sits beside the open chat. It works, but expect rough edges.
+
+### Changed
+
+- 1.3.0 needs iOS 26. Older iPhones stay on 1.2.1.
+- Building teemoon from source needs Xcode 27 or newer.
+- New setups start on newer models: near.ai on DeepSeek V4.1 Flash 1214, Fireworks on Kimi K3, NVIDIA on Nemotron 3.5 Lightning. A saved setup keeps its model.
+- One window: the app no longer opens a second one on an unfolded iPhone.
+- When near.ai is busy, teemoon waits and sends your message again: up to four times, waiting no more than 20 seconds in all, checking and sealing it afresh each time.
+- When AMD's or Intel's service is busy or out of reach, teemoon says that, not that verification failed. Sending stays blocked.
+- A reply you stopped before its first word has a retry.
+- A reply you sent with "send anyway" while a check hadn't finished says so under it. "Failed its check" is said only when a check really failed.
+- "Nothing was sent" is said only when nothing left the phone.
+- Re-verify shows what it did. While it runs the trust screen reads "checking again…"; after a failure it reads "tried again <time> · same result", or the new reason. It asks near.ai again every time, on a new connection.
+- A held send names one check: the trust screen's header and the step under "your message" say the same sentence.
+- The chats list sorts by last activity: a message you send, or a reply that arrives (complete or cut off), moves the chat to the top. Opening or renaming a chat doesn't. Chats from before this version take their newest message's time, once.
+- The proof of who built an image is kept on the phone and checked again, so GitHub is asked far less.
+- Privacy: to check who built near.ai's images, teemoon asks sigstore's server (tuf-repo-cdn.sigstore.dev) for the keys it uses now. It can see your IP address, the time and which version of the keys your phone has, not you, your chat or the image. It is asked about once a week, only when a near.ai image's signature is about to be checked.
+
+### Security
+
+- near.ai's gateway gets your API key only once its attestation has verified. The enclave list and the reports are asked for without it. The exceptions are in ATTESTATION.md.
+- A running file that doesn't match near.ai's action log blocks the send even when no hardware confirms that log. It is worded as unconfirmed, not as a failure, and offers "retry check" or "don't send", never "send anyway".
+- A mismatch found once is remembered for that provider and model, across a refresh, a relaunch and a switch away and back. Only a whole comparison as strong as the finding ends it.
+- Which services handle a near.ai chat is read from near.ai's attested nginx configuration by nginx's own rules. When teemoon isn't sure, it says that it couldn't trace the path.
+- The script you can copy from the trust screen, to check near.ai on your own computer, asks for near.ai's attestation reports without your API key.
+
+### Fixed
+
+- A finished reply ends by itself, even when the server leaves the connection open.
+- Words already shown stay when the reply then fails or the connection breaks. It ends as one cut short.
+- A verified near.ai chat no longer stays "a reply didn't check out" until the app is relaunched.
+- A deleted chat leaves the list when you confirm. If the delete fails, the chat comes back with "couldn't delete this chat".
+- The status chip above a reply keeps its text inside its shape at every text size.
+- A reply's first words no longer jump when the answer takes over from the reasoning.
+- A model whose enclaves send no report teemoon can check says so, instead of "failed verification".
+
+[`v1.3.0`](https://github.com/teemoonai/teemoon-ios/tree/v1.3.0) · [GitHub release](https://github.com/teemoonai/teemoon-ios/releases/tag/v1.3.0) · [audits](https://github.com/teemoonai/audits/tree/main/client/teemoon-ios)
+
 ## 1.2.1 (74) — 2026-12-17
 
 ### Added

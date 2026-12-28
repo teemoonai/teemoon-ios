@@ -50,7 +50,7 @@ final class ChatAttachSheetUITests: XCTestCase {
         screenshot(app, "attach-sheet")
     }
 
-    /// the maintainer 2026-11-14, on the phone: pulling the sheet up grew it to the whole screen, the two buttons stretched
+    /// The maintainer 2026-11-14, on the phone: pulling the sheet up grew it to the whole screen, the two buttons stretched
     /// to full height. The sheet measured its own content, which filled whatever height the drag gave it.
     func testPullingTheSheetUpDoesNotGrowIt() {
         let app = ProductE2E.launchLocal(server: server, extraEnv: ["UITEST_SEED_LOCAL_SEES_IMAGES": "1"])
@@ -74,8 +74,8 @@ final class ChatAttachSheetUITests: XCTestCase {
         XCTAssertEqual(choose.frame.height, before, accuracy: 2, "pulling the sheet up stretched its buttons")
     }
 
-    /// the maintainer 2026-11-12: about 12 pt from the + circle to the text, as the mock draws it (it was 22).
-    /// the maintainer 2026-11-12, "One panel": the +, the where chip, the web chip and send sit in one row at the bottom of
+    /// The maintainer 2026-11-12: about 12 pt from the + circle to the text, as the mock draws it (it was 22).
+    /// The maintainer 2026-11-12, "One panel": the +, the where chip, the web chip and send sit in one row at the bottom of
     /// the field's panel; nothing floats beside or above it (docs/COMPOSER_PANEL.md).
     func testTheComposerIsOnePanel() {
         // No seeded capabilities: unknown takes tools, so the web chip shows (a [.vision]-only model hides it).
@@ -164,7 +164,7 @@ final class ChatAttachSheetUITests: XCTestCase {
         XCTAssertEqual(thumb.frame.height, 64, accuracy: 0.5)
     }
 
-    /// the maintainer 2026-11-12: even space above and below the attached thumbnails: 16 pt from the field's top edge, 8 pt to
+    /// The maintainer 2026-11-12: even space above and below the attached thumbnails: 16 pt from the field's top edge, 8 pt to
     /// its one-line text row (whose text is 8 lower), the row's leading edge on the text's 16 pt inset.
     func testTheThumbnailsSitEvenlyInTheComposer() {
         let app = ProductE2E.launchLocal(server: server, extraEnv: ["UITEST_SEED_LOCAL_SEES_IMAGES": "1"])

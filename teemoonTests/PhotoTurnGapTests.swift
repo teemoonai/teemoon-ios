@@ -2,7 +2,7 @@
 //  PhotoTurnGapTests.swift
 //  teemoonTests
 //
-//  the maintainer's phone (pm 2026-12-01 09:11, an on-device chat with a photo): the photo turn touched the reply above and below
+//  a test phone (2026-12-01 09:11, an on-device chat with a photo): the photo turn touched the reply above and below
 //  with no turn gap. Measured on the shipping ChatView in a window, from the rendered pixels.
 //
 
@@ -61,8 +61,7 @@ final class PhotoTurnGapTests: XCTestCase {
 
     /// `turns`: each a user turn (text, or `nil` for a photo-only turn) and the reply under it.
     private func chat(_ turns: [(String?, String)], suite: String, theme: ThemeID) -> AnyView {
-        let container = try! ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try! TestStore.inMemory()
         Self.keep.append(container)
         let t = ChatThread(); t.title = "say hi"; container.mainContext.insert(t)
         for (i, (user, reply)) in turns.enumerated() {

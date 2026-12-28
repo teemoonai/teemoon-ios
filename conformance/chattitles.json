@@ -1,6 +1,6 @@
 {
   "fixtureClass" : "chattitles",
-  "kitVersion" : "0.2.0",
+  "kitVersion" : "0.2.1",
   "sourceOfTruth" : "teemoon-ios",
   "vectors" : {
     "prompt" : {
@@ -32,7 +32,7 @@
         }
       ],
       "imageOnly" : "[image]",
-      "maxTokens" : 24,
+      "maxTokens" : 1024,
       "separator" : "\n\n---\n\n",
       "system" : "Write a title for this chat in at most 6 words. Use the language the user wrote in. Lowercase. No quotes, no emoji, no ending punctuation. Reply with the title only."
     },

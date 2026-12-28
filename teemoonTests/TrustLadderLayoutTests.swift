@@ -102,6 +102,56 @@ final class TrustLadderLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(width(TrustSeamDivider(binding: .bound)), 361, "the seam caption")
         XCTAssertLessThanOrEqual(width(SelfVerifyScriptCard(script: "print(1)\n")), 361, "the script card's header")
     }
+
+    /// Cut for the grown sizes the script is still the script: every line once, in order, its own number beside it, and no
+    /// piece ends in an empty line (a `Text`'s last empty line is no line high, and the numbers would drift).
+    func testTheScriptsPiecesAreTheWholeScript() {
+        let script = (1...203).map { $0 % 7 == 0 || $0 == 40 || $0 == 41 ? "" : "line \($0) # 'quote" }.joined(separator: "\n")
+        let pieces = SelfVerifyScriptCard.pieces(of: script)
+        XCTAssertGreaterThan(pieces.count, 1)
+        XCTAssertEqual(pieces.map { $0.code }.joined(separator: "\n"), script)
+        let render = SelfVerifyScriptCard.ScriptRender(script: script)
+        XCTAssertEqual(render.pieces.map(\.gutter).joined(separator: "\n"), render.gutter)
+        for piece in pieces.dropLast() {
+            XCTAssertFalse(piece.code.hasSuffix("\n"), "the piece from line \(piece.first) ends in an empty line")
+            XCTAssertLessThan(piece.count, 50)
+        }
+        XCTAssertEqual(SelfVerifyScriptCard.pieces(of: "").map { $0.code }, [""])
+    }
+
+    /// At the largest text size the card showed its line numbers and no code (2026-11-07, and again on 2026-12-26 once the
+    /// script had grown to 1,025 lines of up to 139 characters): drawn at that length, the code's own columns have ink.
+    func testTheWholeScriptIsDrawnAtTheLargestTextSize() throws {
+        let script = [String](repeating: String(repeating: "x", count: 139), count: 1025).joined(separator: "\n")
+        for size in [DynamicTypeSize.large, .xxxLarge, .accessibility5] {
+            let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: 361, height: 700)
+            window.windowLevel = .alert + 1
+            window.rootViewController = UIHostingController(rootView: SelfVerifyScriptCard(script: script)
+                .frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea().dynamicTypeSize(size))
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true; window.rootViewController = nil }
+            for _ in 0..<5 { window.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
+            // The card ends at the window's foot: its last 200 points are script, right of the numbers and left of the fade.
+            let area = CGRect(x: 90, y: 480, width: 230, height: 200)
+            let w = Int(area.width) * 2, h = Int(area.height) * 2
+            var data = [UInt8](repeating: 0, count: w * h * 4)
+            data.withUnsafeMutableBytes { buf in
+                let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                ctx.translateBy(x: 0, y: CGFloat(h)); ctx.scaleBy(x: 2, y: -2)
+                ctx.translateBy(x: -area.minX, y: -area.minY)
+                UIGraphicsPushContext(ctx)
+                _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                UIGraphicsPopContext()
+            }
+            // The panel is under 40 in every channel, the code's ink 217 and up.
+            let ink = stride(from: 0, to: data.count, by: 4).filter { data[$0] > 120 && data[$0 + 1] > 120 }.count
+            XCTAssertGreaterThan(ink, w * h / 50, "no code is drawn at \(size)")
+        }
+    }
 }
 
 #endif

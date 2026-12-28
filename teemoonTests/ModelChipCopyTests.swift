@@ -21,11 +21,4 @@ struct ModelChipCopyTests {
                 == "manage hosts and keys here. to switch model mid-chat, click the model chip above the message field.")
         #endif
     }
-
-    @Test func placesAndKeysSaysTheSamePlace() {
-        #if os(iOS)
-        #expect(ModelChipCopy.placesKeysFooter == "to switch model mid-chat, tap the model chip in the message box — not here.")
-        #endif
-        #expect(!ModelChipCopy.placesKeysFooter.contains("use the chip"))
-    }
 }

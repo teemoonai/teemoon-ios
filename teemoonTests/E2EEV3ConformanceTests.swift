@@ -76,7 +76,7 @@ struct E2EEV3ConformanceTests {
 
         let aad = try E2EERequestAAD(suite: .ed25519, replyPublicKey: try Self.hex(vector["reply_public"])).field(label)
         #expect(aad == (try Self.hex(vector["aad"])))
-        let peer = try E2EEPeer(modelEd25519PubKey: modelPublic, clientSigningKey: reply)
+        let peer = try ReferencePeer(modelEd25519PubKey: modelPublic, clientSigningKey: reply)
         #expect(peer.requestAAD.field(label) == aad, "the peer binds its own reply key")
 
         let ciphertext = try Self.hex(vector["ciphertext"])
@@ -134,7 +134,7 @@ struct E2EEV3ConformanceTests {
 
     @Test func theKitsHeadersAndLabelsAreTheCodes() throws {
         guard let kit = try Self.kit() else { return }
-        let peer = try E2EEPeer(modelEd25519PubKey: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
+        let peer = try ReferencePeer(modelEd25519PubKey: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
         let headers = try #require(kit["headers"] as? [String: String])
         for (name, value) in headers { #expect(peer.headers[name] == value, "\(name)") }
         let names = try #require(kit["headerNames"] as? [String])
@@ -154,7 +154,7 @@ struct E2EEV3ConformanceTests {
         let vector = try #require((kit["requestTransform"] as? [[String: Any]])?.first)
         let reply = try Curve25519.Signing.PrivateKey(rawRepresentation: try Self.hex(vector["replySeed"]))
         #expect(reply.publicKey.rawRepresentation == (try Self.hex(vector["replyPublic"])))
-        let peer = try E2EEPeer(modelEd25519PubKey: try Self.hex(vector["modelPublic"]), clientSigningKey: reply)
+        let peer = try ReferencePeer(modelEd25519PubKey: try Self.hex(vector["modelPublic"]), clientSigningKey: reply)
         #expect(peer.requestAAD.prefix == (try Self.hex(vector["requestAADPrefix"])))
 
         let fields = try #require(vector["fields"] as? [[String: Any]])
@@ -196,11 +196,11 @@ struct E2EEV3ConformanceTests {
         guard let kit = try Self.kit() else { return }
         let vector = try #require((kit["requestTransform"] as? [[String: Any]])?.first)
         let model = Curve25519.Signing.PrivateKey()
-        let peer = try E2EEPeer(modelEd25519PubKey: model.publicKey.rawRepresentation)
+        let peer = try ReferencePeer(modelEd25519PubKey: model.publicKey.rawRepresentation)
         let modelSecret = try Ed25519ToX25519.privateKey(seed: model.rawRepresentation)
         let sealed = try JSONSerialization.jsonObject(
             with: try peer.encryptRequestBody(try JSONSerialization.data(withJSONObject: try #require(vector["body"]))))
-        let other = try E2EEPeer(modelEd25519PubKey: model.publicKey.rawRepresentation)
+        let other = try ReferencePeer(modelEd25519PubKey: model.publicKey.rawRepresentation)
         for field in try #require(vector["fields"] as? [[String: Any]]) {
             let pointer = try #require(field["pointer"] as? String)
             let label = try Self.label(field["label"])
@@ -223,7 +223,7 @@ struct E2EEV3ConformanceTests {
 
     /// A protected field that holds a type with no sealed form is refused, never sent in the clear.
     @Test func aProtectedFieldOfTheWrongTypeIsRefused() throws {
-        let peer = try E2EEPeer(modelEd25519PubKey: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
+        let peer = try ReferencePeer(modelEd25519PubKey: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
         let bodies: [[String: Any]] = [
             ["messages": [["role": "user", "content": "hi", "name": 7]]],
             ["messages": [["role": "assistant", "reasoning_content": ["a"]]]],
@@ -234,7 +234,7 @@ struct E2EEV3ConformanceTests {
             ["messages": [], "function_call": ["name": ["x"]]],
         ]
         for body in bodies {
-            #expect(throws: E2EEError.self, "\(body)") { try peer.encryptRequestBody(try JSONSerialization.data(withJSONObject: body)) }
+            #expect(throws: ReferenceE2EEError.self, "\(body)") { try peer.encryptRequestBody(try JSONSerialization.data(withJSONObject: body)) }
         }
     }
 
@@ -257,10 +257,10 @@ struct E2EEV3ConformanceTests {
     /// Audit (2): the reference keeps a no-AAD path for v2; a v3 request field can never be sealed through it.
     @Test func aRequestFieldIsNeverSealedWithoutTheV3AAD() throws {
         let model = Curve25519.KeyAgreement.PrivateKey().publicKey
-        let peer = try E2EEPeer(modelEd25519PubKey: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
+        let peer = try ReferencePeer(modelEd25519PubKey: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation)
         for aad in [Data(), Data("nearai-e2ee-request-v2".utf8) + Data([2]) + Data(count: 32) + Data([0]) + Data("x".utf8),
                     peer.requestAAD.prefix, Data("nearai-e2ee-request-v3".utf8)] {
-            #expect(throws: E2EEError.missingRequestAAD, "\(aad.hexString)") {
+            #expect(throws: ReferenceE2EEError.missingRequestAAD, "\(aad.hexString)") {
                 _ = try E2EEEnvelope.sealRequestField(Data("hi".utf8), to: model, aad: aad)
             }
         }
@@ -271,10 +271,10 @@ struct E2EEV3ConformanceTests {
 
     // MARK: - Replies
 
-    private static func replyPeer(_ kit: [String: Any]) throws -> E2EEPeer {
+    private static func replyPeer(_ kit: [String: Any]) throws -> ReferencePeer {
         let vector = try #require((kit["requestTransform"] as? [[String: Any]])?.first)
         let reply = try Curve25519.Signing.PrivateKey(rawRepresentation: try Self.hex(vector["replySeed"]))
-        return try E2EEPeer(modelEd25519PubKey: try Self.hex(vector["modelPublic"]), clientSigningKey: reply)
+        return try ReferencePeer(modelEd25519PubKey: try Self.hex(vector["modelPublic"]), clientSigningKey: reply)
     }
 
     @Test func theReplyVectorsOpenInJSONAndSSE() throws {
@@ -313,12 +313,12 @@ struct E2EEV3ConformanceTests {
             let name = c["name"] as? String ?? ""
             if c["streaming"] as? Bool == true {
                 let line = try #require(c["line"] as? String)
-                #expect(throws: E2EEError.self, "\(name)") { _ = try opener.openSSELine(line) }
+                #expect(throws: ReferenceE2EEError.self, "\(name)") { _ = try opener.openSSELine(line) }
             } else {
                 let body = try #require(c["body"] as? [String: Any])
-                #expect(throws: E2EEError.self, "\(name)") { _ = try opener.openChat(body, streaming: false) }
+                #expect(throws: ReferenceE2EEError.self, "\(name)") { _ = try opener.openChat(body, streaming: false) }
                 let line = "data: " + String(decoding: try JSONSerialization.data(withJSONObject: Self.asChunk(body)), as: UTF8.self)
-                #expect(throws: E2EEError.self, "\(name) (as a stream chunk)") { _ = try opener.openSSELine(line) }
+                #expect(throws: ReferenceE2EEError.self, "\(name) (as a stream chunk)") { _ = try opener.openSSELine(line) }
             }
         }
     }

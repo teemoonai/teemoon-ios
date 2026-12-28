@@ -2,7 +2,7 @@
 //  ChatPathUntraceableTests.swift
 //  teemoonTests
 //
-//  1.2.1 audit FIX 2 (pm 2026-12-16). 0336c7a made the rollup read every nil `chatPath` as "not traced yet", so a
+//  1.2.1 audit FIX 2 (2026-12-16). an earlier commit made the rollup read every nil `chatPath` as "not traced yet", so a
 //  path-scoped LEAKS or COMPROMISABLE page became a gap (`.incomplete`), which never demotes the hero or the lock. But
 //  nil is often permanent: the action log isn't bound (TrustScope.running walks only a bound log), the report has no
 //  `compose_manager_attestation.actions`, the record has no `gpuNodeHost`, or a listed enclave has no `reportJSON`.

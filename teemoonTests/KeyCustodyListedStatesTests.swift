@@ -49,18 +49,18 @@ struct KeyCustodyListedStatesTests {
     @Test func aListThatDidNotLoadNeverReadsChecked() {
         let input = TrustVerdict.Input(attestationState: .ok, e2eeKeyBound: true, listedEnclaves: .listFailed)
         let sealed = TrustVerdict.make(input).everydayClaims.first { $0.id == "sealed" }
-        #expect(sealed?.detail.hasSuffix("teemoon couldn't load near.ai's list of enclaves, so it couldn't check them.") == true)
-        #expect(sealed?.detail.contains("checked every") == false)
+        #expect(sealed?.part?.detail.hasSuffix("teemoon couldn't load near.ai's list of enclaves, so it couldn't check them.") == true)
+        #expect(sealed?.part?.detail.contains("checked the hardware") == false)
         #expect(KeyCustodyCopy.keyHeldEveryday(listed: .listFailed)
                 .hasSuffix("teemoon couldn't load near.ai's list, so it couldn't check them."))
-        #expect(!KeyCustodyCopy.keyInQuoteExpert(model: "m", listed: .listFailed).contains("checked every"))
+        #expect(!KeyCustodyCopy.whoGetsTheKeyExpert(listed: .listFailed).detail.contains("checked the hardware"))
     }
 
     @Test func theApprovedSentences() {
-        #expect(KeyCustodyCopy.listedSentence(.checked) == "teemoon checked the hardware and key of every enclave near.ai listed.")
+        #expect(KeyCustodyCopy.listedSentence(.checked) == "teemoon checked the hardware and key of each enclave near.ai listed.")
         #expect(KeyCustodyCopy.listedSentence(.checking) == "teemoon is checking the enclaves near.ai listed…")
         #expect(KeyCustodyCopy.listedSentence(.unfinished) == "teemoon couldn't finish checking the enclaves near.ai listed.")
-        #expect(KeyCustodyCopy.listedSentence(.failed) == "one of the enclaves near.ai listed failed teemoon's check.")
+        #expect(KeyCustodyCopy.listedSentence(.failed) == "an enclave near.ai listed failed teemoon's check.")
         #expect(KeyCustodyCopy.listedTail(.checked) == "teemoon checked the hardware and key of each one near.ai listed.")
         #expect(KeyCustodyCopy.listedTail(.unfinished) == "teemoon couldn't finish checking the ones near.ai listed.")
         #expect(KeyCustodyCopy.keyHeldEverydayTitle == "near.ai's secure enclaves hold the key")
@@ -69,8 +69,8 @@ struct KeyCustodyListedStatesTests {
     @Test func noKeyCustodyLineSaysChips() {
         let states: [KeyCustodyCopy.Listed] = [.checked, .listFailed, .checking, .unfinished, .failed]
         for s in states {
-            for line in [KeyCustodyCopy.sealedDetail(device: "d", model: "m", listed: s),
-                         KeyCustodyCopy.keyInQuoteExpert(model: "m", listed: s),
+            for line in [KeyCustodyCopy.sealedDetail(device: "d", model: "m"), KeyCustodyCopy.whoGetsTheKey(listed: s).detail,
+                         KeyCustodyCopy.whoGetsTheKeyExpert(listed: s).detail,
                          KeyCustodyCopy.keyHeldEveryday(listed: s), KeyCustodyCopy.keyHeldEverydayTitle] {
                 #expect(!line.contains("chip"), "\(line)")
             }
@@ -78,8 +78,8 @@ struct KeyCustodyListedStatesTests {
     }
 
     /// Audit trust1d: every entry passing never reads "checked every enclave" when the read enclave isn't one of them,
-    /// or its report names none: that blocks the send (3fddf63a), so the key-custody line says a check failed. No report
-    /// at all is an outage (backlog #11): unfinished, never checked and never failed.
+    /// or its report names none: that blocks the send, so the key-custody line says a check failed. No report
+    /// at all is an outage: unfinished, never checked and never failed.
     @Test func aReadEnclaveNearAIDoesntListNeverReadsChecked() {
         let d = Self.dcap([Self.upToDate, Self.upToDate])
         var unreached = Self.record([.clean, .clean])
@@ -155,7 +155,7 @@ struct KeyCustodyListedStatesTests {
         #expect(summary(true).listedEnclaves == .unfinished)
         let row = sealed(summary(true))
         #expect(row?.status == .alert)
-        #expect(row?.detail.hasSuffix("teemoon couldn't finish checking the enclaves near.ai listed.") == true)
-        #expect(row?.detail.contains("is checking") == false)
+        #expect(row?.part?.detail.hasSuffix("teemoon couldn't finish checking the enclaves near.ai listed.") == true)
+        #expect(row?.part?.detail.contains("is checking") == false)
     }
 }

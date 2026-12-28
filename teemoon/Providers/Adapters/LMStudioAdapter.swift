@@ -164,7 +164,7 @@ extension LMStudioAdapter {
             /// "128k · Q4_K_M" — GGUF context sizes are powers of two, so the
             /// label is 1024-based (131072 → "128k", not "131k").
             var contextLabel: String {
-                [ModelCatalog.localContextLabel(max_context_length), quantization]
+                [ModelCatalog.localContextLabel(max_context_length), ModelCatalog.plainLabel(quantization)]
                     .compactMap { $0 }
                     .filter { !$0.isEmpty }
                     .joined(separator: " · ")

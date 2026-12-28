@@ -70,7 +70,7 @@ struct OnDeviceImageTests {
 
     // MARK: The transcript
 
-    /// the maintainer 2026-11-12 (his Pixel's E2B forgot photo 1 and 2): a phone turn resends the chat's earlier images like a
+    /// The maintainer 2026-11-12 (his Pixel's E2B forgot photo 1 and 2): a phone turn resends the chat's earlier images like a
     /// cloud one, up to the model's per-request number, and any image in the request bypasses conversation reuse.
     @Test func phoneTurnsResendEarlierImagesLikeCloud() throws {
         guard let f = try PhoneImageMemoryTests.fixture() else { return }

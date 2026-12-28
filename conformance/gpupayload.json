@@ -1,0 +1,110 @@
+{
+ "about": "GPU evidence teemoon sends to NVIDIA. payloads: `asked` is the nonce of the request, `takes` whether the evidence is held to it. One name, in any capitals and any spelling, is the nonce; two are none, since near.ai's SDK takes the last one and another reader another. A payload that is not taken is evidence and is never sent. entries: the members of a list entry that name its evidence; two of them, in any capitals, are refused the same way.",
+ "asked": "0c4804432e5049b757d19f1fa311c8bbc879314e201dbf21a3d952b1e811e615",
+ "payloads": [
+  {
+   "name": "the nonce asked for",
+   "payload": "{\"nonce\":\"0c4804432e5049b757d19f1fa311c8bbc879314e201dbf21a3d952b1e811e615\",\"evidence_list\":[]}",
+   "takes": true
+  },
+  {
+   "name": "with a prefix and capitals",
+   "payload": "{\"arch\":\"HOPPER\",\"nonce\":\"0X0C4804432E5049B757D19F1FA311C8BBC879314E201DBF21A3D952B1E811E615\"}",
+   "takes": true
+  },
+  {
+   "name": "another nonce",
+   "payload": "{\"nonce\":\"2222222222222222222222222222222222222222222222222222222222222222\"}",
+   "takes": false
+  },
+  {
+   "name": "no nonce of its own",
+   "payload": "{\"evidence_list\":[{\"nonce\":\"0c4804432e5049b757d19f1fa311c8bbc879314e201dbf21a3d952b1e811e615\"}]}",
+   "takes": false
+  },
+  {
+   "name": "named in capitals only",
+   "payload": "{\"NONCE\":\"0c4804432e5049b757d19f1fa311c8bbc879314e201dbf21a3d952b1e811e615\"}",
+   "takes": true
+  },
+  {
+   "name": "the asked one, then another in capitals",
+   "payload": "{\"nonce\":\"0c4804432e5049b757d19f1fa311c8bbc879314e201dbf21a3d952b1e811e615\",\"NONCE\":\"2222222222222222222222222222222222222222222222222222222222222222\"}",
+   "takes": false
+  },
+  {
+   "name": "another in capitals, then the asked one",
+   "payload": "{\"Nonce\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"nonce\":\"0c4804432e5049b757d19f1fa311c8bbc879314e201dbf21a3d952b1e811e615\"}",
+   "takes": false
+  },
+  {
+   "name": "the asked one twice, in two spellings",
+   "payload": "{\"nonce\":\"0c4804432e5049b757d19f1fa311c8bbc879314e201dbf21a3d952b1e811e615\",\"NONCE\":\"0c4804432e5049b757d19f1fa311c8bbc879314e201dbf21a3d952b1e811e615\"}",
+   "takes": false
+  },
+  {
+   "name": "twice, the asked one last",
+   "payload": "{\"nonce\":\"2222222222222222222222222222222222222222222222222222222222222222\",\"nonce\":\"0c4804432e5049b757d19f1fa311c8bbc879314e201dbf21a3d952b1e811e615\"}",
+   "takes": false
+  },
+  {
+   "name": "twice, the second with an escape",
+   "payload": "{\"nonce\":\"0c4804432e5049b757d19f1fa311c8bbc879314e201dbf21a3d952b1e811e615\",\"\\u006eonce\":\"2222222222222222222222222222222222222222222222222222222222222222\"}",
+   "takes": false
+  },
+  {
+   "name": "a number",
+   "payload": "{\"nonce\":7}",
+   "takes": false
+  },
+  {
+   "name": "null",
+   "payload": "{\"nonce\":null}",
+   "takes": false
+  },
+  {
+   "name": "empty",
+   "payload": "{\"nonce\":\"\"}",
+   "takes": false
+  },
+  {
+   "name": "a list",
+   "payload": "[]",
+   "takes": false
+  },
+  {
+   "name": "no JSON",
+   "payload": "junk",
+   "takes": false
+  },
+  {
+   "name": "nothing",
+   "payload": "",
+   "takes": false
+  }
+ ],
+ "entries": [
+  {
+   "name": "one",
+   "members": [
+    "nvidia_payload"
+   ],
+   "takes": true
+  },
+  {
+   "name": "one, in capitals",
+   "members": [
+    "NVIDIA_PAYLOAD"
+   ],
+   "takes": true
+  },
+  {
+   "name": "two in different capitals",
+   "members": [
+    "nvidia_payload",
+    "Nvidia_Payload"
+   ],
+   "takes": false
+  }
+ ]
+}

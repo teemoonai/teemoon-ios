@@ -52,7 +52,7 @@ struct AppFontsTests {
 
 
 /// The fonts register in code on both platforms: the Mac ignores Info.plist UIAppFonts, so the gate's plist parity
-/// check failed on f3186e23 and the Mac would have drawn every theme in the system font.
+/// check failed on an earlier commit and the Mac would have drawn every theme in the system font.
 @MainActor
 @Suite("Bundled fonts register in code")
 struct BundledFontRegistrationTests {

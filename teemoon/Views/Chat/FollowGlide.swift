@@ -15,6 +15,8 @@ struct FollowGlide: Equatable {
         case eased
         /// Smoothstep at a fixed length that re-aims where it is: the jump's ride (`JumpPlan`).
         case jump
+        /// `ThemeMotion.disclosure`: a card section unfolding, and the chat with it.
+        case disclosure
         /// Apple's spring, started at `velocity`; its length is when it settles or reaches `to`.
         case spring(Spring)
     }
@@ -43,6 +45,17 @@ struct FollowGlide: Equatable {
     static func pin(from: CGFloat, to: CGFloat, start: CFTimeInterval) -> FollowGlide {
         guard isJump(delta: to - from) else { return FollowGlide(from: from, to: to, start: start, spring: followSpring) }
         return FollowGlide(from: from, to: to, start: start, velocity: jumpLaunch * (to - from), spring: jumpSpring)
+    }
+
+    /// The settle after a turn, as on Android: 0.12 s, or 0.40 s past `jumpThreshold`. Smoothstep that re-aims from
+    /// where it is, so an end that moves mid-ride never steps it.
+    static func settle(from: CGFloat, to: CGFloat, start: CFTimeInterval) -> FollowGlide {
+        FollowGlide(from: from, to: to, start: start, duration: to - from > jumpThreshold ? 0.40 : 0.12, curve: .jump)
+    }
+
+    /// The chat's ride with a card section that unfolds: the section's own clock and curve.
+    static func disclosure(from: CGFloat, to: CGFloat, start: CFTimeInterval) -> FollowGlide {
+        FollowGlide(from: from, to: to, start: start, duration: ThemeMotion.teemoon.disclosure.seconds, curve: .disclosure)
     }
 
     /// When the spring first reaches `to` (it stops there) or is within half a point of it for good.
@@ -95,11 +108,11 @@ struct FollowGlide: Equatable {
 
     /// The same spring, re-aimed at `target` from where it is and as fast as it is going: no step, no velocity drop.
     func retargeted(to target: CGFloat, at now: CFTimeInterval) -> FollowGlide {
-        if curve == .jump {
+        if curve == .jump || curve == .disclosure {
             // Same clock, and `from` moved so the curve passes through where it is now: a new `to` alone steps by
             // (new - old) × progress in one frame.
             var g = self; g.to = target
-            let p = Self.smoothstep(progress(at: now))
+            let p = shaped(progress(at: now))
             if p < 1 { g.from = (offset(at: now) - target * p) / (1 - p) }
             return g
         }
@@ -116,6 +129,10 @@ struct FollowGlide: Equatable {
             let shaped = Self.smoothstep(t)
             let v = duration > 0 && t < 1 ? (to - from) * 6 * t * (1 - t) / CGFloat(duration) : 0
             return (from + (to - from) * shaped, v)
+        case .disclosure:
+            let t = Double(progress(at: now)), curve = UnitCurve.easeInOut
+            let v = duration > 0 && t < 1 ? (to - from) * CGFloat(curve.velocity(at: t) / duration) : 0
+            return (from + (to - from) * shaped(CGFloat(t)), v)
         case .spring(let spring):
             let t = max(0, now - start)
             guard t < duration else { return (to, 0) }
@@ -127,7 +144,12 @@ struct FollowGlide: Equatable {
         }
     }
 
-    func isFinished(at now: CFTimeInterval) -> Bool { progress(at: now) >= 1 }
+    /// To the microsecond: `(start + duration) - start` is not always `duration` in floating point.
+    func isFinished(at now: CFTimeInterval) -> Bool { duration <= 0 || now - start >= duration - 1e-6 }
+
+    private func shaped(_ t: CGFloat) -> CGFloat {
+        curve == .disclosure ? CGFloat(UnitCurve.easeInOut.value(at: Double(t))) : Self.smoothstep(t)
+    }
 
     private static func smoothstep(_ t: CGFloat) -> CGFloat { t * t * (3 - 2 * t) }
 }

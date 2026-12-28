@@ -116,7 +116,28 @@ struct StoreImageFileTests {
         let observer = TeemoonApp.hardenAfterImageSaves(storeAt: store.url)
         defer { NotificationCenter.default.removeObserver(observer) }
         try store.chat(images: 1)
+        TeemoonApp.storeHardening.sync {}
         try expectHardened(store)
+    }
+
+    /// protects: an image send's tap never waits on the hardening walk, whose cost grows with every image the store
+    /// holds (docs/diag/122-main-thread.md, H1; 1.2.2). The walk is slowed to 300 ms: run on the saving thread, it fails.
+    @Test func imageSaveDoesNotWaitForTheHardeningWalk() throws {
+        let store = try OnDiskChatStore()
+        let observer = TeemoonApp.hardenAfterImageSaves(storeAt: store.url) { _ in usleep(300_000) }
+        defer {
+            NotificationCenter.default.removeObserver(observer)
+            TeemoonApp.storeHardening.sync {}
+        }
+        let thread = ChatThread()
+        let question = Message(role: .user, content: "what is this?", thread: thread)
+        store.context.insert(thread)
+        store.context.insert(question)
+        store.context.insert(ImageAttachment(id: UUID(), messageID: question.id, index: 0, mimeType: "image/jpeg",
+                                             width: 4, height: 3, data: Data(repeating: 7, count: 300_000),
+                                             thumbnail: Data([2])))
+        let took = try ContinuousClock().measure { try store.context.save() }
+        #expect(took < .milliseconds(100), "the image save took \(took)")
     }
 }
 

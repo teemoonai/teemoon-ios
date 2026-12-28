@@ -2,8 +2,7 @@
 //  AttestationService+Routing.swift
 //  teemoon
 //
-//  Which GPU node report we may trust, and which direct-host slugs to
-//  try when the endpoints directory is down.
+//  Which GPU node report we may trust.
 //
 
 import Foundation
@@ -37,28 +36,5 @@ extension AttestationService {
         if served.caseInsensitiveCompare(expected) == .orderedSame { return true }
         if let expectedModelHost, let servedModelHost, expectedModelHost == servedModelHost { return true }
         return false
-    }
-
-    /// Best-effort direct-host slug candidates derived from a model id, e.g.
-    /// `zai-org/GLM-5.1-FP8` → `glm-5-1`, `Qwen/Qwen3.5-122B-A10B` → `qwen35-122b`.
-    /// near.ai's slugs are not a clean function of the id (GLM maps `.`→`-`,
-    /// Qwen/DeepSeek drop the `.`), so several variants are generated; the
-    /// `model_name` check picks the correct one and discards the rest.
-    static func derivedDirectHostSlugs(forModel model: String) -> [String] {
-        let name = (model.split(separator: "/").last.map(String.init) ?? model).lowercased()
-        // Drop trailing quantization / precision / active-param / date tags.
-        var base = name
-        let dropSuffixes = #"(-fp8|-fp16|-bf16|-int8|-int4|-a\d+b|-\d{4})+$"#
-        if let re = try? NSRegularExpression(pattern: dropSuffixes) {
-            base = re.stringByReplacingMatches(in: base, range: NSRange(base.startIndex..., in: base), withTemplate: "")
-        }
-        var slugs: [String] = []
-        for variant in [base.replacingOccurrences(of: ".", with: "-"),  // GLM: 5.1 → 5-1
-                        base.replacingOccurrences(of: ".", with: ""),   // Qwen/DeepSeek: 3.5 → 35
-                        base] {
-            let slug = variant.filter { $0.isLetter || $0.isNumber || $0 == "-" }
-            if !slug.isEmpty, !slugs.contains(slug) { slugs.append(slug) }
-        }
-        return slugs
     }
 }

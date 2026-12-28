@@ -35,7 +35,8 @@ enum ConformanceRedactionVectors {
     static let brave = "BSAbrave0000000000keyQ1"
 
     static let rule = """
-        On the copy path a credential keeps its scheme and its last four characters: "Bearer ••••…wxyz"; a \
+        On the copy path a credential keeps its scheme and its last four characters: "Bearer ••••…wxyz"; a first \
+        word that is no known scheme is masked with the rest; a \
         secret under 8 characters is "••••". A header is a credential when its name is authorization, \
         x-subscription-token, x-api-key or api-key, when its name is a provider's configured auth header name, \
         or when its value contains a stored key. A URL query value is masked when its name is credential-shaped \
@@ -49,7 +50,7 @@ enum ConformanceRedactionVectors {
         .init(note: "a provider's own auth header name, value not a stored key", kind: "header", name: "X-Portkey-Key",
               input: "pk-custom-9999999999zzzz", expected: "••••…zzzz"),
         .init(note: "an unknown header whose value carries a stored key", kind: "header", name: "x-echo",
-              input: "contains \(key)", expected: "contains ••••…wxyz"),
+              input: "contains \(key)", expected: "••••…wxyz"),
         .init(note: "an ordinary header", kind: "header", name: "Content-Type", input: "application/json",
               expected: "application/json"),
         .init(note: "a query value carrying a stored key under an ordinary name", kind: "url", name: nil,

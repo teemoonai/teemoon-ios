@@ -6,7 +6,7 @@
 //  Set up off the clip: nap cat, one turn sent. The clip: settings → appearance, whose first thing is the theme grid →
 //  mochi (the page and the chat above the sheet turn) → teemoon (they turn again), both on the first screen. Fake server and fake data only
 //  (`--uitesting` on the simulator, never a phone). Prints a TAPLOG line per tap (epoch seconds, points) and one at the
-//  clip's start and end, for pm/tools/feature_video.py; the recording runs outside the test.
+//  clip's start and end, for the maintainer's notes; the recording runs outside the test.
 //
 
 import XCTest
@@ -81,7 +81,7 @@ final class ThemeProofClipUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting", "-appColorScheme", "light"]
         app.launchEnvironment = ["UITEST_SEED_LOCAL_ENDPOINT": server.baseURL, "UITEST_SEED_LOCAL_MODEL": "fake-model"]
-        app.launch()
+        ProductE2E.start(app)
         XCTAssertTrue(app.buttons["chat.settings"].waitForExistence(timeout: 20), "the chat did not open")
         // set-up, off the clip: nap cat, and one turn sent (the send drops the keyboard)
         openAppearance(app)

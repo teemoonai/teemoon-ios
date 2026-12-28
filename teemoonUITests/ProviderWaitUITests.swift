@@ -2,9 +2,9 @@
 //  ProviderWaitUITests.swift
 //  teemoonUITests
 //
-//  A provider that sends no response headers for a while: the chip says the
-//  request is waiting on it, on the first request and on a search turn's
-//  follow-up.
+//  A provider that sends nothing for a while: the chip says the request is
+//  waiting on it from the send on, on the first request and on a search turn's
+//  follow-up, and never "thinking…" before the model has written.
 //
 
 import XCTest
@@ -30,13 +30,14 @@ final class ProviderWaitUITests: XCTestCase {
         a.name = name; a.lifetime = .keepAlways; add(a)
     }
 
-    func testTheChipNamesTheProviderAfterFiveSecondsWithoutHeaders() {
+    func testTheChipNamesTheProviderFromTheSend() {
         let app = ProductE2E.launchLocal(server: server)
         ProductE2E.typeIntoComposer(app, "Why is the sky blue?")
         ProductE2E.send(app)
-        Thread.sleep(forTimeInterval: 2.5)
-        XCTAssertFalse(chipLabel(app).contains("waiting for"), "shown before the threshold: \(chipLabel(app))")
-        Thread.sleep(forTimeInterval: 4.5)
+        for _ in 0..<3 {
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertTrue(chipLabel(app).contains("waiting for"), "got \(chipLabel(app))")
+        }
         XCTAssertTrue(chipLabel(app).contains("waiting for"), "got \(chipLabel(app))")
         shot("waiting-first-request")
         XCTAssertTrue(ProductE2E.waitUntilSettled(app, timeout: 30))

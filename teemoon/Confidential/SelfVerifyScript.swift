@@ -16,9 +16,11 @@
 //  we deliberately delegate those to near.ai's maintained reference
 //  implementation rather than re-implementing them in a generated script.
 //
-//  No secrets are ever embedded: the attestation endpoints are public, and
-//  the chat verifier reads the user's API key from their environment.
-//  Pure string generation — testable without SwiftUI.
+//  No secrets are ever embedded: the attestation endpoints are public and are
+//  asked without a key, and the chat verifiers read the user's API key from
+//  their environment. Pure string generation — testable without SwiftUI.
+//  The python body is byte-identical to Android's: a change is spliced into
+//  both, never retyped.
 //
 
 import Foundation
@@ -86,12 +88,12 @@ extension AttestationSummary {
                                              # chat signature ecrecover, E2EE chat
 
         set NEARAI_CLOUD_API_KEY (or API_KEY) to your normal inference API key for
-        the GATEWAY's own attestation and for --full chat verification:
-        cloud-api.near.ai answers /attestation/report only to an authenticated
-        caller ("Missing authorization header" otherwise). The model host answers
-        anyone, so the checks that matter most still run without a key. The key is
-        read from the environment and sent to near.ai only — never written into
-        this file, never sent anywhere else.
+        --full chat verification only. near.ai answers /attestation/report without
+        a key, so every quick check runs without one. The key is read from the
+        environment and handed to near.ai's chat verifiers only (the python packages
+        installed for them run with it), and only when no check before them has
+        failed — never written into this file, never sent by
+        the checks in it.
         """
 
         SESSION = {
@@ -109,9 +111,11 @@ extension AttestationSummary {
             "os_image_hash":           \#(py(att.osImageHash)),
         }
 
+        import base64
         import hashlib
         import json
         import os
+        import platform
         import re
         import secrets
         import shutil
@@ -126,43 +130,51 @@ extension AttestationSummary {
         counts = {"passed": 0, "failed": 0, "skipped": 0, "warned": 0, "unchecked": 0}
         # What would turn a skipped check into a real one. Skips with no remedy
         # (third-party images, older proxies) are by design and never count as
-        # unchecked; skips WITH one must not be summarised as "checked out".
+        # unchecked; skips WITH one must not be summarised as checked.
         remedies = []
+        # The start scripts found beside the containers, by manifest field.
+        unread_scripts = []
+
+        # Much of what is printed is near.ai's text, or came over a connection nobody
+        # has verified yet: no character of it that a terminal acts on is printed.
+        def plain(text):
+            return re.sub(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", "?", str(text))
 
         def _tally(kind, prefix, suffix=""):
             def report(msg):
                 counts[kind] += 1
-                print(f"  {prefix} {msg}{suffix}")
+                print(f"  {prefix} {plain(msg)}{suffix}")
             return report
 
         ok   = _tally("passed",  f"{GREEN}✓{RESET}")
         bad  = _tally("failed",  f"{RED}✗{RESET}")
-        def skip(msg, remedy=None):
+        # `unchecked`: a check that should have run and could not, with nothing the
+        # reader can do about it. It must not be summarised as checked either.
+        def skip(msg, remedy=None, unchecked=False):
             counts["skipped"] += 1
-            if remedy:
+            if remedy or unchecked:
                 counts["unchecked"] += 1
-                if remedy not in remedies:
-                    remedies.append(remedy)
-            print(f"  {DIM}− {msg}{RESET}")
+            if remedy and remedy not in remedies:
+                remedies.append(remedy)
+            print(f"  {DIM}− {plain(msg)}{RESET}")
         # expected drift (e.g. a legitimate redeploy) — never fails the run
         warn = _tally("warned",  f"{YELLOW}~{RESET}")
 
         def section(title):
             print(f"\n{BOLD}{title}{RESET}")
 
-        # Same key teemoon itself sends. Read from the environment so this file
+        # Used by --full's chat checks only. Read from the environment so this file
         # stays safe to paste anywhere.
         API_KEY = os.environ.get("NEARAI_CLOUD_API_KEY") or os.environ.get("API_KEY") or ""
-        NEED_KEY = ("export NEARAI_CLOUD_API_KEY (your inference key) to check the gateway "
-                    "— the path teemoon actually encrypts through — and the chat signatures")
+        NEED_KEY = ("export NEARAI_CLOUD_API_KEY (your inference key) to check the chat signatures; "
+                    "near.ai's verifier and the python packages installed for it run with your key")
         NEED_FULL = "add --full for near.ai's complete suite (dcap-qvl, NRAS, report_data)"
         NEED_CRYPTO = "pip install cryptography for the TLS check"
 
-        def fetch_json(url, api_key=None):
-            headers = {"accept": "application/json"}
-            if api_key:
-                headers["authorization"] = f"Bearer {api_key}"
-            req = urllib.request.Request(url, headers=headers)
+        # No key, ever: these requests go out before anything about the server that
+        # answers them has been verified.
+        def fetch_json(url):
+            req = urllib.request.Request(url, headers={"accept": "application/json"})
             with urllib.request.urlopen(req, timeout=60) as resp:
                 return json.loads(resp.read())
 
@@ -179,19 +191,368 @@ extension AttestationSummary {
                     out.extend(find_all(v, key))
             return out
 
-        def fetch_report(base, algo="ecdsa", extra="", api_key=None):
+        def fetch_report(base, algo="ecdsa", extra=""):
             """Fetch an attestation report with a fresh nonce; returns (report, nonce)."""
             nonce = secrets.token_hex(32)
             return fetch_json(f"{base}/attestation/report?signing_algo={algo}"
-                              f"&nonce={nonce}{extra}", api_key), nonce
+                              f"&nonce={nonce}{extra}"), nonce
+
+        # ---- reading an attested manifest ------------------------------------------
+        # A manifest is dstack's JSON with the compose file inside, or a compose file
+        # alone. Both are near.ai's text, and near.ai is who this script checks: a
+        # spelling it isn't sure of is refused (ValueError, in fixed words), so that
+        # no image can run without being named here.
+
+        def manifest_json(text):
+            if not text.lstrip().startswith("{"):
+                return None
+            def once(pairs):
+                if len({k for k, _ in pairs}) != len(pairs):
+                    raise ValueError
+                return dict(pairs)
+            def finite(number):
+                held = float(number)
+                # too big for a double, or too small: it would read as nothing
+                if held in (float("inf"), float("-inf")) or not held and re.search("[1-9]", re.split("[eE]", number)[0]):
+                    raise ValueError
+                return held
+            def no(constant):
+                raise ValueError
+            try:
+                doc = json.loads(text, object_pairs_hook=once, parse_float=finite, parse_constant=no)
+                json.dumps(doc, ensure_ascii=False).encode("utf-8")  # half a surrogate pair
+                return doc
+            except (ValueError, RecursionError):
+                raise ValueError("its manifest is not plain JSON") from None
+
+        def start_scripts(text):
+            # what dstack runs beside the containers: (field, sha256 of its text)
+            def texts(v):
+                if v is None:
+                    return []
+                if isinstance(v, list):
+                    return [t for item in v for t in texts(item)]
+                t = v if isinstance(v, str) else json.dumps(v)
+                return [t] if t.strip(" \t\r\n") else []
+            try:
+                doc = manifest_json(text) or {}
+            except ValueError:
+                return []  # compose_images refuses the same text, and that is said
+            return [(field, hashlib.sha256(t.encode("utf-8", "replace")).hexdigest())
+                    for field in ("pre_launch_script", "init_script")
+                    for t in texts(doc.get(field))]
+
+        IMAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:-]*(?:@sha256:[0-9a-f]{64})?")
+        # an image behind a variable is read as the default the file gives it
+        DEFAULTED = re.compile(r"\x24\{[A-Za-z_][A-Za-z0-9_]*:-([^\x24{}]*)\}")
+        BLOCK_TEXT = re.compile(r"[|>][-+0-9]{0,2}(?: +#.*)?")
+        DIGEST = re.compile(r"(?<![A-Za-z0-9._/:-])[A-Za-z0-9._/:-]+@sha256:[0-9a-f]{64}(?![0-9a-f])")
+
+        def compose_images(text):
+            # Every image the file names, used or not, and every digest it names
+            # elsewhere (a Dockerfile's FROM, an image a container pulls), but none that
+            # only a comment does. Not a YAML parser: it reads line by line, and refuses
+            # each spelling in which Docker would see an image, or a service, that a
+            # line does not show.
+            doc = manifest_json(text)
+            if doc is not None:
+                if doc.get("runner", "docker-compose") != "docker-compose":
+                    raise ValueError("its manifest is not run by Docker Compose")
+                text = doc.get("docker_compose_file")
+                if not isinstance(text, str):
+                    raise ValueError("its manifest has no compose file")
+            text = text.replace("\r\n", "\n")
+            if re.search(r"[\x00-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\ufeff\ud800-\udfff]", text):
+                raise ValueError("an unusual character")
+
+            def end_of_quote(s, at=0):
+                i = at + 1
+                while i < len(s):
+                    if s[at] == '"' and s[i] == "\\":
+                        i += 1
+                    elif s[i] == s[at]:
+                        if s[at] == '"' or s[i + 1:i + 2] != "'":
+                            return i + 1
+                        i += 1
+                    i += 1
+                raise ValueError("quoted text over several lines")
+
+            def only_comment(rest):
+                if rest.strip(" ") and not rest.startswith(" #") and not rest.lstrip(" ").startswith("#"):
+                    raise ValueError("text after a closing quote or bracket")
+
+            def flow(s):
+                # [..] and {..} end on their line, and no key in them hides an image:
+                # `<<: [image: x]` is a service's image to Docker as `{image: x}` is
+                depth = i = 0
+                before, braces, pairs = "[", False, False
+                while i < len(s):
+                    c = s[i]
+                    if c in "\"'" and before in "[{,:":
+                        i = end_of_quote(s, i) - 1
+                    elif c == "#" and s[i - 1] == " ":
+                        break
+                    elif c in "[{":
+                        depth += 1
+                        braces = braces or c == "{"
+                    elif c == ":" and (before in "\"'" or s[i + 1:i + 2] in ("", " ", ",", "]", "}")):
+                        pairs = True
+                    elif c in "]}":
+                        depth -= 1
+                        if depth == 0:
+                            if (braces or pairs) and re.search(r"image|build|extends|provider|[\\!?*]", s[:i]):
+                                raise ValueError("a service in braces" if braces else "a key in brackets")
+                            return only_comment(s[i + 1:])
+                    if c != " ":
+                        before = c
+                    i += 1
+                raise ValueError("brackets over several lines")
+
+            images, elsewhere = set(), set()
+            blocks = []         # the open blocks of keys: [column, its image, has build]
+            hidden = None       # inside block text: the column its lines are deeper than
+            first = True
+
+            def close(column):
+                while blocks and blocks[-1][0] >= column:
+                    _, image, build = blocks.pop()
+                    if build and not image:
+                        raise ValueError("an image that is built and has no name")
+                    if build and "@" in image:
+                        raise ValueError("an image that is built here and named by a digest")
+
+            for line in text.split("\n"):
+                s = line.strip(" ")
+                column = len(line) - len(line.lstrip(" "))
+                if hidden is not None and (not s or column > hidden):
+                    elsewhere.update(DIGEST.findall(line.split(" #")[0]))
+                    continue
+                hidden = None
+                if not s or s.startswith("#"):
+                    continue
+                elsewhere.update(DIGEST.findall(line.split(" #")[0]))
+                if first and s == "---" and column == 0:
+                    first = False
+                    continue
+                if column == 0 and re.match(r"(---|\.\.\.)( |\Z)", s):
+                    raise ValueError("a second document")
+                if first and column:
+                    raise ValueError("an indented file")
+                first = False
+                dash = None
+                while s == "-" or s.startswith("- "):
+                    dash = column
+                    rest = s[1:].lstrip(" ")
+                    column += len(s) - len(rest)
+                    s = rest
+                if dash is not None:
+                    close(dash + 1)
+                    if BLOCK_TEXT.fullmatch(s):
+                        hidden = dash
+                        continue
+                if not s or s.startswith("#"):
+                    continue
+                if s[0] in "!?&%@`|>":
+                    raise ValueError("a line in a form this script does not read")
+                if s[0] in "[{":
+                    flow(s)
+                    continue
+                if s[0] in "\"'":
+                    end = end_of_quote(s)
+                    key, value = s[1:end - 1], s[end:].lstrip(" ")
+                    if not value.startswith(":"):
+                        only_comment(s[end:])
+                        continue
+                    if "\\" in key:
+                        raise ValueError("a key with an escape in it")
+                    value = value[1:]
+                else:
+                    key, colon, value = (s + " ").partition(": ")
+                    if not colon or " #" in key:
+                        continue
+                    key = key.rstrip(" ")
+                    if key.startswith("*"):
+                        raise ValueError("a key that is an alias")
+                value = value.strip(" ")
+                if value.startswith("&"):
+                    value = value.partition(" ")[2].lstrip(" ")
+                if value.startswith("#"):
+                    value = ""
+                if value[:1] and value[0] in "!&":
+                    raise ValueError("a tag")
+
+                close(column + 1)
+                if not blocks or blocks[-1][0] < column:
+                    blocks.append([column, "", False])
+                if key in ("extends", "provider") or (key == "include" and column == 0):
+                    raise ValueError("a service that is defined elsewhere")
+                if key == "build":
+                    blocks[-1][2] = True
+                if key == "image":
+                    if value[:1] and value[0] in "\"'":
+                        end = end_of_quote(value)
+                        only_comment(value[end:])
+                        value = value[1:end - 1]
+                    else:
+                        value = value.split(" #")[0].rstrip(" ")
+                    default = DEFAULTED.fullmatch(value)
+                    value = default.group(1) if default else value
+                    if not IMAGE.fullmatch(value):
+                        raise ValueError("an image in a form this script does not read")
+                    blocks[-1][1] = value
+                    images.add(value)
+                elif value[:1] and value[0] in "\"'":
+                    only_comment(value[end_of_quote(value):])
+                elif value[:1] and value[0] in "[{":
+                    flow(value)
+                elif value[:1] and value[0] in "|>":
+                    if not BLOCK_TEXT.fullmatch(value):
+                        raise ValueError("a line in a form this script does not read")
+                    hidden = column
+            close(0)
+            if not images:
+                raise ValueError("it names no image")
+            # an image behind a variable (NAME:-image) without the variable's name
+            return images | {i.rpartition(":-")[2].lstrip(":-./_") for i in elsewhere}
+
+        # ---- the launcher's index ---------------------------------------------------
+        # A Compose file names the linux/amd64 image of near.ai's launcher; near.ai's
+        # build attests the multi-platform INDEX that lists it. The app's lookup, by
+        # the same rules: this one repository on Docker Hub, read as any visitor; prod,
+        # latest, then the newest tags. What the tags and the index say is near.ai's
+        # text: a tag or a digest in another form is never asked for.
+        LAUNCHER = "nearaidev/compose-manager-launcher"
+        LAUNCHER_FIRST_TAGS = ["prod", "latest"]
+        LAUNCHER_MAX_TAGS = 200
+        LAUNCHER_REF = "refs/heads/master"
+        LAUNCHER_BUILDER = ("https://github.com/nearai/compose-manager/.github/workflows/"
+                            f"build.yml@{LAUNCHER_REF}")
+        INDEX_TYPE = "application/vnd.oci.image.index.v1+json"
+
+        def is_launcher(image):
+            path, slash, last = image.rpartition("/")
+            return path + slash + last.split(":")[0] in (
+                LAUNCHER, f"docker.io/{LAUNCHER}", f"index.docker.io/{LAUNCHER}")
+
+        def index_lists(body, digest, child):
+            """The bytes are the index `digest` names, and it lists `child` for linux/amd64."""
+            if hashlib.sha256(body).hexdigest() != digest:
+                return False
+            try:
+                index = json.loads(body.decode("utf-8"))
+            except (ValueError, RecursionError):
+                return False
+            if not isinstance(index, dict) or index.get("mediaType") != INDEX_TYPE:
+                return False
+            def part(m, key):
+                return m[key] if isinstance(m.get(key), dict) else {}
+            listed = index.get("manifests")
+            return any(m.get("digest") == f"sha256:{child}"
+                       and part(m, "platform").get("os") == "linux"
+                       and part(m, "platform").get("architecture") == "amd64"
+                       and part(m, "annotations").get("vnd.docker.reference.type") != "attestation-manifest"
+                       for m in (listed if isinstance(listed, list) else []) if isinstance(m, dict))
+
+        def launcher_index(child):
+            """(digest of the published index that lists child, None); (None, None) when
+            none does; (None, why) when that can't be said: Docker Hub didn't answer
+            everything asked, or there are more tags than were looked at."""
+            down = "Docker Hub unavailable"
+            registry = f"https://registry-1.docker.io/v2/{LAUNCHER}"
+            try:
+                with urllib.request.urlopen(urllib.request.Request(
+                        "https://auth.docker.io/token?service=registry.docker.io"
+                        f"&scope=repository:{LAUNCHER}:pull"), timeout=30) as resp:
+                    token = json.loads(resp.read())["token"]
+            except Exception:
+                return None, down
+            # Docker Hub's own token for a visitor, asked for a line above: no key of yours
+            headers = {"authorization": f"Bearer {token}", "accept": INDEX_TYPE}
+            tried, trouble = set(), 0
+
+            def ask(path, method="GET"):
+                req = urllib.request.Request(f"{registry}/{path}", headers=headers, method=method)
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    return resp.headers, resp.read()
+
+            def check(tag):
+                nonlocal trouble
+                try:
+                    named = ask(f"manifests/{tag}", "HEAD")[0].get("Docker-Content-Digest") or ""
+                except urllib.error.HTTPError as e:
+                    trouble += e.code != 404
+                    return None
+                except Exception:
+                    trouble += 1
+                    return None
+                if not re.fullmatch(r"sha256:[0-9a-f]{64}", named.lower()):
+                    trouble += 1
+                    return None
+                digest = named.lower()[len("sha256:"):]
+                if digest in tried:
+                    return None
+                tried.add(digest)
+                try:
+                    # by digest, never by tag: the bytes must hash to what is named
+                    body = ask(f"manifests/sha256:{digest}")[1]
+                except Exception:
+                    trouble += 1
+                    return None
+                return digest if index_lists(body, digest, child) else None
+
+            for tag in LAUNCHER_FIRST_TAGS:
+                found = check(tag)
+                if found:
+                    return found, None
+            try:
+                said, body = ask("tags/list")
+                tags = json.loads(body)["tags"]
+                newest = sorted((t for t in tags if isinstance(t, str)), reverse=True)
+            except Exception:
+                return None, down
+            newest = [t for t in newest if t not in LAUNCHER_FIRST_TAGS]
+            # a list that goes on (another page, or past the limit) proves no absence
+            more = len(newest) > LAUNCHER_MAX_TAGS or bool(said.get("Link"))
+            for tag in newest[:LAUNCHER_MAX_TAGS]:
+                if trouble > 2:
+                    break  # it stopped answering: 200 more waits would settle nothing
+                if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}", tag):
+                    trouble += 1
+                    continue
+                found = check(tag)
+                if found:
+                    return found, None
+            if trouble:
+                return None, down
+            return None, "more launcher tags on Docker Hub than were looked at" if more else None
+
+        def built_by_launcher_workflow(answer, digest):
+            """GitHub's answer holds an attestation of `digest` whose certificate names
+            near.ai's build of the launcher, on master. Read, as every record here is
+            taken from GitHub: the signature itself is checked by the app, not here."""
+            try:
+                bundle = json.loads(answer.decode("utf-8"))["attestations"][0]["bundle"]
+                cert = base64.b64decode(bundle["verificationMaterial"]["certificate"]["rawBytes"])
+                said = json.loads(base64.b64decode(bundle["dsseEnvelope"]["payload"]))
+                subject = said["subject"][0]["digest"]["sha256"]
+                ref = said["predicate"]["buildDefinition"]["externalParameters"]["workflow"]["ref"]
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
+                return False
+            # the certificate's subjectAltName (critical), with this one address in it
+            uri = LAUNCHER_BUILDER.encode()
+            name = (b"\x06\x03\x55\x1d\x11\x01\x01\xff"
+                    + bytes([4, len(uri) + 4, 0x30, len(uri) + 2, 0x86, len(uri)]) + uri)
+            return name in cert and subject == digest and ref == LAUNCHER_REF
 
         def main():
             print(f"{BOLD}teemoon self-verification{RESET}")
-            print(f"{DIM}session captured {SESSION['captured_at']} · model {SESSION['model']}{RESET}")
+            print(f"{DIM}session captured {plain(SESSION['captured_at'])} · model {plain(SESSION['model'])}{RESET}")
 
             # ---- 1. fresh attestations, independent of the app ---------------------
             # the gateway and the model's direct host each attest different things
             # (gateway TEE vs GPU node TEE), so fetch both when the session has both.
+            # the gateway is asked twice, as teemoon asks it: for its own report, and
+            # for those of the machines that serve the model.
             section("1. fresh attestations (this machine, fresh nonces — not the app's data)")
             model_q = urllib.parse.quote(SESSION["model"], safe="")
             reports = []
@@ -199,23 +560,21 @@ extension AttestationSummary {
             # your session against what is fetched here, so anything missing has
             # to disable the comparisons that depend on it — see there.
             missing = []
-            missing_remedy = None
-            for label, base, extra, key in (
-                    ("gateway", SESSION["gateway_base"], f"&model={model_q}", API_KEY),
-                    ("model host", SESSION["direct_base"], "", None)):
+            for label, base, extra in (
+                    ("gateway", SESSION["gateway_base"], "&include_tls_fingerprint=true"),
+                    ("model list", SESSION["gateway_base"], f"&model={model_q}"),
+                    ("model host", SESSION["direct_base"], "")):
                 if not base:
                     continue
                 try:
-                    r, n = fetch_report(base, extra=extra, api_key=key)
+                    r, n = fetch_report(base, extra=extra)
                     reports.append((label, r, n))
                     ok(f"{label} report fetched from {base}")
                 except urllib.error.HTTPError as e:
                     missing.append(label)
-                    if e.code in (401, 403) and not key:
-                        missing_remedy = NEED_KEY
-                        skip(f"{label} report needs your API key — export "
-                             f"NEARAI_CLOUD_API_KEY (the same inference key teemoon "
-                             f"sends) and re-run to check it", remedy=NEED_KEY)
+                    if e.code in (401, 403):
+                        skip(f"near.ai refused the {label} report without a key "
+                             f"(HTTP {e.code}) — not checked", unchecked=True)
                     else:
                         bad(f"could not fetch {label} report: {e}")
                 except Exception as e:
@@ -249,22 +608,23 @@ extension AttestationSummary {
                 # genuinely suspicious.
                 #
                 # ABSENT EVIDENCE IS NOT CONTRARY EVIDENCE. A report that could not
-                # be fetched at all (no API key for the gateway, network down)
+                # be fetched at all (refused, network down)
                 # leaves its identities out of the live sets below — and reading
                 # that absence as "changed" printed "code identity AND signing key
                 # both changed — treat with suspicion" at a service that had done
                 # nothing. Anything not found while a report is missing is
-                # UNCHECKED, and says so.
-                unchecked = bool(missing)
+                # UNCHECKED, and says so. Only the reports that could name this
+                # machine count: the gateway names itself in its own.
+                unchecked = [m for m in missing if (m == "gateway") == (label == "gateway")]
                 key_ok = bool(addr) and addr.lower() in live_addresses
                 if label == "gateway":
                     gateway_key_ok = key_ok
                 if key_ok:
                     ok(f"{label} signing key is the one your session verified ({addr[:10]}…)")
                 elif addr and unchecked:
-                    skip(f"{label} signing key not checked — the {' and '.join(missing)} "
+                    skip(f"{label} signing key not checked — the {' and '.join(unchecked)} "
                          f"report above could not be fetched, so there is nothing to "
-                         f"compare your session's {addr[:10]}… against", remedy=missing_remedy)
+                         f"compare your session's {addr[:10]}… against", unchecked=True)
                 elif addr:
                     bad(f"{label} signing key changed since your session — the service may "
                         f"have legitimately redeployed, but your session attested {addr[:10]}…")
@@ -278,14 +638,14 @@ extension AttestationSummary {
                          f"verify the new code against near.ai's provenance. Session attested {h[:12]}…")
                 elif unchecked:
                     skip(f"{label} code identity (compose hash) not checked — no live "
-                         f"report to compare {h[:12]}… against", remedy=missing_remedy)
+                         f"report to compare {h[:12]}… against", unchecked=True)
                 else:
                     bad(f"{label} code identity (compose hash) AND signing key both changed since "
                         f"your session — unexpected; treat with suspicion. Session attested {h[:12]}…")
 
             # ---- the machine underneath the containers -------------------------
             # MRTD is the Intel TDX measurement of the gateway enclave itself and
-            # os_image_hash the guest image it booted — one level BELOW the compose
+            # os_image_hash the guest image it says it booted — one level BELOW the compose
             # hash, which only says which containers run inside. Your session
             # recorded both; they are worth exactly as much as any other identity
             # here, and until 2026-08-23 this script embedded them under SESSION
@@ -296,13 +656,13 @@ extension AttestationSummary {
             # a different machine's image would be a check that cannot fail.
             gateway_report = next((r for label, r, _ in reports if label == "gateway"), None)
             for field, what in (("mrtd", "gateway TDX measurement (MRTD)"),
-                                ("os_image_hash", "gateway guest OS image")):
+                                ("os_image_hash", "guest OS image the gateway reports")):
                 want = SESSION[field]
                 if not want:
                     continue
                 if gateway_report is None:
                     skip(f"{what} not checked — no gateway report to compare "
-                         f"{want[:12]}… against", remedy=missing_remedy)
+                         f"{want[:12]}… against", unchecked=True)
                     continue
                 live = {v.lower() for v in find_all(gateway_report, field)
                         if isinstance(v, str)}
@@ -319,25 +679,26 @@ extension AttestationSummary {
 
             if SESSION["model_ed25519_pubkey"]:
                 key = SESSION["model_ed25519_pubkey"].lower()
-                found = None
-                for base, extra, akey in ((SESSION["direct_base"], "", None),
-                                          (SESSION["gateway_base"], f"&model={model_q}", API_KEY)):
+                found, lost = None, False
+                for base, extra in ((SESSION["direct_base"], ""),
+                                    (SESSION["gateway_base"], f"&model={model_q}")):
                     if not base:
                         continue
                     try:
                         found = key in json.dumps(
-                            fetch_report(base, "ed25519", extra, akey)[0]).lower()
+                            fetch_report(base, "ed25519", extra)[0]).lower()
                         if found:
                             break
                     except Exception:
-                        continue
+                        lost = True
                 if found is True:
                     ok("model's E2EE public key is the one your session encrypted to")
-                elif found is False:
+                elif found is False and not lost:
                     bad("model's E2EE public key changed since your session (redeploys "
                         "rotate keys legitimately)")
                 else:
-                    skip("could not fetch an ed25519 attestation to check the E2EE key")
+                    skip("could not fetch every ed25519 attestation, so the E2EE key is "
+                         "not checked", unchecked=True)
 
             # the model name is self-reported from inside the attested enclave
             # (docs: TLS page, "Verify Model Name") — it should be the model
@@ -356,7 +717,7 @@ extension AttestationSummary {
             # each report's manifests must hash to a compose_hash attested in that
             # same report.
             section("3. manifest integrity — sha256(docker compose) == attested compose_hash")
-            verified_manifests = []
+            verified_manifests = []  # (where it came from, its text)
             any_manifest = False
             for label, r, _ in reports:
                 manifests = [m for m in find_all(r, "app_compose") + find_all(r, "compose")
@@ -366,14 +727,29 @@ extension AttestationSummary {
                 any_manifest = True
                 own_hashes = {h.lower() for h in find_all(r, "compose_hash") if isinstance(h, str)}
                 matched = [m for m in manifests
-                           if hashlib.sha256(m.encode()).hexdigest() in own_hashes]
-                if matched:
-                    verified_manifests.extend(matched)
+                           if hashlib.sha256(m.encode("utf-8", "replace")).hexdigest() in own_hashes]
+                verified_manifests.extend((label, m) for m in matched)
+                if len(matched) == len(manifests):
                     ok(f"{label}: manifest hashes to its attested compose_hash")
+                elif matched:
+                    bad(f"{label}: {len(manifests) - len(matched)} of {len(manifests)} "
+                        f"manifests hash to no attested compose_hash")
                 else:
                     bad(f"{label}: no manifest hashes to its attested compose_hash")
             if not any_manifest:
-                skip("no report includes a compose manifest to hash")
+                skip("no report includes a compose manifest to hash", unchecked=True)
+
+            # dstack runs a manifest's start script on the machine itself, before the
+            # containers. It is part of what was hashed, and nothing here reads it.
+            scripts = {}
+            for label, m in verified_manifests:
+                for script in start_scripts(m):
+                    scripts.setdefault(script, []).append(label)
+            for (field, digest), labels in scripts.items():
+                print(f"  {YELLOW}!{RESET} start script ({field}, {' and '.join(dict.fromkeys(labels))}): "
+                      f"its text is attested, not checked — read it in the report's "
+                      f"app_compose, field {field} (sha256 {digest})")
+            unread_scripts.extend(sorted({field for field, _ in scripts}))
 
             # ---- 3b. inference layer -------------------------------------------------
             # the compose-manager's action log pins the model YAML to a public
@@ -392,7 +768,11 @@ extension AttestationSummary {
             if not (path and commit and sha):
                 skip("no compose_up action pinning the model YAML in the attestation")
             elif not (plain_commit(commit) and plain_path(path)):
-                skip("the action log's commit or path isn't a plain commit and file path, so it isn't fetched")
+                skip("the action log's commit or path isn't a plain commit and file path, so it isn't fetched",
+                     unchecked=True)
+            elif not (isinstance(sha, str) and re.fullmatch(r"[0-9a-fA-F]{64}", sha)):
+                skip("the action log's hash isn't 64 hex digits, so the file isn't fetched",
+                     unchecked=True)
             else:
                 try:
                     url = f"https://raw.githubusercontent.com/nearai/cvm-compose-files/{commit}/{path}"
@@ -400,13 +780,13 @@ extension AttestationSummary {
                         content = resp.read()
                     digest = hashlib.sha256(content).hexdigest()
                     if digest == sha.lower():
-                        verified_manifests.append(content.decode())
+                        verified_manifests.append(("model YAML", content.decode()))
                         ok(f"model YAML {path} @ {commit[:7]} matches attested hash")
                     else:
                         bad(f"model YAML at attested commit does NOT match attested hash "
                             f"(attested {sha[:12]}…, got {digest[:12]}…)")
                 except Exception as e:
-                    skip(f"could not fetch model YAML from public repo: {e}")
+                    skip(f"could not fetch model YAML from public repo: {e}", unchecked=True)
 
             # ---- 4. image provenance — signed build records -------------------------
             # the same check the app runs: every near.ai image in a verified
@@ -436,117 +816,45 @@ extension AttestationSummary {
                 guess = "nearai/" + REPO_ALIASES.get(name, name)
                 return [guess] + [r for r in FALLBACK_REPOS if r != guess]
 
-            refs = sorted({(i, d) for m in verified_manifests
-                           for i, d in re.findall(r"([A-Za-z0-9._/:-]+)@sha256:([0-9a-f]{64})", m)})
+            files, images, unread = {}, set(), False
+            for label, m in verified_manifests:
+                files.setdefault(m, label)
+            for m, label in files.items():
+                try:
+                    images |= compose_images(m)
+                except ValueError as e:
+                    unread = True
+                    skip(f"{label}: couldn't read this file safely ({e}) — an image could "
+                         f"be missing below", unchecked=True)
+            refs = sorted({tuple(i.split("@sha256:")) for i in images if "@" in i})
+            for image in sorted(i for i in images if "@" not in i):
+                skip(f"{image}: no digest in the file, so nothing to look up — not checked",
+                     unchecked=True)
             if not refs:
-                skip("no image digests to check (no verified manifest)")
+                skip("no image digests to check", unchecked=True)
             checked = 0
-            def attestation_status(repo, d):
-                url = f"https://api.github.com/repos/{repo}/attestations/sha256:{d}"
-                try:
-                    req = urllib.request.Request(url, headers={
-                        "accept": "application/vnd.github+json",
-                        "x-github-api-version": "2022-11-28"})
-                    with urllib.request.urlopen(req, timeout=30) as resp:
-                        return resp.status
-                except urllib.error.HTTPError as e:
-                    return e.code
-                except Exception:
-                    return None
-
-            # The launcher's compose names its linux/amd64 CHILD; near.ai attests the OCI
-            # INDEX that lists it. The app's lookup (LauncherIndex): Docker Hub,
-            # anonymous, this one repository only; prod, latest, then newest tags.
-            LAUNCHER_REPOSITORY = "nearaidev/compose-manager-launcher"
-            LAUNCHER_FIRST_TAGS = ["prod", "latest"]
-            LAUNCHER_SCAN_CAP = 200
-            LAUNCHER_INDEX_MEDIA_TYPE = "application/vnd.oci.image.index.v1+json"
-            # The app checks the certificate names exactly this workflow; this script
-            # reads status codes only, so it checks the builder's repository answered.
-            LAUNCHER_BUILDER = "https://github.com/nearai/compose-manager/.github/workflows/build.yml@refs/heads/master"
-            LAUNCHER_BUILDER_REPO = LAUNCHER_BUILDER.split("/.github/workflows/")[0].removeprefix("https://github.com/")
-
-            def index_lists(child, body, digest):
-                """the bytes are the index named by digest, and it lists child for linux/amd64"""
-                if hashlib.sha256(body).hexdigest() != digest:
-                    return False
-                try:
-                    index = json.loads(body)
-                except ValueError:
-                    return False
-                if not isinstance(index, dict) or index.get("mediaType") != LAUNCHER_INDEX_MEDIA_TYPE:
-                    return False
-                for m in index.get("manifests") or []:
-                    if not isinstance(m, dict):
-                        continue
-                    if (m.get("annotations") or {}).get("vnd.docker.reference.type") == "attestation-manifest":
-                        continue
-                    platform = m.get("platform") or {}
-                    if (m.get("digest") == "sha256:" + child.lower() and platform.get("os") == "linux"
-                            and platform.get("architecture") == "amd64"):
-                        return True
-                return False
-
-            def launcher_index(child):
-                """(index digest, False) when a published index lists child; (None, False)
-                when none does; (None, True) when Docker Hub could not be read."""
-                registry = f"https://registry-1.docker.io/v2/{LAUNCHER_REPOSITORY}"
-                try:
-                    q = urllib.parse.urlencode({"service": "registry.docker.io",
-                                                "scope": f"repository:{LAUNCHER_REPOSITORY}:pull"})
-                    with urllib.request.urlopen(urllib.request.Request(
-                            f"https://auth.docker.io/token?{q}"), timeout=30) as resp:
-                        token = json.loads(resp.read())["token"]
-                except Exception:
-                    return None, True
-                headers = {"authorization": f"Bearer {token}", "accept": LAUNCHER_INDEX_MEDIA_TYPE}
-                tried, trouble = set(), False
-
-                def check(tag):
-                    nonlocal trouble
+            def build_record(repos, d):
+                # (the repo that answered, the HTTP status, the answer). Only a 404
+                # moves on to the next candidate; anything else is the answer.
+                for repo in repos:
+                    url = f"https://api.github.com/repos/{repo}/attestations/sha256:{d}"
+                    status, body = None, b""
                     try:
-                        req = urllib.request.Request(f"{registry}/manifests/{tag}", headers=headers, method="HEAD")
+                        req = urllib.request.Request(url, headers={
+                            "accept": "application/vnd.github+json",
+                            "x-github-api-version": "2022-11-28"})
                         with urllib.request.urlopen(req, timeout=30) as resp:
-                            digest = resp.headers.get("Docker-Content-Digest") or ""
+                            status, body = resp.status, resp.read()
                     except urllib.error.HTTPError as e:
-                        trouble = trouble or e.code != 404
-                        return None
+                        status = e.code
+                        # out of requests, GitHub answers 404 for what exists too
+                        if status == 404 and (e.headers or {}).get("x-ratelimit-remaining") == "0":
+                            status = "404 with no requests left"
                     except Exception:
-                        trouble = True
-                        return None
-                    if not digest.startswith("sha256:"):
-                        trouble = True
-                        return None
-                    digest = digest[len("sha256:"):].lower()
-                    if digest in tried:
-                        return None
-                    tried.add(digest)
-                    try:
-                        # by digest, never by tag: the bytes must hash to what is named
-                        req = urllib.request.Request(f"{registry}/manifests/sha256:{digest}", headers=headers)
-                        with urllib.request.urlopen(req, timeout=30) as resp:
-                            body = resp.read()
-                    except Exception:
-                        trouble = True
-                        return None
-                    return digest if index_lists(child, body, digest) else None
-
-                for tag in LAUNCHER_FIRST_TAGS:
-                    found = check(tag)
-                    if found:
-                        return found, False
-                try:
-                    req = urllib.request.Request(f"{registry}/tags/list", headers=headers)
-                    with urllib.request.urlopen(req, timeout=30) as resp:
-                        tags = json.loads(resp.read()).get("tags") or []
-                except Exception:
-                    return None, True
-                newest = [t for t in sorted(tags, reverse=True) if t not in LAUNCHER_FIRST_TAGS]
-                for tag in newest[:LAUNCHER_SCAN_CAP]:
-                    found = check(tag)
-                    if found:
-                        return found, False
-                return None, trouble
+                        status = None
+                    if status != 404:
+                        break
+                return repo, status, body
 
             for image, d in refs:
                 repos = nearai_repos(image)
@@ -555,41 +863,36 @@ extension AttestationSummary {
                     skip(f"{name}@{d[:12]}…: third-party base image — provenance "
                          f"is its publisher's, not near.ai's")
                     continue
-                # Only a 404 moves on to the next candidate; anything else is
-                # the answer for this image.
-                for repo in repos:
-                    status = attestation_status(repo, d)
-                    if status != 404:
-                        break
-                if status == 404 and name == "compose-manager-launcher":
-                    child = d
-                    index, unreachable = launcher_index(child)
-                    if unreachable:
-                        skip(f"compose-manager-launcher@{child[:12]}…: Docker Hub unavailable — no evidence either way", remedy="re-run later")
+                repo, status, _ = build_record(repos, d)
+                via = ""
+                if status == 404 and is_launcher(image):
+                    index, unsettled = launcher_index(d)
+                    if unsettled:
+                        skip(f"{name}@{d[:12]}…: {unsettled} — no evidence either way",
+                             remedy="re-run later — Docker Hub didn't settle the launcher lookup")
                         continue
-                    if index:
-                        for repo in repos:
-                            status = attestation_status(repo, index)
-                            if status != 404:
-                                break
-                        if status == 200 and repo == LAUNCHER_BUILDER_REPO:
-                            checked += 1
-                            ok(f"compose-manager-launcher@{child[:12]}… is the linux/amd64 image in index {index[:12]}…, which has a build attestation on nearai/compose-manager (build.yml on master)")
-                            continue
-                    if not index or status in (200, 404):
-                        bad(f"compose-manager-launcher@{child[:12]}… has NO build attestation, and no index near.ai published lists it")
+                    if not index:
+                        bad(f"{name}@{d[:12]}… has NO build attestation, and no index near.ai "
+                            f"published lists it")
+                        continue
+                    via = f" is the linux/amd64 image in index {index[:12]}…,"
+                    repo, status, answer = build_record(repos, index)
+                    if status == 200 and not built_by_launcher_workflow(answer, index):
+                        bad(f"{name}@{d[:12]}…{via} but the build attestation {repo} has for "
+                            f"that index isn't from its build.yml on master")
                         continue
                 if status == 200:
                     checked += 1
-                    ok(f"{name}@{d[:12]}… has a build attestation on {repo}")
+                    ok(f"{name}@{d[:12]}…{via and via + ' which'} has a build attestation on {repo}"
+                       f"{via and ' (build.yml on master)'}")
                 elif status == 404:
-                    bad(f"{name}@{d[:12]}… has NO build attestation on "
-                        f"{' or '.join(repos)} — GitHub answered definitively")
+                    bad(f"{name}@{d[:12]}…{via and via + ' which'} has NO build attestation on "
+                        f"{' or '.join(repos)}{'' if via else ' — GitHub answered definitively'}")
                 else:
                     skip(f"{name}@{d[:12]}…: GitHub attestations API unavailable "
                          f"(HTTP {status}, likely rate limit) — no evidence either way",
                          remedy="re-run later — GitHub rate-limited the provenance lookup")
-            if refs and checked == 0 and not any(nearai_repos(i) for i, _ in refs):
+            if refs and not unread and checked == 0 and not any(nearai_repos(i) for i, _ in refs):
                 # mirrors the app: a manifest with no near.ai images at all is
                 # not something this check can vouch for.
                 bad("no near.ai images in the verified manifests — nothing to "
@@ -664,7 +967,22 @@ extension AttestationSummary {
 
             return finish()
 
+        # near.ai's verifier at a commit teemoon looked at (2026-12-24), and the exact packages it runs with: neither may
+        # change under a script that hands them a key. The repository gives no hashes for them. Wheels only, so installing runs none of their code.
+        VERIFIER = ("https://github.com/nearai/nearai-cloud-verifier", "fc7c2692eba814044027f5b612f24dd4ededf1e3")
+        PACKAGES = """
+            annotated-types==0.8.0 bitarray==3.13.0 certifi==2026.11.20 cffi==2.1.1 charset-normalizer==3.5.3 ckzg==2.1.5
+            cytoolz==1.2.0 dcap-qvl==0.7.1 eth-abi==6.0.0 eth-account==0.14.0 eth-hash==0.8.0 eth-keyfile==0.10.0 eth-keys==0.8.0
+            eth-rlp==3.0.0 eth-typing==6.0.0 eth-utils==6.0.0 hexbytes==2.0.0 idna==3.22 parsimonious==0.10.0 py-ecc==8.0.0
+            pycparser==3.11 pycryptodome==3.24.1 pydantic==2.14.4 pydantic-core==2.50.5 pynacl==1.6.2 regex==2026.9.29
+            requests==2.34.2 rlp==5.0.0 toolz==1.2.0 typing-extensions==4.16.0 typing-inspection==0.4.5 urllib3==2.8.1
+        """.split() + (["cryptography==48.0.1"] if (sys.platform, platform.machine()) == ("darwin", "x86_64")  # the last for an Intel Mac
+                       else ["cryptography==51.0.1"])
+
         def run_full_suite():
+            if sys.version_info < (3, 10):
+                skip("near.ai's verifier needs python 3.10 or newer", unchecked=True)
+                return
             if not (shutil.which("git") and shutil.which("python3")):
                 bad("--full needs git and python3 on PATH")
                 return
@@ -672,22 +990,21 @@ extension AttestationSummary {
             repo = os.path.join(workdir, "nearai-cloud-verifier")
             venv = os.path.join(workdir, "venv")
             vpy = os.path.join(venv, "bin", "python3")
-            print(f"  {DIM}cloning near.ai's verifier into {workdir} + installing deps…{RESET}")
+            # the key goes to the two chat verifiers and to nothing else that runs here
+            env = {k: v for k, v in os.environ.items()
+                   if k not in ("NEARAI_CLOUD_API_KEY", "API_KEY")}
+            print(f"  {DIM}fetching near.ai's verifier ({VERIFIER[1][:7]}) into {workdir} + installing its packages…{RESET}")
             try:
-                for step in (["git", "clone", "--depth", "1",
-                              "https://github.com/nearai/nearai-cloud-verifier", repo],
+                for step in (["git", "init", "-q", repo],
+                             ["git", "-C", repo, "fetch", "-q", "--depth", "1", *VERIFIER],
+                             ["git", "-C", repo, "checkout", "-q", VERIFIER[1]],
                              [sys.executable, "-m", "venv", venv],
-                             [vpy, "-m", "pip", "install", "-q", "-r",
-                              os.path.join(repo, "requirements.txt")]):
-                    subprocess.run(step, check=True, capture_output=True)
+                             [vpy, "-m", "pip", "install", "-q", "--no-deps", "--only-binary", ":all:", *PACKAGES]):
+                    subprocess.run(step, check=True, capture_output=True, env=env)
             except subprocess.CalledProcessError as e:
                 bad(f"could not set up near.ai's verifier: {e}")
                 return
 
-            env = dict(os.environ)
-            api_key = env.get("NEARAI_CLOUD_API_KEY") or env.get("API_KEY")
-            if api_key:
-                env["API_KEY"] = api_key
             if SESSION["direct_base"]:
                 # near.ai's cloned verifiers append their own `/v1` (e.g.
                 # `{BASE_URL}/v1/chat/completions`), whereas our SESSION bases carry
@@ -730,9 +1047,15 @@ extension AttestationSummary {
             if SESSION["direct_base"]:
                 run_verifier("tls_verifier.py", ["--url", SESSION["direct_base"]],
                              "TLS attestation (report_data cert binding)")
-            if api_key:
+            if API_KEY and counts["failed"]:
+                # teemoon hands near.ai your key only once its attestation has verified.
+                # Here a check has failed: the chats, and the key, are not sent.
+                skip("chat + E2EE signature verification not run — a check above failed, "
+                     "so your key was not handed to near.ai's verifiers", unchecked=True)
+            elif API_KEY:
                 run_verifier("chat_verifier.py", ["--model", SESSION["model"]],
-                             "chat signatures (request/response hash + ecrecover)", retries=2)
+                             "chat signatures (request/response hash + ecrecover)", retries=2,
+                             extra_env={"API_KEY": API_KEY})
                 if SESSION["model_ed25519_pubkey"] and SESSION["gateway_base"]:
                     # teemoon's own completions are E2EE via the gateway — this
                     # exercises that exact path, so BASE_URL must be the gateway
@@ -740,7 +1063,7 @@ extension AttestationSummary {
                     run_verifier("encrypted_chat_verifier.py",
                                  ["--model", SESSION["model"]],
                                  "E2EE chat (the encrypted path teemoon actually uses)",
-                                 extra_env={"BASE_URL":
+                                 extra_env={"API_KEY": API_KEY, "BASE_URL":
                                             SESSION["gateway_base"].removesuffix("/v1")})
             else:
                 skip("chat + E2EE signature verification needs NEARAI_CLOUD_API_KEY "
@@ -750,13 +1073,14 @@ extension AttestationSummary {
         def finish():
             section("summary")
             failed, warned, unchecked = counts["failed"], counts["warned"], counts["unchecked"]
-            # "everything checked out" is only true when nothing failed AND every
-            # check that could have run did — a no-key run skips the whole
-            # gateway, and must not be summarised as a clean bill.
+            # The last line claims what ran and passed, never more: not a check that
+            # was skipped, and not a start script, whose text nothing here reads.
+            rest = f" · not checked: the start script ({', '.join(unread_scripts)})" if unread_scripts else ""
+            not_run = f" · {unchecked} check(s) not run" if unchecked else ""
             verdict = (f"{RED}{failed} check(s) failed{RESET}" if failed else
-                       f"{YELLOW}{warned} change(s) to re-verify — nothing failed{RESET}" if warned else
-                       f"{YELLOW}nothing failed · {unchecked} check(s) not run{RESET}" if unchecked else
-                       f"{GREEN}everything checked out{RESET}")
+                       f"{YELLOW}{warned} change(s) to re-verify — nothing failed{not_run}{RESET}{rest}" if warned else
+                       f"{YELLOW}nothing failed{not_run}{RESET}{rest}" if unchecked else
+                       f"{GREEN}every check that ran passed{RESET}{rest}")
             changed = f" · {warned} changed" if warned else ""
             print(f"  {counts['passed']} passed · {failed} failed{changed} · "
                   f"{counts['skipped']} skipped — {verdict}")

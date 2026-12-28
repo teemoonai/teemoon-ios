@@ -9,6 +9,9 @@
 
 import CryptoKit
 import Foundation
+import NearAIInferenceSDK
+import NearAITrust
+import Synchronization
 import Testing
 @testable import teemoon
 
@@ -67,29 +70,30 @@ enum ConformanceRequestVectors {
         answers for the model asked, never an alias of it. Every listed enclave must then pass the hardware and key checks.
         """
 
-    /// The enclave-list request exactly as production builds it, captured before the wire.
+    /// What the rule is about; anything more the SDK asks for (the TLS fingerprint) is its business.
+    static let kitQuery = ["model", "nonce", "signing_algo"]
+
+    /// The enclave-list request exactly as near.ai's SDK builds it, captured before the wire.
     static func listRequest() async -> RequestVectors.ListRequest {
         let capture = ListCapture()
-        _ = await AttestationService.fetchCandidateList(baseURL: URL(string: "https://cloud-api.near.ai/v1")!,
-                                                        model: "zai-org/GLM-5.3-flash", apiKey: "k", http: capture)
+        _ = await NearReports(services: .offline, appTakes: { _, _ in true }).list(URL(string: "https://cloud-api.near.ai/v1")!, model: "zai-org/GLM-5.3-flash", apiKey: "", over: capture) { nil }
         let r = capture.first
-        var headers = r?.allHTTPHeaderFields ?? [:]
-        headers["Authorization"] = nil
-        let query = URLComponents(url: r?.url ?? URL(string: "x:")!, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name) ?? []
-        return .init(rule: listRule, method: r?.httpMethod ?? "", path: r?.url?.path ?? "", query: query.sorted(), headers: headers)
+        // The rule is this header; the SDK's own (accept, encoding) are its business.
+        let headers = r?.headers["X-No-Aliasing"].map { ["x-no-aliasing": $0] } ?? [:]
+        let query = URLComponents(url: r?.url ?? URL(string: "x:")!, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name).filter { kitQuery.contains($0) } ?? []
+        return .init(rule: listRule, method: r?.method ?? "", path: r?.url.path ?? "", query: query.sorted(), headers: headers)
     }
 }
 
 /// Answers 404 so the fetch stops after one request.
-private final class ListCapture: HTTPClient, @unchecked Sendable {
-    private let lock = NSLock()
-    private var seen: [URLRequest] = []
-    var first: URLRequest? { lock.withLock { seen.first } }
-    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        lock.withLock { seen.append(request) }
-        return (Data(), HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!)
+private final class ListCapture: NearAIInferenceSDK.HTTPTransport {
+    private let seen = Mutex<[TransportRequest]>([])
+    var first: TransportRequest? { seen.withLock { $0.first } }
+    func send(_ request: TransportRequest) async throws -> TransportResponse {
+        seen.withLock { $0.append(request) }
+        return TransportResponse(status: 404)
     }
-    func data(for request: URLRequest, limit: Int) async throws -> (Data, URLResponse) { try await data(for: request) }
+    func stream(_ request: TransportRequest) async throws -> TransportStreamingResponse { throw URLError(.unsupportedURL) }
 }
 
 extension ConformanceRequestVectors {

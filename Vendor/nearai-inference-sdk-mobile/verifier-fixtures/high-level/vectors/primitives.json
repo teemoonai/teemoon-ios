@@ -1,0 +1,152 @@
+{
+  "description": "Public test vectors for the primitives the bindings implement or wire up themselves. Every expected value was produced by, and compared with, the libraries upstream's Go SDK uses (golang.org/x/crypto, github.com/cloudflare/circl, filippo.io/edwards25519) at the pinned commit; the inputs are the published vectors of the named documents.",
+  "hkdf_sha256": {
+    "source": "RFC 5869 appendix A.1",
+    "ikm": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+    "salt": "000102030405060708090a0b0c",
+    "info": "f0f1f2f3f4f5f6f7f8f9",
+    "length": 42,
+    "okm": "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"
+  },
+  "hchacha20": {
+    "source": "draft-irtf-cfrg-xchacha-03 section 2.2.1",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "nonce": "000000090000004a0000000031415927",
+    "output": "82413b4227b27bfed30e42508a877d73a0f9e4d58a74a853c12ec41326d3ecdc"
+  },
+  "xchacha20_poly1305": {
+    "source": "draft-irtf-cfrg-xchacha-03 appendix A.3.1",
+    "key": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+    "nonce": "404142434445464748494a4b4c4d4e4f5051525354555657",
+    "aad": "50515253c0c1c2c3c4c5c6c7",
+    "plaintext": "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.",
+    "sealed": "bd6d179d3e83d43b9576579493c0e939572a1700252bfaccbed2902c21396cbb731c7f1b0b4aa6440bf3a82f4eda7e39ae64c6708c54c216cb96b72e1213b4522f8c9ba40db5d945b11b69b982c1bb9e3f3fac2bc369488f76b2383565d3fff921f9664c97637da9768812f615c68b13b52ec0875924c1c7987947deafd8780acf49"
+  },
+  "hpke_base_x25519_sha256_aes128gcm": {
+    "source": "RFC 9180 appendix A.1.1",
+    "ikm_e": "7268600d403fce431561aef583ee1613527cff655c1343f29812e66706df3234",
+    "pk_r": "3948cfe0ad1ddb695d780e59077195da6c56506b027329794ab02bca80815c4d",
+    "info": "4f6465206f6e2061204772656369616e2055726e",
+    "enc": "37fda3567bdbd628e88668c3c8d7e97d1d1253b6d4ea6d44c150f741f1bf4431",
+    "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+    "seals": [
+      {
+        "aad": "436f756e742d30",
+        "sealed": "f938558b5d72f1a23810b4be2ab4f84331acc02fc97babc53a52ae8218a355a96d8770ac83d07bea87e13c512a"
+      },
+      {
+        "aad": "436f756e742d31",
+        "sealed": "af2d7e9ac9ae7e270f46ba1f975be53c09f8d875bdc8535458c2494e8a6eab251c03d0c22a56b8ca42c2063b84"
+      },
+      {
+        "aad": "436f756e742d32",
+        "sealed": "498dfcabd92e8acedc281e85af1cb4e3e31c7dc394a1ca20e173cb72516491588d96a19ad4a683518973dcc180"
+      }
+    ],
+    "exports": [
+      {
+        "context": "",
+        "length": 32,
+        "value": "3853fe2b4035195a573ffc53856e77058e15d9ea064de3e59f4961d0095250ee"
+      },
+      {
+        "context": "00",
+        "length": 32,
+        "value": "2e8f0b54673c7029649d4eb9d5e33bf1872cf76d623ff164ac185da9e88c21a5"
+      },
+      {
+        "context": "54657374436f6e74657874",
+        "length": 32,
+        "value": "e9e43065102c3836401bed8c3c3c75ae46be1639869391d62c61f1ec7af54931"
+      }
+    ]
+  },
+  "keccak256": [
+    {
+      "ascii": "",
+      "repeat": 1,
+      "hash": "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
+    },
+    {
+      "ascii": "abc",
+      "repeat": 1,
+      "hash": "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45"
+    },
+    {
+      "ascii": "a",
+      "repeat": 135,
+      "hash": "34367dc248bbd832f4e3e69dfaac2f92638bd0bbd18f2912ba4ef454919cf446"
+    },
+    {
+      "ascii": "a",
+      "repeat": 136,
+      "hash": "a6c4d403279fe3e0af03729caada8374b5ca54d8065329a3ebcaeb4b60aa386e"
+    },
+    {
+      "ascii": "a",
+      "repeat": 200,
+      "hash": "96ea54061def936c4be90b518992fdc6f12f535068a256229aca54267b4d084d"
+    }
+  ],
+  "ed25519_to_x25519": {
+    "source": "filippo.io/edwards25519 Point.SetBytes then BytesMontgomery; null where SetBytes refuses the bytes",
+    "cases": [
+      {
+        "ed25519": "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
+        "x25519": "7ce31baa9a04b5cfb83ab7ccdd7b669b911a082d29883d6aad3256294a0a5e0c"
+      },
+      {
+        "ed25519": "0100000000000000000000000000000000000000000000000000000000000000",
+        "x25519": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "ed25519": "0000000000000000000000000000000000000000000000000000000000000000",
+        "x25519": "0100000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "ed25519": "0000000000000000000000000000000000000000000000000000000000000080",
+        "x25519": "0100000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "ed25519": "0200000000000000000000000000000000000000000000000000000000000000",
+        "x25519": null
+      },
+      {
+        "ed25519": "0300000000000000000000000000000000000000000000000000000000000000",
+        "x25519": "ebffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+      },
+      {
+        "ed25519": "0500000000000000000000000000000000000000000000000000000000000000",
+        "x25519": "f5ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3f"
+      },
+      {
+        "ed25519": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "x25519": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "ed25519": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "x25519": "0100000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "ed25519": "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "x25519": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "ed25519": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "x25519": "3f4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b"
+      },
+      {
+        "ed25519": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "x25519": "4592244992244992244992244992244992244992244992244992244992244912"
+      },
+      {
+        "ed25519": "5866666666666666666666666666666666666666666666666666666666666666",
+        "x25519": "0900000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "ed25519": "58666666666666666666666666666666666666666666666666666666666666e6",
+        "x25519": "0900000000000000000000000000000000000000000000000000000000000000"
+      }
+    ]
+  }
+}

@@ -36,7 +36,9 @@
 //  screens, because teemoon's screens are List/NavigationStack-based. Those, plus
 //  everything that is not a view tree at all (window sizing and restoration, the
 //  menu bar, keyboard shortcuts, hover), need a real app: XCUITest in the
-//  foreground, or a VM / remote runner for background isolation.
+//  foreground, or a VM / remote runner for background isolation. The app-shell
+//  captures below are the exception: they host ContentView in a real window
+//  (SnapshotHost) rather than ImageRenderer.
 //
 //  Writes to $SNAPSHOT_DIR (or $TEST_RUNNER_SNAPSHOT_DIR), and skips when unset,
 //  matching VoiceSketchSnapshotTests.
@@ -51,6 +53,11 @@ import SwiftData
 import SwiftUI
 import Testing
 import UniformTypeIdentifiers
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 @testable import teemoon
 
@@ -110,18 +117,95 @@ struct MacDesignSnapshotTests {
         }
     }
 
+    /// The app shell lives in a real hosting controller and window for the whole test, so the actions its tree
+    /// enqueues (onAppear, task, observation) run inside a live update. Do not go back to a one-shot ImageRenderer of
+    /// ContentView or release the host synchronously: either tears SwiftUI's graph down mid-update and kills the test
+    /// host ("no current update to enqueue action to", iOS 27.2).
+    @MainActor
+    private final class SnapshotHost {
+        private var retained: [Any] = []
+        #if canImport(UIKit)
+        private var window: UIWindow?
+        private var controller: UIViewController?
+        #elseif canImport(AppKit)
+        private var window: NSWindow?
+        private var controller: NSViewController?
+        #endif
+
+        func keep(_ object: Any) { retained.append(object) }
+
+        /// A few main run-loop turns: the tree's pending updates land, on the main actor.
+        static func turns(_ n: Int = 3) async {
+            for _ in 0..<n { try? await Task.sleep(for: .milliseconds(50)) }
+        }
+
+        func image(of view: some View, size: CGSize, scheme: ColorScheme) async -> CGImage? {
+            let root = AnyView(view.frame(width: size.width, height: size.height).environment(\.colorScheme, scheme))
+            let frame = CGRect(origin: .zero, size: size)
+            #if canImport(UIKit)
+            let controller = UIHostingController(rootView: root)
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: frame)
+            window.frame = frame
+            window.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
+            window.rootViewController = controller
+            window.isHidden = false
+            self.window = window
+            self.controller = controller
+            controller.view.frame = frame
+            controller.view.layoutIfNeeded()
+            await Self.turns()
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 2
+            let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                _ = controller.view.drawHierarchy(in: frame, afterScreenUpdates: true)
+            }
+            return image.cgImage
+            #elseif canImport(AppKit)
+            let controller = NSHostingController(rootView: root)
+            let window = NSWindow(contentViewController: controller)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+            window.setContentSize(size)
+            self.window = window
+            self.controller = controller
+            controller.view.layoutSubtreeIfNeeded()
+            await Self.turns()
+            let view = controller.view
+            guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            return rep.cgImage
+            #else
+            return nil
+            #endif
+        }
+
+        /// After the test's last read: the window goes first, then the tree, then what it read, each on its own turn.
+        func tearDown() async {
+            await Self.turns()
+            #if canImport(UIKit)
+            window?.isHidden = true
+            window?.rootViewController = nil
+            #elseif canImport(AppKit)
+            window?.contentViewController = nil
+            window?.close()
+            #endif
+            await Self.turns()
+            window = nil
+            controller = nil
+            await Self.turns()
+            retained.removeAll()
+        }
+    }
+
     private func render(_ name: String,
                         scheme: ColorScheme,
                         size: CGSize = macWindow,
-                        @ViewBuilder _ content: () -> some View) throws {
+                        host: SnapshotHost,
+                        @ViewBuilder _ content: () -> some View) async throws {
         let dir = Self.outputDir ?? FileManager.default.temporaryDirectory
-        let renderer = ImageRenderer(
-            content: content()
-                .frame(width: size.width, height: size.height)
-                .environment(\.colorScheme, scheme))
-        renderer.scale = 2
-        guard let cgImage = renderer.cgImage else {
-            Issue.record("\(name): ImageRenderer produced nothing"); return
+        guard let cgImage = await host.image(of: content(), size: size, scheme: scheme) else {
+            Issue.record("\(name): the hosted view produced nothing"); return
         }
         let buffer = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(
@@ -168,41 +252,50 @@ struct MacDesignSnapshotTests {
     /// sets `UIUserInterfaceStyle: Dark`, a UIKit key macOS ignores, so a Mac in
     /// light appearance renders the combination the design explicitly rejected.
     /// The capture is the evidence for fixing that, not a claim it is fine.
-    /// Disabled in every appearance while it crashes the host (withKnownIssue cannot catch a crash).
-    @Test("app shell, both appearances",
-          .disabled("iOS 27.2 SwiftUI teardown assertion, also on 5778a0e4; teemoon-backlog #99"),
-          arguments: [ColorScheme.light])
-    func appShell(scheme: ColorScheme) throws {
+    @Test("app shell, both appearances", arguments: [ColorScheme.dark, .light])
+    func appShell(scheme: ColorScheme) async throws {
         let h = try Harness()
-        try render("app-shell", scheme: scheme) {
-            ContentView()
-                .modelContainer(h.container)
-                .environment(h.settings)
-                .environment(h.providers)
-                .environment(h.session)
-                .environment(h.llm)
-                .environment(h.downloads)
+        let host = SnapshotHost()
+        host.keep(h)
+        do {
+            try await render("app-shell", scheme: scheme, host: host) {
+                ContentView()
+                    .modelContainer(h.container)
+                    .environment(h.settings)
+                    .environment(h.providers)
+                    .environment(h.session)
+                    .environment(h.llm)
+                    .environment(h.downloads)
+            }
+        } catch {
+            await host.tearDown()
+            throw error
         }
+        await host.tearDown()
     }
 
     /// Same tree at a wide window. A phone-shaped layout stretched to Mac width
     /// is the single most reliable tell that something is a port, so it gets its
     /// own capture rather than being inferred from the default size.
-    @Test("app shell, dark", .disabled("iOS 27.2 SwiftUI teardown assertion, also on 5778a0e4; teemoon-backlog #99"))
-    func appShellDark() throws { try appShell(scheme: .dark) }
-
-    @Test("app shell, wide window",
-          .disabled("iOS 27.2 SwiftUI teardown assertion, also on 5778a0e4; teemoon-backlog #99"))
-    func appShellWide() throws {
+    @Test("app shell, wide window")
+    func appShellWide() async throws {
         let h = try Harness()
-        try render("app-shell-wide", scheme: .dark, size: CGSize(width: 1440, height: 900)) {
-            ContentView()
-                .modelContainer(h.container)
-                .environment(h.settings)
-                .environment(h.providers)
-                .environment(h.session)
-                .environment(h.llm)
-                .environment(h.downloads)
+        let host = SnapshotHost()
+        host.keep(h)
+        do {
+            try await render("app-shell-wide", scheme: .dark, size: CGSize(width: 1440, height: 900), host: host) {
+                ContentView()
+                    .modelContainer(h.container)
+                    .environment(h.settings)
+                    .environment(h.providers)
+                    .environment(h.session)
+                    .environment(h.llm)
+                    .environment(h.downloads)
+            }
+        } catch {
+            await host.tearDown()
+            throw error
         }
+        await host.tearDown()
     }
 }

@@ -72,7 +72,7 @@ final class RealShapeFreezeUITests: XCTestCase {
         // debug panel changes the hand-off layout; a trace captured without
         // it verified a different app than the one being reported on.
         app.launchEnvironment["UITEST_DEVELOPER_MODE"] = "1"
-        app.launch()
+        ProductE2E.start(app)
 
         let chatsButton = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chatsButton.waitForExistence(timeout: 30))
@@ -105,7 +105,7 @@ final class RealShapeFreezeUITests: XCTestCase {
         app.launchEnvironment["UITEST_SEED_SHAPED_THREAD"] = "bundled"
         app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = server.baseURL
         app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = "fake-model"
-        app.launch()
+        ProductE2E.start(app)
 
         let chatsButton = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chatsButton.waitForExistence(timeout: 30))

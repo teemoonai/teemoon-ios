@@ -15,13 +15,14 @@
   },
   "testTargets" : [
     {
-      "parallelizable" : true,
+      "parallelizable" : false,
       "selectedTests" : [
         "BottomStripContrastTests",
         "CapsuleInkRenderedTests",
         "ComposerPlaceholderPinnedTests",
         "InkContrastPinnedTests",
         "JumpCharacterChatTests",
+        "PanelToneRenderedTests",
         "SheetContrastPinnedTests",
         "SheetContrastTests",
         "SheetControlContrastTests"

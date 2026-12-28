@@ -10,6 +10,7 @@
 //
 
 import Foundation
+import os
 import Testing
 @testable import teemoon
 
@@ -86,6 +87,33 @@ struct TLSAttestationVerifierTests {
             tlsCertFingerprintHex: f.tlsCertFingerprint,
             liveCertDER: Data(base64Encoded: otherCertB64) ?? Data(), nonceHex: f.nonce)
         #expect(!result.isVerified)
+    }
+
+    /// protects: a certificate belongs to the probe it was seen on (2026-12-24). Two probes at once (a model switched during a check), whichever is
+    /// answered first: the one that met another certificate is refused for it, the other never is.
+    @Test func twoProbesAtOnceKeepTheirOwnCertificates() async throws {
+        let f = try Self.load()
+        let report = try JSONSerialization.data(withJSONObject: ["intel_quote": f.intelQuote, "signing_address": f.signingAddress, "signing_algo": f.signingAlgo,
+                                                                 "tls_cert_fingerprint": f.tlsCertFingerprint])
+        let other = try #require(Data(base64Encoded: Self.throwawayCertBase64, options: .ignoreUnknownCharacters))
+        for first in ["own.example", "other.example"] {
+            let seen = OSAllocatedUnfairLock(initialState: (began: 0, ended: 0))
+            var verifier = TLSAttestationVerifier()
+            verifier.ask = { request, capture in
+                let host = request.url?.host
+                capture.certificateDER = host == "own.example" ? f.certDER : other
+                seen.withLock { $0.began += 1 }
+                while seen.withLock({ $0.began < 2 || host != first && $0.ended == 0 }) { try? await Task.sleep(for: .milliseconds(1)) }
+                seen.withLock { $0.ended += 1 }
+                return HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil).map { (report, $0) }
+            }
+            let probe = verifier
+            async let a = probe.verify(directBaseURL: URL(string: "https://own.example/v1")!), b = probe.verify(directBaseURL: URL(string: "https://other.example/v1")!)
+            let (own, wrong) = await (a, b)
+            // The recorded report has the recorded nonce: past the certificate, that is the line a new probe ends on.
+            #expect(own == .failed("report_data nonce mismatch (possible replay)"), "\(first): \(own)")
+            #expect(wrong.isHardFailure && wrong != own, "\(first): \(wrong)")
+        }
     }
 
     @Test func tamperedFingerprint_failsBinding() throws {

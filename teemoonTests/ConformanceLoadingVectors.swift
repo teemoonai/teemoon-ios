@@ -2,7 +2,7 @@
 //  ConformanceLoadingVectors.swift
 //  teemoonTests
 //
-//  The on-device load line (strings approved by the maintainer 2026-10-25/26 via pm; first-load rule agreed with Android
+//  The on-device load line (strings approved by the maintainer 2026-10-25/26 via review; first-load rule agreed with Android
 //  2026-10-26). Expected lines are worked by hand from the rule, not computed by EngineLoadLine.
 //
 

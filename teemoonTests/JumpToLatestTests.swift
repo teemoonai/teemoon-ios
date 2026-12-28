@@ -117,7 +117,7 @@ struct JumpToLatestTests {
     }
 
     /// At the right, its disc's right edge on the send disc's (25pt in), the disc's bottom 8pt above the panel; at
-    /// font 2.0 still wholly above it and on the screen (the maintainer, pm 2026-11-28, "Right-aligned (Recommended)").
+    /// font 2.0 still wholly above it and on the screen (the maintainer, 2026-11-28, "Right-aligned (Recommended)").
     @Test func theDiscSitsAtTheRightEightAboveThePanel() {
         for f: CGFloat in [1, 2, 3.1] {
             let disc = JumpToLatestGeometry.disc(fontScale: f)
@@ -133,7 +133,7 @@ struct JumpToLatestTests {
 
     // MARK: - The tap's glide
 
-    /// pm 2026-12-03 (the maintainer: "Tapping character when chat is at top shows rough scrolling"): past two screens, one
+    /// 2026-12-03 (the maintainer: "Tapping character when chat is at top shows rough scrolling"): past two screens, one
     /// unanimated snap to a screen above the end, then the glide of that last screen.
     @Test func aFarJumpSnapsThenGlidesTheLastScreen() {
         let plan = JumpPlan.make(offset: 0, end: 20_000, viewport: vp, reduceMotion: false)
@@ -183,7 +183,7 @@ struct JumpToLatestTests {
         #expect(plan.glideFrom == nil)
     }
 
-    /// The glide starts from rest and lands within pm's 300 ms cap: a curve that starts at speed lurches out of the
+    /// The glide starts from rest and lands within the maintainer's 300 ms cap: a curve that starts at speed lurches out of the
     /// snap's long frame (11-29 trace: 30-50 pt in the first frame after a 45-81 ms freeze).
     @Test func theGlideStartsFromRestAndEndsWithin300ms() {
         let ride = JumpPlan.ride(from: 19_300, to: 20_000, start: 10)
@@ -241,8 +241,8 @@ struct JumpToLatestTests {
         #expect(c >= 4.5, "glyph on surface \(c)")
     }
 
-    /// The maintainer's final wording (pm 2026-11-27), the same as Android's JUMP_TO_LATEST_LABEL.
-    /// the maintainer (pm 2026-11-28, "True glass, both modes"): on iOS 26 the disc is Liquid Glass alone in light and dark, no
+    /// The maintainer's final wording (2026-11-27), the same as Android's JUMP_TO_LATEST_LABEL.
+    /// The maintainer (2026-11-28, "True glass, both modes"): on iOS 26 the disc is Liquid Glass alone in light and dark, no
     /// opaque plate under it, so the reply blurs through; before 26 the solid discs stay.
     @Test func onIOS26TheDiscIsGlassWithNoPlateInBothModes() {
         #expect(JumpDiscLook.of(dark: true, glassAvailable: true) == .glass)

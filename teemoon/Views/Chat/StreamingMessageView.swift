@@ -19,6 +19,7 @@ import Textual
 struct StreamingMessageView: View {
     @Environment(\.themeMotion) private var motion
     @Environment(ChatGeneration.self) var llm
+    @Environment(\.replySupersession) private var supersession
     @State private var pacer = DisplayLinkPacer()
     @State private var collapsed = false
     /// Cached thinking parse — only recomputed when the paced text actually changes.
@@ -68,23 +69,17 @@ struct StreamingMessageView: View {
         pacer.fadeFrom.map { String(pacer.text.dropFirst($0)).trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
-    private func chipState(at now: Date) -> GenerationActivityChipView.ActivityState {
-        if llm.isExecutingTools {
-            if !llm.groundingSources.isEmpty {
-                return .sourcesFound(llm.groundingSources.count)
-            }
-            return .searching
-        }
-        if let wait = llm.providerWait, wait.shownSeconds(at: now) != nil {
-            return .waitingForProvider(wait.providerName)
-        }
-        if let line = llm.engineLoadLine(at: now) { return .loadingModel(line) }
-        return llm.superseding.isActive ? .thinkingHarder : .thinking
+    /// The chip grows in on its own clock: the layout's animation is off below, and must stay off. It leaves at once: fading
+    /// out, it would lie under the text that takes its place.
+    private var chipArrival: AnyTransition {
+        .asymmetric(insertion: motion.arrival(growFrom: 0.95, anchor: .leading).animation(motion.fade.animation),
+                    removal: .identity)
     }
 
     /// The counter is the whole turn's (the maintainer), in every state.
-    private func chip(at now: Date) -> GenerationActivityChipView {
-        GenerationActivityChipView(state: chipState(at: now), elapsedTime: llm.elapsedTime)
+    private func chip(at now: Date, leading: Bool) -> GenerationActivityChipView {
+        GenerationActivityChipView(state: .live(llm, at: now, leading: leading, thinkingHarder: supersession.value.isActive),
+                                   elapsedTime: llm.elapsedTime)
     }
 
     /// Whether the chip in the trailing slot is VISIBLE. The slot itself is
@@ -106,7 +101,7 @@ struct StreamingMessageView: View {
     ///
     /// `scrollInterrupted` is deliberately NOT consulted — hiding a progress
     /// indicator from the one user who has scrolled away to wait is backwards.
-    /// 047e4fc removed it for exactly that reason; 47ef09b re-added it by
+    /// an earlier commit removed it for exactly that reason; an earlier commit re-added it by
     /// accident while moving the chip back inline, and this comment and the
     /// code disagreed until the second-tool-round diagnosis caught it. The
     /// original worry — the chip appearing as content and yanking the
@@ -114,7 +109,8 @@ struct StreamingMessageView: View {
     /// `.sizeChanges` follow anchor in ConversationView is off, so content
     /// appearing at the bottom cannot move a scrolled-away viewport.
     private var showTrailingChip: Bool {
-        Self.trailingChipVisible(
+        // Over for the user: nothing is under way that they wait for.
+        !llm.replyIsOver && Self.trailingChipVisible(
             hasText: !pacer.text.isEmpty, stalled: isStalled,
             executingTools: llm.isExecutingTools, awaitingModel: llm.isAwaitingModel)
     }
@@ -134,9 +130,9 @@ struct StreamingMessageView: View {
         VStack(alignment: .leading, spacing: 8) {
             if pacer.text.isEmpty {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    chip(at: context.date)
+                    chip(at: context.date, leading: true)
                 }
-                .transition(motion.arrival(growFrom: 0.95, anchor: .leading))
+                .transition(chipArrival)
             }
 
             if !pacer.text.isEmpty {
@@ -217,10 +213,10 @@ struct StreamingMessageView: View {
             // traded one of those away, and both were worse.
             if showTrailingChip {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    chip(at: context.date)
+                    chip(at: context.date, leading: false)
                 }
                 .padding(.top, 4)
-                .transition(motion.arrival(growFrom: 0.95, anchor: .leading))
+                .transition(chipArrival)
             }
         }
         // The streaming view is hosted in a full-width box (UIKit trailing
@@ -261,11 +257,12 @@ struct StreamingMessageView: View {
         //
         // `.transaction` rather than deleting the modifiers, because the
         // hand-off runs a `withAnimation` that would otherwise be inherited
-        // and rebuild exactly this bug from outside the view. The cost is
-        // that the chip's arrival no longer springs the layout open.
+        // and rebuild exactly this bug from outside the view. The chip's
+        // own fade and grow ride its transition (`chipArrival`), which moves no layout.
         .transaction(value: showTrailingChip) { $0.animation = nil }
         .transaction(value: pacer.text.isEmpty) { $0.animation = nil }
         .onChange(of: pacer.text) { _, _ in updateThinkingParse() }
+        .onChange(of: collapsed) { _, now in TranscriptSignposts.event("think collapse", now ? 1 : 0) }
         // The stall rule measures from the last arrival, not from what the reveal has drawn.
         .onChange(of: pacer.arrivals) { _, _ in driveStall(textArrived: true) }
         .onChange(of: llm.isExecutingTools) { _, executing in

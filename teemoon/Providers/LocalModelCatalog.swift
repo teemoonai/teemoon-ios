@@ -119,7 +119,7 @@ enum LocalModelCatalog {
             fileName: "gemma-4-E2B-it.litertlm",
             revision: "9262660a1676eed6d0c477ab1a86344430854664",
             sha256: "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
-            // Provisional (pm, 2026-10-30): raise to 8 if the measured peak + 512 MB won't fit a 6 GB iPhone's
+            // Provisional (2026-10-30): raise to 8 if the measured peak + 512 MB won't fit a 6 GB iPhone's
             // ~3 GB process limit, so nobody downloads 2.4 GB to be refused.
             minRAMGB: 6
         ),
@@ -578,6 +578,10 @@ final class LocalModelDownloader {
     @ObservationIgnored
     var onInstalled: ((LocalModel) -> Void)?
 
+    /// Called on the main actor on a cancel (also the first step of a delete) and on every recorded failure, a
+    /// relaunch's included. Wired at the app entry (HeldSendStops); set it before `reconnect()` runs.
+    @ObservationIgnored
+    var onStopped: ((String) -> Void)?
     /// Free disk, read before a download starts. Tests inject.
     @ObservationIgnored
     var availableDiskBytes: () -> Int64? = { LocalModelStorage.availableBytes() }
@@ -645,6 +649,22 @@ final class LocalModelDownloader {
     }
 
     func isDownloading(_ repoID: String) -> Bool { jobs[repoID] != nil }
+
+    /// Downloading, or an expired link the catalog starts over the next time a scene is active.
+    /// An intent counts only where restartExpiredLinks acts on it, or a hold could wait for it forever.
+    func willArrive(_ repoID: String) -> Bool {
+        Self.willArrive(downloading: isDownloading(repoID), inCatalog: catalog.contains(where: { $0.id == repoID }),
+                        hasTask: tasks[repoID] != nil,
+                        restartIntent: { LocalModelStorage.restartIntent(for: repoID) != nil })
+    }
+
+    /// restartExpiredLinks skips a model with a live task: an intent there is never acted on, so it is not arriving.
+    nonisolated static func willArrive(downloading: Bool, inCatalog: Bool, hasTask: Bool,
+                                       restartIntent: () -> Bool) -> Bool {
+        if downloading { return true }
+        guard inCatalog, !hasTask else { return false }
+        return restartIntent()
+    }
 
     func progress(_ repoID: String) -> Double? { jobs[repoID]?.fraction }
 
@@ -884,13 +904,17 @@ final class LocalModelDownloader {
             LocalModelStorage.clearResumeData(for: model.id)
             await install(model, from: landed, token: token)
         } catch {
-            guard runs[model.id] == token else { return }   // replaced by a restart
+            guard runs[model.id] == token else { return }   // replaced by a restart; the app's cancel and park too
             if !(Task.isCancelled || Self.isCancellation(error)) {
                 logger.error("[local] download failed for \(model.id, privacy: .public): \(error)")
                 if scheduleRestartIfLinkExpired(model, after: error) { return }
                 record(failure: Self.message(for: error), for: model.id)
+                finish(model.id)
+                return
             }
+            // Cancelled under a run that is still ours (a force-quit took an adopted transfer): it stopped.
             finish(model.id)
+            onStopped?(model.id)
         }
     }
 
@@ -998,6 +1022,7 @@ final class LocalModelDownloader {
     func cancel(_ repoID: String) {
         tasks[repoID]?.cancel()
         finish(repoID)
+        onStopped?(repoID)
     }
 
     /// Drops a remembered failure. Called when the user deletes or abandons a
@@ -1008,10 +1033,11 @@ final class LocalModelDownloader {
         LocalModelStorage.clearRestartIntent(for: repoID)
     }
 
-    private func record(failure message: String?, for repoID: String) {
+    private func record(failure message: String?, for repoID: String, stopped: Bool = true) {
         failures[repoID] = message
         if let message {
             LocalModelStorage.saveFailure(message, for: repoID)
+            if stopped { onStopped?(repoID) }
         } else {
             LocalModelStorage.clearFailure(for: repoID)
         }
@@ -1027,7 +1053,8 @@ final class LocalModelDownloader {
         guard Self.isExpiredLink(error), let job = jobs[model.id], !job.restarted else { return false }
         LocalModelStorage.clearResumeData(for: model.id)
         LocalModelStorage.saveRestartIntent(job.network, for: model.id)
-        record(failure: Self.message(for: error), for: model.id)
+        // Not a stop: the catalog starts it over itself. Only a restart that fails reports one.
+        record(failure: Self.message(for: error), for: model.id, stopped: false)
         DiagLog.note("[local] link expired for \(model.id), starting over on \(job.network.rawValue) when active")
         finish(model.id)
         if sceneIsActive { restartExpiredLinks() }
@@ -1038,7 +1065,7 @@ final class LocalModelDownloader {
         for model in catalog where tasks[model.id] == nil {
             guard let network = LocalModelStorage.restartIntent(for: model.id) else { continue }
             DiagLog.note("[local] starting \(model.id) over on \(network.rawValue) after its link expired")
-            start(model, network: network)      // consumes the intent
+            start(model, network: network)      // consumes the intent; always leaves a job
             jobs[model.id]?.restarted = true
         }
     }

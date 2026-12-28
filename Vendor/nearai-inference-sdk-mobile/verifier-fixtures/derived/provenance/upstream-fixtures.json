@@ -1,0 +1,34 @@
+{
+ "about": "The policies of upstream's two signed bundles (test-fixtures/provenance), as upstream's own test states them (go/provenance_test.go, TestSignedProvenanceFixtures), and what verification then reports. Kept as data so that no source file spells a commit id.",
+ "fixtures": [
+  {
+   "file": "compose-manager-launcher.bundle.json",
+   "digest": "sha256:91fdff3cfa3543d72656b2368c7d8a0a83d95a0f1087378c897aa1537acdba56",
+   "policy": {
+    "repository": "nearai/compose-manager",
+    "workflow": ".github/workflows/build.yml"
+   },
+   "verified": {
+    "ref": "refs/heads/master",
+    "commit": "8e07c3583909c9ab9da94d883e87add1ae90832d",
+    "certificate_identity": "https://github.com/nearai/compose-manager/.github/workflows/build.yml@refs/heads/master"
+   }
+  },
+  {
+   "file": "reusable-workflow.bundle.json",
+   "digest": "sha256:49a3aa6075e0f49f82843e74b5baa614ad2a588e6675612bf108a0a008c5ac25",
+   "policy": {
+    "repository": "malancas/attest-demo",
+    "workflow": ".github/workflows/shared.yml",
+    "ref": "refs/heads/main",
+    "commit": "95baf27389e83e6a5c48f42e190d48d7abcea19e",
+    "signer_identity": "https://github.com/github/artifact-attestations-workflows/.github/workflows/attest.yml@09b495c3f12c7881b3cc17209a327792065c1a1d"
+   },
+   "verified": {
+    "ref": "refs/heads/main",
+    "commit": "95baf27389e83e6a5c48f42e190d48d7abcea19e",
+    "certificate_identity": "https://github.com/github/artifact-attestations-workflows/.github/workflows/attest.yml@09b495c3f12c7881b3cc17209a327792065c1a1d"
+   }
+  }
+ ]
+}

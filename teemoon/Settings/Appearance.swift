@@ -50,7 +50,7 @@ enum PlatformColors {
     /// macOS maps to `systemFill`, NOT `tertiarySystemFill`, and the inversion
     /// is the whole point. iOS runs two ladders that go opposite ways:
     ///
-    ///   backgrounds, dark mode:  system #000 < secondary #1C1C1E < tertiary #2C2C2E
+    /// backgrounds, dark mode: system < secondary #1C1C1E < tertiary #2C2C2E
     ///                            → tertiary is the LIGHTEST
     ///   fills, dark mode:        system .36α > secondary .32α > tertiary .24α
     ///                            → system is the LIGHTEST
@@ -128,7 +128,7 @@ enum PlatformColors {
 // to the other tokens, and resolves on every platform; the iOS-only SHEETS stay
 // iOS-only. Same values as before, light and dark both.
 
-/// The verification green, the theme's `ok` (#147A3A / #5CC78C; pm 2026-11-29 pick 8, android 13282cae): a proof ran
+/// The verification green, the theme's `ok` (#147A3A / #5CC78C; 2026-11-29 pick 8, android 13282cae): a proof ran
 /// and held. Everything that is not verified stays gray — this colour is never decorative, and never the green tint.
 let teeVerified = ThemeTokens.default.dynamic(\.ok)
 

@@ -15,7 +15,7 @@ enum ChatTitleSource: String, Sendable, CaseIterable {
 
 enum ChatTitlePrompt {
     static let system = "Write a title for this chat in at most 6 words. Use the language the user wrote in. Lowercase. No quotes, no emoji, no ending punctuation. Reply with the title only."
-    static let maxTokens = 24
+    static let maxTokens = 1024  // room for a model that thinks first (docs/CHAT_TITLES.md)
     static let cut = 1500
     static let separator = "\n\n---\n\n"
     static let imageOnly = "[image]"

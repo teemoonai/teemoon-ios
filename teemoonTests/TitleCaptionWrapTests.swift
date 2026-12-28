@@ -4,7 +4,7 @@
 //
 //  The title pill's trust caption is never cut short on the narrowest phone (375 pt, the SE). Android read
 //  "encrypted · hardware not co…" at its largest text. The pill caps its text at TitlePill.largestTextSize (.large,
-//  measured in the SE's bar, pm 2026-12-05), so every larger setting draws the cap. A caption that does not fit one line
+//  measured in the SE's bar, 2026-12-05), so every larger setting draws the cap. A caption that does not fit one line
 //  wraps to a second inside the pill, which grows.
 //
 //  Measured in pixels: the lines the pill draws (rows the lettering changes against the same block with the lettering

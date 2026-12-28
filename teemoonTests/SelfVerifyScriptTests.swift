@@ -55,9 +55,10 @@ struct SelfVerifyScriptTests {
     /// run, these say what the machine booted.
     @Test func checksTheMeasurementsItEmbeds() throws {
         let script = try #require(summary().selfVerifyScript)
-        for field in ["mrtd", "os_image_hash"] {
+        // The two rows of the loop that compares them, by their whole words (the second says "reports" since 2026-12-24).
+        for (field, row) in [("mrtd", "gateway TDX measurement (MRTD)"), ("os_image_hash", "guest OS image the gateway reports")] {
             let embedded = script.contains("\"\(field)\":")
-            let checked = script.contains("(\"\(field)\", \"gateway")
+            let checked = script.contains("(\"\(field)\", \"\(row)\")")
             #expect(embedded, "\(field) is no longer embedded — update this test")
             #expect(checked, "\(field) is embedded under SESSION but never compared")
         }
@@ -80,30 +81,23 @@ struct SelfVerifyScriptTests {
 
     @Test func neverEmbedsSecrets() throws {
         let script = try #require(summary().selfVerifyScript)
-        // The gateway now authenticates `/attestation/report`, so the script DOES
-        // send a bearer token — but only one it read from the environment at run
-        // time. The literal must never appear next to anything but that variable.
+        // The key is read from the environment at run time, and handed to near.ai's chat verifiers.
         #expect(script.contains(#"os.environ.get("NEARAI_CLOUD_API_KEY") or os.environ.get("API_KEY")"#))
-        #expect(script.contains(#"headers["authorization"] = f"Bearer {api_key}""#))
-        // exactly two Bearers: that interpolation, and Docker Hub's anonymous pull token for the launcher index
-        #expect(script.components(separatedBy: "Bearer").count - 1 == 2)
-        #expect(script.contains(#"headers = {"authorization": f"Bearer {token}", "accept": LAUNCHER_INDEX_MEDIA_TYPE}"#))
-        let registryPath = try #require(script.range(of: "def launcher_index(child):"))
-        let registryEnd = try #require(script.range(of: "for image, d in refs:", range: registryPath.upperBound..<script.endIndex))
-        #expect(!script[registryPath.lowerBound..<registryEnd.lowerBound].contains("API_KEY"), "the user's key never goes to Docker Hub")
-        #expect(script.contains("NEARAI_CLOUD_API_KEY"))
+        // ...and the script's own requests have no place for one (protects: the maintainer's rule, 2026-12-22).
+        // The one header of the kind is Docker Hub's own token for a visitor, for the launcher's index.
+        #expect(script.components(separatedBy: "\n").filter { $0.contains("Bearer") || $0.lowercased().contains("authorization") }
+            == [#"    headers = {"authorization": f"Bearer {token}", "accept": INDEX_TYPE}"#])
+        #expect(script.components(separatedBy: #"extra_env={"API_KEY": API_KEY"#).count - 1 == 2, "read once, given to the two chat verifiers")
+        #expect(script.contains(#"if k not in ("NEARAI_CLOUD_API_KEY", "API_KEY")}"#), "nothing else that --full runs gets it")
     }
 
-    /// Regression: `cloud-api.near.ai` began answering `/attestation/report`
-    /// only to an authenticated caller ("Missing authorization header"). The
-    /// script fetched it bare, so the gateway report failed on every run.
-    @Test func authenticatesTheGatewayReportAndLeavesTheModelHostBare() throws {
+    /// The gateway is asked as the app asks it: for its own report with no model, and for the model's machines; never with a key.
+    @Test func asksForEveryReportWithoutAKey() throws {
         let script = try #require(summary().selfVerifyScript)
-        #expect(script.contains(#"("gateway", SESSION["gateway_base"], f"&model={model_q}", API_KEY)"#))
-        #expect(script.contains(#"("model host", SESSION["direct_base"], "", None)"#))
-        #expect(script.contains("def fetch_report(base, algo=\"ecdsa\", extra=\"\", api_key=None):"))
-        // a 401 with no key on hand is "not checked", not "failed"
-        #expect(script.contains("if e.code in (401, 403) and not key:"))
+        #expect(script.contains(#"("gateway", SESSION["gateway_base"], "&include_tls_fingerprint=true")"#))
+        #expect(script.contains(#"("model list", SESSION["gateway_base"], f"&model={model_q}")"#))
+        #expect(script.contains(#"("model host", SESSION["direct_base"], "")"#))
+        #expect(script.contains("if e.code in (401, 403):"))   // a refusal is "not checked", never "failed"
     }
 
     /// Regression: a report that could not be fetched left its identities out
@@ -113,7 +107,7 @@ struct SelfVerifyScriptTests {
     /// evidence must skip the check, never fail it.
     @Test func anUnfetchableReportSkipsItsComparisonsInsteadOfFailingThem() throws {
         let script = try #require(summary().selfVerifyScript)
-        #expect(script.contains("unchecked = bool(missing)"))
+        #expect(script.contains(#"unchecked = [m for m in missing if (m == "gateway") == (label == "gateway")]"#))
         #expect(script.contains("elif addr and unchecked:"))
         #expect(script.contains("skip(f\"{label} signing key not checked"))
         #expect(script.contains("skip(f\"{label} code identity (compose hash) not checked"))
@@ -207,7 +201,7 @@ struct SelfVerifyScriptTests {
     @Test func coversTheDocumentedSuite() throws {
         let script = try #require(summary().selfVerifyScript)
         // stdlib stage + the --full stage delegating to near.ai's verifiers
-        #expect(script.contains(#"def fetch_report(base, algo="ecdsa", extra="", api_key=None):"#))
+        #expect(script.contains(#"def fetch_report(base, algo="ecdsa", extra=""):"#))
         #expect(script.contains(#"attestation/report?signing_algo={algo}"#))
         // image provenance: the same definitive GitHub attestations query the
         // app runs (404 = no build record), not a reachability probe — the
@@ -241,22 +235,16 @@ struct SelfVerifyScriptTests {
         #expect(pairs.count == ProvenanceService.repoAliases.count, "a key is repeated in REPO_ALIASES")
     }
 
-    /// Review item selfverify-launcher-index: the script restates LauncherIndex's lookup, so its constants are the app's,
-    /// and its three verdict lines are the approved ones verbatim. tools/test_self_verify_script.py runs the branches.
-    @Test func launcherIndexLookupRestatesTheApp() throws {
+    /// The launcher's lookup restates the app's: the repository, the first tags, the ceiling, the media type and the one signer.
+    @Test func theLauncherLookupRestatesTheApp() throws {
         let script = try #require(summary().selfVerifyScript)
-        #expect(script.contains("LAUNCHER_REPOSITORY = \"\(LauncherIndex.repository)\""))
         let tags = LauncherIndex.firstTags.map { "\"\($0)\"" }.joined(separator: ", ")
-        #expect(script.contains("LAUNCHER_FIRST_TAGS = [\(tags)]"))
-        #expect(script.contains("LAUNCHER_SCAN_CAP = \(LauncherIndex.scanCap)"))
-        #expect(script.contains("LAUNCHER_INDEX_MEDIA_TYPE = \"\(LauncherIndex.indexMediaType)\""))
-        #expect(script.contains("LAUNCHER_BUILDER = \"\(LauncherIndex.builder)\""))
-        // The ok line names the builder in words; they must stay true of the constant.
-        #expect(LauncherIndex.builder == LauncherIndex.builderRepository + "/.github/workflows/build.yml@refs/heads/master")
-        #expect(LauncherIndex.builderRepository == "https://github.com/nearai/compose-manager")
-        #expect(script.contains(#"ok(f"compose-manager-launcher@{child[:12]}… is the linux/amd64 image in index {index[:12]}…, which has a build attestation on nearai/compose-manager (build.yml on master)")"#))
-        #expect(script.contains(#"bad(f"compose-manager-launcher@{child[:12]}… has NO build attestation, and no index near.ai published lists it")"#))
-        #expect(script.contains(#"skip(f"compose-manager-launcher@{child[:12]}…: Docker Hub unavailable — no evidence either way", remedy="re-run later")"#))
+        for line in ["LAUNCHER = \"\(LauncherIndex.repository)\"", "LAUNCHER_FIRST_TAGS = [\(tags)]", "LAUNCHER_MAX_TAGS = \(LauncherIndex.scanCap)",
+                     "LAUNCHER_REF = \"\(LauncherIndex.builderRef)\"", "INDEX_TYPE = \"\(LauncherIndex.indexMediaType)\""] {
+            #expect(script.contains("\n\(line)\n"), "\(line)")
+        }
+        let builder = try #require(script.firstMatch(of: /LAUNCHER_BUILDER = \("([^"]+)"\s+f"([^"{]+)\{LAUNCHER_REF\}"\)/))
+        #expect(LauncherIndex.builder == "\(builder.1)\(builder.2)\(LauncherIndex.builderRef)")
     }
 
     /// After a paste-and-run, the shell history holds the entire paste, so

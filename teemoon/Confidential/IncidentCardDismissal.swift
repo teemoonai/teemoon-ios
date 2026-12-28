@@ -2,7 +2,7 @@
 //  IncidentCardDismissal.swift
 //  teemoon
 //
-//  The incident card's X (#60). Display only: never read it from a lock, verdict, tint or send gate
+//  The incident card's X. Display only: never read it from a lock, verdict, tint or send gate
 //  (IncidentCardDismissalTests). UserDefaults, never the chat store.
 //
 

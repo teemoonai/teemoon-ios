@@ -11,6 +11,7 @@
 //
 
 import Foundation
+import NearAITrust
 
 /// Worst-verdict rollup for the model node (trust-audit-claim, the maintainer 2026-11-06). Any `leaks` wins. Green
 /// only when every relevant page is covered, its class is known, and it is private or a qualified pass; a
@@ -28,18 +29,20 @@ func everydayAuditState(classes: [AuditIndex.VerdictClass?],
 /// trust-provenance-unchecked (the maintainer 2026-11-06): GitHub didn't answer, so the running code wasn't checked.
 enum ProvenanceUncheckedText {
     static let step = "couldn't check the running code right now \u{2014} github didn't answer. teemoon will try again."
+    /// DRAFT (2026-12-24; the final wording is the maintainer's). Nothing GitHub or a retry changes, and nothing against near.ai.
+    static let unreadFile = "couldn't check the running code \u{2014} one of its launch files is written in a form teemoon doesn't read."
 }
 
 /// trust-leaks-wording (the maintainer 2026-11-06): "only you … can read" is claimed only over a reviewed build.
 enum AuditedSealText {
-    static let notReviewed = "sealed to the model's hardware on the way in. not everything that handles it inside has been reviewed \u{2014} see below."
+    static let notReviewed = "sealed to the model's hardware on the way in. not everything that handles it inside has been audited \u{2014} see below."
     /// A COMPROMISABLE review: it was reviewed, so never reuse `notReviewed` for it.
-    static let compromisable = "sealed to the model's hardware on the way in. teemoon's review found code inside that could expose it \u{2014} see below."
-    static let leaksLead = "sealed to the model's hardware on the way in. a review of this exact build found:"
+    static let compromisable = "sealed to the model's hardware on the way in. teemoon's AI-assisted fable miniaudit found code inside that could expose it \u{2014} see below."
+    static let leaksLead = "sealed to the model's hardware on the way in. teemoon's AI-assisted fable miniaudit of this exact build found:"
     static let sealedOnTheWayIn = "sealed to the model's hardware on the way in."
 }
 
-/// The audit row and hero on a path that isn't resolved, in place of a path-scoped finding's sentence (pm 2026-12-11,
+/// The audit row and hero on a path that isn't resolved, in place of a path-scoped finding's sentence (2026-12-11,
 /// option b). Final wording (the maintainer 2026-12-16): change it only here, with his go; kit exposurescope pins it.
 enum AmbiguousPathCopy {
     static let finding = "couldn't trace which services handle this chat on this node; a finding elsewhere on it may apply"
@@ -53,18 +56,21 @@ enum ModelNodeAudit {
     typealias Rollup = (state: EverydayAuditState, leaksExposure: String?)
 
     /// `host`: the record's GPU-node host, which every listed scope's walk starts from too.
+    /// `unattributed`: the read enclave's log attributes no revision to some running service
+    /// (`TrustScope.unattributedServices`), so its rows are not all covered.
     static func state(groups: [EnclaveGroup], hasAttestation: Bool,
                       trace: PathTrace, runningSources: [ActionLogReading.Source] = [],
                       composeManager: ActionLogReading.ComposeManagerSeat? = nil,
                       listed: ModelCandidates.Listed? = nil, listFailed: Bool = false, listedScopes: [TrustScope]? = nil,
-                      host: String?, audit: AuditIndex = .shared) -> (state: EverydayAuditState?, leaksExposure: String?) {
+                      host: String?, audit: AuditIndex = .shared,
+                      unattributed: Bool = false) -> (state: EverydayAuditState?, leaksExposure: String?) {
         guard hasAttestation, let group = groups.first(where: { $0.primary }) else { return (nil, nil) }
         let relevant = group.images.filter { $0.plaintextRole != nil || $0.kind == .local || $0.kind == .guestOS }
         guard !relevant.isEmpty else { return (nil, nil) }
         var urls = relevant.compactMap(\.auditURL)
         if let u = group.configAuditURL { urls.append(u) }
         if let u = group.recipe?.auditURL { urls.append(u) }
-        var all = [rollup(urls, covered: relevant.allSatisfy { $0.auditURL != nil }, trace: trace,
+        var all = [rollup(urls, covered: relevant.allSatisfy { $0.auditURL != nil } && !unattributed && group.seesAll, trace: trace,
                           runningSources: runningSources, wholeHost: false, composeManager: composeManager, audit: audit)]
         // A list that failed names no holder; a scope not in yet is not a review.
         if listFailed { all.append((.incomplete, nil)) }
@@ -85,7 +91,8 @@ enum ModelNodeAudit {
         let measured = enclave.result == .clean ? audit.measuredAuditURL(composeHash: enclave.composeHash) : nil
         let os = enclave.osImageHash.flatMap { audit.osAuditURL(osImageHash: $0) }
         let sources = scope.running.map(\.service.source)
-        let covered = measured != nil && os != nil && !scope.listedEvidenceAbsent
+        // A service no retained log entry attributes has no revision a page could review.
+        let covered = measured != nil && os != nil && !scope.listedEvidenceAbsent && scope.unattributedServices.isEmpty
             && sources.allSatisfy { audit.manifestAuditURL(path: $0.file, fileSHA256: $0.fileSHA256) != nil }
         return rollup([measured, os].compactMap { $0 }, covered: covered, trace: scope.pathTrace(host: host), runningSources: sources,
                       wholeHost: true, composeManager: scope.composeManager, audit: audit)
@@ -202,15 +209,15 @@ extension ModelNodeAudit {
     }
 }
 
-/// 1B's neutral pointer. Approved: the maintainer 2026-11-27, typed in android ("go on the strings, orange for both").
+/// 1B's neutral pointer. Approved: the maintainer 2026-12-26 ("Use this text").
 enum EverydayPointerCopy {
-    static let title = "what runs inside the enclave"
-    static let detail = "the running code and teemoon's reviews of it are in expert view. they don't change who holds the key."
+    static let title = "code inside the enclave"
+    static let detail = "see the code and teemoon's fable miniaudits in expert view. they don't change who holds the key."
 }
 
 /// One everyday chain claim. The view maps this onto `ChainNode`.
 struct TrustClaim: Equatable {
-    /// `notChecked`: grey, after a halt (trust-blocked-chain-and-gateway-row).
+    /// `notChecked`: grey, after a halt (trust-blocked-chain-and-gateway-row), and the signed step before a reply's was verified.
     enum Status: Equatable { case origin, ok, alert, info, fail, pending, notChecked }
     let id: String
     var status: Status
@@ -219,6 +226,8 @@ struct TrustClaim: Equatable {
     var jumpTitle: String? = nil
     var jumpTarget: String? = nil
     var jumpAtEveryday: Bool = false
+    /// A second short part of the same step.
+    var part: TrustPart? = nil
 }
 
 /// Send policy for an attested provider. Soft degrade asks; hard break refuses.
@@ -273,11 +282,17 @@ struct TrustVerdict: Equatable {
         var isLocal: Bool = false
         var isSelfHosted: Bool = false
         var e2eeKeyBound: Bool? = nil
+        /// The record holds a model key with no quote teemoon can read (`AttestationSummary.modelKeyHasNoQuote`).
+        var modelKeyHasNoQuote = false
+        /// `AttestationSummary.amdKeyLine`: the header's AMD line, repeated by the key step.
+        var amdKeyLine: String? = nil
         /// DCAP or NVIDIA still checking: the seal step reads checking, not proven.
         var hardwareChecksPending = false
         var listedEnclaves: KeyCustodyCopy.Listed = .checking
         var provenanceState: StepState? = nil
         var provenanceDetail: String = ""
+        /// `AttestationSummary.provenanceUncheckedLine`, for `.unchecked`.
+        var provenanceUncheckedLine = ProvenanceUncheckedText.step
         var responseSigState: StepState? = nil
         var hasSigningAddress: Bool = false
         var quantDrift: Bool = false
@@ -285,8 +300,14 @@ struct TrustVerdict: Equatable {
         var deviceBoundary: String = ""
         var deviceSubject: String = ""
         var e2eeDegradedReason: String? = nil
+        /// `ConfidentialSession.verifyFailure`: the check a held send names. The header and the sealed step both say its `plain`.
+        var failure: VerifyFailure? = nil
+        /// `ConfidentialSession.heldAskOffersNoSend`: the ask over this hold has no button that sends, so there is no confirmation to give.
+        var heldUntilChecked = false
         /// `ConfidentialSession.softButSealed`: a hardware check couldn't run, the send is still sealed.
         var hardwareUnconfirmedButSealed: Bool = false
+        /// `ConfidentialSession.blockFraming`: how a hard block is worded. Words only, never the mode or the colour.
+        var blockFraming: BlockFraming? = nil
         /// A LEAKS review's own exposure summary (`ModelNodeAudit`); nil when the index has none.
         var leaksExposure: String? = nil
         /// `ConfidentialSession.recordIsStaleAndUnrefreshable`: halts the chain like a block.
@@ -295,12 +316,21 @@ struct TrustVerdict: Equatable {
         var everyCheckPassed = false
         /// `ConfidentialSession.lastSealedE2EEVersion`: the E2EE version the chat's last sealed send used.
         var sealedE2EEVersion: String? = nil
+        /// `AttestationSummary.hasStartScript`: the everyday lines about the build and its review speak of the listed programs only.
+        var startScript = false
+        /// `AttestationSummary.keyProven`: only another check holds the send, and the sealed step keeps its own title.
+        var keyProven = false
+        /// `AttestationSummary.keyUnfinished`: under a hold the step says the key isn't confirmed.
+        var keyUnfinished: NearHome? = nil
     }
+
+    /// The header's cause while a send is held (`heldCause`): the expert key step says it too when only another check holds the send.
+    var heldCause: String? = nil
 
     /// Every check passed: the only verdict under which any "verified" claim may show (formal/ NoVerifiedClaimUnlessOk).
     var isOk = false
 
-    /// Under a block or a stale record nothing reads green, and every step after the first failure is not checked.
+    /// Under a held send or a stale record nothing reads green, and every step after the first failure is not checked.
     static func settleChain(_ statuses: [TrustClaim.Status], halted: Bool) -> [TrustClaim.Status] {
         if let failAt = statuses.firstIndex(of: .fail) {
             return statuses.enumerated().map { i, status in i > failAt ? .notChecked : status }
@@ -328,9 +358,9 @@ struct TrustVerdict: Equatable {
         }
     }
 
-    /// Whether the chain stops proving anything: a blocked send or a stale record.
+    /// Whether the chain stops proving anything: a held send, blocked or paused alike (2026-12-25), or a stale record.
     static func chainHalted(_ input: Input) -> Bool {
-        sendPolicy(requiresConfirmation: input.requiresConfirmation, hardFailure: input.degradeIsHardFailure) == .block
+        sendPolicy(requiresConfirmation: input.requiresConfirmation, hardFailure: input.degradeIsHardFailure) != .allow
             || input.recordStale
     }
 
@@ -355,22 +385,23 @@ struct TrustVerdict: Equatable {
         }
     }
 
-    /// The caption as drawn: "end-to-end" never breaks across the pill's two lines (U+2011, pm 2026-12-05).
+    /// The caption as drawn: "end-to-end" never breaks across the pill's two lines (U+2011, 2026-12-05).
     /// VoiceOver and UI tests read the plain caption; don't pass the drawn one to an accessibility label.
     static func drawn(_ caption: String) -> String {
         caption.replacingOccurrences(of: "end-to-end", with: "end\u{2011}to\u{2011}end")
     }
 
     static func chipCaption(mode: TrustChipMode, state: AttestationState,
-                            hardwareUnconfirmedButSealed: Bool = false) -> String {
+                            hardwareUnconfirmedButSealed: Bool = false, blockFraming: BlockFraming? = nil) -> String {
         switch mode {
-        case .hardBlock:  return "verification failed \u{2014} sending blocked"
+        case .hardBlock:  return E2EESendChoice.blockedCaption(blockFraming)
         case .mismatch:   return "a reply didn\u{2019}t check out"
         case .onDevice:   return "on this device"
         case .selfHosted: return "on your own machine"
         case .verified:   return state.caption
         case .verifying:  return state.caption
         case .softDegrade:
+            if blockFraming == .couldntCheck { return E2EESendChoice.blockedCaption(blockFraming) }
             if hardwareUnconfirmedButSealed { return "encrypted \u{00B7} hardware not confirmed" }
             return state.caption
         case .none:       return state.caption
@@ -390,11 +421,13 @@ struct TrustVerdict: Equatable {
             heroSubtitle: heroSubtitle(input, paused: input.requiresConfirmation),
             chipMode: mode,
             chipCaption: chipCaption(mode: mode, state: input.attestationState,
-                                     hardwareUnconfirmedButSealed: input.hardwareUnconfirmedButSealed),
+                                     hardwareUnconfirmedButSealed: input.hardwareUnconfirmedButSealed,
+                                     blockFraming: input.blockFraming),
             everydayClaims: claims,
             chainHalted: chainHalted(input),
             everydayLadder: claims.filter { $0.id == "identity" ? $0.status == .fail : $0.id != "audit" },
             everydayFoot: everydayFoot(input),
+            heldCause: heldCause(input),
             isOk: isOk(input, mode: mode, policy: policy, claims: claims)
         )
     }
@@ -402,13 +435,14 @@ struct TrustVerdict: Equatable {
     /// Green chip, nothing asked or halted, every check passed and no chain step short of ok (info is a note, not a check).
     static func isOk(_ input: Input, mode: TrustChipMode, policy: TrustSendPolicy, claims: [TrustClaim]) -> Bool {
         mode == .verified && policy == .allow && !chainHalted(input) && input.everyCheckPassed
-            && claims.allSatisfy { [.origin, .ok, .info].contains($0.status) }
+            // A chat with no reply yet has no signature to check: not short of ok, and the lock stays as it is.
+            && claims.allSatisfy { [.origin, .ok, .info].contains($0.status) || ($0.id == "signed" && $0.status == .notChecked) }
     }
 
     /// 1B's slot: the review warning (alone in the slot, COMPROMISABLE warns too), else the pointer.
     private static func everydayFoot(_ input: Input) -> TrustClaim? {
         if input.attestationState == .none || input.isLocal || input.isSelfHosted { return nil }
-        if reviewWarns(input.auditState), var claim = auditClaim(input.auditState, leaksExposure: input.leaksExposure) {
+        if reviewWarns(input.auditState), var claim = auditClaim(input.auditState, leaksExposure: input.leaksExposure, startScript: input.startScript) {
             claim.status = .alert
             return claim
         }
@@ -432,14 +466,20 @@ struct TrustVerdict: Equatable {
     /// The one review result the everyday headline still reads (owner, 2026-11-24): never provenance, running files or "reviewed".
     static func reviewWarns(_ state: EverydayAuditState?) -> Bool { state == .leaks || state == .reviewedWithCaveat }
 
-    /// The known-code caption claims the operator can't swap in a logging build; never show it before that is shown.
+    /// The known-code caption names the enclave's code as the published build; never show it before that is shown.
     static func knownCodeCaptionShows(provenance: StepState?, auditState: EverydayAuditState?) -> Bool {
         provenance == .done && !reviewWarns(auditState)
     }
 
+    /// Beside a start script teemoon doesn't check, only the listed images are claimed (DRAFT, 2026-12-23).
+    static func knownCodeCaption(model: String, startScript: Bool) -> String {
+        startScript ? "the listed images are \(model)'s pinned, published build."
+            : RunningCodeDraftCopy.caption(model: model)
+    }
+
     private static func heroTitle(_ input: Input, paused: Bool) -> String {
         if input.attestationState == .verifying { return "verifying…" }
-        if paused { return input.degradeIsHardFailure ? "sending blocked" : "sending paused" }
+        if paused { return input.degradeIsHardFailure || input.heldUntilChecked ? "sending blocked" : "sending paused" }   // "paused" only where the question offers a send
         if input.mismatchedResponseCount > 0 {
             return input.mismatchedResponseCount == 1
                 ? "one reply didn't check out"
@@ -457,15 +497,19 @@ struct TrustVerdict: Equatable {
             return "confirming this conversation runs inside \(input.modelName)'s sealed hardware."
         }
         if paused {
-            let cause = input.e2eeDegradedReason ?? "end-to-end encryption isn't established."
-            let tail = input.degradeIsHardFailure
-                ? "sending is blocked until it re-verifies."
-                : "nothing is sent without your confirmation."
-            return "\(cause) \(tail)"
+            // What happens to a send first, then the cause the sealed step also shows (the maintainer 2026-12-26).
+            let cause = heldCause(input) ?? "end-to-end encryption isn't established."
+            // Promise a confirmation only where the gate offers one.
+            let lead = !input.degradeIsHardFailure ? (input.heldUntilChecked ? unfinishedLead : pausedLead)
+                : input.blockFraming == .couldntCheck ? unfinishedLead : blockedLead
+            let tail = !input.degradeIsHardFailure ? ""
+                : input.blockFraming == .unconfirmed ? "retry to check again."
+                : input.blockFraming == .checking ? "try again in a moment." : ""
+            return tail.isEmpty ? "\(lead) \(cause)" : "\(lead) \(cause) \(tail)"
         }
         if input.mismatchedResponseCount > 0 {
-            let phrase = input.mismatchedResponseCount == 1 ? "one reply" : "\(input.mismatchedResponseCount) replies"
-            return "your session is still sealed and encrypted to \(input.modelName), but \(phrase) couldn't be verified — read below."
+            let phrase = input.mismatchedResponseCount == 1 ? "one reply failed its" : "\(input.mismatchedResponseCount) replies failed their"
+            return "\(phrase) signature check. your chat is still locked to \(input.modelName)."
         }
         if input.auditState == .leaks {
             // AmbiguousPathCopy is no reviewer's finding: never after `leaksLead`.
@@ -475,7 +519,33 @@ struct TrustVerdict: Equatable {
             return input.leaksExposure.map { "\(AuditedSealText.leaksLead) \($0)" } ?? AuditedSealText.notReviewed
         }
         if input.auditState == .reviewedWithCaveat { return AuditedSealText.compromisable }
-        return "sealed to \(input.modelName)'s enclave key. near.ai's key service decides which secure enclaves hold it."
+        return "locked to \(input.modelName)'s key. near.ai's key service picks which secure enclaves get it."
+    }
+
+    /// The paused header's cause, and the sealed step's under it.
+    private static func headerCause(_ input: Input) -> String? { input.failure?.plain ?? input.e2eeDegradedReason }
+
+    /// What a held send waits for or was refused for, for the key's step of both views.
+    static func heldCause(_ input: Input) -> String? {
+        guard input.requiresConfirmation, let cause = headerCause(input) else { return nil }
+        return ofTheSend.reduce(cause) { $0.replacingOccurrences(of: $1, with: "") }
+    }
+
+    /// The header's first sentence under a block, under a hold that waits for a check, and under one whose question offers a send.
+    static let blockedLead = "sending is blocked."
+    static let unfinishedLead = "nothing is sent yet."
+    static let pausedLead = "nothing is sent without your confirmation."
+    /// What a reason line says of the send by itself: the header says it first, once.
+    private static let ofTheSend = [" \(blockedLead)", " nothing is sent until the check finishes.", " nothing is sent."]
+
+    /// A held key that nothing proves, or not yet: red for evidence; orange for a check that is out, and then a send may still be offered.
+    private static func unproven(_ input: Input) -> TrustClaim {
+        if !input.heldUntilChecked, !input.degradeIsHardFailure {
+            return TrustClaim(id: "sealed", status: .alert, title: KeyCustodyCopy.unconfirmedTitle(model: input.modelName),
+                              detail: input.keyUnfinished.map(NearFailureCopy.waits) ?? KeyCustodyCopy.listedSentence(input.listedEnclaves))
+        }
+        return TrustClaim(id: "sealed", status: input.degradeIsHardFailure && input.keyUnfinished == nil ? .fail : .alert,
+                          title: KeyCustodyCopy.lockFailed, detail: KeyCustodyCopy.lockRefused(device: input.deviceSubject, model: input.modelName))
     }
 
     private static func everydayClaims(_ input: Input) -> [TrustClaim] {
@@ -483,26 +553,38 @@ struct TrustVerdict: Equatable {
         var nodes: [TrustClaim] = []
 
         nodes.append(TrustClaim(id: "msg", status: .origin,
-            title: "your message", detail: "readable only here"))
+            title: "your message", detail: "starts on \(input.deviceBoundary)."))
 
+        // A held send with a named check: the step says the header's sentence, never a second cause of its own.
+        let held = heldCause(input)
+        let sealed = sealedStatus(hardwareChecksPending: input.hardwareChecksPending, listed: input.listedEnclaves)
         switch input.e2eeKeyBound {
+        // Under a hold, never grey: a held page says at its first step what holds it. Red only where a quote that proves the key is refused, or the key
+        // is; a proven key that another check holds the send on is orange, whatever that check found.
+        case .some(true) where held != nil && input.keyProven:
+            nodes.append(TrustClaim(id: "sealed", status: .alert, title: KeyCustodyCopy.sealedTitle(model: input.modelName), detail: held ?? ""))
+        case .some where held != nil, .none where held != nil && input.keyUnfinished != nil:
+            nodes.append(unproven(input))
         case .some(true):
             nodes.append(TrustClaim(id: "sealed",
-                status: sealedStatus(hardwareChecksPending: input.hardwareChecksPending, listed: input.listedEnclaves),
-                title: "sealed to \(input.modelName)'s enclave key",
-                detail: KeyCustodyCopy.sealedDetail(device: input.deviceBoundary, model: input.modelName, listed: input.listedEnclaves,
-                                                    e2eeVersion: input.sealedE2EEVersion)))
+                status: sealed,
+                title: KeyCustodyCopy.sealedTitle(model: input.modelName),
+                detail: KeyCustodyCopy.sealedDetail(device: input.deviceSubject, model: input.modelName, e2eeVersion: input.sealedE2EEVersion),
+                part: KeyCustodyCopy.whoGetsTheKey(listed: input.listedEnclaves, isHeld: input.requiresConfirmation)))
         case .some(false):
             nodes.append(TrustClaim(id: "sealed", status: .fail,
-                title: "couldn't seal this chat",
-                detail: "\(input.deviceSubject) couldn't confirm \(input.modelName) holds the key — so nothing has been sent."))
+                title: KeyCustodyCopy.lockFailed,
+                detail: KeyCustodyCopy.lockRefused(device: input.deviceSubject, model: input.modelName)))
         case .none where input.attestationState == .degraded:
-            // Nothing in flight: never a spinner beside "could not verify".
-            nodes.append(TrustClaim(id: "sealed", status: .alert,
-                title: KeyCustodyCopy.lockFailed, detail: KeyCustodyCopy.keyUnavailable(model: input.modelName)))
+            // Nothing in flight: never a spinner beside "could not verify". Red only for evidence (2026-12-25).
+            nodes.append(TrustClaim(id: "sealed", status: input.degradeIsHardFailure ? .fail : .alert,
+                title: KeyCustodyCopy.lockFailed,
+                detail: held ?? input.amdKeyLine.map(SNPReason.step)
+                    ?? (input.modelKeyHasNoQuote ? KeyCustodyCopy.keyUnproven(model: input.modelName)
+                                                 : KeyCustodyCopy.keyUnavailable(model: input.modelName))))
         case .none:
             nodes.append(TrustClaim(id: "sealed", status: .pending,
-                title: "sealing this chat to \(input.modelName)",
+                title: "locking this chat to \(input.modelName)",
                 detail: KeyCustodyCopy.sealingPending(model: input.modelName)))
         }
 
@@ -510,20 +592,21 @@ struct TrustVerdict: Equatable {
         case .some(.stuck):
             nodes.append(TrustClaim(id: "identity", status: .fail,
                 title: "couldn't confirm it's the published \(input.modelName)",
-                detail: input.provenanceDetail))
+                detail: VerifyFailure.codeNotTraced))
         case .some(.unchecked):
-            nodes.append(TrustClaim(id: "identity", status: .alert, title: ProvenanceUncheckedText.step, detail: ""))
+            nodes.append(TrustClaim(id: "identity", status: .alert, title: input.provenanceUncheckedLine, detail: ""))
         case .some(.done):
             nodes.append(TrustClaim(id: "identity", status: .ok,
-                title: "it's the real, published \(input.modelName)",
-                detail: "it's the pinned, published build — checked, so a swap would show up as a mismatch."))
+                title: RunningCodeDraftCopy.claimTitle(model: input.modelName),
+                // DRAFT words beside a start script (2026-12-23), here and in `auditClaim`: the listed programs only.
+                detail: input.startScript ? RunningCodeDraftCopy.claimWithScript : RunningCodeDraftCopy.claim))
         case .some, .none:
             nodes.append(TrustClaim(id: "identity", status: .pending,
-                title: "checking it's the real, published \(input.modelName)",
+                title: RunningCodeDraftCopy.checking(model: input.modelName),
                 detail: "the model checks out — one code check is still finishing."))
         }
 
-        if let audit = auditClaim(input.auditState, leaksExposure: input.leaksExposure) {
+        if let audit = auditClaim(input.auditState, leaksExposure: input.leaksExposure, startScript: input.startScript) {
             nodes.append(audit)
         }
 
@@ -541,42 +624,51 @@ struct TrustVerdict: Equatable {
                     detail: KeyCustodyCopy.replySignatureFailed(model: input.modelName)))
             case .some(.done):
                 nodes.append(TrustClaim(id: "signed", status: .ok,
-                    title: "every reply comes back signed by \(input.modelName)",
+                    title: KeyCustodyCopy.replySignedTitle(model: input.modelName),
                     detail: KeyCustodyCopy.replySigned(model: input.modelName)))
             case .some(.live), .some(.pending), .some(.unchecked), .none:
-                nodes.append(TrustClaim(id: "signed", status: verifying ? .pending : .ok,
-                    title: verifying ? "checking each reply's signature" : "every reply comes back signed by \(input.modelName)",
+                // Never a pass before the open chat's replies were all verified (2026-12-27): grey, with no claim. A signature
+                // that couldn't be fetched, or only the gateway's, is none.
+                nodes.append(TrustClaim(id: "signed", status: verifying ? .pending : .notChecked,
+                    title: verifying ? "checking each reply's signature" : KeyCustodyCopy.signedReplies,
                     detail: verifying ? "still confirming — not yet green."
-                                      : KeyCustodyCopy.replySigned(model: input.modelName)))
+                        : input.responseSigState == nil ? KeyCustodyCopy.noSignedReplies : KeyCustodyCopy.waitingForSignedReply))
             }
         }
 
         return nodes
     }
 
-    private static func auditClaim(_ state: EverydayAuditState?, leaksExposure: String?) -> TrustClaim? {
+    /// Approved: the maintainer 2026-12-26.
+    private static let auditIncomplete = "fable miniaudit incomplete"
+
+    private static func auditClaim(_ state: EverydayAuditState?, leaksExposure: String?, startScript: Bool) -> TrustClaim? {
         guard let state else { return nil }
         switch state {
         case .leaks:
             // The reviewer's own sentence; with none recorded, the not-reviewed words (trust-leaks-wording).
             return TrustClaim(id: "audit", status: .alert,
-                title: leaksExposure ?? "not everything here has been reviewed yet",
+                title: leaksExposure ?? auditIncomplete,
                 detail: "The seal still protects your message on the way in; this is about what happens after it's unlocked.",
                 jumpTitle: "see the proof", jumpTarget: "known code", jumpAtEveryday: true)
         case .reviewed:
             return TrustClaim(id: "audit", status: .ok,
-                title: "the code that can read your message was reviewed",
-                detail: "teemoon read the software that handles your unlocked message — in this exact setup, none of it is set to copy your words anywhere else.",
+                // As the ones with a catch, below (2026-12-26).
+                title: startScript ? "fable miniaudit of the listed programs done" : "fable miniaudit done",
+                detail: startScript ? "teemoon's AI-assisted fable miniaudit found none of the listed programs copying messages. this doesn't cover the start script."
+                    : "teemoon's AI-assisted fable miniaudit found nothing copying messages here.",
                 jumpTitle: "see the proof", jumpTarget: "known code", jumpAtEveryday: true)
         case .reviewedWithCaveat:
             return TrustClaim(id: "audit", status: .info,
-                title: "the code that can read your message was reviewed, with a catch",
-                detail: "teemoon's AI-assisted review found nothing set to copy your words in this exact setup, but someone with near.ai's operator access could change that.",
+                title: startScript ? "fable miniaudit of the listed programs done, with a catch"
+                    : "fable miniaudit done, with a catch",
+                detail: startScript ? "teemoon's AI-assisted fable miniaudit found none of the listed programs copying messages. near.ai operators could still change the setup. this doesn't cover the start script."
+                    : "teemoon's AI-assisted fable miniaudit found nothing copying messages here. near.ai operators could still change the setup.",
                 jumpTitle: "see the proof", jumpTarget: "known code", jumpAtEveryday: true)
         case .incomplete:
             return TrustClaim(id: "audit", status: .info,
-                title: "not everything here has been reviewed yet",
-                detail: "some of the software that can see your unlocked message hasn't been reviewed — a gap in the checking, not an all-clear.")
+                title: auditIncomplete,
+                detail: "some code that can read your message has no fable miniaudit yet. that's a gap, not an all-clear.")
         }
     }
 }
@@ -597,8 +689,8 @@ extension ConfidentialSession {
                            providerDisplayName: String, isLocal: Bool, isSelfHosted: Bool) -> TrustVerdict.Input {
         .init(
             attestationState: attestationState,
-            requiresConfirmation: requiresE2EEConfirmation,
-            degradeIsHardFailure: degradeIsHardFailure,
+            requiresConfirmation: requiresE2EEConfirmation || standingBlock,
+            degradeIsHardFailure: degradeIsHardFailure || standingBlock,
             mismatchedResponseCount: effectiveMismatchCount,
             modelName: trustModelName,
             quant: modelArtifact?.quant,
@@ -606,21 +698,29 @@ extension ConfidentialSession {
             isLocal: isLocal,
             isSelfHosted: isSelfHosted,
             e2eeKeyBound: summary.e2eeKeyBound,
+            modelKeyHasNoQuote: summary.modelKeyHasNoQuote,
+            amdKeyLine: summary.amdKeyLine,
             hardwareChecksPending: summary.hardwareChecksPending,
             listedEnclaves: summary.listedEnclaves,
             provenanceState: summary.provenanceState,
             provenanceDetail: summary.provenanceDetail,
-            responseSigState: summary.responseSigState,
+            provenanceUncheckedLine: summary.provenanceUncheckedLine,
+            responseSigState: summary.signedStep,
             hasSigningAddress: attestation?.signingAddress != nil,
             quantDrift: modelArtifact?.quantDrift == true,
             auditState: audit.state,
             deviceBoundary: DeviceNoun.boundary,
             deviceSubject: DeviceNoun.subject,
             e2eeDegradedReason: e2eeDegradedReason,
+            failure: shownFailure,
+            heldUntilChecked: heldAskOffersNoSend,
+            blockFraming: blockFraming,
             leaksExposure: audit.leaksExposure,
             recordStale: attestation.map(recordIsStaleAndUnrefreshable) ?? false,
             everyCheckPassed: summary.allChecksPassed && summary.runResult == .passed,
-            sealedE2EEVersion: lastSealedE2EEVersion
+            sealedE2EEVersion: lastSealedE2EEVersion,
+            startScript: summary.hasStartScript,
+            keyProven: summary.keyProven, keyUnfinished: summary.keyUnfinished
         )
     }
 

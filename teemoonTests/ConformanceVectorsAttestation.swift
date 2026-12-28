@@ -18,6 +18,7 @@
 
 import CryptoKit
 import Foundation
+import NearAITrust
 import TDXQuoteVerifier
 import Testing
 @testable import teemoon
@@ -36,7 +37,7 @@ struct QuoteVectors: Encodable {
         let measurements: Measurements
         let signatureValid: Bool
         let certChainValid: Bool
-        /// dcap-qvl against the captured collateral: "verified" | "failed".
+        /// The verifier against the captured collateral: "verified" | "failed".
         let dcapOutcome: String
         let tcbStatus: String?
         let dcapMrConfigIdHex: String?
@@ -65,7 +66,7 @@ struct CollateralVectors: Encodable {
     let nowSecs: UInt64
     /// The captured Intel PCS responses, by exact URL. The Kotlin provider is fed these and nothing else.
     let responses: [Response]
-    /// Every field of the QuoteCollateralV3 JSON the provider assembles for dcap-qvl, byte-exact per field.
+    /// Every field of the QuoteCollateralV3 JSON handed to the verifier, byte-exact per field.
     let assembledCollateralFields: [String: String]
     let extractions: [Extraction]
     let rawJSONObject: [RawJSONObjectVector]
@@ -80,6 +81,7 @@ struct SigstoreVectors: Encodable {
         let workflowIdentity: String
         let sourceRef: String?
         let sourceCommit: String?
+        /// Always true since 2026-12-24: what verifies is in the log.
         let transparencyLogChecked: Bool
     }
     struct Positive: Encodable {
@@ -180,12 +182,14 @@ enum ConformanceAttestationVectors {
     // MARK: quotes
 
     static func quotes(file: String = #filePath) async throws -> QuoteVectors {
-        let snapshot = try CollateralServiceTests.loadSnapshot(file: file)
-        let provider = CollateralServiceTests.provider(snapshot)
-        let verifier = DCAPVerifier(collateral: provider)
+        let snapshot = try CollateralSnapshot.load(file: file)
+        func judged(_ quoteHex: String, after: UInt64 = 0) async -> DCAPVerification {
+            let day = snapshot.day.addingTimeInterval(TimeInterval(after))
+            return await DCAPService(services: .intel(snapshot, on: day)).check(quoteHex)
+        }
 
         let parse = try TDXQuoteVerifier.verify(quoteHex: snapshot.quoteHex)
-        let verdict = await verifier.verify(quoteHex: snapshot.quoteHex, nowSecs: snapshot.nowSecs)
+        let verdict = await judged(snapshot.quoteHex)
         let real = QuoteVectors.QuoteVector(
             note: "live near.ai gateway TDX quote (Fixtures/dcap_pcs_snapshot.json), judged at the snapshot's now_secs",
             quoteHex: snapshot.quoteHex, nowSecs: snapshot.nowSecs,
@@ -195,9 +199,9 @@ enum ConformanceAttestationVectors {
             dcapMrConfigIdHex: mrConfig(verdict), dcapReportDataHex: reportData(verdict))
 
         // Collateral has a validity window: the same quote, judged two years on — far outside every
-        // nextUpdate window, as CollateralServiceTests proves — must fail. Never a silent pass on stale collateral.
+        // nextUpdate window — must fail. Never a silent pass on stale collateral.
         let twoYears: UInt64 = 2 * 365 * 86400
-        let stale = await verifier.verify(quoteHex: snapshot.quoteHex, nowSecs: snapshot.nowSecs + twoYears)
+        let stale = await judged(snapshot.quoteHex, after: twoYears)
         // A quote with one byte of MRTD flipped: TDX v4 header (48 bytes) then the TD report body, whose
         // MRTD sits at body offset 64 — absolute byte 112, hex offset 224. The trailing bytes of the quote
         // are zero padding outside the signed region, which is why the tamper is placed INSIDE the report.
@@ -207,7 +211,7 @@ enum ConformanceAttestationVectors {
         var tamperedParseThrows = false
         var tamperedSignatureValid = true
         do { tamperedSignatureValid = try TDXQuoteVerifier.verify(quoteHex: tamperedHex).signatureValid } catch { tamperedParseThrows = true }
-        let tamperedVerdict = await verifier.verify(quoteHex: tamperedHex, nowSecs: snapshot.nowSecs)
+        let tamperedVerdict = await judged(tamperedHex)
 
         return QuoteVectors(
             quotes: [real],
@@ -235,26 +239,17 @@ enum ConformanceAttestationVectors {
     // MARK: collateral
 
     static func collateral(file: String = #filePath) async throws -> CollateralVectors {
-        let snapshot = try CollateralServiceTests.loadSnapshot(file: file)
-        let provider = CollateralServiceTests.provider(snapshot)
+        let snapshot = try CollateralSnapshot.load(file: file)
         let responses = snapshot.responses.keys.sorted().map { url in
             CollateralVectors.Response(url: url, bodyB64: snapshot.responses[url]!.bodyB64, headers: snapshot.responses[url]!.headers)
         }
-        // The assembled QuoteCollateralV3, per field: JSON dictionary order is not
-        // stable across runs, the field VALUES are — and the values are what dcap-qvl reads.
-        let assembled = try await provider.collateralJSON(forQuote: try Data(hexString: snapshot.quoteHex))
-        let object = try JSONSerialization.jsonObject(with: assembled) as? [String: Any] ?? [:]
-        var fields: [String: String] = [:]
-        for (k, v) in object {
-            if let s = v as? String { fields[k] = s }
-            else if let n = v as? NSNumber { fields[k] = n.stringValue }
-        }
+        let fields = try ReferenceCollateral.fields(snapshot)
         // The byte-exact sub-objects the extractor lifts out of the PCS bodies.
         var extractions: [CollateralVectors.Extraction] = []
         for url in snapshot.responses.keys.sorted() {
             guard let body = Data(base64Encoded: snapshot.responses[url]!.bodyB64) else { continue }
             for key in ["tcbInfo", "enclaveIdentity"] {
-                if let raw = IntelPCSCollateralProvider.rawJSONObject(forKey: key, in: body) {
+                if let raw = ReferenceCollateral.rawJSONObject(forKey: key, in: body) {
                     extractions.append(.init(url: url, key: key, rawObject: raw))
                 }
             }
@@ -262,14 +257,14 @@ enum ConformanceAttestationVectors {
         let unit = #"{"tcbInfo":{"a":1,"z":{"nested":"br{ce\" }"},"b":[1,2]},"signature":"aabb"}"#
         let rawVectors: [CollateralVectors.RawJSONObjectVector] = [
             .init(note: "byte-exact sub-object, braces and escaped quotes inside strings", body: unit, key: "tcbInfo",
-                  rawObject: IntelPCSCollateralProvider.rawJSONObject(forKey: "tcbInfo", in: Data(unit.utf8))),
+                  rawObject: ReferenceCollateral.rawJSONObject(forKey: "tcbInfo", in: Data(unit.utf8))),
             .init(note: "missing key → nil", body: #"{"other":{}}"#, key: "tcbInfo",
-                  rawObject: IntelPCSCollateralProvider.rawJSONObject(forKey: "tcbInfo", in: Data(#"{"other":{}}"#.utf8))),
+                  rawObject: ReferenceCollateral.rawJSONObject(forKey: "tcbInfo", in: Data(#"{"other":{}}"#.utf8))),
         ]
         let qeURL = snapshot.responses.keys.first { $0.contains("qe/identity") }!
         let pem = snapshot.responses[qeURL]!.headers["SGX-Enclave-Identity-Issuer-Chain"]!.removingPercentEncoding!
-        let rootDER = IntelPCSCollateralProvider.pemCertificatesDER(pem).last!
-        let crl = IntelPCSCollateralProvider.crlDistributionPointURI(certDER: rootDER) ?? ""
+        let rootDER = ReferenceCollateral.pemCertificatesDER(pem).last!
+        let crl = ReferenceCollateral.crlDistributionPointURI(certDER: rootDER) ?? ""
         return CollateralVectors(quoteHex: snapshot.quoteHex, nowSecs: snapshot.nowSecs, responses: responses,
                                  assembledCollateralFields: fields, extractions: extractions, rawJSONObject: rawVectors,
                                  crlDistributionPointFromQEIssuerRoot: crl)
@@ -283,17 +278,14 @@ enum ConformanceAttestationVectors {
         let json = try TestFixture.data("nearai_cloudapi_attestation.json", file: file)
         let digest = ImageProvenanceTests.fixtureDigest
         let verifier = ProvenanceVerifier()
-        guard case .verified(let repo, let identity, let ref, let commit, let tlog) = verifier.verify(attestationJSON: json, expectedDigest: digest) else {
+        guard case .verified(let repo, let identity, let ref, let commit) = verifier.verify(attestationJSON: json, expectedDigest: digest) else {
             throw KitError("the recorded near.ai attestation no longer verifies under production")
         }
-        let obj = try JSONSerialization.jsonObject(with: json) as! [String: Any]
-        let cert = (((obj["attestations"] as! [[String: Any]])[0]["bundle"] as! [String: Any])["verificationMaterial"] as! [String: Any])["certificate"] as! [String: Any]
-        let leafDER = Data(base64Encoded: cert["rawBytes"] as! String)!
         let positive = SigstoreVectors.Positive(
             note: "GitHub build attestation for nearai/cloud-api @ the recorded digest (Fixtures/nearai_cloudapi_attestation.json)",
             attestationJSONB64: json.base64EncodedString(), expectedDigest: digest, organizationURL: sigstoreOrg,
-            leafSubjectAltNameURI: ProvenanceVerifier.subjectAltNameURI(certDER: leafDER) ?? "",
-            expected: .init(repositoryURL: repo, workflowIdentity: identity, sourceRef: ref, sourceCommit: commit, transparencyLogChecked: tlog))
+            leafSubjectAltNameURI: identity,
+            expected: .init(repositoryURL: repo, workflowIdentity: identity, sourceRef: ref, sourceCommit: commit, transparencyLogChecked: true))
 
         func negative(_ note: String, _ data: Data, digest d: String = digest, org: String = sigstoreOrg) -> SigstoreVectors.Negative {
             let v = ProvenanceVerifier(policies: [BuildIdentityPolicy(organizationURL: org)])
@@ -329,14 +321,8 @@ enum ConformanceAttestationVectors {
 
     // MARK: NRAS
 
-    private struct StubNRAS: NRASHTTPClient {
-        let response: Data?
-        struct Unreachable: Error {}
-        func post(_ url: URL, body: Data) async throws -> Data { guard let response else { throw Unreachable() }; return response }
-    }
-
     static func nrasKind(_ v: NRASVerification) -> String {
-        switch v { case .verified: return "verified"; case .failed, .listedFailed: return "failed"; case .inconclusive, .listedInconclusive: return "inconclusive" }
+        switch v { case .verified: return "verified"; case .failed, .listedFailed: return "failed"; case .inconclusive, .listedInconclusive, .noSend: return "inconclusive" }
     }
 
     static func nras(file: String = #filePath) async throws -> NrasVectors {
@@ -344,10 +330,10 @@ enum ConformanceAttestationVectors {
         // Re-encoded with sorted keys so the bytes are stable run to run; the parser reads values, not order.
         let responseObj = try JSONSerialization.jsonObject(with: fixture.responseData)
         let response = String(decoding: try JSONSerialization.data(withJSONObject: responseObj, options: [.sortedKeys]), as: UTF8.self)
-        let verdict = try #require(NRASService.overallVerdict(Data(response.utf8)))
+        let verdict = try #require(ReferenceNRAS.overallVerdict(Data(response.utf8)))
         // The tampered JWT: the overall verdict claim flipped to false, signature untouched, so ES384 fails.
         guard case .array(let pair) = fixture.nrasResponse[0], case .string(let jwt) = pair[1] else { throw KitError("unexpected NRAS fixture shape") }
-        var claims = try #require(NRASService.decodeJWTClaims(jwt))
+        var claims = try #require(ReferenceNRAS.claims(jwt))
         claims["x-nvidia-overall-att-result"] = false
         let b64url = try JSONSerialization.data(withJSONObject: claims, options: [.sortedKeys]).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
@@ -374,7 +360,7 @@ enum ConformanceAttestationVectors {
     // MARK: TLS
 
     static func tlsKind(_ v: TLSAttestation) -> String {
-        switch v { case .verified: return "verified"; case .failed: return "failed"; case .inconclusive: return "inconclusive"; case .notPerformed: return "notPerformed" }
+        switch v { case .verified: return "verified"; case .failed: return "failed"; case .inconclusive, .noSend: return "inconclusive"; case .notPerformed: return "notPerformed" }
     }
 
     static func tls(file: String = #filePath) throws -> TlsVectors {
@@ -445,6 +431,7 @@ enum ConformanceAttestationVectors {
         case .unverified(.certificateChainInvalid): return "certificateChainInvalid"
         case .unverified(.identityNotTrusted): return "identityNotTrusted"
         case .unverified(.identityNotThisBuild): return "identityNotThisBuild"
+        case .unverified(.composeFileUnread): return "composeFileUnread"
         case .unverified(.digestMismatch): return "digestMismatch"
         case .unverified(.fetchFailed): return "fetchFailed"
         case .unverified(.fetchTransient): return "fetchTransient"
@@ -459,14 +446,14 @@ enum ConformanceAttestationVectors {
 @Suite("Conformance vectors — attestation classes round-trip against production")
 struct ConformanceAttestationRoundTripTests {
 
-    @Test func quoteVectorMatchesTheSwiftParserAndDcapQvl() async throws {
+    @Test func quoteVectorMatchesTheSwiftParserAndTheModule() async throws {
         let v = try await ConformanceAttestationVectors.quotes()
         let q = try #require(v.quotes.first)
         let parse = try TDXQuoteVerifier.verify(quoteHex: q.quoteHex)
         #expect(parse.measurements.mrtd.hexString == q.measurements.mrtd)
         #expect(parse.measurements.reportData.hexString == q.measurements.reportData)
         #expect(parse.isVerified == (q.signatureValid && q.certChainValid))
-        // The real quote verifies, and dcap-qvl agrees with the Swift parser on the bytes the cross-check tripwire compares.
+        // The real quote verifies, and near.ai's module agrees with the Swift parser on the bytes the cross-check tripwire compares.
         #expect(q.dcapOutcome == "verified")
         #expect(q.dcapMrConfigIdHex == q.measurements.mrConfigID.lowercased())
         #expect(q.dcapReportDataHex == q.measurements.reportData.lowercased())
@@ -475,7 +462,7 @@ struct ConformanceAttestationRoundTripTests {
         #expect(v.negatives.count == 2)
     }
 
-    @Test func collateralExtractionsAreTheFieldsDcapQvlIsHanded() async throws {
+    @Test func collateralExtractionsAreTheFieldsTheVerifierIsHanded() async throws {
         let v = try await ConformanceAttestationVectors.collateral()
         let tcb = try #require(v.extractions.first { $0.key == "tcbInfo" })
         let qe = try #require(v.extractions.first { $0.key == "enclaveIdentity" })
@@ -490,10 +477,10 @@ struct ConformanceAttestationRoundTripTests {
         let v = try ConformanceAttestationVectors.sigstore()
         let p = try #require(v.positives.first)
         let json = try #require(Data(base64Encoded: p.attestationJSONB64))
-        guard case .verified(let repo, let identity, _, let commit, let tlog) = ProvenanceVerifier().verify(attestationJSON: json, expectedDigest: p.expectedDigest) else {
+        guard case .verified(let repo, let identity, _, let commit) = ProvenanceVerifier().verify(attestationJSON: json, expectedDigest: p.expectedDigest) else {
             Issue.record("positive did not verify"); return
         }
-        #expect(repo == p.expected.repositoryURL && identity == p.expected.workflowIdentity && commit == p.expected.sourceCommit && tlog == p.expected.transparencyLogChecked)
+        #expect(repo == p.expected.repositoryURL && identity == p.expected.workflowIdentity && commit == p.expected.sourceCommit)
         #expect(p.expected.transparencyLogChecked)
         for n in v.negatives {
             let data = try #require(Data(base64Encoded: n.attestationJSONB64))
@@ -513,11 +500,9 @@ struct ConformanceAttestationRoundTripTests {
     @Test func nrasVectorsReproduceUnderProduction() async throws {
         let v = try await ConformanceAttestationVectors.nras()
         #expect(v.overallVerdict)
-        #expect(NRASService.overallVerdict(Data(v.nrasResponse.utf8)) == true)
+        #expect(ReferenceNRAS.overallVerdict(Data(v.nrasResponse.utf8)) == true)
         for c in v.cases {
-            let when = Date(timeIntervalSince1970: v.verifiedAt)
-            let service = NRASService(http: StubNRASCheck(response: c.response.map { Data($0.utf8) }),
-                                      keys: NRASServiceTests.StaticKeys(data: Data(v.jwks.utf8)), now: { when })
+            let service = NRASService(services: .nvidia(response: c.response.map { Data($0.utf8) }, jwks: Data(v.jwks.utf8), on: Date(timeIntervalSince1970: v.verifiedAt)))
             let result = await service.verify(payloadJSON: v.nvidiaPayload, expectedNonceHex: c.expectedNonceHex)
             #expect(ConformanceAttestationVectors.nrasKind(result) == c.outcome, "\(c.note)")
             if let needle = c.reasonContains { #expect(result.reason?.contains(needle) == true, "\(c.note)") }
@@ -525,12 +510,6 @@ struct ConformanceAttestationRoundTripTests {
         #expect(v.cases[0].outcome == "verified")
         #expect(v.cases.filter { $0.outcome == "failed" }.count == 3)
         #expect(v.cases.filter { $0.outcome == "inconclusive" }.count == 2)
-    }
-
-    private struct StubNRASCheck: NRASHTTPClient {
-        let response: Data?
-        struct Unreachable: Error {}
-        func post(_ url: URL, body: Data) async throws -> Data { guard let response else { throw Unreachable() }; return response }
     }
 
     @Test func tlsVectorsReproduceUnderProduction() throws {

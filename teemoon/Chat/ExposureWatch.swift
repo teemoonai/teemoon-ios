@@ -53,20 +53,29 @@ final class ExposureWatch {
 /// "delete these chats", confirmed: every open chat is told first, on the caller's actor, then the deletes run
 /// off the main thread on their own context. Never a default, never automatic.
 enum ExposureDelete {
-    @MainActor
-    static func run(_ ids: Set<UUID>, tellOpen: (UUID) -> Void, settle: Duration = .zero,
-                    delete: @escaping @Sendable (Set<UUID>) -> Void) async {
-        ids.sorted { $0.uuidString < $1.uuidString }.forEach(tellOpen)
-        if settle > .zero { try? await Task.sleep(for: settle) }
-        await Task.detached(priority: .userInitiated) { delete(ids) }.value
+    /// What the store step did: messages of chats whose delete saved, and chats whose delete threw (still there).
+    struct Outcome: Sendable, Equatable {
+        var deletedMessages: [UUID] = []
+        var failed: Set<UUID> = []
     }
 
-    /// The single delete's cascade (ThreadDeletion), once per chat, on a fresh context of `container`.
-    static func delete(_ ids: Set<UUID>, in container: ModelContainer) {
-        let context = ModelContext(container)
-        context.autosaveEnabled = false
-        let wanted = Array(ids)
-        guard let threads = try? context.fetch(FetchDescriptor<Thread>(predicate: #Predicate { wanted.contains($0.id) })) else { return }
-        threads.forEach { ThreadDeletion.delete($0, in: context) }
+    /// Returns the store step's outcome on the caller's actor: its marks are the caller's to drop there.
+    @MainActor
+    @discardableResult
+    static func run(_ ids: Set<UUID>, tellOpen: (UUID) -> Void, settle: Duration = .zero,
+                    delete: @escaping @Sendable (Set<UUID>) -> Outcome) async -> Outcome {
+        ids.sorted { $0.uuidString < $1.uuidString }.forEach(tellOpen)
+        if settle > .zero { try? await Task.sleep(for: settle) }
+        return await Task.detached(priority: .userInitiated) { delete(ids) }.value
+    }
+
+    /// The single delete (ThreadDeletion.delete(id:in:)), once per chat: each saves on its own and a failure is kept.
+    static func delete(_ ids: Set<UUID>, in container: ModelContainer) -> Outcome {
+        var outcome = Outcome()
+        for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
+            do { outcome.deletedMessages += try ThreadDeletion.delete(id: id, in: container) }
+            catch { outcome.failed.insert(id) }
+        }
+        return outcome
     }
 }

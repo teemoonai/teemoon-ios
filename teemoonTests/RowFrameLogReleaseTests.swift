@@ -2,7 +2,7 @@
 //  RowFrameLogReleaseTests.swift
 //  teemoonTests
 //
-//  pm 2026-12-07: after five failed phone traces, a frame recorder for the theme row in DEV installs only. The dev
+//  2026-12-07: after five failed phone traces, a frame recorder for the theme row in DEV installs only. The dev
 //  install is a Release build, so "#if DEBUG" would not reach the phone: tools' install-dev.sh passes
 //  -DTEEMOON_FRAME_LOG and nothing in the project may define it, so no store build can carry the recorder.
 //

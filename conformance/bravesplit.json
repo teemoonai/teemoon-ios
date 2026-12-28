@@ -1,0 +1,275 @@
+{
+ "fixtureClass": "bravesplit",
+ "kitVersion": "0.1.0",
+ "sourceOfTruth": "teemoon-ios",
+ "rule": "Brave Answers' replies with their blocks. 'split': the finished reply's text, 'sources' its citations' addresses. There a block is the tag, one JSON object on one line that opens with Brave's own first field (citation: start_index, usage: X-Request-), and the closing tag straight after it; anything else is words. At the reply's end a block cut off is dropped, and a tag that never reached its brace is words. While it streams, every shorter piece of 'text' shows a beginning of 'split' and never a part of a block or of a tail that may still become one. 'saved' is Android's alone, whose app stored replies with their blocks until 2026-12-27: how such a one is read later. A block with no closing tag loses its object, one cut off inside it the rest of that line (or up to its closing tag on that line), a citation needs its url and start_index, and nothing inside Markdown code goes.",
+ "cases": [
+  {
+   "name": "blocks between the prose",
+   "text": "Paris.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation> Yes.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/b\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation><usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "split": "Paris. Yes.",
+   "saved": "Paris. Yes.",
+   "sources": [
+    "https://example.org/a",
+    "https://example.org/b"
+   ]
+  },
+  {
+   "name": "blanks around the object",
+   "text": "Paris.<usage> {\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}\n</usage> Yes.",
+   "split": "Paris.<usage> {\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}\n</usage> Yes.",
+   "saved": "Paris. Yes.",
+   "sources": []
+  },
+  {
+   "name": "a cost block with no closing tag: only its object goes",
+   "text": "Paris.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}\n\nMore prose.\n\n<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "split": "Paris.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}\n\nMore prose.\n\n",
+   "saved": "Paris.\n\nMore prose.\n\n",
+   "sources": []
+  },
+  {
+   "name": "a citation with no closing tag, prose on the same line",
+   "text": "Paris.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"} Yes.",
+   "split": "Paris.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"} Yes.",
+   "saved": "Paris. Yes.",
+   "sources": []
+  },
+  {
+   "name": "cut off in a number, prose after it up to a later closing tag",
+   "text": "Paris.<usage>{\"X-Request-Tokens-In\": 9970\nMore prose.\n<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage> End.",
+   "split": "Paris.<usage>{\"X-Request-Tokens-In\": 9970\nMore prose.\n End.",
+   "saved": "Paris.\nMore prose.\n End.",
+   "sources": []
+  },
+  {
+   "name": "cut off in a string: the rest of that line goes",
+   "text": "Paris.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"u\nMore \"prose\".<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/b\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation>",
+   "split": "Paris.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"u\nMore \"prose\".",
+   "saved": "Paris.\nMore \"prose\".",
+   "sources": [
+    "https://example.org/b"
+   ]
+  },
+  {
+   "name": "cut off, closed on its line",
+   "text": "Paris.<usage>{\"X-Request-Tokens-In\": 9970</usage> Yes.",
+   "split": "Paris.<usage>{\"X-Request-Tokens-In\": 9970</usage> Yes.",
+   "saved": "Paris. Yes.",
+   "sources": []
+  },
+  {
+   "name": "ends inside a block",
+   "text": "Paris.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation><citation>{\"start_index\": 5, \"end_index\"",
+   "split": "Paris.",
+   "saved": "Paris.",
+   "sources": [
+    "https://example.org/a"
+   ]
+  },
+  {
+   "name": "ends inside the first field",
+   "text": "Paris.<citation>{\"start_in",
+   "split": "Paris.",
+   "saved": "Paris.",
+   "sources": []
+  },
+  {
+   "name": "ends inside the closing tag",
+   "text": "Paris.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usa",
+   "split": "Paris.",
+   "saved": "Paris.",
+   "sources": []
+  },
+  {
+   "name": "the tags as words",
+   "text": "Use <citation> and <usage> here, </usage> and </citation> there.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "split": "Use <citation> and <usage> here, </usage> and </citation> there.",
+   "saved": "Use <citation> and <usage> here, </usage> and </citation> there.",
+   "sources": []
+  },
+  {
+   "name": "a tag as a word, then a real block",
+   "text": "A <citation> tag:<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation> done.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "split": "A <citation> tag: done.",
+   "saved": "A <citation> tag: done.",
+   "sources": [
+    "https://example.org/a"
+   ]
+  },
+  {
+   "name": "other JSON in the tag",
+   "text": "<usage>{\"total\": 5}</usage> and <citation>{\"id\": 1}</citation>",
+   "split": "<usage>{\"total\": 5}</usage> and <citation>{\"id\": 1}</citation>",
+   "saved": "<usage>{\"total\": 5}</usage> and <citation>{\"id\": 1}</citation>",
+   "sources": []
+  },
+  {
+   "name": "ends with a tag as a word",
+   "text": "the tag is <usage>",
+   "split": "the tag is <usage>",
+   "saved": "the tag is <usage>",
+   "sources": []
+  },
+  {
+   "name": "ends with the start of a tag",
+   "text": "a <cit",
+   "split": "a <cit",
+   "saved": "a <cit",
+   "sources": []
+  },
+  {
+   "name": "no blocks",
+   "text": "2 < 3, <b>bold</b>",
+   "split": "2 < 3, <b>bold</b>",
+   "saved": "2 < 3, <b>bold</b>",
+   "sources": []
+  },
+  {
+   "name": "the format explained in a sentence",
+   "text": "Wrap it in <citation>your source</citation>, and the cost in <usage>.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation> Done.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "split": "Wrap it in <citation>your source</citation>, and the cost in <usage>. Done.",
+   "saved": "Wrap it in <citation>your source</citation>, and the cost in <usage>. Done.",
+   "sources": [
+    "https://example.org/a"
+   ]
+  },
+  {
+   "name": "the tags alone in inline code",
+   "text": "`<usage>` opens the cost block and `</usage>` closes it.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation> Done.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "split": "`<usage>` opens the cost block and `</usage>` closes it. Done.",
+   "saved": "`<usage>` opens the cost block and `</usage>` closes it. Done.",
+   "sources": [
+    "https://example.org/a"
+   ]
+  },
+  {
+   "name": "a block over several lines in a fence",
+   "text": "```\n<citation>{\n  \"start_index\": 5\n}</citation>\n```\nThen the next line.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation> Done.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "split": "```\n<citation>{\n  \"start_index\": 5\n}</citation>\n```\nThen the next line. Done.",
+   "saved": "```\n<citation>{\n  \"start_index\": 5\n}</citation>\n```\nThen the next line. Done.",
+   "sources": [
+    "https://example.org/a"
+   ]
+  },
+  {
+   "name": "a citation's tag with another first field",
+   "text": "A <citation>{\"url\": \"https://a.example/x\"}</citation> has no place in the text.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation> Done.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "split": "A <citation>{\"url\": \"https://a.example/x\"}</citation> has no place in the text. Done.",
+   "saved": "A <citation>{\"url\": \"https://a.example/x\"}</citation> has no place in the text. Done.",
+   "sources": [
+    "https://example.org/a"
+   ]
+  },
+  {
+   "name": "a cost block begun as an example",
+   "text": "It starts with <usage>{\"X-Request-Tokens-In\": 9970, … and then the cost.\n<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation> Done.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "split": "It starts with <usage>{\"X-Request-Tokens-In\": 9970, … and then the cost.\n Done.",
+   "saved": "It starts with \n Done.",
+   "sources": [
+    "https://example.org/a"
+   ]
+  },
+  {
+   "name": "a citation begun as an example",
+   "text": "It starts with <citation>{\"start_index\": 5} and then goes on.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation> Done.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "split": "It starts with <citation>{\"start_index\": 5} and then goes on. Done.",
+   "saved": "It starts with <citation>{\"start_index\": 5} and then goes on. Done.",
+   "sources": [
+    "https://example.org/a"
+   ]
+  },
+  {
+   "name": "a citation begun, then a new line",
+   "text": "It starts with <citation>{\"start_index\": 5, \"end\nand goes on.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation> Done.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "split": "It starts with <citation>{\"start_index\": 5, \"end\nand goes on. Done.",
+   "saved": "It starts with \nand goes on. Done.",
+   "sources": [
+    "https://example.org/a"
+   ]
+  },
+  {
+   "name": "doubled openings",
+   "text": "<<usage> <<citation>x<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation> Done.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "split": "<<usage> <<citation>x Done.",
+   "saved": "<<usage> <<citation>x Done.",
+   "sources": [
+    "https://example.org/a"
+   ]
+  },
+  {
+   "name": "ends right behind the brace",
+   "text": "Paris.<usage>{",
+   "split": "Paris.",
+   "saved": "Paris.<usage>{",
+   "sources": []
+  }
+ ],
+ "savedOnly": [
+  {
+   "name": "a backtick fence",
+   "text": "```\n<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>\n```\nDone.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "saved": "```\n<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>\n```\nDone."
+  },
+  {
+   "name": "a tilde fence",
+   "text": "~~~ json\n<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation>\n```\n<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>\n~~~\nDone.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "saved": "~~~ json\n<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation>\n```\n<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>\n~~~\nDone."
+  },
+  {
+   "name": "a longer fence holds a shorter one",
+   "text": "````\n```\n<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>\n```\n<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>\n````\nDone.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "saved": "````\n```\n<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>\n```\n<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>\n````\nDone."
+  },
+  {
+   "name": "a fence in a list",
+   "text": "- so:\n  ```\n  <usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>\n  ```\n- done.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "saved": "- so:\n  ```\n  <usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>\n  ```\n- done."
+  },
+  {
+   "name": "indented code",
+   "text": "It is:\n\n    <usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>\n    <citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation>\n\nDone.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "saved": "It is:\n\n    <usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>\n    <citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation>\n\nDone."
+  },
+  {
+   "name": "indented code by a tab",
+   "text": "It is:\n\n\t<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "saved": "It is:\n\n\t<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>"
+  },
+  {
+   "name": "a list item's own text is no code",
+   "text": "1. One.\n\n    Two.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation>\n    - Three.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation>",
+   "saved": "1. One.\n\n    Two.\n    - Three."
+  },
+  {
+   "name": "a paragraph's indented second line is no code",
+   "text": "One\n    two.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation>",
+   "saved": "One\n    two."
+  },
+  {
+   "name": "inline code",
+   "text": "It is `<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>` here.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "saved": "It is `<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>` here."
+  },
+  {
+   "name": "inline code with words around it",
+   "text": "It is `` so: <citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation> ok `` here.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation>",
+   "saved": "It is `` so: <citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation> ok `` here."
+  },
+  {
+   "name": "inline code before a block",
+   "text": "Use `x`.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation> And `y`.<usage>{\"X-Request-Tokens-In\": 9970, \"X-Request-Total-Cost\": 0.0548}</usage>",
+   "saved": "Use `x`. And `y`."
+  },
+  {
+   "name": "a stray backtick opens nothing",
+   "text": "A ` here.<citation>{\"start_index\": 5, \"end_index\": 5, \"number\": 1, \"url\": \"https://example.org/a\", \"snippet\": \"a <b> {c} \\\"d\\\" </usage>\"}</citation>\n\nAnd ` there.",
+   "saved": "A ` here.\n\nAnd ` there."
+  },
+  {
+   "name": "a citation without its place or address",
+   "text": "A <citation>{\"start_index\": 5}</citation> b",
+   "saved": "A <citation>{\"start_index\": 5}</citation> b"
+  }
+ ]
+}

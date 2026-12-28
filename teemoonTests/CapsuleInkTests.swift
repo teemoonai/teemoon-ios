@@ -6,7 +6,7 @@
 //  exposed", the trust ladder's "primary · own quote", "unverified" and tag-pinned tags). Nothing checked the text on
 //  the composited fill: android's Pixel tour read "may have been exposed" at 4.14-4.46:1 in dark (nap cat, mochi, pond,
 //  slow sloth, momo), and its token check found 59 pairs under 4.5:1, the dark red on every sheet card at 3.49-3.77
-//  (pm kit 0.2.1 proposal, "the capsule ink"; android 19d18077, f59a716e). iOS drew the system orange and red, which
+//  (review kit 0.2.1 proposal, "the capsule ink"; android 19d18077, f59a716e). iOS drew the system orange and red, which
 //  read about 2:1 in light.
 //
 //  CapsuleInk solves one ink per theme, mode and tone over every surface a capsule sits on: the kit's cards (the card;
@@ -64,7 +64,7 @@ struct CapsuleInkTests {
         } } }
     }
 
-    /// The kit's cards give android's inks (pm's 0.2.1 proposal, contrast.capsuleInk.resolved).
+    /// The kit's cards give android's inks (the maintainer's 0.2.1 proposal, contrast.capsuleInk.resolved).
     @Test func theKitsCardsGiveAndroidsInks() {
         let want: [(ThemeTokens, Bool, CapsuleInk.Tone, UInt32)] = [
             (Themes.teemoon, false, .ok, 0x0D7637), (Themes.teemoon, false, .warning, 0xA64C05),

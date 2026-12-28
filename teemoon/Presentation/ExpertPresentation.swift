@@ -8,7 +8,12 @@
 
 import Foundation
 
-/// An image row's tier and capsule, as ImageRowView draws them (1 sees plaintext … 4 reads logs; nil = ordinary row).
+/// DRAFT (2026-12-24; final wording is the maintainer's).
+enum SigstoreKeysDraftCopy {
+    static let older = "checked with older sigstore keys; the newest couldn't be fetched."
+}
+
+/// An image row's tier and capsule, as ImageRowView draws them (1 sees plaintext … 4 reads logs, 5 holds dstack's socket; nil = ordinary row).
 enum ImageRowPresentation {
     static func tier(_ image: ImageEntry) -> Int? {
         if image.kind == .guestOS || image.plaintextRole != nil { return 1 }
@@ -16,6 +21,7 @@ enum ImageRowPresentation {
         case .processAccess: return 2
         case .devicePrivilege: return 3
         case .logAccess: return 4
+        case .proofAccess: return 5
         case nil: return nil
         }
     }
@@ -24,9 +30,14 @@ enum ImageRowPresentation {
         image.kind == .guestOS || image.plaintextRole != nil ? "sees your message" : image.capability?.capsule
     }
 
+    /// The quiet line under an image whose proof was checked with older Sigstore keys. The expert view's alone; no colour or verdict reads it.
+    static func keysNote(_ image: ImageEntry, rung: TrustRung) -> String? {
+        rung.showsValues && image.usedOlderKeys ? SigstoreKeysDraftCopy.older : nil
+    }
+
     static func capNote(_ image: ImageEntry) -> String? {
         if image.kind == .guestOS {
-            return "as the kernel it manages every container\u{2019}s memory, so your plaintext is unavoidably visible to it — intrinsic to any OS, which is why its image is measured into the quote."
+            return GuestOSDraftCopy.seesMemory
         }
         switch image.plaintextRole {
         case .e2eeTerminator: return "decrypts your request sealed to the model key."

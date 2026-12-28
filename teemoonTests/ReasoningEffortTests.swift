@@ -4,7 +4,7 @@
 //
 //  Effort maps to each provider's own parameter, and only where it was seen
 //  to work (live probes 2026-10-19). Chat sends low by default (the maintainer,
-//  2026-10-19, via pm's eval v2: 5 models × 3 levels × 24 objective tasks).
+//  2026-10-19, via the maintainer's eval v2: 5 models × 3 levels × 24 objective tasks).
 //
 
 import CryptoKit
@@ -32,6 +32,34 @@ struct ReasoningEffortTests {
             let p = Self.provider(url)
             #expect(ReasoningEffort.fast.bodyFields(for: p)?["reasoning_effort"] as? String == "low", "\(url)")
             #expect(ReasoningEffort.thinkHarder.bodyFields(for: p)?["reasoning_effort"] as? String == "high", "\(url)")
+        }
+    }
+
+    /// protects: an ordinary message to near.ai's DeepSeek starts its answer at once (2026-12-26: it thought up to 10 s and ignored "low").
+    @Test func nearsDeepSeekThinksOnlyWhenAsked() {
+        var p = Self.provider("https://cloud-api.near.ai/v1/chat/completions")
+        p.model = "deepseek-ai/DeepSeek-V4.1-Flash-1214"
+        func level(_ effort: ReasoningEffort, _ p: Provider, chosen: String? = nil) -> String? {
+            effort.bodyFields(for: p, chosen: chosen)?["reasoning_effort"] as? String
+        }
+        #expect(level(.fast, p) == "none")
+        #expect(level(.thinkHarder, p) == "high")
+        #expect(level(.fast, p, chosen: "low") == "low", "a developer's pick stands")
+        #expect(ReasoningLevel.defaultLevel(for: .current(for: p)) == "none")
+        #expect(ReasoningLevel.menu(for: .current(for: p), offered: []) == ["none", "low", "medium", "high"])
+        var glm = p
+        glm.model = "z-ai/glm-5.3-flash"
+        #expect(level(.fast, glm) == "low")
+        var fireworks = p
+        fireworks.endpoint = "https://api.fireworks.ai/inference/v1/chat/completions"
+        #expect(level(.fast, fireworks) == "low", "near.ai alone")
+        // The same when it is the starting model, not only when picked: the preset, and a setup saved from it.
+        var saved = Provider.nearAI
+        saved.id = UUID()
+        for start in [Provider.nearAI, saved] {
+            #expect(level(.fast, start) == "none")
+            #expect(level(.thinkHarder, start) == "high")
+            #expect(ReasoningLevel.defaultLevel(for: .current(for: start)) == "none")
         }
     }
 
@@ -224,11 +252,50 @@ struct ReasoningEffortTests {
                 "another model on the host is unaffected")
     }
 
+    /// The turn's gate is asked again before the resend: it goes to the same place a second time, seconds later.
+    @Test func theGateIsAskedAgainBeforeTheResend() async throws {
+        let p = Provider(name: "p", endpoint: "https://api.x.ai/v1", model: "grok-gate-\(UUID().uuidString.prefix(6))", requiresAPIKey: true)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [EffortThenPinProtocol.self]
+        EffortThenPinProtocol.calls.value = 0
+        var transport = HTTPTransport(provider: p, apiKey: "k", teeContext: nil, tools: [], urlSession: URLSession(configuration: config), effort: .fast)
+        let asked = LockedBox<[String]>([])
+        transport.stopsBeforeFirst = { asked.withValue { $0.append("first") }; return false }
+        transport.stopsBeforeNext = { asked.withValue { $0.append("next") }; return true }
+        let configured = transport
+        await #expect(throws: SendStopped.self) {
+            _ = try await configured.runTurn(messages: [["role": "user", "content": "hi"]], includeTools: false, onPartialContent: { _ in })
+        }
+        #expect(asked.value == ["first", "next"] && EffortThenPinProtocol.calls.value == 1, "the message went out again past a gate that stopped it")
+    }
+
+    /// protects: nothing is sent after stop. Security review, 2026-12-23: a turn's gate may wait (a refetch, the checks
+    /// settling), and a stop given meanwhile was read only by the sealed way out's own first step.
+    @Test func aStopWhileTheGateWaitsSendsNothing() async throws {
+        let p = Provider(name: "p", endpoint: "https://api.x.ai/v1", model: "grok-stop-\(UUID().uuidString.prefix(6))", requiresAPIKey: true)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [EffortThenPinProtocol.self]
+        EffortThenPinProtocol.calls.value = 0
+        var transport = HTTPTransport(provider: p, apiKey: "k", teeContext: nil, tools: [], urlSession: URLSession(configuration: config), effort: .fast)
+        let waiting = LockedBox(false)
+        transport.stopsBeforeFirst = {
+            waiting.value = true
+            try? await Task.sleep(for: .seconds(30))
+            return false
+        }
+        let configured = transport
+        let turn = Task { _ = try await configured.runTurn(messages: [["role": "user", "content": "hi"]], includeTools: false, onPartialContent: { _ in }) }
+        for _ in 0..<300 where !waiting.value { try await Task.sleep(for: .milliseconds(10)) }
+        turn.cancel()
+        await #expect(throws: CancellationError.self) { try await turn.value }
+        #expect(EffortThenPinProtocol.calls.value == 0, "a request left after the stop")
+    }
+
     /// near.ai: the retry is sealed again from plaintext, never the first request's bytes re-sent.
     @Test func anE2EERetryIsSealedAfresh() async throws {
         EffortRefusingProtocol.bodies.value = []
         let modelKey = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
-        let peer = try E2EEPeer(modelEd25519PubKey: modelKey)
+        let peer = try E2EEPeer.sealing(to: modelKey)
         let record = AttestationRecord(
             composeHash: "test", mrtd: "test", osImageHash: "test", intelQuote: "",
             composeManifest: nil, gpuArch: nil, gpuNodeComposeHash: nil, modelFileHash: nil,
@@ -242,18 +309,15 @@ struct ReasoningEffortTests {
         config.protocolClasses = [EffortRefusingProtocol.self]
         let transport = HTTPTransport(provider: provider, apiKey: "k", teeContext: context, tools: [],
                                       urlSession: URLSession(configuration: config), effort: .fast,
-                                      e2eeVersions: .v3Only())
+                                      wire: .stubbed(URLSession(configuration: config)))
         // The second answer is plaintext, which the E2EE decoder rejects; only the requests matter here.
         _ = try? await transport.runTurn(messages: [["role": "user", "content": "my private words"]],
                                          includeTools: false, onPartialContent: { _ in })
         let sent = EffortRefusingProtocol.bodies.value
         #expect(sent.count == 2)
-        let first = (sent.first?["messages"] as? [[String: Any]])?.first?["content"] as? String
-        let retry = (sent.last?["messages"] as? [[String: Any]])?.first?["content"] as? String
-        #expect(first != nil && retry != nil)
-        #expect(first != retry, "fresh ephemeral key per seal")
-        #expect(first != "my private words" && retry != "my private words")
-        #expect(sent.last?["reasoning_effort"] == nil)
+        let first = sent.first?["encrypted_request"] as? String, retry = sent.last?["encrypted_request"] as? String
+        #expect(first != nil && retry != nil && first != retry, "each is its own envelope, sealed under a fresh key")
+        #expect(ReasoningEffort.wasRefused(by: provider), "the second goes without the effort field")
     }
 
     @Test func aKeyThePersonSetInExtraParametersWins() async throws {
@@ -262,6 +326,28 @@ struct ReasoningEffortTests {
         _ = try await transport.runTurn(messages: [["role": "user", "content": "hi"]], includeTools: false,
                                         onPartialContent: { _ in })
         #expect(EffortRefusingProtocol.bodies.value.first?["reasoning_effort"] as? String == "medium")
+    }
+
+    /// Round 18, F2: the effort-refusal resend is a second request. The transport reports both, so a pin refusal of the
+    /// resend never reads as "sent nothing" (the first request went out).
+    @Test func anEffortResendIsASecondRequest() async throws {
+        let p = Provider(name: "p", endpoint: "https://api.x.ai/v1", model: "grok-r18-\(UUID().uuidString.prefix(6))",
+                         requiresAPIKey: true)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [EffortThenPinProtocol.self]
+        let session = URLSession(configuration: config)
+        EffortThenPinProtocol.calls.value = 0
+        var transport = HTTPTransport(provider: p, apiKey: "k", teeContext: nil, tools: [], urlSession: session,
+                                      effort: .fast)
+        let sent = LockedBox(0)
+        transport.onRequestSent = { sent.withValue { $0 += 1 } }
+        let configured = transport
+        await #expect(throws: (any Error).self, "the resend's failure did not surface") {
+            _ = try await configured.runTurn(messages: [["role": "user", "content": "hi"]], includeTools: false,
+                                             onPartialContent: { _ in })
+        }
+        #expect(EffortThenPinProtocol.calls.value == 2, "precondition: refused for effort, then sent again")
+        #expect(sent.value == 2, "the resend was not counted as a request")
     }
 
     static func transport(_ endpoint: String, extra: [String: String]) -> HTTPTransport {
@@ -291,7 +377,8 @@ private final class EffortRefusingProtocol: URLProtocol {
         } else if let body = request.httpBody { data = body }
         let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         Self.bodies.value.append(body)
-        let refuse = body["reasoning_effort"] as? String == "low"
+        // A sealed body shows no effort field: its first request is the one refused.
+        let refuse = body["reasoning_effort"] as? String == "low" || body["encrypted_request"] != nil && Self.bodies.value.count == 1
         let response = HTTPURLResponse(url: request.url!, statusCode: refuse ? 400 : 200, httpVersion: "HTTP/1.1",
                                        headerFields: ["Content-Type": refuse ? "application/json" : "text/event-stream"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -340,6 +427,28 @@ private final class SearchTurnProtocol: URLProtocol {
         let text = #"data: {"choices":[{"delta":{"content":"Answer."},"finish_reason":"stop"}]}"# + "\n\n"
         client?.urlProtocol(self, didLoad: Data(((round < Self.rounds ? call : text) + "data: [DONE]\n\n").utf8))
         client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+/// 400s the first request for its effort field, then drops the resend.
+private final class EffortThenPinProtocol: URLProtocol {
+    static let calls = LockedBox(0)
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.calls.value += 1
+        if Self.calls.value == 1 {
+            let response = HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: "HTTP/1.1",
+                                           headerFields: ["Content-Type": "application/json"])!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(#"{"error":"Invalid reasoning effort."}"#.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+        client?.urlProtocol(self, didFailWithError: URLError(.cancelled))
     }
 
     override func stopLoading() {}

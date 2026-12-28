@@ -1,0 +1,1570 @@
+{
+ "fixtureClass": "keyproviders",
+ "kitVersion": "0.3.0",
+ "sourceOfTruth": "teemoon-ios",
+ "rule": "The providers autodetect keys knows beside the app's presets (those stay in keypaste.json). KeyProviderTable.swift is written from this file by tools/keypaste/providers.py. A prefix is only one provider's; 'body' is what must follow it, so prose and file names are not keys: any = [A-Za-z0-9._-], alnum = letters and digits only, alnum+digit = the same with a digit. never_a_chat_key is tried first, then providers' prefixes, then keypaste.json's prefixes; a key still at the bare sk- that contains openAIMarker is openai's. One address: the key goes there. Two: a question, and the key goes only to the one picked. The chat URL is base + /chat/completions, or base + /messages on the anthropic wire (x-api-key, never Bearer); the list is base + /models. A base is a provider's own domain, https, and names no model. 'spoken' = how people write its name in plain words, lower case, for a hint only (keypaste.json, HINT); a name no two providers share, and no everyday word (spokenLeftOut). presetSpoken = the same for the app's presets. compatibleWords: on a line with one, openai's name doesn't count ('openai compatible'). A name both of a provider's regions use belongs to one entry with two addresses, so it asks. Never add an unconfirmed address or prefix: put it in left_out. onlyItsPrefixes: a key under one of its names, or hinted for it, must start with one of its prefixes or with none known; a bare sk- is a mismatch there and no hint (anthropic, whose keys are all sk-ant-; google gemini, groq, perplexity and hugging face since 2026-12-27). Never set it on a guess: together ai's older keys and baseten's have no prefix of their own, and openai gave out bare sk- keys.",
+ "openAIMarker": "T3BlbkFJ",
+ "providers": [
+  {
+   "label": "openai",
+   "names": [
+    "OPENAI_API_KEY",
+    "OPENAI_KEY"
+   ],
+   "spoken": [
+    "openai"
+   ],
+   "prefixes": [
+    {
+     "prefix": "sk-proj-",
+     "body": "any",
+     "source": "gitleaks 5f6ec56 (MIT)"
+    },
+    {
+     "prefix": "sk-svcacct-",
+     "body": "any",
+     "source": "gitleaks 5f6ec56 (MIT)"
+    }
+   ],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.openai.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "anthropic",
+   "names": [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_KEY",
+    "CLAUDE_API_KEY"
+   ],
+   "spoken": [
+    "anthropic",
+    "claude"
+   ],
+   "prefixes": [
+    {
+     "prefix": "sk-ant-",
+     "body": "any",
+     "source": "gitleaks 5f6ec56 (MIT)"
+    }
+   ],
+   "onlyItsPrefixes": true,
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.anthropic.com/v1"
+    }
+   ],
+   "source": "docs.anthropic.com (API overview: base https://api.anthropic.com/v1, x-api-key); no longer a preset since ",
+   "wire": "anthropic"
+  },
+  {
+   "label": "google gemini",
+   "names": [
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "GOOGLE_GENERATIVE_AI_API_KEY"
+   ],
+   "spoken": [
+    "gemini",
+    "google ai studio"
+   ],
+   "prefixes": [
+    {
+     "prefix": "AIza",
+     "body": "any",
+     "source": "gitleaks 5f6ec56 (MIT)"
+    },
+    {
+     "prefix": "AQ.",
+     "body": "any",
+     "source": "discuss.ai.google.dev threads on AQ. keys, read 2026-12-22"
+    }
+   ],
+   "onlyItsPrefixes": true,
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://generativelanguage.googleapis.com/v1beta/openai"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "mistral",
+   "names": [
+    "MISTRAL_API_KEY"
+   ],
+   "spoken": [
+    "mistral"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.mistral.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "groq",
+   "names": [
+    "GROQ_API_KEY"
+   ],
+   "spoken": [
+    "groq"
+   ],
+   "prefixes": [
+    {
+     "prefix": "gsk_",
+     "body": "alnum",
+     "source": "gitleaks 5f6ec56 (MIT)"
+    }
+   ],
+   "onlyItsPrefixes": true,
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.groq.com/openai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "cerebras",
+   "names": [
+    "CEREBRAS_API_KEY"
+   ],
+   "spoken": [
+    "cerebras"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.cerebras.ai/v1"
+    }
+   ],
+   "source": "inference-docs.cerebras.ai",
+   "wire": "openai"
+  },
+  {
+   "label": "together ai",
+   "names": [
+    "TOGETHER_API_KEY",
+    "TOGETHERAI_API_KEY",
+    "TOGETHER_AI_API_KEY"
+   ],
+   "spoken": [
+    "together ai",
+    "together.ai",
+    "togetherai"
+   ],
+   "prefixes": [
+    {
+     "prefix": "tgp_v1_",
+     "body": "any",
+     "source": "docs.together.ai"
+    }
+   ],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.together.ai/v1"
+    }
+   ],
+   "source": "docs.together.ai",
+   "wire": "openai"
+  },
+  {
+   "label": "deepseek",
+   "names": [
+    "DEEPSEEK_API_KEY"
+   ],
+   "spoken": [
+    "deepseek",
+    "deep seek",
+    "深度求索"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.deepseek.com"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "perplexity",
+   "names": [
+    "PERPLEXITY_API_KEY",
+    "PPLX_API_KEY"
+   ],
+   "spoken": [
+    "perplexity"
+   ],
+   "prefixes": [
+    {
+     "prefix": "pplx-",
+     "body": "alnum",
+     "source": "gitleaks 5f6ec56 (MIT)"
+    }
+   ],
+   "onlyItsPrefixes": true,
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.perplexity.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT); address: docs.perplexity.ai gives https://api.perplexity.ai/v1, and asked without a key on 2026-12-23 it answered 401 JSON there and 404 without the /v1",
+   "wire": "openai"
+  },
+  {
+   "label": "cohere",
+   "names": [
+    "COHERE_API_KEY",
+    "CO_API_KEY"
+   ],
+   "spoken": [
+    "cohere"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.cohere.ai/compatibility/v1"
+    }
+   ],
+   "source": "docs.cohere.com/docs/compatibility-api, by web search 2026-12-23: base_url https://api.cohere.ai/compatibility/v1, chat at /chat/completions; no model list is documented there, so its keys may read as couldn't be checked. CO_API_KEY and COHERE_API_KEY: cohere 7.4.0, its own python sdk",
+   "wire": "openai"
+  },
+  {
+   "label": "deepinfra",
+   "names": [
+    "DEEPINFRA_API_KEY"
+   ],
+   "spoken": [
+    "deepinfra"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.deepinfra.com/v1/openai"
+    }
+   ],
+   "source": "deepinfra 0.5.0, its own python sdk, readme and DEEPINFRA_API_KEY; deepinfra.com/docs/openai_api, by web search 2026-12-23",
+   "wire": "openai"
+  },
+  {
+   "label": "venice",
+   "names": [
+    "VENICE_API_KEY"
+   ],
+   "spoken": [
+    "venice ai",
+    "venice.ai"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.venice.ai/api/v1"
+    }
+   ],
+   "source": "docs.venice.ai",
+   "wire": "openai"
+  },
+  {
+   "label": "vercel ai gateway",
+   "names": [
+    "AI_GATEWAY_API_KEY"
+   ],
+   "spoken": [
+    "vercel ai"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://ai-gateway.vercel.sh/v1"
+    }
+   ],
+   "source": "vercel.com/docs",
+   "wire": "openai"
+  },
+  {
+   "label": "hugging face",
+   "names": [
+    "HF_TOKEN",
+    "HUGGINGFACE_API_KEY",
+    "HUGGING_FACE_HUB_TOKEN"
+   ],
+   "spoken": [
+    "hugging face",
+    "huggingface"
+   ],
+   "prefixes": [
+    {
+     "prefix": "hf_",
+     "body": "alnum",
+     "source": "gitleaks 5f6ec56 (MIT)"
+    }
+   ],
+   "onlyItsPrefixes": true,
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://router.huggingface.co/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "baseten",
+   "names": [
+    "BASETEN_API_KEY"
+   ],
+   "spoken": [
+    "baseten"
+   ],
+   "prefixes": [
+    {
+     "prefix": "b10_",
+     "body": "any",
+     "source": "starting list, the maintainer's call, 2026-12-22; no separate source named"
+    }
+   ],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://inference.baseten.co/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "novita",
+   "names": [
+    "NOVITA_API_KEY"
+   ],
+   "spoken": [
+    "novita"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.novita.ai/openai"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "nebius",
+   "names": [
+    "NEBIUS_API_KEY"
+   ],
+   "spoken": [
+    "nebius"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.tokenfactory.nebius.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "sambanova",
+   "names": [
+    "SAMBANOVA_API_KEY"
+   ],
+   "spoken": [
+    "sambanova"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.sambanova.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "chutes",
+   "names": [
+    "CHUTES_API_KEY"
+   ],
+   "spoken": [
+    "chutes ai",
+    "chutes.ai"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://llm.chutes.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "tinfoil",
+   "names": [
+    "TINFOIL_API_KEY"
+   ],
+   "spoken": [
+    "tinfoil.sh"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://inference.tinfoil.sh/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "phala",
+   "names": [
+    "PHALA_AI_API_KEY"
+   ],
+   "spoken": [
+    "phala"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://inference.phala.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "poe",
+   "names": [
+    "POE_API_KEY"
+   ],
+   "spoken": [
+    "poe.com"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.poe.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "nanogpt",
+   "names": [
+    "NANO_GPT_API_KEY",
+    "NANOGPT_API_KEY"
+   ],
+   "spoken": [
+    "nanogpt",
+    "nano-gpt"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://nano-gpt.com/api/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "requesty",
+   "names": [
+    "REQUESTY_API_KEY"
+   ],
+   "spoken": [
+    "requesty"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://router.requesty.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "scaleway",
+   "names": [
+    "SCALEWAY_API_KEY"
+   ],
+   "spoken": [
+    "scaleway"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.scaleway.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "ovhcloud",
+   "names": [
+    "OVHCLOUD_API_KEY"
+   ],
+   "spoken": [
+    "ovhcloud"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "upstage",
+   "names": [
+    "UPSTAGE_API_KEY"
+   ],
+   "spoken": [
+    "upstage ai",
+    "upstage.ai"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.upstage.ai/v1/solar"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "inception",
+   "names": [
+    "INCEPTION_API_KEY"
+   ],
+   "spoken": [
+    "inception labs",
+    "inceptionlabs"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.inceptionlabs.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "friendli",
+   "names": [
+    "FRIENDLI_TOKEN"
+   ],
+   "spoken": [
+    "friendli"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.friendli.ai/serverless/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "ollama cloud",
+   "names": [
+    "OLLAMA_API_KEY"
+   ],
+   "spoken": [
+    "ollama cloud",
+    "ollama.com"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://ollama.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "synthetic",
+   "names": [
+    "SYNTHETIC_API_KEY"
+   ],
+   "spoken": [
+    "synthetic.new"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.synthetic.new/openai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "kilo",
+   "names": [
+    "KILO_API_KEY"
+   ],
+   "spoken": [
+    "kilo code",
+    "kilocode",
+    "kilo.ai"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.kilo.ai/api/gateway"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "weights & biases",
+   "names": [
+    "WANDB_API_KEY"
+   ],
+   "spoken": [
+    "weights & biases",
+    "wandb"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.inference.wandb.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "vultr",
+   "names": [
+    "VULTR_API_KEY"
+   ],
+   "spoken": [
+    "vultr"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.vultrinference.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "inference.net",
+   "names": [
+    "INFERENCE_API_KEY"
+   ],
+   "spoken": [
+    "inference.net"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.inference.net/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "crusoe",
+   "names": [
+    "CRUSOE_API_KEY"
+   ],
+   "spoken": [
+    "crusoe cloud",
+    "crusoecloud"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.inference.crusoecloud.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "arcee",
+   "names": [
+    "ARCEE_API_KEY"
+   ],
+   "spoken": [
+    "arcee"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.arcee.ai/api/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "longcat",
+   "names": [
+    "LONGCAT_API_KEY"
+   ],
+   "spoken": [
+    "longcat"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.longcat.chat/openai"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "modelscope",
+   "names": [
+    "MODELSCOPE_API_KEY"
+   ],
+   "spoken": [
+    "modelscope",
+    "魔搭"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api-inference.modelscope.cn/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "helicone",
+   "names": [
+    "HELICONE_API_KEY"
+   ],
+   "spoken": [
+    "helicone"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://ai-gateway.helicone.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "zenmux",
+   "names": [
+    "ZENMUX_API_KEY"
+   ],
+   "spoken": [
+    "zenmux"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://zenmux.ai/api/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "stackit",
+   "names": [
+    "STACKIT_API_KEY"
+   ],
+   "spoken": [
+    "stackit"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "xiaomi mimo",
+   "names": [
+    "XIAOMI_API_KEY"
+   ],
+   "spoken": [
+    "xiaomi",
+    "小米"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.xiaomimimo.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "tencent (hunyuan)",
+   "names": [
+    "TENCENT_TOKENHUB_API_KEY"
+   ],
+   "spoken": [
+    "tencent",
+    "hunyuan",
+    "腾讯",
+    "混元"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://tokenhub.tencentmaas.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "qiniu",
+   "names": [
+    "QINIU_API_KEY"
+   ],
+   "spoken": [
+    "qiniu",
+    "七牛"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.qnaigc.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "sensenova",
+   "names": [
+    "SENSENOVA_API_KEY"
+   ],
+   "spoken": [
+    "sensenova",
+    "sensetime",
+    "商汤",
+    "日日新"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://token.sensenova.cn/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "ant ling (bailing)",
+   "names": [
+    "BAILING_API_TOKEN"
+   ],
+   "spoken": [
+    "ant ling",
+    "ant-ling",
+    "百灵"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.ant-ling.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "sarvam",
+   "names": [
+    "SARVAM_API_KEY"
+   ],
+   "spoken": [
+    "sarvam"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.sarvam.ai/v2"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "sakana",
+   "names": [
+    "SAKANA_API_KEY"
+   ],
+   "spoken": [
+    "sakana"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.sakana.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "cortecs",
+   "names": [
+    "CORTECS_API_KEY"
+   ],
+   "spoken": [
+    "cortecs"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.cortecs.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "berget",
+   "names": [
+    "BERGET_API_KEY"
+   ],
+   "spoken": [
+    "berget ai",
+    "berget.ai"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.berget.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "evroc",
+   "names": [
+    "EVROC_API_KEY"
+   ],
+   "spoken": [
+    "evroc"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://models.think.evroc.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "regolo",
+   "names": [
+    "REGOLO_API_KEY"
+   ],
+   "spoken": [
+    "regolo ai",
+    "regolo.ai"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.regolo.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "lyceum",
+   "names": [
+    "LYCEUM_API_KEY"
+   ],
+   "spoken": [
+    "lyceum.technology"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.lyceum.technology/openai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "greenpt",
+   "names": [
+    "GREENPT_API_KEY"
+   ],
+   "spoken": [
+    "greenpt"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.greenpt.ai/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "humain",
+   "names": [
+    "HUMAIN_API_KEY"
+   ],
+   "spoken": [
+    "humainaic"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": null,
+     "base": "https://api.node.humainaic.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "moonshot (kimi)",
+   "names": [
+    "MOONSHOT_API_KEY"
+   ],
+   "spoken": [
+    "kimi",
+    "moonshot",
+    "月之暗面"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": "international",
+     "base": "https://api.moonshot.ai/v1"
+    },
+    {
+     "region": "china",
+     "base": "https://api.moonshot.cn/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "z.ai (glm)",
+   "names": [
+    "ZAI_API_KEY",
+    "Z_AI_API_KEY",
+    "ZHIPU_API_KEY",
+    "ZHIPUAI_API_KEY",
+    "BIGMODEL_API_KEY"
+   ],
+   "spoken": [
+    "glm",
+    "bigmodel",
+    "zhipu",
+    "z.ai",
+    "智谱"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": "international",
+     "base": "https://api.z.ai/api/paas/v4"
+    },
+    {
+     "region": "china",
+     "base": "https://open.bigmodel.cn/api/paas/v4"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "alibaba (qwen)",
+   "names": [
+    "DASHSCOPE_API_KEY",
+    "QWEN_API_KEY"
+   ],
+   "spoken": [
+    "qwen",
+    "dashscope",
+    "tongyi",
+    "bailian",
+    "alibaba",
+    "aliyun",
+    "通义",
+    "百炼",
+    "千问",
+    "阿里云"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": "international",
+     "base": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+    },
+    {
+     "region": "china",
+     "base": "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "minimax",
+   "names": [
+    "MINIMAX_API_KEY"
+   ],
+   "spoken": [
+    "minimax",
+    "hailuo",
+    "海螺"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": "international",
+     "base": "https://api.minimax.io/anthropic/v1"
+    },
+    {
+     "region": "china",
+     "base": "https://api.minimax.cn/anthropic/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT); platform.minimax.io/docs, read 2026-12-22",
+   "wire": "anthropic"
+  },
+  {
+   "label": "stepfun",
+   "names": [
+    "STEPFUN_API_KEY"
+   ],
+   "spoken": [
+    "stepfun",
+    "阶跃"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": "international",
+     "base": "https://api.stepfun.ai/v1"
+    },
+    {
+     "region": "china",
+     "base": "https://api.stepfun.com/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "siliconflow",
+   "names": [
+    "SILICONFLOW_API_KEY",
+    "SILICONFLOW_CN_API_KEY"
+   ],
+   "spoken": [
+    "siliconflow",
+    "硅基流动"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": "international",
+     "base": "https://api.siliconflow.com/v1"
+    },
+    {
+     "region": "china",
+     "base": "https://api.siliconflow.cn/v1"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT)",
+   "wire": "openai"
+  },
+  {
+   "label": "bytedance ark (doubao)",
+   "names": [
+    "ARK_API_KEY",
+    "VOLCENGINE_API_KEY",
+    "BYTEPLUS_API_KEY"
+   ],
+   "spoken": [
+    "doubao",
+    "volcengine",
+    "byteplus",
+    "豆包",
+    "火山"
+   ],
+   "prefixes": [],
+   "addresses": [
+    {
+     "region": "international",
+     "base": "https://ark.ap-southeast.bytepluses.com/api/v3"
+    },
+    {
+     "region": "china",
+     "base": "https://ark.cn-beijing.volces.com/api/v3"
+    }
+   ],
+   "source": "models.dev 8cab8af1 (MIT); VOLCENGINE_API_KEY: docs.litellm.ai/docs/providers/volcano; one entry because docs.byteplus.com's own examples read ARK_API_KEY too; web search results, read 2026-12-22",
+   "wire": "openai"
+  }
+ ],
+ "presetSpoken": [
+  {
+   "service": "near.ai",
+   "spoken": [
+    "near ai",
+    "near.ai",
+    "nearai"
+   ]
+  },
+  {
+   "service": "openrouter",
+   "spoken": [
+    "openrouter"
+   ]
+  },
+  {
+   "service": "grok",
+   "spoken": [
+    "grok",
+    "xai",
+    "x.ai"
+   ]
+  },
+  {
+   "service": "fireworks",
+   "spoken": [
+    "fireworks ai",
+    "fireworks.ai"
+   ]
+  },
+  {
+   "service": "nvidia",
+   "spoken": [
+    "nvidia",
+    "英伟达"
+   ]
+  }
+ ],
+ "compatibleWords": [
+  "compatib",
+  "兼容",
+  "相容",
+  "互換",
+  "호환",
+  "совместим"
+ ],
+ "spokenLeftOut": [
+  {
+   "word": "near",
+   "provider": "near.ai",
+   "why": "an everyday word"
+  },
+  {
+   "word": "fireworks",
+   "provider": "fireworks",
+   "why": "an everyday word"
+  },
+  {
+   "word": "brave",
+   "provider": "brave",
+   "why": "two services share it; its keys already ask"
+  },
+  {
+   "word": "together",
+   "provider": "together ai",
+   "why": "an everyday word"
+  },
+  {
+   "word": "venice",
+   "provider": "venice",
+   "why": "a city"
+  },
+  {
+   "word": "poe",
+   "provider": "poe",
+   "why": "a person's name"
+  },
+  {
+   "word": "chutes",
+   "provider": "chutes",
+   "why": "an everyday word"
+  },
+  {
+   "word": "tinfoil",
+   "provider": "tinfoil",
+   "why": "an everyday word"
+  },
+  {
+   "word": "upstage",
+   "provider": "upstage",
+   "why": "an everyday word"
+  },
+  {
+   "word": "inception",
+   "provider": "inception",
+   "why": "an everyday word"
+  },
+  {
+   "word": "synthetic",
+   "provider": "synthetic",
+   "why": "an everyday word"
+  },
+  {
+   "word": "kilo",
+   "provider": "kilo",
+   "why": "an everyday word"
+  },
+  {
+   "word": "crusoe",
+   "provider": "crusoe",
+   "why": "a person's name"
+  },
+  {
+   "word": "lyceum",
+   "provider": "lyceum",
+   "why": "an everyday word"
+  },
+  {
+   "word": "regolo",
+   "provider": "regolo",
+   "why": "a word in Italian"
+  },
+  {
+   "word": "berget",
+   "provider": "berget",
+   "why": "a word in Swedish"
+  },
+  {
+   "word": "humain",
+   "provider": "humain",
+   "why": "a word in French"
+  },
+  {
+   "word": "bailing",
+   "provider": "ant ling (bailing)",
+   "why": "an everyday word"
+  },
+  {
+   "word": "ark",
+   "provider": "bytedance ark (doubao)",
+   "why": "an everyday word"
+  },
+  {
+   "word": "step",
+   "provider": "stepfun",
+   "why": "an everyday word"
+  },
+  {
+   "word": "mimo",
+   "provider": "xiaomi mimo",
+   "why": "a person's name"
+  },
+  {
+   "word": "zai",
+   "provider": "z.ai (glm)",
+   "why": "a word in pinyin"
+  },
+  {
+   "word": "google",
+   "provider": "google gemini",
+   "why": "most google keys are not gemini's"
+  },
+  {
+   "word": "vercel",
+   "provider": "vercel ai gateway",
+   "why": "its other tokens are not this one's"
+  },
+  {
+   "word": "ollama",
+   "provider": "ollama cloud",
+   "why": "mostly a server on the user's own computer"
+  },
+  {
+   "word": "ovh",
+   "provider": "ovhcloud",
+   "why": "its other keys are not this one's"
+  },
+  {
+   "word": "meta",
+   "provider": "none",
+   "why": "an everyday word, and no provider here"
+  }
+ ],
+ "never_a_chat_key": [
+  {
+   "prefix": "sk-admin-",
+   "label": "openai admin",
+   "why": "admin",
+   "body": "any",
+   "source": "gitleaks 5f6ec56 (MIT)"
+  },
+  {
+   "prefix": "sk-ant-admin01-",
+   "label": "anthropic admin",
+   "why": "admin",
+   "body": "any",
+   "source": "gitleaks 5f6ec56 (MIT)"
+  },
+  {
+   "prefix": "r8_",
+   "label": "replicate",
+   "why": "no_chat_api",
+   "body": "alnum",
+   "source": "starting list, the maintainer's call, 2026-12-22; no separate source named"
+  },
+  {
+   "prefix": "ghp_",
+   "label": "github",
+   "why": "not_ai",
+   "body": "alnum",
+   "source": "gitleaks 5f6ec56 (MIT)"
+  },
+  {
+   "prefix": "github_pat_",
+   "label": "github",
+   "why": "not_ai",
+   "body": "any",
+   "source": "gitleaks 5f6ec56 (MIT)"
+  },
+  {
+   "prefix": "dop_v1_",
+   "label": "digitalocean account",
+   "why": "account",
+   "body": "alnum+digit",
+   "source": "gitleaks 5f6ec56 (MIT)"
+  },
+  {
+   "prefix": "dapi",
+   "label": "databricks",
+   "why": "needs_workspace_address",
+   "body": "alnum+digit",
+   "source": "gitleaks 5f6ec56 (MIT)"
+  },
+  {
+   "prefix": "tgo_v1_",
+   "label": "together organization",
+   "why": "organization",
+   "body": "any",
+   "source": "docs.together.ai"
+  }
+ ],
+ "left_out": [
+  {
+   "what": "csk- as cerebras's prefix",
+   "why": "prefix unconfirmed; the name still finds it"
+  },
+  {
+   "what": "opencode",
+   "why": "its address is disputed; the maintainer's call, 2026-12-22"
+  },
+  {
+   "what": "baidu qianfan",
+   "why": "its docs give https://qianfan.baidubce.com/v2, but QIANFAN_API_KEY was found only in third-party guides; searched 2026-12-22"
+  },
+  {
+   "what": "yandex ai studio",
+   "why": "its docs give two hosts (llm. and ai.api.cloud.yandex.net) and two names (YANDEX_CLOUD_API_KEY, YANDEX_API_KEY), and a chat also needs a folder id; searched 2026-12-22"
+  },
+  {
+   "what": "VOLC_API_KEY for volcengine",
+   "why": "no source uses it; searched 2026-12-22"
+  }
+ ]
+}

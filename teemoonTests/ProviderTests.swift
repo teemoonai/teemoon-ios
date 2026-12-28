@@ -11,7 +11,9 @@ import Testing
 @Suite("ProviderStore heals retired near.ai models")
 struct RetiredNearAIModelHealingTests {
 
-    private let served = ["z-ai/glm-5.3-flash", "Qwen/Qwen3.8-27B", "deepseek-ai/DeepSeek-V4-Flash"]
+    /// The preset's default, never the first in a list here: the first one served is the other fallback.
+    private static let start = "deepseek-ai/DeepSeek-V4.1-Flash-1214"
+    private let served = ["Qwen/Qwen3.8-27B", RetiredNearAIModelHealingTests.start, "deepseek-ai/DeepSeek-V4-Flash"]
 
     @MainActor private func store(model: String, equipped: [String]? = nil) -> (ProviderStore, Provider) {
         let store = ProviderStore(inMemory: true)
@@ -28,7 +30,7 @@ struct RetiredNearAIModelHealingTests {
         let moved = store.healRetiredNearAIModels(served: served)
         #expect(moved.map(\.id) == [p.id])
         let healed = store.providers.first { $0.id == p.id }
-        #expect(healed?.model == "z-ai/glm-5.3-flash")
+        #expect(healed?.model == Self.start)
         #expect(healed?.equippedModels == ["Qwen/Qwen3.8-27B"])
     }
 
@@ -60,8 +62,8 @@ struct RetiredNearAIModelHealingTests {
 
     // Audit 1.2.0 whole-cut LOW (2026-12-09, also in 1.1.1): a heal off a model the user sent sealed messages to must carry
     // that, so the existing downgrade ask fires if the replacement runs outside near.ai's enclaves (TierDowngrade rule 2).
-    @Test(arguments: [("the reviewed successor", ["z-ai/glm-5.3-flash", "deepseek-ai/DeepSeek-V4.1-Flash-1017"], "deepseek-ai/DeepSeek-V4.1-Flash-1017"),
-                      ("the preset default", ["z-ai/glm-5.3-flash", "Qwen/Qwen3.8-27B"], "z-ai/glm-5.3-flash"),
+    @Test(arguments: [("the reviewed successor", ["Qwen/Qwen3.8-27B", RetiredNearAIModelHealingTests.start, "deepseek-ai/DeepSeek-V4.1-Flash-1017"], "deepseek-ai/DeepSeek-V4.1-Flash-1017"),
+                      ("the preset default", ["Qwen/Qwen3.8-27B", RetiredNearAIModelHealingTests.start], RetiredNearAIModelHealingTests.start),
                       ("the first served model", ["Qwen/Qwen3.8-27B"], "Qwen/Qwen3.8-27B")])
     @MainActor func aHealOffASealedModelKeepsTheDowngradeAsk(_ c: (String, [String], String)) {
         let sealed = TierDowngradeTests.sealedModels()
@@ -89,7 +91,7 @@ struct RetiredNearAIModelHealingTests {
 
     @Test @MainActor func aRetiredModelWithAReviewedSuccessorMovesToItAndSaysSo() {
         let (store, p) = store(model: v4, equipped: [v4, "Qwen/Qwen3.8-27B"])
-        let moved = store.healRetiredNearAIModels(served: ["z-ai/glm-5.3-flash", "Qwen/Qwen3.8-27B", v41])
+        let moved = store.healRetiredNearAIModels(served: ["Qwen/Qwen3.8-27B", Self.start, v41])
         #expect(moved.map(\.id) == [p.id])
         let healed = store.providers.first { $0.id == p.id }
         #expect(healed?.model == v41)
@@ -99,17 +101,17 @@ struct RetiredNearAIModelHealingTests {
 
     @Test @MainActor func aSuccessorNearAIDoesNotServeFallsBackToTheDefaultAndSaysSo() {
         let (store, p) = store(model: v4, equipped: [v4, "Qwen/Qwen3.8-27B"])
-        store.healRetiredNearAIModels(served: ["z-ai/glm-5.3-flash", "Qwen/Qwen3.8-27B"])
+        store.healRetiredNearAIModels(served: ["Qwen/Qwen3.8-27B", Self.start])
         let healed = store.providers.first { $0.id == p.id }
-        #expect(healed?.model == "z-ai/glm-5.3-flash")
+        #expect(healed?.model == Self.start)
         #expect(healed?.equippedModels == ["Qwen/Qwen3.8-27B"])
-        #expect(store.mergeNotice == "deepseek v4 flash is no longer on near.ai, so your near.ai setup now uses glm 5.3 flash.")
+        #expect(store.mergeNotice == "deepseek v4 flash is no longer on near.ai, so your near.ai setup now uses deepseek v4.1 flash 1214.")
     }
 
     @Test @MainActor func aRetiredModelWithNoSuccessorMovesToTheDefaultAndSaysSo() {
         let (store, _) = store(model: "z-ai/glm-5.2")
         store.healRetiredNearAIModels(served: served)
-        #expect(store.mergeNotice == "glm 5.2 is no longer on near.ai, so your near.ai setup now uses glm 5.3 flash.")
+        #expect(store.mergeNotice == "glm 5.2 is no longer on near.ai, so your near.ai setup now uses deepseek v4.1 flash 1214.")
     }
 
     @Test @MainActor func aServedModelSaysNothingEvenWhenItsEquippedListIsPruned() {
@@ -223,7 +225,7 @@ struct NearAIHostIdentityTests {
 }
 
 /// Fireworks took kimi-k2p6 off serverless on 2026-10-15 while it was the
-/// shipped default; 54617ce moved only the preset, so every saved Fireworks
+/// shipped default; an earlier commit moved only the preset, so every saved Fireworks
 /// setup on it failed its next send until the user picked another model. The
 /// user chose "switch and tell": move it to kimi-k3 at launch and say so once,
 /// naming the price change (Android matches the string, build 3916).

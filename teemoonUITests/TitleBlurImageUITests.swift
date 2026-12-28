@@ -2,7 +2,7 @@
 //  TitleBlurImageUITests.swift
 //  teemoonUITests
 //
-//  A photo scrolled under the title pills, for a still of the band (pm 2026-12-08: android 08e7ae63 removed a thin bright
+//  A photo scrolled under the title pills, for a still of the band (2026-12-08: android 08e7ae63 removed a thin bright
 //  line there). Shiba dark and nap cat light. Writes title-blur-<theme>-<mode>.png to the runner's tmp and prints
 //  TITLEBLUR <path>. A capture tool, not a gate. Fake server, fake data, simulator only.
 //

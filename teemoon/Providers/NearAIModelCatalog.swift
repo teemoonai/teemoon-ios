@@ -29,7 +29,7 @@ enum NearAIModelCatalog {
         case teeThirdParty   // attested, third-party hardware (Chutes)
         case proxied         // passthrough to an upstream API — no enclave
         /// No id rule names it and the catalogue has not said. Claims nothing, and is
-        /// never "ordinary": a missing host degrades the session (gardener #7).
+        /// never "ordinary": a missing host degrades the session (gardener ).
         case unknown
 
         /// How lists order the tiers: what teemoon can seal, near.ai's attested third
@@ -295,14 +295,14 @@ enum NearAIModelCatalog {
     }
 
     /// Fetches `/v1/models` and builds the browser list from LIVE metadata (price,
-    /// context, capabilities, tier), or nil if unavailable. No key required —
-    /// sends one only if the caller has it.
-    static func fetchLive(apiKey: String = "", session: URLSession = .shared) async -> [KnownModel]? {
+    /// context, capabilities, tier), or nil if unavailable. Never with a key: near.ai serves it to anyone.
+    static func fetchLive(session: URLSession = .shared) async -> [KnownModel]? {
         var request = URLRequest(url: URL(string: ProviderKeyValidator.nearAIModelsURL)!)
-        if !apiKey.isEmpty { request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization") }
         request.timeoutInterval = 10
+        KeyedRedirectGuard.keepToOrigin(&request)
 
-        guard let (data, response) = try? await session.data(for: request),
+        guard let (data, response) = try? await session.data(
+                  for: request, delegate: KeyedRedirectGuard.delegate(for: request)),
               (response as? HTTPURLResponse)?.statusCode == 200 else {
             logger.warning("[catalog] /v1/models unavailable")
             return nil

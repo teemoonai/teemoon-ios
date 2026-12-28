@@ -3,7 +3,7 @@
 //  teemoonTests
 //
 //  An API key field is not a login password: `.password` makes iOS offer Passwords' save and fill on it. Every key field
-//  uses `.oneTimeCode`, as the provider key field does (pm 2026-12-03: the Brave search key field used `.password`).
+//  uses `.oneTimeCode`, as the provider key field does (2026-12-03: the Brave search key field used `.password`).
 //
 
 import Foundation

@@ -13,7 +13,7 @@ import Testing
 struct ComposerPanelPolicyTests {
 
     /// + and the chips pack left at -2 (8 between capsules), send ends the row; the slack goes after the chips, never
-    /// between them (backlog #47: a short name floated the where chip mid-row).
+    /// between them (a short name floated the where chip mid-row).
     @Test func theRowPacksLeftAndOnlyTheChipsGiveWay() {
         let f = { (chips: CGFloat, row: CGFloat?) in ComposerRowLayout.frames(ideal: [44, chips, 44], available: row, spacing: -2) }
         let short = f(150, 393)

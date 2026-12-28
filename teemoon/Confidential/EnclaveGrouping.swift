@@ -14,7 +14,11 @@ struct EnclaveGrouping {
     var attestation: AttestationRecord?
     var imageProvenance: ProvenanceService.ManifestProvenance?
     var modelLayerManifest: String?
+    /// `ConfidentialSession.modelLayerIsCut`.
+    var modelLayerIsCut = false
     var modelLayerVerification: ModelLayerVerification?
+    /// `ConfidentialSession.recipeWording`: how the recipe card's verdict is worded.
+    var recipeWording = RecipeWording()
     var audit: AuditIndex = .shared
     /// `ConfidentialSession.verdictsPending`: the seal waits on DCAP and the other hardware verdicts.
     var hardwarePending: Bool = false
@@ -23,7 +27,7 @@ struct EnclaveGrouping {
     var exposure: PlaintextExposure {
         PlaintextExposure.analyze(
             innerComposeYAML: modelLayerManifest,
-            outerComposeYAML: attestation?.gpuNodeComposeManifest)
+            outerComposeYAML: attestation?.gpuNodeComposeManifest, innerIsCut: modelLayerIsCut)
     }
 
     /// Model enclave first (primary — key bound + plaintext), then gateway.
@@ -38,7 +42,7 @@ struct EnclaveGrouping {
         if let model = group(
             host: "model", role: "model enclave", primary: true,
             mrConfig: attestation?.gpuNodeComposeHash,
-            quoteVerified: attestation?.modelQuoteVerification?.isVerified,
+            quoteVerified: attestation?.modelLegVerified,
             dcap: dcapVerification?.model,
             verified: verified, thirdParty: thirdParty, failures: failures,
             includeLocalEngine: true,
@@ -92,6 +96,12 @@ struct EnclaveGrouping {
         }
         entries += verified.filter(belongs).map(Self.registryEntry)
         entries += thirdParty.filter(belongs).map(Self.thirdPartyEntry)
+        // The words above the list and the tags below speak of the Compose file: an image that only the start script names has none of them, whatever its name.
+        let scripted = Set((verified + thirdParty + failures.map(\.ref)).filter { belongs($0) && ($0.scriptOnly.contains(host) || $0.hosts.isEmpty && $0.isScriptOnly) }.map { "sha256:\($0.digest)" })
+        func isScripted(_ e: ImageEntry) -> Bool { e.digestFull.map(scripted.contains) == true }
+        for i in entries.indices where isScripted(entries[i]) {
+            entries[i].note = [StartScriptCopy.named, entries[i].note].compactMap { $0 }.joined(separator: " ")
+        }
         // In-enclave build (`:local`) is `FROM <base>@sha256:…`; drop the
         // standalone base row so its audit stays on the engine row.
         if includeLocalEngine,
@@ -123,7 +133,7 @@ struct EnclaveGrouping {
             }
         }
         if let exposure {
-            for i in entries.indices {
+            for i in entries.indices where !isScripted(entries[i]) {
                 entries[i].plaintextRole = exposure.role(forImage: entries[i].name)
             }
             if exposure.touchers.contains(where: { $0.role == .modelServer }),
@@ -131,7 +141,7 @@ struct EnclaveGrouping {
                let i = entries.firstIndex(where: { $0.kind == .local }) {
                 entries[i].plaintextRole = .modelServer
             }
-            for i in entries.indices where entries[i].plaintextRole == nil {
+            for i in entries.indices where entries[i].plaintextRole == nil && !isScripted(entries[i]) {
                 entries[i].capability = exposure.capability(forImage: entries[i].name)
             }
             entries = entries.enumerated()
@@ -142,7 +152,7 @@ struct EnclaveGrouping {
                     guard let touchRole = entries[i].plaintextRole else { continue }
                     let link = touchRole == .modelServer ? modelComposeYAMLLink() : nil
                     entries[i].configLines = MeasuredConfig
-                        .forRole(touchRole, innerComposeYAML: inner, yamlLink: link)?
+                        .forRole(touchRole, innerComposeYAML: inner, model: attestation?.model, yamlLink: link)?
                         .lines ?? []
                 }
             }
@@ -184,6 +194,7 @@ struct EnclaveGrouping {
                 fileSHA: attestation?.modelFileHash,
                 yamlLink: modelComposeYAMLLink(),
                 verification: modelLayerVerification,
+                wording: recipeWording,
                 // Only a recipe whose hash verified wears its audit (trust-audit-links-gated a).
                 auditURL: modelLayerVerification != .verified ? nil : attestation?.modelComposePath.flatMap { p in
                     attestation?.modelFileHash.flatMap {
@@ -218,16 +229,24 @@ struct EnclaveGrouping {
                 }
             }
         }
+        // A script the manifest runs beside the Compose file: said once under the images, and taken out of what the sentences around them claim.
+        let startScript = attestation?.startScriptRow(model: primary)
         return EnclaveGroup(
             id: role, role: role, primary: primary,
-            binding: "the hardware seals a fingerprint (mr_config) of this enclave's compose file into its quote — proof it booted exactly the images below, and the operator can't swap in anything else without changing that fingerprint.",
+            binding: Self.binding(startScript: startScript != nil, amd: primary && attestation?.modelLaunchRecomputed == true),
             deployment: primary ? attestation?.deploymentCaption : nil,
             mrConfig: mrConfig, quoteVerified: seal(quote: quoteVerified, dcap: dcap), images: entries,
-            plaintextCaption: exposure?.groupCaption,
+            plaintextCaption: exposure.map { startScript != nil && !$0.touchers.isEmpty ? "\($0.groupCaption) \(StartScriptCopy.notCovered)" : $0.groupCaption },
+            seesAll: exposure?.isWhole != false,
             measurementCaption: measurementCaption,
             configAuditURL: configAuditURL,
             recipe: recipeCard,
-            egressFindings: egress)
+            egressFindings: egress,
+            startScript: startScript)
+    }
+
+    static func binding(startScript: Bool, amd: Bool) -> String {
+        startScript ? RunningCodeDraftCopy.bindingWithScript : amd ? RunningCodeDraftCopy.bindingAMD : RunningCodeDraftCopy.binding
     }
 
     /// The enclave's seal: red on a failed signature or DCAP rejection, pending (nil) until the hardware verdicts settle.
@@ -238,7 +257,7 @@ struct EnclaveGrouping {
 
     /// Unverified first, then plaintext touchers, then capability tiers. Stable within a band.
     static func band(_ e: ImageEntry) -> Int {
-        if e.kind == .unverified { return 0 }
+        if e.kind == .unverified || e.kind == .unreadFile { return 0 }
         switch e.plaintextRole {
         case .e2eeTerminator: return 1
         case .modelServer:    return 2
@@ -246,9 +265,10 @@ struct EnclaveGrouping {
         }
         switch e.capability {
         case .processAccess:   return 3
-        case .devicePrivilege: return 4
-        case .logAccess:       return 5
-        case nil:              return 6
+        case .proofAccess:     return 4
+        case .devicePrivilege: return 5
+        case .logAccess:       return 6
+        case nil:              return 7
         }
     }
 
@@ -295,11 +315,16 @@ struct EnclaveGrouping {
         links.append(RunLink(title: "sigstore", url: "https://search.sigstore.dev/?hash=\(r.digest)"))
         return ImageEntry(
             id: "reg·\(r.image)·\(r.digest.prefix(8))", name: r.image, kind: .registry,
-            digest: "sha256:\(r.digest.prefix(12))…", digestFull: "sha256:\(r.digest)", note: nil, links: links)
+            digest: "sha256:\(r.digest.prefix(12))…", digestFull: "sha256:\(r.digest)", note: nil, links: links, usedOlderKeys: r.usedOlderKeys)
     }
 
     static func unverifiedEntry(_ f: ProvenanceService.Failure) -> ImageEntry {
         let why = f.reason.failureReason ?? "could not be traced to a published near.ai build"
+        // The file itself: nothing to look up, and no digest.
+        if f.isUnreadFile {
+            return ImageEntry(id: "unv·file·\(f.ref.hosts.joined(separator: ","))", name: f.ref.image, kind: .unreadFile, digest: nil, digestFull: nil,
+                              note: "couldn\u{2019}t check: \(why).", links: [])
+        }
         var links = [RunLink(title: "sigstore", url: "https://search.sigstore.dev/?hash=\(f.ref.digest)")]
         // One link per repo the app asked, so the reader can see the same
         // answers it saw.
@@ -312,7 +337,7 @@ struct EnclaveGrouping {
             id: "unv·\(f.ref.image)·\(f.ref.digest.prefix(8))", name: f.ref.image, kind: .unverified,
             digest: "sha256:\(f.ref.digest.prefix(12))…", digestFull: "sha256:\(f.ref.digest)",
             note: "couldn\u{2019}t verify: \(why).",
-            links: links)
+            links: links, usedOlderKeys: f.ref.usedOlderKeys)
     }
 
     static func thirdPartyEntry(_ r: ProvenanceService.ImageRef) -> ImageEntry {
@@ -338,10 +363,13 @@ struct EnclaveGrouping {
     }
 
     func guestOSEntry(osHash: String) -> ImageEntry {
-        ImageEntry(
-            id: "os·\(osHash.prefix(8))", name: "nearai/private-ml-sdk", kind: .guestOS,
+        let measured = attestation?.osImageIsMeasured(osHash) ?? true
+        let source = GuestOSProvenance.source(forOSImageHash: osHash, measured: measured)
+        return ImageEntry(
+            id: "os·\(osHash.prefix(8))", name: GuestOSCopy.name(source), kind: .guestOS,
             digest: "os_image sha256:\(osHash.prefix(12))…", digestFull: "sha256:\(osHash)",
-            note: "the confidential-VM guest image (kernel + rootfs) this enclave boots on — near.ai\u{2019}s private-ml-sdk build, measured into the quote as os_image_hash.",
-            auditURL: audit.osAuditURL(osImageHash: osHash))
+            note: GuestOSCopy.note(source, recomputed: attestation?.launchRecomputed(forOSImageHash: osHash) == true),
+            auditURL: audit.osAuditURL(osImageHash: osHash),
+            osMeasured: measured)
     }
 }

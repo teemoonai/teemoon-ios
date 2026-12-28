@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import NearAITrust
 
 /// Resolution state of a single verification step.
 enum StepState: Equatable {
@@ -70,6 +71,8 @@ struct AttestationSummary {
     /// Responses accepted via gateway trust only this session — the signer was
     /// not individually attested. Deliberately not counted as verified.
     var gatewayTrustResponseCount: Int = 0
+    /// The open chat's own replies (`ConfidentialSession.openChatSignatures`); the counts above are the whole session's.
+    var openChatSignatures: StepState? = nil
     /// Whether the most recent attestation refresh failed.
     let attestationFetchFailed: Bool
     /// Image-provenance result for the manifest (nil = pending / not checked).
@@ -86,6 +89,8 @@ struct AttestationSummary {
     /// not attempted). `.hashMismatch` is an adversarial integrity break;
     /// `.fetchFailed` is transient/advisory.
     var modelLayerVerification: ModelLayerVerification? = nil
+    /// `ConfidentialSession.recipeWording`: how the recipe's step is worded.
+    var recipeWording = RecipeWording()
     /// Whether a `.degraded` state is a HARD adversarial integrity break (→ red)
     /// rather than a transient/operational degrade (→ orange advisory). Supplied
     /// by the session; defaults false so previews/tests read as advisory.
@@ -112,6 +117,9 @@ struct AttestationSummary {
     var auditState: EverydayAuditState? = nil
     var leaksExposure: String? = nil
 
+    /// A reason that may carry a verifier's or a server's words, safe to draw: `proofText` reads backticks.
+    static func served(_ why: String) -> String { NearFailureText.clean(why).replacingOccurrences(of: "`", with: "'") }
+
     // MARK: Header content
 
     /// Severity of the hero verdict, for tinting and glyph choice.
@@ -127,7 +135,8 @@ struct AttestationSummary {
     var headerSeverity: HeaderSeverity {
         if state == .verifying && timedOut { return .advisory }
         switch state {
-        case .none:      return .neutral
+        // A known mismatch blocks a model near.ai no longer attests: never neutral.
+        case .none:      return degradeIsHardFailure ? .failed : .neutral
         case .verifying: return .neutral
         // A degrade is orange (advisory) only when it's operational/transient.
         // A HARD adversarial break — tamper, replay, MITM, an unbound key — is
@@ -205,6 +214,7 @@ struct AttestationSummary {
             }
             return "Encryption failed on last request"
         }
+        if attestation?.snpModelLeg != nil, let line = attestation?.snpReason { return line }
         if let mqv = attestation?.modelQuoteVerification {
             if !mqv.signatureValid { return "Model TDX signature verification failed" }
             if !mqv.certChainValid { return mqv.certChainError ?? "Model cert chain invalid" }
@@ -243,6 +253,19 @@ struct AttestationSummary {
         attestation?.e2eeKeyBoundToModelTEE
     }
 
+    /// A record holds a model key with no quote teemoon can read: settled, so the key row must never read as pending.
+    var modelKeyHasNoQuote: Bool {
+        guard let attestation else { return false }
+        return attestation.modelEd25519PubKey?.count == 32 && attestation.modelQuoteVerification == nil
+            && attestation.snpModelLeg == nil
+    }
+
+    /// The model key came with an AMD SEV-SNP report in place of an Intel quote.
+    var modelLegIsAMD: Bool { attestation?.snpModelLeg != nil }
+
+    /// Why AMD's root holds this record's send: the header's own line, so the key step can't say anything else.
+    var amdKeyLine: String? { attestation?.snpReason }
+
     /// The key matches report_data but the quote's signature or chain failed (T6): not bound, and said so.
     var keyInUnverifiedQuote: Bool {
         attestation?.e2eeKeyInModelReportData == true && attestation?.modelQuoteVerification?.isVerified == false
@@ -251,6 +274,34 @@ struct AttestationSummary {
     /// The enclaves near.ai lists for the model, as the key-custody lines word them (A7).
     var listedEnclaves: KeyCustodyCopy.Listed { KeyCustodyCopy.listed(record: attestation, dcap: dcapVerification, gpu: nrasVerification,
                                                                        scopes: listedTrustScopes, deadlinePassed: deadlinePassed) }
+
+    /// The key sits in a quote the hardware's maker vouches for, on every enclave it opens at: what holds the send then is another check, a listed
+    /// enclave's boot log too, and no step says the key wasn't proven or the chat couldn't be locked. Display only.
+    var keyProven: Bool {
+        guard e2eeKeyBound == true, let record = attestation, !record.modelCandidatesListFailed, record.listedKeysStand, record.readInstanceStands else { return false }
+        return !keyQuotes.isEmpty && keyQuotes.allSatisfy(\.verdict.keyStands)
+    }
+
+    /// The hardware's verdicts on the quotes that prove the key, each with its maker: the one it was read with, and each listed enclave's. The direct
+    /// host's own report proves nothing of it.
+    private var keyQuotes: [(maker: NearHome, verdict: DCAPVerification)] {
+        guard let dcap = dcapVerification else { return [] }
+        let enclaves = attestation?.modelCandidates?.enclaves ?? []
+        return dcap.listed.enumerated().map { i, verdict in (enclaves.indices.contains(i) && enclaves[i].snpLeg != nil ? .amd : .intel, verdict) }
+            + [dcap.model].compactMap { $0 }.map { (modelLegIsAMD ? .amd : .intel, $0) }
+    }
+
+    /// A quote that proves the key was refused: the key's step is red, in both views. Display only.
+    var keyQuoteRefused: Bool { e2eeKeyBound == true && keyQuotes.contains { $0.verdict.isHardFailure && !$0.verdict.keyStands } }
+
+    /// Whose check of a quote that proves the key hasn't ended, or couldn't, with none refused: the key isn't confirmed. nil: every one ended. Display only.
+    var keyUnfinished: NearHome? {
+        if e2eeKeyBound == nil, amdKeyLine != nil, amdState == .unchecked { return .amd }
+        guard e2eeKeyBound == true, let record = attestation, !keyQuoteRefused, record.listedKeysStand else { return nil }
+        guard dcapVerification != nil else { return modelLegIsAMD ? .amd : .intel }
+        // The maker whose own check is open: a listed AMD machine's is AMD's, whatever the model leg's is.
+        return keyQuotes.first { $0.verdict.isUnchecked }?.maker
+    }
 
     /// DCAP or NVIDIA hasn't answered: the seal can't be claimed yet, however the key binding reads (Q4).
     var hardwareChecksPending: Bool {
@@ -302,7 +353,11 @@ struct AttestationSummary {
         return verifiedResponseCount > 0 ? .done : .pending
     }
 
-    /// Whether the enclave booted the manifest we're showing (the "running code"
+    /// What the page's last step ("replies are signed by …") shows: a mismatch anywhere in the session, else the open chat's own
+    /// replies. Never the session's counts: a new chat has no signed reply yet, and one with a missing signature isn't all signed.
+    var signedStep: StepState? { responseSigState == .stuck ? .stuck : openChatSignatures }
+
+    /// Whether the hardware proof commits to the manifest we're showing (the "running code"
     /// binding). nil when inputs are absent. See `AttestationRecord.codeIdentityVerified`.
     var codeIdentityValid: Bool? {
         attestation?.codeIdentityVerified
@@ -311,8 +366,8 @@ struct AttestationSummary {
     /// Detail line for the code-identity row.
     var codeIdentityDetail: String {
         switch codeIdentityValid {
-        case true:  return "Enclave booted exactly this manifest"
-        case false: return "Manifest does not match the booted measurement"
+        case true:  return RunningCodeDraftCopy.manifestCommitted
+        case false: return RunningCodeDraftCopy.manifestDiffers
         default:    return "Manifest not available to verify"
         }
     }
@@ -324,10 +379,33 @@ struct AttestationSummary {
         guard codeIdentityValid != nil else { return nil }  // only meaningful with a manifest
         switch imageProvenance {
         case .allVerified: return .done
-        case .incomplete:  return .stuck
+        case .incomplete:  return imageProvenance?.isOnlyUnread == true ? .unchecked : .stuck
         case nil where provenanceInconclusive: return .unchecked
         case nil:          return state == .verifying ? .live : .pending
         }
+    }
+
+    /// Why the code couldn't be checked, where `provenanceState` is `.unchecked`.
+    var provenanceUncheckedLine: String { imageProvenance?.isOnlyUnread == true ? ProvenanceUncheckedText.unreadFile : ProvenanceUncheckedText.step }
+
+    /// A machine whose images are listed also runs a start script (`StartScript`): a line about "the running code" speaks of the images only.
+    var hasStartScript: Bool { attestation.map { $0.modelStartScript || $0.gatewayStartScript } ?? false }
+
+    /// The step's sentence, then what was verified: how many images, from which source, and the sidecars pinned by digest only.
+    private func traced(_ said: String) -> String { [said, provenanceEvidence].compactMap { $0 }.joined(separator: "\n") }
+
+    /// The expert chain's source step once every image verified. Beside a start script the images are what was traced, not
+    /// everything that runs (DRAFT words, 2026-12-23).
+    var tracedSourceStep: (title: String, detail: String, everydayTitle: String, everydayDetail: String) {
+        hasStartScript
+            ? ("near.ai's listed images match their public builds",
+               traced("each near.ai image the launch files name matches its published build."),
+               "the listed images are public and checked",
+               "every near.ai image listed for the model is built from open source, and teemoon checked it matches.")
+            : ("near.ai's code matches its public builds",
+               traced("each near.ai image this model runs matches its published build."),
+               "the code is public and checked",
+               "every piece of software running the model is open source, and teemoon checked it matches.")
     }
 
     var provenanceDetail: String {
@@ -379,7 +457,7 @@ struct AttestationSummary {
     /// `.live`/`.pending` = still checking.
     var dcapState: StepState? {
         guard let attestation, !attestation.intelQuote.isEmpty else { return nil }
-        switch dcapVerification {
+        switch intelDCAP {
         case .some(let v) where v.hasHardFailure: return .stuck
         case .some(let v) where v.allPresentVerified: return .done
         case .some(let v) where v.hasUnchecked: return .unchecked
@@ -388,12 +466,53 @@ struct AttestationSummary {
         }
     }
 
-    var dcapDetail: String {
-        guard let dcap = dcapVerification else { return "Checking quote with Intel PCS…" }
-        if dcap.hasHardFailure {
-            return dcap.failureReason ?? "Quote failed DCAP verification (or collateral unavailable)"
+    /// Intel's answers alone: a leg AMD's root judged is never read into an Intel, TDX or DCAP row.
+    private var intelDCAP: RecordDCAPVerification? {
+        guard let attestation else { return dcapVerification }
+        return dcapVerification?.intelOnly(for: attestation)
+    }
+
+    /// AMD's row: nil when no leg or listed enclave came with an AMD SEV-SNP report.
+    var amdState: StepState? {
+        guard let attestation, !attestation.snpVerdicts.isEmpty else { return nil }
+        if attestation.snpHardBlock { return .stuck }
+        return attestation.amdUnreached ? .unchecked : .done
+    }
+
+    /// The copied summary's word for an unchecked AMD row: who fell short, AMD's key server or its list, or this phone.
+    var amdUncheckedSummary: String {
+        switch attestation?.snpUncheckedReason {
+        case .some(SNPReason.amdUnreachable): "Not checked (AMD's key server unreachable)"
+        case .some(SNPDraftCopy.amdBusy): SummaryDraftCopy.amdBusy
+        case .some(SNPDraftCopy.listRefused): SummaryDraftCopy.amdListRefused
+        case .some(NearAIVerifierDraftCopy.restart): SummaryDraftCopy.restart
+        default: SummaryDraftCopy.amdNotCheckedHere
         }
-        if dcap.hasUnchecked { return "intel's hardware check couldn't be completed (service unreachable)." }
+    }
+
+    /// The verified case's line; otherwise the header's own AMD line.
+    var amdDetail: String { attestation?.snpReason ?? SNPReason.verifiedDetail }
+
+    /// The expert view's key-service row for a verified AMD model whose signed launch names no key service.
+    var amdKeyServiceLimit: String? { attestation?.snpKeyServiceUnnamed == true ? SNPApprovedCopy.keyServiceLimit : nil }
+
+    /// Whose hardware roots this record leans on, for the "what you still trust" rows. Names AMD only when
+    /// `amdState` does (an AMD report is in the evidence); never key it on anything else.
+    var hardwareRootOwners: String { amdState == nil ? "Intel's and NVIDIA's" : "Intel's, AMD's and NVIDIA's" }
+    /// The expert hardware card's "vouched for by" makers, on the same rule as `hardwareRootOwners`.
+    var hardwareVouchers: String { amdState == nil ? "Intel and NVIDIA" : "Intel, AMD and NVIDIA" }
+
+    /// The expert hero's key row: names the evidence the model key came with.
+    var keyBoundTitle: String { KeyCustodyCopy.keyInQuoteTitle(amd: modelLegIsAMD) }
+    var keyBoundPendingDetail: String { modelLegIsAMD ? SNPReason.keyBoundChecking : "checking the model quote…" }
+
+    var dcapDetail: String {
+        guard let dcap = intelDCAP else { return "Checking quote with Intel PCS…" }
+        if dcap.hasHardFailure {
+            return dcap.failureReason.map(Self.served) ?? "Quote failed DCAP verification (or collateral unavailable)"
+        }
+        if let line = dcap.heldLine { return line }
+        if dcap.hasUnchecked { return IntelCopy.unreachable }
         switch dcap.worstTcbStatus {
         case .upToDate:
             return "QE binding + TCB verified, up to date"
@@ -417,36 +536,38 @@ struct AttestationSummary {
         case .verified: return .done
         // An unreachable NVIDIA couldn't check (orange); only a rejection is red (near-send-gate-rule).
         case .failed, .listedFailed: return .stuck
-        case .inconclusive, .listedInconclusive: return .unchecked
+        case .inconclusive, .listedInconclusive, .noSend: return .unchecked
         case nil: return state == .verifying ? .live : .pending
         }
     }
 
     /// The TLS card describes teemoon's separate probe of the model node; never say the chat's connection is pinned.
     static let transportTitle = "model node's tls key"
-    static let transportSubtitle = "teemoon's own probe, separate from your chat. your messages go through near.ai's gateway over ordinary tls, sealed end-to-end to the model's key."
+    static let transportSubtitle = "this is teemoon's own probe, not your chat. your chat goes to near.ai's gateway over standard TLS, and is encrypted end to end to the model's key."
     static let transportLabel = "model node's certificate"
 
     /// The probe row: an unreachable probe couldn't check (orange); a mismatch is red.
     var tlsRow: (state: StepState, detail: String)? {
         switch tlsAttestation {
         case .verified?:
-            return (.done, "teemoon's probe of the model node's host saw a certificate whose key is bound into that node's attestation (`report_data`). your chat doesn't use this connection: it goes through near.ai's gateway, pinned to the key the gateway's own attestation binds.")
-        case .failed(let why)?: return (.stuck, "probe of the model node: \(why)")
+            return (.done, "your chat doesn't use this link. it uses near.ai's gateway, \(attestation?.gatewayTLSBinding == .bound ? "pinned to its attested key" : "which isn't pinned"). teemoon's probe confirmed the model node's certificate key in `report_data`.")
+        case .failed(let why)?: return (.stuck, "probe of the model node: \(Self.served(why))")
         case .inconclusive(let why)?:
-            return (.unchecked, why == NRASVerification.teemoonFault ? why : "probe of the model node: \(why) — could not complete")
+            return (.unchecked, why == NRASVerification.teemoonFault ? why : "probe of the model node: \(Self.served(why)) — could not complete")
+        // This phone's own line (and AMD's) stands alone: never prefix it with the node.
+        case .noSend(let why)?: return (.unchecked, why)
         case .notPerformed?, nil: return nil
         }
     }
 
     /// The GPU row for a model node that sent no `nvidia_payload`; the banner keeps `NRASVerification.evidenceAbsent`.
-    static let noNVIDIAEvidence = "no nvidia evidence in this attestation"
+    static let noNVIDIAEvidence = "no NVIDIA evidence in this attestation"
 
     var nrasDetail: String {
         switch nrasVerification {
-        case .verified: return "NVIDIA confirmed genuine attested GPUs for this request"
+        case .verified: return "NVIDIA confirmed genuine GPUs for this request."
         case .inconclusive(NRASVerification.evidenceAbsent): return Self.noNVIDIAEvidence
-        case .failed(let reason), .inconclusive(let reason): return reason
+        case .failed(let reason), .inconclusive(let reason), .noSend(let reason): return reason
         case .listedInconclusive: return KeyCustodyCopy.listedSentence(.unfinished)
         case .listedFailed: return ListedEnclaveReason.enclaveFailed
         case nil: return "Checking GPU evidence with NVIDIA…"
@@ -462,7 +583,7 @@ struct AttestationSummary {
         var parts: [String] = []
         if verifiedResponseCount > 0 { parts.append("\(verifiedResponseCount) verified this session") }
         if gatewayTrustResponseCount > 0 { parts.append("\(gatewayTrustResponseCount) via gateway trust (not individually verified)") }
-        return parts.isEmpty ? "no signed responses yet" : parts.joined(separator: " · ")
+        return parts.isEmpty ? KeyCustodyCopy.noSignedReplies : parts.joined(separator: " · ")
     }
 
     var allChecks: [Bool?] {
@@ -477,7 +598,7 @@ struct AttestationSummary {
         // Provenance counts only once a definitive result exists (pending → excluded).
         switch imageProvenance {
         case .allVerified: checks.append(true)
-        case .incomplete:  checks.append(false)
+        case .incomplete:  if imageProvenance?.isOnlyUnread != true { checks.append(false) }
         case nil:          break
         }
         // DCAP counts only once a definitive result exists (pending → excluded).
@@ -515,9 +636,12 @@ struct AttestationSummary {
     }
 
     /// The trust hero's meta line. Paused is the verdict's send policy, never the fetch.
-    func metaLine(verdict: TrustVerdict, now: Date = Date()) -> String {
+    /// `reverify`: `ConfidentialSession.reverifyStatusLine`. A check in flight is the whole line; a finished tap that
+    /// failed again takes the place of "could not verify", never of a passed check's time.
+    func metaLine(verdict: TrustVerdict, reverify: String? = nil, now: Date = Date()) -> String {
+        if reverify == ReverifyStatus.checking { return ReverifyStatus.checking }
         guard state != .verifying else { return "" }
-        var parts = [verdict.sendPolicy != .allow ? "could not verify" : timestampText(now: now)]
+        var parts = [verdict.sendPolicy != .allow ? reverify ?? "could not verify" : timestampText(now: now)]
         if let nonce = attestation?.modelNonce ?? attestation?.gatewayNonce, nonce.count >= 8 {
             parts.append("nonce \(nonce.prefix(4))…\(nonce.suffix(4))")
         }
@@ -573,6 +697,7 @@ struct AttestationSummary {
     private var hardwarePillar: AttestationPillar {
         let checks = [
             row("Intel DCAP verification", dcapState, detail: dcapDetail),
+            row(SNPReason.reportTitle, amdState, detail: amdDetail),
             row("TDX quote signature", gwTdxSignatureValid,
                 detail: gwTdxSignatureValid == false ? "ECDSA signature verification failed"
                     : "Signed by TEE hardware, not fabricated"),
@@ -584,13 +709,19 @@ struct AttestationSummary {
         ].compactMap { $0 }
         let st = pillarState(checks)
         let line: String
-        switch st {
-        case .verified:
+        switch (st, amdState != nil) {
+        case (.verified, false):
             line = hasNVIDIA
                 ? "Genuine Intel TDX + \(gpuName) secure hardware, confirmed by Intel and NVIDIA."
                 : "Genuine Intel TDX secure hardware, confirmed against Intel."
-        case .attention: line = "The hardware quote could not be fully verified."
-        case .checking:  line = "Confirming this is genuine Intel TDX hardware…"
+        case (.verified, true):
+            line = hasNVIDIA
+                ? "Genuine Intel TDX and AMD SEV-SNP + \(gpuName) secure hardware, confirmed by Intel, AMD and NVIDIA."
+                : "Genuine Intel TDX and AMD SEV-SNP secure hardware, confirmed against Intel and AMD."
+        case (.attention, false): line = "The hardware quote could not be fully verified."
+        case (.attention, true): line = "The hardware evidence could not be fully verified."
+        case (.checking, false): line = "Confirming this is genuine Intel TDX hardware…"
+        case (.checking, true): line = "Confirming this is genuine Intel TDX and AMD SEV-SNP hardware…"
         }
         return AttestationPillar(id: "hardware", title: "genuine hardware", systemImage: "cpu.fill",
                                  state: st, summaryLine: line, chipLabel: chip(st), checks: checks)
@@ -666,8 +797,11 @@ struct AttestationSummary {
 
     /// dcap-qvl verdict, e.g. "verified · TCB up to date". nil if not run.
     var dcapEvidence: String? {
-        guard let dcap = dcapVerification else { return nil }
+        guard let dcap = intelDCAP else { return nil }
         if dcap.hasHardFailure { return dcap.failureReason ?? "failed verification" }
+        // A quote nobody checked is never "verified", whatever the others' TCB.
+        if let line = dcap.heldLine { return line }
+        if dcap.hasUnchecked { return IntelCopy.unreachable }
         switch dcap.worstTcbStatus {
         case .upToDate:            return "verified · TCB up to date"
         case .outOfDate:           return "verified · TCB out of date (genuine hardware, behind on patches)"
@@ -690,7 +824,7 @@ struct AttestationSummary {
         case .verified:              return "NVIDIA verdict PASS · evidence nonce matched"
         case .failed(let why):       return "failed — \(why)"
         case .listedFailed:          return "failed — \(ListedEnclaveReason.enclaveFailed)"
-        case .inconclusive(let why): return "couldn't complete — \(why)"
+        case .inconclusive(let why), .noSend(let why): return "couldn't complete — \(why)"
         case .listedInconclusive:    return "couldn't complete — \(KeyCustodyCopy.listedSentence(.unfinished))"
         case nil:                    return nil
         }
@@ -735,10 +869,15 @@ struct AttestationSummary {
     /// The session counts are passed explicitly (rather than read from the
     /// stored live counts) to preserve the sheet's original behavior of
     /// reporting the counts it was initialized with.
-    func shareText(verdictOk: Bool, e2eeMessageCount: Int, verifiedResponseCount: Int, mismatchedResponseCount: Int, gatewayTrustResponseCount: Int = 0) -> String {
+    /// `rows`: the expert view's hardware rows, so that the report says what the page does.
+    func shareText(verdictOk: Bool, e2eeMessageCount: Int, verifiedResponseCount: Int, mismatchedResponseCount: Int, gatewayTrustResponseCount: Int = 0,
+                   rows: [NearHome: ExpertErrors.Row] = [:], gateway: CardProof = CardProof(), model: CardProof = CardProof()) -> String {
+        /// `gateway`, `model`: what each enclave's card may call proven. A line that rests on a quote without it isn't confirmed.
+        func said(_ isPassed: Bool, _ stands: Bool, _ yes: String, _ no: String) -> String { !isPassed ? no : stands ? yes : NearFailureCopy.notConfirmed }
+        let bothStand = gateway.quote && model.quote
         guard let attestation else { return "near.ai TEE Attestation\nNo data available." }
         let fetched = attestation.fetchedAt.formatted(date: .abbreviated, time: .shortened)
-        // the maintainer 2026-12-02 (pm/features/intel-pcs-tls.md "WORDING GO"): the label follows the verdict, never the gateway quote alone.
+        // The maintainer 2026-12-02 (the maintainer's feature notes "WORDING GO"): the label follows the verdict, never the gateway quote alone.
         let verified = verdictOk ? "VERIFIED" : "NOT FULLY VERIFIED"
         var lines = [
             "near.ai TEE Attestation (\(verified))",
@@ -761,40 +900,56 @@ struct AttestationSummary {
             lines.append("")
         }
         if let v = attestation.quoteVerification {
-            lines.append("Gateway TDX Signature: \(v.signatureValid ? "Valid" : "Invalid")")
-            lines.append("Gateway Cert Chain: \(v.certChainValid ? "Valid" : "Invalid")")
+            lines.append("Gateway TDX Signature: \(said(v.signatureValid, gateway.quote, "Valid", "Invalid"))")
+            lines.append("Gateway Cert Chain: \(said(v.certChainValid, gateway.quote, "Valid", "Invalid"))")
         }
         if let v = attestation.gpuQuoteVerification {
-            lines.append("GPU Node TDX Signature: \(v.signatureValid ? "Valid" : "Invalid")")
-            lines.append("GPU Node Cert Chain: \(v.certChainValid ? "Valid" : "Invalid")")
+            lines.append("GPU Node TDX Signature: \(said(v.signatureValid, model.quote, "Valid", "Invalid"))")
+            lines.append("GPU Node Cert Chain: \(said(v.certChainValid, model.quote, "Valid", "Invalid"))")
         }
-        if let dcap = dcapVerification {
-            let verdict = dcap.hasHardFailure ? "FAILED"
-                : (dcap.allPresentVerified ? "Verified" : "Incomplete")
-            let tcb = dcap.worstTcbStatus.map { " (TCB: \($0.rawValue))" } ?? ""
+        if let dcap = intelDCAP {
+            // Failed only for a quote that was refused; one whose report another check ended isn't confirmed (2026-12-25).
+            let row = rows[.intel], depends = row?.jump != nil
+            let refused = row.map { $0.state == .stuck } ?? dcap.hasHardFailure, passed = row.map { $0.state == .done } ?? dcap.allPresentVerified
+            let verdict = depends ? NearFailureCopy.notConfirmed : refused ? "FAILED"
+                : passed ? "Verified" : dcap.hasNotCheckedHere ? SummaryDraftCopy.intelNotCheckedHere : "Incomplete"
+            // Intel's level of the quote the line is about, never another's.
+            let level = depends ? nil : refused ? dcap.refusedTcbStatus : passed ? dcap.worstTcbStatus : nil
+            let tcb = level.map { " (TCB: \($0.rawValue))" } ?? ""
             lines.append("Intel DCAP (dcap-qvl): \(verdict)\(tcb)")
         }
+        if let amd = amdState {
+            lines.append("AMD SEV-SNP: \(rows[.amd]?.jump != nil ? NearFailureCopy.notConfirmed : amd == .done ? "Verified" : amd == .unchecked ? amdUncheckedSummary : "FAILED")")
+            if let limit = amdKeyServiceLimit { lines.append("Key service: \(limit)") }
+        }
         if let code = codeIdentityValid {
-            lines.append("Code identity (manifest ↔ MRCONFIGID): \(code ? "Verified" : "FAILED")")
+            lines.append("Code identity (manifest ↔ MRCONFIGID): \(said(code, bothStand, "Verified", "FAILED"))")
         }
         switch imageProvenance {
         case .allVerified(let refs, let thirdParty):
             let sidecars = thirdParty.isEmpty ? "" : ", \(Self.counted(thirdParty.count, "third-party sidecar")) digest-pinned"
-            lines.append("Image provenance (Sigstore/Rekor): Verified (\(Self.counted(refs.count, "near.ai image"))\(sidecars))")
+            lines.append("Image provenance (Sigstore/Rekor): \(bothStand ? "Verified (\(Self.counted(refs.count, "near.ai image"))\(sidecars))" : NearFailureCopy.notConfirmed)")
         case .incomplete(let verified, let failures, _):
             lines.append("Image provenance (Sigstore/Rekor): INCOMPLETE (\(failures.count) of \(Self.counted(verified.count + failures.count, "near.ai image")) unverified)")
         case nil: break
         }
+        if let line = StartScriptCopy.report(model: attestation.modelStartScript, gateway: attestation.gatewayStartScript) { lines.append(line) }
         if let nonce = nonceEchoed {
-            lines.append("Attestation freshness (nonce echo): \(nonce ? "Verified" : "FAILED")")
+            lines.append("Attestation freshness (nonce echo): \(said(nonce, bothStand, "Verified", "FAILED"))")
         }
         if let nras = nrasVerification {
-            lines.append("NVIDIA GPU attestation (NRAS): \(nras.isVerified ? "PASS" : "FAILED")")
+            // Failed only for evidence; NVIDIA out of reach is incomplete, as Intel's line says it (2026-12-25).
+            lines.append("NVIDIA GPU attestation (NRAS): \(nras.isVerified ? "PASS" : nras.uncheckedNoSend ? SummaryDraftCopy.amdNotCheckedHere : nras.isHardFailure ? "FAILED" : "Incomplete")")
         }
         if let resp = responseSigValid {
-            lines.append("Response signatures (content binding + ecrecover): \(resp ? "Verified" : "MISMATCH")")
+            lines.append("Response signatures (content binding + ecrecover): \(said(resp, bothStand, "Verified", "MISMATCH"))")
         }
-        lines.append("Checks passed: \(checksPassed)/\(checksTotal) (pending checks excluded)")
+        // Nor is a check that rests on such a quote counted as passed.
+        let gateways: [Bool?] = gateway.quote ? [] : [gwTdxSignatureValid, gwCertChainValid, keyBoundToHardware]
+        let models: [Bool?] = model.quote ? [] : [e2eePassed, modelTdxValid, e2eeKeyBound]
+        let shared: [Bool?] = bothStand ? [] : [codeIdentityValid, nonceEchoed, imageProvenance?.isFullyVerified, responseSigValid]
+        let unconfirmed = (gateways + models + shared).filter { $0 == true }.count
+        lines.append("Checks passed: \(checksPassed - unconfirmed)/\(checksTotal) (pending checks excluded)")
         lines.append("")
         if !attestation.mrtd.isEmpty                           { lines.append("MRTD (Intel TDX):         \(attestation.mrtd)") }
         if !attestation.composeHash.isEmpty                    { lines.append("Compose hash (mr_config): \(attestation.composeHash)") }
@@ -813,4 +968,40 @@ struct AttestationSummary {
         lines.append("Verify: https://cloud-api.near.ai/v1/attestation/report?nonce=manual&signing_algo=ecdsa")
         return lines.joined(separator: "\n")
     }
+}
+
+/// Draft wording for the copied summary's hardware rows, not yet signed off by the maintainer ( review round 7).
+enum SummaryDraftCopy {
+    /// DRAFT.
+    static let amdNotCheckedHere = "Not checked (this phone couldn't finish the check)"
+    /// DRAFT.
+    static let amdListRefused = "Not checked (AMD's revocation list couldn't be used)"
+    /// DRAFT.
+    static let amdBusy = "Not checked (AMD's key server is busy)"
+    /// DRAFT.
+    static let intelNotCheckedHere = "Not checked (this phone couldn't run the check)"
+    /// DRAFT.
+    static let restart = "Not checked (near.ai's verifier didn't load; restart teemoon)"
+}
+
+/// "Disclosed limits" of the expert view. Approved: the maintainer 2026-12-26 ("Use this text"); Android shows the same.
+enum LimitsCopy {
+    static let pinTitle = "pinned only after attestation"
+    static let pin = "chats pin to the gateway's attested key. attestation calls, model and enclave lists, key checks, and \"send anyway\" messages use standard WebPKI."
+    static let relayTitle = "no OHTTP relay"
+    static func relay(provider: String) -> String { "\(provider)'s gateway can link requests to your IP address, because there is no OHTTP relay." }
+    static let metadataTitle = "metadata visible"
+    static func metadata(provider: String) -> String { "\(provider) sees when and how much you chat, not what you say." }
+    static let egressTitle = "no network egress limit"
+    static let egress = "containers can connect out. the attested compose sets no internal-only network and no egress allowlist. only the code's own behavior keeps your words inside."
+}
+
+/// "What you still trust", one text wherever it is shown. Approved: the maintainer 2026-12-26 ("Use this text"); Android shows the same.
+enum ResidualTrustCopy {
+    /// `makers`: `AttestationSummary.hardwareVouchers`.
+    static func everyday(makers: String) -> String { "you still trust that the public code is honest. you also trust \(makers) chips to protect your data." }
+    static let plaintext = "the model reads your plaintext in the enclave. you trust hardware to block outside access."
+    static func code(provider: String) -> String { "you trust \(provider)'s open-source code to be safe. anyone can audit it." }
+    /// `owners`: `AttestationSummary.hardwareRootOwners`.
+    static func roots(_ owners: String) -> String { "you trust \(owners) hardware roots and attestation services." }
 }

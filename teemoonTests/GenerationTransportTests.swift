@@ -311,7 +311,7 @@ struct GenerationTransportTests {
     /// anything, and for a tool-only chain `textSoFar` is "" — so the guard
     /// traded an infinite loop for a blank message.
     ///
-    /// REGRESSION (246356b, the transport split): before it the tool-round
+    /// REGRESSION (an earlier commit, the transport split): before it the tool-round
     /// branch was gated on `toolCallRoundDetected` alone and kept executing
     /// rounds past the budget. The split added `remainingToolRounds > 0` to the
     /// loop — correct, and it fixed a real hang — but the exhausted path falls

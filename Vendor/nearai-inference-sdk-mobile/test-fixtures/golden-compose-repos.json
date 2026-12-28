@@ -1,0 +1,11 @@
+[
+  {"repo": "https://github.com/nearai/cvm-compose-files", "slug": "nearai/cvm-compose-files"},
+  {"repo": "https://github.com/Example-Org/compose_files.v2", "slug": "Example-Org/compose_files.v2"},
+  {"repo": "https://example.org/owner/repo"},
+  {"repo": "http://github.com/owner/repo"},
+  {"repo": "https://github.com/owner"},
+  {"repo": "https://github.com/owner/repo/extra"},
+  {"repo": "https://github.com/owner/.."},
+  {"repo": "https://github.com/./repo"},
+  {"repo": "https://github.com/owner/repo?ref=main"}
+]

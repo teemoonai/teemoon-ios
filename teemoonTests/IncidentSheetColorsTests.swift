@@ -2,9 +2,9 @@
 //  IncidentSheetColorsTests.swift
 //  teemoonTests
 //
-//  The incident sheet's "1 · neutral" colours (the maintainer, pm 2026-11-28; it also fixes the black-on-red "got it" iOS drew
+//  The incident sheet's "1 · neutral" colours (the maintainer, 2026-11-28; it also fixes the black-on-red "got it" iOS drew
 //  under the app tint): ink "got it" (the warm #17140F under #F5F4F2 in light since 1.2.0, white in dark); the link is
-//  the theme's link, underlined (pm 2026-11-29, android 3f2020d6; the link token since backlog #9, android b14bd09);
+//  the theme's link, underlined (2026-11-29, android 3f2020d6; the link token since, android b14bd09);
 //  orange only on the triangle, the warningMark token (WarningMarkTests).
 //
 
@@ -23,7 +23,7 @@ struct IncidentSheetColorsTests {
         #expect(IncidentSheetColors.outlineWidth == 1)
     }
 
-    /// The link is the theme's link colour (backlog #9, android b14bd09), never a fixed blue: #B65200 light, #FF7A1A
+    /// The link is the theme's link colour (android b14bd09), never a fixed blue: #B65200 light, #FF7A1A
     /// dark for the default.
     @Test func theLinkIsTheThemesLink() {
         for t in Themes.all { for dark in [false, true] {

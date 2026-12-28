@@ -1,0 +1,38 @@
+[
+  {
+    "name": "crlf_utf8",
+    "wire": "data: 🌍\r\n\r\n",
+    "event": null,
+    "data": "🌍"
+  },
+  {
+    "name": "comment",
+    "wire": ": heartbeat\r\r",
+    "event": null,
+    "data": ""
+  },
+  {
+    "name": "multiline_last_event",
+    "wire": "event: first\nevent: next\ndata: one\ndata:  two\n\n",
+    "event": "next",
+    "data": "one\n two"
+  },
+  {
+    "name": "empty_fields",
+    "wire": "event\rdata\rdata: next\r\r",
+    "event": "",
+    "data": "\nnext"
+  },
+  {
+    "name": "done",
+    "wire": "data: [DONE]\n\n",
+    "event": null,
+    "data": "[DONE]"
+  },
+  {
+    "name": "unterminated_tail",
+    "wire": ": tail",
+    "event": null,
+    "data": ""
+  }
+]

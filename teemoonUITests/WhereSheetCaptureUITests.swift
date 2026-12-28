@@ -38,22 +38,31 @@ final class WhereSheetCaptureUITests: XCTestCase {
 
     func testCaptureWhereSheetSegments() throws {
         let app = XCUIApplication()
-        // DELIBERATELY UNSEEDED BY DEFAULT.
+        // SEEDED ON A SIMULATOR, NEVER BY DEFAULT ON A DEVICE.
+        //
+        // A simulator's own store is usually empty (always, after an erase), and with no setup the sheet is first run's, which
+        // has no filter: "no 'all' segment" (2026-12-26). So there a near.ai model and a home server on this runner stand in.
         //
         // `ContentView`'s seed does `providerStore.providers.removeAll()` before
         // installing its one provider — on a simulator that is the point, on a
         // DEVICE it would destroy the user's real setups and orphan their
-        // Keychain entries. So seeding is opt-in, and the device capture (the
-        // only one that works: NWPathMonitor reports unsatisfied in the
-        // simulator, which collapses every segment to the offline empty state)
+        // Keychain entries. So seeding is opt-in, and the device capture
         // runs against whatever is really configured.
+        #if targetEnvironment(simulator)
+        let server = try EmbeddedFakeSSEServer(lines: 1)
+        defer { server.stop() }
+        ProductE2E.answerNearAIReportsBusy(from: ["deepseek-v4-1-flash-1214", "glm-5-3-flash"])
+        app.launchArguments = ["--uitesting"]
+        app.launchEnvironment = ["UITEST_SEED_NEARAI_MODEL": "z-ai/glm-5.3-flash", "UITEST_SEED_ALSO_LOCAL_ENDPOINT": server.baseURL,
+                                 "UITEST_SEED_LOCAL_MODEL": "fake-model"]
+        #endif
         if let seed = ProcessInfo.processInfo.environment["UITEST_SEED_NEARAI_MODEL"] {
             app.launchArguments = ["--uitesting"]
             app.launchEnvironment["UITEST_SEED_NEARAI_MODEL"] = seed
         }
-        app.launch()
+        ProductE2E.start(app)
 
-        let chip = app.buttons["chat.whereChip"]
+        let chip = ProductE2E.whereChip(app)
         XCTAssertTrue(chip.waitForExistence(timeout: 30), "the Where chip never appeared")
 
         let sha = Self.headSHA()
@@ -63,7 +72,7 @@ final class WhereSheetCaptureUITests: XCTestCase {
             // screen — the first run captured `all` and then failed with
             // "no 'phone' segment". Reopening resets the scroll offset.
             chip.tap()
-            let button = app.buttons[segment]
+            let button = app.buttons[segment].firstMatch
             XCTAssertTrue(button.waitForExistence(timeout: 10), "no '\(segment)' segment")
             button.tap()
             Thread.sleep(forTimeInterval: 2.0)   // .task work (home probe, warmth) mutates rows
@@ -195,7 +204,7 @@ final class WhereSheetCaptureUITests: XCTestCase {
     static func captureContext() -> String {
         let seeded = ProcessInfo.processInfo.environment["UITEST_SEED_NEARAI_MODEL"] != nil
         #if targetEnvironment(simulator)
-        let host = "iOS Simulator (WARNING: NWPathMonitor reports offline here)"
+        let host = "iOS Simulator, a seeded near.ai model and home server"
         #else
         let host = "physical device"
         #endif

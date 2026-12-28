@@ -2,7 +2,7 @@
 //  JumpCharacterRestTests.swift
 //  teemoonTests
 //
-//  The character rests when nobody is using the chat (the maintainer 2026-12-07 via pm, "Rest when idle"): its idle bob and its
+//  The character rests when nobody is using the chat (the maintainer 2026-12-07 via review, "Rest when idle"): its idle bob and its
 //  beckon stopped only under Reduce Motion, so a chat on screen redrew the character every frame forever (battery, and
 //  the smoke tour's idle waits). Now both finish the cycle they are in once JumpCharacterMotion.restAfter has passed
 //  with no touch, scroll or reply, landing on their seat (the curves' zero-velocity point, so no snap), and a wake
@@ -103,7 +103,7 @@ struct JumpCharacterRestTests {
         #expect(m.restsAt == scheduled, "the task finds the later rest itself when it fires")
     }
 
-    /// pm 2026-12-08: typing in the composer is someone using the screen.
+    /// 2026-12-08: typing in the composer is someone using the screen.
     @Test func typingKeepsTheCharacterMoving() {
         let m = fresh()
         for k in 0..<50 { m.typed(now: at(Double(k) * 0.2)) }

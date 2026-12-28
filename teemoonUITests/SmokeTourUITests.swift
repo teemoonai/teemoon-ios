@@ -2,7 +2,7 @@
 //  SmokeTourUITests.swift
 //  teemoonUITests
 //
-//  The simulator smoke tour, required before every dev install to the maintainer's phone (pm 2026-11-30, after the coconut can's
+//  The simulator smoke tour, required before every dev install to a test phone (2026-11-30, after the coconut can's
 //  keyboard/controls/status-bar bugs passed every hosted test). Two tours (teemoon light + mochi AX3, napCat dark): launch
 //  with the theme, a real software keyboard, a typed send, the reply and its generated title, the title bar against the
 //  status bar, rename, then chats → settings → appearance → every other theme and back to a chat that still sends. Run
@@ -17,7 +17,7 @@ import UniformTypeIdentifiers
 import XCTest
 
 final class SmokeTourUITests: XCTestCase {
-    /// What the app ships (pm themes-1.1.md:504; the hidden themes were deleted, backlog #1 item 11).
+    /// What the app ships (review themes-1.1.md:504; the hidden themes were deleted, item 11).
     private static let themes = ["teemoon", "mochi", "napCat", "pond", "slowSloth", "axolotl", "shiba"]
     private static let prompt = "two days in lisbon?"
     private static let reply = "smoke reply alpha bravo charlie delta echo."
@@ -32,6 +32,8 @@ final class SmokeTourUITests: XCTestCase {
     private var mode = ""
     private var theme = ""
     private var step = 0
+    /// The theme this simulator had before the tour picked its own.
+    private var themeBefore: String?
 
     /// The screens a change touches (workspace rule 2026-12-07: a change's smoke runs only its screens; 2026-12-09: a dev
     /// install waits only on those plus the core check, the full tour runs in the background before the gates).
@@ -51,12 +53,13 @@ final class SmokeTourUITests: XCTestCase {
 
     override func tearDown() {
         XCUIDevice.shared.orientation = .portrait
+        restoreTheme()
         server?.stop()
         server = nil
         super.tearDown()
     }
 
-    // MARK: - the two tours (pm 2026-12-12: one light, one dark, every guard the 12 per-theme tours had)
+    // MARK: - the two tours (2026-12-12: one light, one dark, every guard the 12 per-theme tours had)
 
     /// teemoon light, then mochi at AX3 (rename through the chats row, AX layout). `--core` skips the AX3 leg.
     func test01_teemoon_light() {
@@ -68,10 +71,6 @@ final class SmokeTourUITests: XCTestCase {
 
     /// napCat dark: the theme whose turn to landscape never went idle (71 gate); keep the dark tour on it.
     func test02_napCat_dark() {
-        // Strict, and only the photo turn's covered send: when it is hittable again this turns red.
-        let covered = XCTExpectedFailure.Options()
-        covered.issueMatcher = { $0.compactDescription.contains("no hittable chat.send with the photo attached") }
-        XCTExpectFailure("on 5778a0e4 too; teemoon-backlog #99", options: covered)
         tour("napCat", "dark")
     }
 
@@ -85,7 +84,7 @@ final class SmokeTourUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting", "-appColorScheme", "light"]
         app.launchEnvironment["UITEST_ORPHANED_STORE"] = "1"
-        app.launch()
+        ProductE2E.start(app)
         let chats = app.buttons["list.bullet"].firstMatch
         must(chats.waitForExistence(timeout: 20), "no chats button on the orphaned store", app)
         chats.tap()
@@ -111,12 +110,12 @@ final class SmokeTourUITests: XCTestCase {
         let app = launch()
         setTheme(app, theme)
         app.terminate()
-        app.launch()
+        ProductE2E.start(app)
         let composer = app.composer
         must(composer.waitForExistence(timeout: 20), "the chat did not open: no chat.composer", app)
         shot(app, "launch")
 
-        // 2. the software keyboard; the empty chat's character keeps its size and seat (pm 2026-12-03). A new chat opens
+        // 2. the software keyboard; the empty chat's character keeps its size and seat (2026-12-03). A new chat opens
         // with the keyboard up: it goes down first, so the rest frame is a keyboard-down one.
         lowerKeyboard(app)
         let emptyAtRest = characterSeat(app, composer)
@@ -153,7 +152,7 @@ final class SmokeTourUITests: XCTestCase {
         let chatAtRest = characterSeat(app, composer)
         _ = raiseKeyboard(app, composer)
         sameSeat(chatAtRest, characterSeat(app, composer), "the chat", app)
-        // one size (pm 2026-12-05): the empty chat's character is the chat's, so the first send never resizes it
+        // one size (2026-12-05): the empty chat's character is the chat's, so the first send never resizes it
         sameSeat(emptyAtRest, chatAtRest, "the empty chat against the chat", app, "on the empty chat", "in the chat")
         lowerKeyboard(app)
 
@@ -190,12 +189,13 @@ final class SmokeTourUITests: XCTestCase {
             if barTitleLongPressBlocked {
                 openChats(app)
                 let row = app.cells.containing(NSPredicate(format: "label CONTAINS[c] %@", Self.title)).firstMatch
-                must(row.waitForExistence(timeout: 5), "the chats list has no row for \"\(Self.title)\"", app)
+                scrollChatsList(app, to: row)
+                must(row.exists, "the chats list has no row for \"\(Self.title)\"", app)
                 row.press(forDuration: 1.0)
                 must(item.waitForExistence(timeout: 5), "the chats row's long-press menu has no \"rename\"", app)
             } else {
                 titleBlock.press(forDuration: 1.0)
-                // A simulator long press now and then lands as a tap (the trust sheet opens): once at 11dbf588, 0 of 34 in
+                // A simulator long press now and then lands as a tap (the trust sheet opens): once at a dev commit, 0 of 34 in
                 // TitleLongPressUITests, the press 4 s after the jump. A second press must open the menu; the first is logged.
                 if !item.waitForExistence(timeout: 5), trust.exists {
                     print("SMOKE \(ctx) the title's long press opened the trust sheet; pressing once more")
@@ -270,14 +270,15 @@ final class SmokeTourUITests: XCTestCase {
 
     // MARK: - steps
 
-    private func launch() -> XCUIApplication {
+    private func launch(log: URL? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         var args = ["--uitesting", "-appColorScheme", mode == "dark" ? "dark" : "light"]
         if mode == "ax3" { args += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"] }
         app.launchArguments = args
         app.launchEnvironment = ["UITEST_SEED_LOCAL_ENDPOINT": server.baseURL, "UITEST_SEED_LOCAL_MODEL": "fake-model",
                                  "UITEST_SEED_LOCAL_SEES_IMAGES": "1", "UITEST_SEED_INCIDENT": "1"]
-        app.launch()
+        if let log { app.launchEnvironment[ProductE2E.noLiveNetLogKey] = log.path }
+        ProductE2E.start(app)
         must(app.buttons["chat.settings"].waitForExistence(timeout: 20), "the chat did not open: no chat.settings", app)
         return app
     }
@@ -286,8 +287,26 @@ final class SmokeTourUITests: XCTestCase {
     /// tour then relaunches, so it starts from a launch in that theme.
     private func setTheme(_ app: XCUIApplication, _ id: String) {
         openThemePage(app)
+        if themeBefore == nil {
+            themeBefore = gridCells(app).first(where: \.isSelected).map { String($0.identifier.dropFirst("theme.grid.".count)) } ?? Self.themes[0]
+        }
         pick(app, id)
         closeSettings(app)
+    }
+
+    /// The tour's picks are saved on the simulator, and every later UI test ran in the last one (napCat). Its own launch, so
+    /// a tour that failed anywhere puts the theme back too.
+    private func restoreTheme() {
+        guard let themeBefore else { return }
+        self.themeBefore = nil
+        mode = "light"
+        // Runs in tearDown, where XCTest takes no more teardown blocks: this launch brings its own refusal log and checks it here.
+        let log = ProductE2E.noLiveNetLog()
+        let app = launch(log: log)
+        openThemePage(app)
+        pick(app, themeBefore)
+        app.terminate()
+        if let log { XCTAssertEqual(ProductE2E.refusedLiveRequests(log) ?? [], [], "putting the theme back asked live hosts") }
     }
 
     private func raiseKeyboard(_ app: XCUIApplication, _ composer: XCUIElement) -> XCUIElement {
@@ -351,6 +370,8 @@ final class SmokeTourUITests: XCTestCase {
         paste.tap()
         must(app.descendants(matching: .any)["chat.pendingImages"].firstMatch.waitForExistence(timeout: 8),
              "the pasted test photo was not attached", app)
+        // The edit menu Paste came from closes before send is judged: it is the system's, and it sits over the row.
+        if app.menus.firstMatch.exists { _ = app.menus.firstMatch.waitForNonExistence(timeout: 3) }
         let send = app.buttons["chat.send"].firstMatch
         // The strip's arrival springs the panel taller and send rides it, so one isHittable sampled at once can land
         // mid-motion. Wait for it to settle; a send that stays covered still fails, naming what sits over it.
@@ -360,10 +381,33 @@ final class SmokeTourUITests: XCTestCase {
             let kb = app.keyboards.firstMatch
             let menu = app.menus.firstMatch
             let card = app.descendants(matching: .any)["chat.composerCard"].firstMatch
+            // Names the cover in one pass: every element whose frame holds send's centre, smallest last (the
+            // nearest candidate), and whether a real tap there still sends (an accessibility-only cover).
+            let over = app.descendants(matching: .any).allElementsBoundByIndex
+                .filter { $0.exists && $0.frame.contains(c) }
+                .sorted { $0.frame.width * $0.frame.height > $1.frame.width * $1.frame.height }
+                .map { "\($0.elementType.rawValue) \($0.identifier.isEmpty ? "\"\($0.label)\"" : $0.identifier) \($0.frame)" }
+            let covers = XCTAttachment(string: over.joined(separator: "\n"))
+            covers.name = "\(theme)|\(mode)|elements over send"
+            covers.lifetime = .keepAlways
+            add(covers)
+            let repliesBefore = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "smoke photo reply 1")).count
+            shot(app, "send-covered")   // before the probe tap changes the screen
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: c.x, dy: c.y)).tap()
+            let sentByTap = app.buttons["chat.stop"].waitForExistence(timeout: 2)
+                || app.descendants(matching: .any)["chat.pendingImages"].firstMatch.waitForNonExistence(timeout: 1)
+            // Filtered here: a query's predicate can't read inside a frame, and failed with its own error in place of this one.
+            let rowItems = app.buttons.allElementsBoundByIndex.filter { $0.exists && $0.frame.minY > c.y - 32 }
+                .map { "\($0.identifier.isEmpty ? $0.label : $0.identifier) \($0.frame)" }
             fail("no hittable chat.send with the photo attached: send \(send.exists ? "\(send.frame)" : "missing"), "
                  + "card \(card.exists ? "\(card.frame)" : "missing"), window \(app.windows.firstMatch.frame), "
                  + "keyboard \(kb.exists ? "\(kb.frame) covers send: \(kb.frame.contains(c))" : "down"), "
-                 + "edit menu \(menu.exists ? "\(menu.frame) covers send: \(menu.frame.contains(c))" : "gone")", app)
+                 + "edit menu \(menu.exists ? "\(menu.frame) covers send: \(menu.frame.contains(c))" : "gone"), "
+                 + "enabled \(send.exists && send.isEnabled), "
+                 + "character \(app.descendants(matching: .any)["chat.jumpCharacter"].firstMatch.frame), "
+                 + "a tap at send's centre \(sentByTap ? "SENT (the cover is accessibility-only)" : "did not send") "
+                 + "(replies before \(repliesBefore)), elements over send: \(over.suffix(3).joined(separator: " | ")), "
+                 + "row items \(rowItems)", app)
         }
         send.tap()
         let reply = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "smoke photo reply 1")).firstMatch
@@ -413,7 +457,7 @@ final class SmokeTourUITests: XCTestCase {
         must(XCTWaiter().wait(for: [arrived], timeout: 5) == .completed,
              "the character's tap did not bring the end of the reply into view (\(end.exists ? "\(end.frame)" : "not in the tree"), composer \(composer.frame))", app)
         // the real end (the reply is longer than the screen): the last line ends the character's drawing over the composer
-        // plus 12 pt above it (pm 2026-12-03, the maintainer: "Is there too much vertical padding at the end?"). XCUITest sees the
+        // plus 12 pt above it (2026-12-03, the maintainer: "Is there too much vertical padding at the end?"). XCUITest sees the
         // character's tap area, which reaches above its drawing: the gap lies between 16 and that reach (it was the reach
         // plus about 20 pt before).
         RunLoop.current.run(until: Date().addingTimeInterval(1.0))
@@ -434,7 +478,7 @@ final class SmokeTourUITests: XCTestCase {
         must(lastLine >= 0.7 * firstLine,
              String(format: "the last line, %.0f pt above the composer, is blurred: sharpness %.3f against the first line's %.3f", gap, lastLine, firstLine), app)
 
-        // the jump from the top (the maintainer, pm 2026-12-03: "Tapping character when chat is at top shows rough scrolling"): up
+        // the jump from the top (the maintainer, 2026-12-03: "Tapping character when chat is at top shows rough scrolling"): up
         // to the chat's first message, then the character's tap lands the end above the composer and stays there.
         // Hitches are not read here: the trace (JumpPlan's signpost "jump") measures them. (A tap on the status bar does
         // not scroll this chat to the top in the iOS 27 simulator, 2026-12-03, so the tour swipes.)
@@ -465,7 +509,7 @@ final class SmokeTourUITests: XCTestCase {
         shot(app, "jump-from-top")
 
         // a turn to landscape and back with the keyboard up keeps the last line where it was, above the composer (Android
-        // found its last line ~242 px lower, behind the composer, pm 2026-12-06)
+        // found its last line ~242 px lower, behind the composer, 2026-12-06)
         _ = raiseKeyboard(app, composer)
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
         must(atEnd(), "with the keyboard up the end of the reply is not above the composer (\(end.frame), composer \(composer.frame))", app)
@@ -516,7 +560,7 @@ final class SmokeTourUITests: XCTestCase {
         return CGRect(x: f.minX, y: f.minY - edge, width: f.width, height: f.height)
     }
 
-    /// pm 2026-12-03 (the maintainer: "Character shrinks when keyboard showing") and 2026-12-05 (one size): the same frame against
+    /// 2026-12-03 (the maintainer: "Character shrinks when keyboard showing") and 2026-12-05 (one size): the same frame against
     /// the composer, keyboard down and up, and on the empty chat and in a chat.
     private func sameSeat(_ a: CGRect, _ b: CGRect, _ chat: String, _ app: XCUIApplication,
                           _ aIs: String = "at rest", _ bIs: String = "with the keyboard") {
@@ -547,14 +591,27 @@ final class SmokeTourUITests: XCTestCase {
         must(app.navigationBars["chats"].waitForExistence(timeout: 5), "the chats list did not open", app)
     }
 
-    /// Chat filter B (the maintainer's pick, "i like B", 2026-12-01 in pm) on the seeded incident: the button opens the menu, a pick
+    /// At AX3 the half-height sheet shows one row and the list makes the others only as they come near: scrolled until `row` can
+    /// be pressed, or is only there (`hittable` false). The first swipe may only grow the sheet.
+    private func scrollChatsList(_ app: XCUIApplication, to row: XCUIElement, hittable: Bool = true) {
+        _ = row.waitForExistence(timeout: 5)
+        let list = app.collectionViews.matching(NSPredicate(format: "identifier != 'chat.transcript'")).firstMatch
+        for _ in 0..<8 where !(row.exists && (!hittable || row.isHittable)) {
+            guard list.exists else { return }
+            list.swipeUp(velocity: .slow)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        }
+    }
+
+    /// Chat filter B (the maintainer's pick, "i like B", 2026-12-01 in review) on the seeded incident: the button opens the menu, a pick
     /// puts the token in the search field and narrows the list to the marked chats, and removing the token brings them back.
     private func filterStep(_ app: XCUIApplication) {
         let button = app.buttons["threads.filterButton"].firstMatch
         must(button.waitForExistence(timeout: 5) && button.isHittable, "no hittable threads.filterButton with the seeded incident", app)
         must(button.label == "filter chats", "the filter button reads \"\(button.label)\", not \"filter chats\"", app)
         let unmarked = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "packing list for lisbon")).firstMatch
-        must(unmarked.waitForExistence(timeout: 5), "the seeded unmarked chat is not on the unfiltered list", app)
+        scrollChatsList(app, to: unmarked, hittable: false)
+        must(unmarked.exists, "the seeded unmarked chat is not on the unfiltered list", app)
         button.tap()
         let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "may have been exposed")).firstMatch
         must(item.waitForExistence(timeout: 5), "the filter menu has no \"may have been exposed\" row", app)
@@ -575,7 +632,8 @@ final class SmokeTourUITests: XCTestCase {
         must(app.keyboards.firstMatch.waitForExistence(timeout: 6), "no software keyboard in the search field", app)
         field.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue)
         must(qualifier.waitForNonExistence(timeout: 5), "removing the token left the filter on", app)
-        must(unmarked.waitForExistence(timeout: 5), "removing the token did not bring the unmarked chat back", app)
+        scrollChatsList(app, to: unmarked, hittable: false)
+        must(unmarked.exists, "removing the token did not bring the unmarked chat back", app)
         shot(app, "filter-removed")
         let cancel = app.buttons.matching(NSPredicate(format: "label ==[c] 'cancel' OR label ==[c] 'close'")).firstMatch
         if app.keyboards.firstMatch.exists, cancel.exists, cancel.isHittable { cancel.tap() }
@@ -637,15 +695,35 @@ final class SmokeTourUITests: XCTestCase {
         if mode.exists { must(cells.allSatisfy { $0.frame.maxY <= mode.frame.minY }, "a theme cell sits below the mode row", app) }
     }
 
-    /// Scrolls the frontmost list until `e` is hittable (AX3 pushes rows off the screen).
+    /// Scrolls the list that holds `e` toward it until it is hittable (AX3 pushes rows off the screen; a page left
+    /// scrolled to the bottom has its first rows above the top). At most 8 drags, each toward where `e` is now.
     private func reveal(_ app: XCUIApplication, _ e: XCUIElement, _ name: String) -> XCUIElement {
         must(e.waitForExistence(timeout: 5), "no \(name)", app)
         for _ in 0..<8 where !e.isHittable {
-            let list = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.scrollViews.firstMatch
-            list.swipeUp(velocity: .slow)
+            let list = container(of: e, app)
+            must(list.exists, "no scroll container holds \(name)", app)
+            // only the part on screen: a half-height sheet's list can run past the bottom edge
+            let visible = list.frame.intersection(app.frame)
+            must(!visible.isEmpty, "the list holding \(name) is off screen (frame \(list.frame))", app)
+            // Above the middle of the visible list (or above it entirely): pull the content down.
+            let down = e.frame.midY < visible.midY
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let from = CGVector(dx: visible.midX, dy: down ? visible.minY + visible.height * 0.25 : visible.maxY - visible.height * 0.25)
+            let to = CGVector(dx: from.dx, dy: from.dy + (down ? 1 : -1) * visible.height * 0.5)
+            origin.withOffset(from).press(forDuration: 0.05, thenDragTo: origin.withOffset(to),
+                                          withVelocity: .slow, thenHoldForDuration: 0.2)
         }
-        must(e.isHittable, "\(name) is never hittable", app)
+        must(e.isHittable, "\(name) is never hittable (frame \(e.frame))", app)
         return e
+    }
+
+    /// The scroll container that holds `e`. Never `collectionViews.firstMatch`: with turns in the chat that is
+    /// `chat.transcript` behind the settings sheet, and a swipe down from its middle never scrolls the sheet's page.
+    private func container(of e: XCUIElement, _ app: XCUIApplication) -> XCUIElement {
+        let key = e.identifier.isEmpty ? NSPredicate(format: "label == %@", e.label) : NSPredicate(format: "identifier == %@", e.identifier)
+        let notTranscript = NSPredicate(format: "identifier != 'chat.transcript'")
+        let lists = app.collectionViews.matching(notTranscript).containing(key)
+        return lists.firstMatch.exists ? lists.firstMatch : app.scrollViews.matching(notTranscript).containing(key).firstMatch
     }
 
     /// Back to settings' root, then its close; the chat's gear hittable again is "closed".

@@ -2,7 +2,7 @@
 //  SheetControlContrastTests.swift
 //  teemoonTests
 //
-//  A sheet's close and back controls on the rendered pixels (kit 0.2.0 `contrast.sheetControl`, WCAG 1.4.11, pm + android
+//  A sheet's close and back controls on the rendered pixels (kit 0.2.0 `contrast.sheetControl`, WCAG 1.4.11, review + android
 //  2026-12-02): the glyph reads 3:1 on its disc and on the sheet's ground; a disc under 1.5:1 on the ground is a surface
 //  tone and needs no edge; one from 1.5 to 3 is neither and fails. The control is the leading button of the sheet's
 //  navigation bar, found by its accessibility frame. Its disc is the most common colour inside that frame, its ground
@@ -81,7 +81,7 @@ final class SheetControlContrastTests: SheetContrastCase {
     static let inkDelta = 24
 
     /// Every theme × light/dark × default and AX3: the sheet's leading bar control read and judged.
-    /// `ownControl`: our button, so on a theme's own dark ground its glyph is the theme's ink (pm 2026-12-02), within
+    /// `ownControl`: our button, so on a theme's own dark ground its glyph is the theme's ink (2026-12-02), within
     /// `inkDelta` per channel; the system's back control keeps the system's white.
     private func controls(_ sheet: String, modes: [Bool] = [false, true], sizes: [DynamicTypeSize] = SheetContrastCase.sizes,
                           ownControl: Bool = true,
@@ -96,7 +96,8 @@ final class SheetControlContrastTests: SheetContrastCase {
             lowGlyph = min(lowGlyph, r.glyphDisc, r.glyphGround)
             highDisc = max(highDisc, r.discGround)
             print("[sheet-control] \(sheet) \(h.name): \(r)")
-            var breaches = r.breaches
+            // The system's back control: its glyph must read; its glass disc is system chrome (the maintainer's call, 2026-12-02).
+            var breaches = ownControl ? r.breaches : r.breaches.filter { !$0.hasPrefix("disc/ground") }
             if ownControl, dark, !t.isDefault {
                 let ink = t.tokens(dark: true).ink.hex, d = RenderedContrast.channelDelta(r.glyph, ink)
                 worstInk = max(worstInk, d)
@@ -196,11 +197,9 @@ final class SheetControlContrastTests: SheetContrastCase {
         controls("verification-run") { h in h.host(h.env(NavigationStack { VerificationRunView() }, h.container()), height: 1000) }
     }
 
-    /// A settings page pushed: its back control, the system's glass, 1.50-1.53:1 on themes' own dark grounds. A named
-    /// exception; fails if it ever reads.
+    /// A settings page pushed: its back control's glyph reads on every theme. Its glass disc (1.50-1.53:1 on themes' own
+    /// dark grounds) is system chrome by the maintainer's call, 2026-12-02, and is not judged.
     func testAppearanceBack() {
-        // pm 2026-12-02: system back button stays system chrome (own surfaces only; swipe-back).
-        XCTExpectFailure("the system back button's glass, 1.50-1.53:1 in dark on themes' own grounds: system chrome by pm 2026-12-02", strict: true)
         controls("appearance-back", ownControl: false) { h in
             h.host(h.env(NavigationStack {
                 Color.clear.navigationTitle("settings")

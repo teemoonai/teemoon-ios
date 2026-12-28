@@ -91,6 +91,8 @@ struct WhereRow: View {
     /// is a WARNING rather than a description — a truncated description costs
     /// the reader a detail, a truncated warning costs them the warning.
     var captionLineLimit: Int = 1
+    /// Approved copy with capitals in it ("API"): drawn as written.
+    var captionKeepsCase = false
     /// Second line, when downloading. Takes the caption's slot.
     var progress: Double?
     var onCancel: (() -> Void)?
@@ -152,7 +154,7 @@ struct WhereRow: View {
                         // before the mark is pushed off the row.
                         HStack(spacing: 6) {
                             Text(title)
-                                .scaledFont(size: ControlMetrics.sheetRowTitleSize, weight: titleWeight)
+                                .themeBodyFont(size: ControlMetrics.sheetRowTitleSize, weight: titleWeight)
                                 .foregroundStyle(titleTint)
                                 .textCase(.lowercase)
                                 .lineLimitGrowing(1)
@@ -162,7 +164,7 @@ struct WhereRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                     } else {
                     Text(title)
-                        .scaledFont(size: ControlMetrics.sheetRowTitleSize, weight: titleWeight)
+                        .themeBodyFont(size: ControlMetrics.sheetRowTitleSize, weight: titleWeight)
                         .foregroundStyle(titleTint)
                         .textCase(.lowercase)
                         .lineLimitGrowing(1)
@@ -198,9 +200,9 @@ struct WhereRow: View {
                         .frame(height: 18)
                 } else if let caption = resolvedCaption {
                     Text(caption)
-                        .scaledFont(size: 13)
+                        .themeBodyFont(size: 13)
                         .foregroundStyle(captionTint ?? theme.color(\.ink2))
-                        .textCase(.lowercase)
+                        .textCase(captionKeepsCase ? nil : .lowercase)
                         .lineLimitGrowing(captionLineLimit)
                         .minimumScaleFactor(0.85)
                         .fixedSize(horizontal: false, vertical: true)
@@ -213,7 +215,7 @@ struct WhereRow: View {
 
                 if let note {
                     Label(note, systemImage: "exclamationmark.triangle")
-                        .scaledFont(size: 13)
+                        .themeBodyFont(size: 13)
                         .foregroundStyle(WarningTone.color)
                         .textCase(.lowercase)
                         .lineLimitGrowing(2)
@@ -265,7 +267,7 @@ struct WhereRow: View {
                 .accessibilityLabel("cancel download")
             }
             if isSelected {
-                // Ink, never the tint (pm 2026-11-29 pick 6, android 6fcbec3b).
+                // Ink, never the tint (2026-11-29 pick 6, android 6fcbec3b).
                 Image(systemName: "checkmark")
                     .scaledFont(size: 13, weight: .semibold)
                     .foregroundStyle(.primary)

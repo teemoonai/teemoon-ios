@@ -40,7 +40,7 @@ final class MarketingCaptureUITests: XCTestCase {
 
     func testMarketingStills() throws {
         let app = app()
-        app.launch()
+        ProductE2E.start(app)
         Thread.sleep(forTimeInterval: 2.5)
         save(XCUIScreen.main.screenshot(), as: "mkt-01-chat")
 
@@ -104,7 +104,7 @@ final class MarketingCaptureUITests: XCTestCase {
                 "-DesignTour", "ladder-verified",
                 "-DesignTourRung", rung,
             ]
-            app.launch()
+            ProductE2E.start(app)
             Thread.sleep(forTimeInterval: 2.5)
 
             waitForCleanLadder(app)
@@ -182,7 +182,7 @@ final class MarketingCaptureUITests: XCTestCase {
     /// Writes one marketing turn into chat history on purpose.
     func testStrongHeroChat() throws {
         let app = app()
-        app.launch()
+        ProductE2E.start(app)
         Thread.sleep(forTimeInterval: 3.0)
 
         // Prefer a clean thread so the shot isn't full of old noise.

@@ -43,7 +43,7 @@ final class ScrollUpMidStreamFreezeUITests: XCTestCase {
         app.launchEnvironment["UITEST_SEED_LONG_THREAD"] = String(Self.turns)
         app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = server.baseURL
         app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = "fake-model"
-        app.launch()
+        ProductE2E.start(app)
 
         let chatsButton = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chatsButton.waitForExistence(timeout: 30))
@@ -109,7 +109,7 @@ final class ScrollUpMidStreamFreezeUITests: XCTestCase {
         app.launchEnvironment["UITEST_SEED_LONG_THREAD"] = String(Self.turns)
         app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = server.baseURL
         app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = "fake-model"
-        app.launch()
+        ProductE2E.start(app)
 
         let chatsButton = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chatsButton.waitForExistence(timeout: 30))

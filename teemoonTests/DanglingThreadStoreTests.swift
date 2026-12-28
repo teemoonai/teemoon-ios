@@ -84,7 +84,7 @@ struct DanglingThreadStore {
         #expect(Array(candidates.keys) == [store.kept])
     }
 
-    /// the maintainer's dev store (shape read 2026-12-08, his go): 28 of 3,452 messages have ZTIMESTAMP stored as INTEGER, a
+    /// The maintainer's dev store (shape read 2026-12-08, his go): 28 of 3,452 messages have ZTIMESTAMP stored as INTEGER, a
     /// whole-second date under the column's NUMERIC affinity. The search's first-words fetch sorts by timestamp.
     @Test func theFirstWordsBuildOnWholeSecondTimestamps() async throws {
         let dir = FileManager.default.temporaryDirectory.appending(component: "wholesecond-\(UUID().uuidString)")

@@ -78,7 +78,7 @@ struct ChatSearchHighlightTests {
         #expect(result.runs.allSatisfy { $0.attributes[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] == nil })
     }
 
-    /// the maintainer 2026-11-12 ("yes to the search match change"): matched words are bold in the primary label colour, no
+    /// The maintainer 2026-11-12 ("yes to the search match change"): matched words are bold in the primary label colour, no
     /// tint, in titles and snippets; the rest of a snippet keeps its secondary colour.
     @Test func attributed_matchedRunsArePrimaryAndBoldNeverTheTint() {
         let result = ChatSearchHighlight.attributed("the \(open)kettle\(close) broke")

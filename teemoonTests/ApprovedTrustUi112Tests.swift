@@ -12,8 +12,8 @@ import Testing
 
 struct ApprovedTrustUi112Tests {
     @Test func everydayPointer() {
-        #expect(EverydayPointerCopy.title == "what runs inside the enclave")
-        #expect(EverydayPointerCopy.detail == "the running code and teemoon's reviews of it are in expert view. they don't change who holds the key.")
+        #expect(EverydayPointerCopy.title == "code inside the enclave")
+        #expect(EverydayPointerCopy.detail == "see the code and teemoon's fable miniaudits in expert view. they don't change who holds the key.")
     }
 
     /// The sealed step with no key and nothing in flight, byte for byte android TrustChain.kt:80-81 (android 095bfccd).

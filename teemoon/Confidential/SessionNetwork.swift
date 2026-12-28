@@ -34,8 +34,8 @@ struct SessionNetwork {
     static var hostedTestDefault: SessionNetwork? { HostedTestRun.isActive ? .offline : nil }
 
     /// The session a service that asks a public host by itself is built with when nobody hands it one: image
-    /// provenance, the launcher index and the running-pair check (GitHub, Docker Hub), and near.ai's shared
-    /// `/endpoints` directory. `.shared` in the app and always in Release; in the host of a unit-test run, one where
+    /// provenance, the launcher index and the running-pair check (GitHub, Docker Hub), near.ai's shared
+    /// `/endpoints` directory, and every server's model list (`ModelCatalog.liveCatalog`). `.shared` in the app and always in Release; in the host of a unit-test run, one where
     /// every request fails as "not connected" before a socket opens. A test that wants an answer passes its own.
     static var publicHostSession: URLSession {
         #if DEBUG

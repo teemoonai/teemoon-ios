@@ -1,0 +1,16 @@
+{
+  "id": "body-id",
+  "model": "vendor/model",
+  "answers": {
+    "q": {
+      "type": "noul",
+      "noul": 0.8,
+      "future": true
+    }
+  },
+  "usage": {
+    "input_tokens": 1,
+    "output_tokens": 1
+  },
+  "future": true
+}

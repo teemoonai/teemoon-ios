@@ -2,7 +2,7 @@
 //  LockedPhoneReplyUITests.swift
 //  teemoonUITests
 //
-//  A cloud reply that streams for ~75 s, the app sent home 5 s in, back after 60 s (pm 2026-12-09 for marketing's
+//  A cloud reply that streams for ~75 s, the app sent home 5 s in, back after 60 s (2026-12-09 for marketing's
 //  "locked phone" line: does the reply finish, stop, or resume, and is the partial kept?). The simulator cannot lock, so
 //  this is the home button; it exercises the same resign-active → BGContinuedProcessingTask path (ReplyBackgroundLease).
 //  Prints CLIP locked-phone <phase> <epoch> and LOCKED <result>. Fake server, fake key, simulator only.

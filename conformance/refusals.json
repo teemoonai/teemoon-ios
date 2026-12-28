@@ -47,6 +47,27 @@
         "status" : 400
       },
       {
+        "body" : "{\"error\":{\"message\":\"\\\"qwen2.5:0.5b\\\" does not support thinking\",\"type\":\"api_error\",\"param\":null,\"code\":null}}",
+        "note" : "ollama, a model that can't think, OpenAI-style error; every send to it failed",
+        "refusal" : true,
+        "source" : "live 2026-12",
+        "status" : 400
+      },
+      {
+        "body" : "{\"error\":\"\\\"qwen2.5:0.5b\\\" does not support thinking\"}",
+        "note" : "ollama, the same answer as a plain error",
+        "refusal" : true,
+        "source" : "shape",
+        "status" : 400
+      },
+      {
+        "body" : "{\"error\":{\"message\":\"This model Does Not Support Thinking.\"}}",
+        "note" : "ollama's words with a full stop and other case",
+        "refusal" : true,
+        "source" : "shape",
+        "status" : 400
+      },
+      {
         "body" : "{\"error\":\"context length exceeded\"}",
         "note" : "a 400 about something else",
         "refusal" : false,
@@ -73,8 +94,43 @@
         "refusal" : false,
         "source" : "shape",
         "status" : 400
+      },
+      {
+        "body" : "{\"error\":\"\\\"qwen2.5:0.5b\\\" does not support thinking\"}",
+        "note" : "ollama's words, but not a 400",
+        "refusal" : false,
+        "source" : "shape",
+        "status" : 500
+      },
+      {
+        "body" : "{\"error\":\"the model was still thinking when the request timed out\"}",
+        "note" : "mentions thinking without refusing the setting",
+        "refusal" : false,
+        "source" : "shape",
+        "status" : 400
+      },
+      {
+        "body" : "{\"error\":\"this template does not support thinking blocks in history\"}",
+        "note" : "the words go on: about something else",
+        "refusal" : false,
+        "source" : "shape",
+        "status" : 400
+      },
+      {
+        "body" : "{\"error\":{\"message\":\"bad request\"},\"hint\":\"does not support thinking\"}",
+        "note" : "the words outside the error message",
+        "refusal" : false,
+        "source" : "shape",
+        "status" : 400
+      },
+      {
+        "body" : "does not support thinking",
+        "note" : "the words as bare text, no error message",
+        "refusal" : false,
+        "source" : "shape",
+        "status" : 400
       }
     ],
-    "rule" : "A response is a refusal of the effort setting only when its status is 400 and its body names one of the fields the app sends for it (reasoning_effort, chat_template_kwargs, enable_thinking). Names are matched case-insensitively with '_', '.' and spaces removed, so reasoningEffort and reasoning.effort count. A refusal is retried once without the field; the model is not sent it again this launch."
+    "rule" : "A response is a refusal of the effort setting only when its status is 400 and its body names one of the fields the app sends for it (reasoning_effort, chat_template_kwargs, enable_thinking). Names are matched case-insensitively with '_', '.' and spaces removed, so reasoningEffort and reasoning.effort count. Ollama names no field: a 400 whose error message, read from error.message or a plain string error, ends with \"does not support thinking\" (any case, one trailing full stop allowed) counts too, and nothing else in that body does. A refusal is retried once without the field; the model is not sent it again this launch."
   }
 }

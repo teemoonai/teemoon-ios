@@ -2,7 +2,7 @@
 //  RetryKeepsImagesTests.swift
 //  teemoonTests
 //
-//  Issue #70, the iOS side of Android's RetryKeepsImagesTest (android-dev 979e8d3). Every retry path keeps the
+//  , the iOS side of Android's RetryKeepsImagesTest (android-dev 979e8d3). Every retry path keeps the
 //  question's two photos: the same bytes in the same order, their files still on disk, and both on the wire.
 //  On 1.2.1 the question and its photos already survived every path; what failed was a retry to a model that
 //  can't see images: the request "went out" (deleting the old reply), and only then did the image check refuse.
@@ -13,14 +13,17 @@ import SwiftData
 import Testing
 @testable import teemoon
 
-@Suite("Retry keeps the question's images (#70)", .serialized)
+@Suite("Retry keeps the question's images", .serialized)
 @MainActor struct RetryKeepsImagesTests {
 
     final class Transport: GenerationTransport, @unchecked Sendable {
         let sent = LockedBox<[[[String: Any]]]>([])
+        /// The server's answer, when it is an error.
+        let fails = LockedBox<LLMError?>(nil)
         func runTurn(messages: [[String: Any]], includeTools: Bool,
                      onPartialContent: @escaping @Sendable (String) -> Void) async throws -> TurnOutput {
             sent.value = sent.value + [messages]
+            if let error = fails.value { throw error }
             let text = "ANSWER \(sent.value.count)"
             onPartialContent(text)
             return TurnOutput(content: text)
@@ -44,7 +47,7 @@ import Testing
         let question: Message
         let questionID: UUID
         let originals: [Data]
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         let llm = ChatGeneration()
         let store = ProviderStore(inMemory: true)
         let transport = Transport()
@@ -143,6 +146,27 @@ import Testing
         #expect(rig.contents == ["first", "first reply", "what is in these?", "ANSWER 1"])
     }
 
+    /// protects: two taps on a failed turn's retry send once (2026-12-25), and a photo without text goes again whole.
+    @Test func twoTapsOnTheRetrySendOnce() async throws {
+        let rig = try Rig(text: "", after: [After(content: "", status: .failed)])
+        var current: ChatThread? = rig.thread
+        var taps = 0
+        // ChatView's own step for a tap: the second finds the first's turn, before it has sent anything.
+        func tap() {
+            guard rig.vm.retryTapStands(rig.question, open: current) else { return }
+            taps += 1
+            rig.vm.retry(from: rig.question, currentThread: &current, modelContext: rig.context, settings: AppSettings(),
+                         providers: rig.store, session: rig.session, llm: rig.llm)
+        }
+        tap(); tap()
+        await rig.finish()
+        #expect(taps == 1 && rig.transport.sent.value.count == 1, "\(taps) taps went on, \(rig.transport.sent.value.count) requests")
+        try rig.expectQuestionKept("", "double tap")
+        #expect(rig.transport.promptImageURLs(0) == rig.expectedURLs)
+        #expect(rig.contents == ["first", "first reply", "", "ANSWER 1"])
+        #expect(rig.vm.retryTapStands(rig.question, open: rig.thread), "the next failure's retry would do nothing")
+    }
+
     @Test func aRetryOfARetryKeepsAndSendsThePhotos() async throws {
         let rig = try Rig()
         await rig.retry()
@@ -180,8 +204,11 @@ import Testing
 
     @Test func theForegroundReaskKeepsAndSendsThePhotos() async throws {
         let rig = try Rig(after: [After(content: "a cut-off ans", status: .interrupted)])
+        let phoneModel = LocalModelCatalog.all[0].id
         rig.llm.interruptedThreadID = rig.thread.id
-        let reask = try #require(rig.vm.interruptedUserMessage(in: rig.thread, llm: rig.llm))
+        rig.llm.interruptedModelID = phoneModel
+        rig.vm.phoneModelInstalled = { _ in true }
+        let reask = try #require(rig.vm.interruptedUserMessage(in: rig.thread, llm: rig.llm, activeModelID: phoneModel))
         #expect(reask.id == rig.questionID)
         await rig.retry(reask)
         try rig.expectQuestionKept("what is in these?", "foreground re-ask")
@@ -202,7 +229,7 @@ import Testing
         let rig = try Rig(seesImages: false)
         await rig.retry()
         #expect(rig.transport.sent.value.isEmpty, "nothing goes out")
-        #expect(rig.llm.lastError?.userMessage == ChatGeneration.cantSeeImagesMessage)
+        #expect(rig.vm.lastError(in: rig.thread.id)?.userMessage == ChatGeneration.cantSeeImagesMessage)
         try rig.expectQuestionKept("what is in these?", "can't see images")
         #expect(rig.contents == ["first", "first reply", "what is in these?", "OLD ANSWER"], "the old reply was lost")
     }
@@ -211,7 +238,7 @@ import Testing
         let rig = try Rig(seesImages: false)
         await rig.retry(effort: .thinkHarder)
         #expect(rig.transport.sent.value.isEmpty)
-        #expect(rig.llm.lastError?.userMessage == ChatGeneration.cantSeeImagesMessage)
+        #expect(rig.vm.lastError(in: rig.thread.id)?.userMessage == ChatGeneration.cantSeeImagesMessage)
         try rig.expectQuestionKept("what is in these?", "think harder, can't see images")
         #expect(rig.contents == ["first", "first reply", "what is in these?", "OLD ANSWER"])
     }

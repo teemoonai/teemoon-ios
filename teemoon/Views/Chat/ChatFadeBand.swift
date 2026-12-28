@@ -135,9 +135,9 @@ struct ChatFadeBand: Equatable {
 
 }
 
-/// The UIKit transcript's edges (pm/evidence/1.2.0-ui/maintainer/2026-12-03-claude-ios-edge-ref.png): the transcript is sharp
-/// to the panel's top; under the panel it runs on as shapes, not words (Claude's strip, pm 2026-12-05 "Match"). The top
-/// stops are the fallback below iOS 26 only (26 draws the system's soft edge effect) and Reduce Transparency's solid ground.
+/// The UIKit transcript's edges (the maintainer's evidence captures): the transcript is sharp
+/// to the panel's top; under the panel it runs on as shapes, not words (Claude's strip, 2026-12-05 "Match"). The top
+/// stops are Reduce Transparency's solid ground only (otherwise the system's soft edge effect draws the top).
 enum ChatGlassFade {
     struct Stop: Equatable {
         var location: CGFloat

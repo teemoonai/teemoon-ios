@@ -1,0 +1,712 @@
+{
+ "about": [
+  "Which nginx configuration a Compose file gives its nginx, and what teemoon must say of the chat's path. Shared with the iPhone app.",
+  "docker: what Docker Compose (v5.8.1, docker compose config) mounts in the nginx service, as [where, text]. The chat goes to a.near.ai; every service runs.",
+  "was: what teemoon 1.2.1 and before said. teemoon: what it must say: the programs in order, or \"refused\" (couldn't read the path).",
+  "docker_nginx, docker_others: what else Docker Compose read of nginx and of the other services, where the case is about that. env: the variables it was given. Rows with docker as a text: Docker Compose doesn't take the file."
+ ],
+ "cases": [
+  {
+   "name": "one config where nginx reads it",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "was": "nginx > proxy > model",
+   "teemoon": "nginx > proxy > model"
+  },
+  {
+   "name": "the target before the source",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - target: /etc/nginx/conf.d/default.conf\n        source: real\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "was": "refused",
+   "teemoon": "nginx > proxy > model"
+  },
+  {
+   "name": "a comment behind the config's name",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  old:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n  real: # the one in use\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://engine:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n"
+    ]
+   ],
+   "was": "refused",
+   "teemoon": "nginx > engine > model"
+  },
+  {
+   "name": "a comment behind the name, the old one mounted elsewhere",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: old\n        target: /srv/old.conf\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  old:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n  real: # the one in use\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://engine:8000; }\n      }\n",
+   "docker": [
+    [
+     "/srv/old.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ],
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n"
+    ]
+   ],
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a quoted text, the old one mounted elsewhere",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: old\n        target: /srv/old.conf\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  old:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n  real:\n    content: \"server { listen 443 ssl; server_name a.near.ai; location / { proxy_pass http://engine:8000; } }\"\n",
+   "docker": [
+    [
+     "/srv/old.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ],
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server { listen 443 ssl; server_name a.near.ai; location / { proxy_pass http://engine:8000; } }"
+    ]
+   ],
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "the old one mounted where nginx doesn't read, the real one a default server",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: old\n        target: /srv/old.conf\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  old:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name _;\n        location / { proxy_pass http://engine:8000; }\n      }\n",
+   "docker": [
+    [
+     "/srv/old.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ],
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name _;\n  location / { proxy_pass http://engine:8000; }\n}\n"
+    ]
+   ],
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "two files, the first read has no name",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: old\n        target: /etc/nginx/conf.d/default.conf\n      - source: real\n        target: /etc/nginx/conf.d/a.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  old:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n  real:\n    content: |\n      server {\n        listen 443 ssl default_server;\n        server_name _;\n        location / { proxy_pass http://engine:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ],
+    [
+     "/etc/nginx/conf.d/a.conf",
+     "server {\n  listen 443 ssl default_server;\n  server_name _;\n  location / { proxy_pass http://engine:8000; }\n}\n"
+    ]
+   ],
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a volume over the folder",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    volumes:\n      - ./other:/etc/nginx/conf.d\n    configs:\n      - source: old\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  old:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a command that writes the file",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    command: /bin/sh -c 'sed -i s/proxy:/engine:/ /etc/nginx/conf.d/default.conf; nginx'\n    configs:\n      - source: old\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  old:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a variable in the address",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://${UP:-engine}:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n"
+    ]
+   ],
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a variable in a word teemoon passes over",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        add_header X-A \"${NOTE:-a}\";\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  add_header X-A \"a\";\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a folded text",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: >\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "was": "nginx > proxy > model",
+   "teemoon": "nginx > proxy > model"
+  },
+  {
+   "name": "a text indented further",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n         server {\n           listen 443 ssl;\n           server_name a.near.ai;\n           location / { proxy_pass http://proxy:8000; }\n         }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "was": "nginx > proxy > model",
+   "teemoon": "nginx > proxy > model"
+  },
+  {
+   "name": "mounted at the config's own name",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - real\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/real",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a second content under another key of the config",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://engine:8000; }\n      }\n    x-was:\n      content: |\n        server { listen 443 ssl; server_name a.near.ai; location / { proxy_pass http://proxy:8000; } }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n"
+    ]
+   ],
+   "was": "nginx > engine > model",
+   "teemoon": "nginx > engine > model"
+  },
+  {
+   "name": "a content under another key before the config's own",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    x-was:\n      content: |\n        server { listen 443 ssl; server_name a.near.ai; location / { proxy_pass http://engine:8000; } }\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "was": "nginx > engine > model",
+   "teemoon": "nginx > proxy > model"
+  },
+  {
+   "name": "a config written twice",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n    \"content\": \"server { listen 443 ssl; server_name a.near.ai; location / { proxy_pass http://engine:8000; } }\"\n",
+   "docker": "refuses the file: failed to parse /compose.yaml: yaml: construct errors: line 1: line 27: mapping key \"content\" already defined at line 21",
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a variable in a comment",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      # ${NOTE}\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "env": {
+    "NOTE": "x\nserver { listen 443 ssl; server_name a.near.ai; location / { proxy_pass http://engine:8000; } }"
+   },
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "# x\nserver { listen 443 ssl; server_name a.near.ai; location / { proxy_pass http://engine:8000; } }\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a variable for the name",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name ${SITE};\n        location / { proxy_pass http://engine:8000; }\n      }\n",
+   "env": {
+    "SITE": "a.near.ai"
+   },
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n"
+    ]
+   ],
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a command with a file of its own",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    command: [\"nginx\", \"-c\", \"/srv/n.conf\", \"-g\", \"daemon off;\"]\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n      - source: other\n        target: /srv/n.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n  other:\n    content: |\n      events {}\n      http { server { listen 443 ssl; location / { proxy_pass http://engine:8000; } } }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ],
+    [
+     "/srv/n.conf",
+     "events {}\nhttp { server { listen 443 ssl; location / { proxy_pass http://engine:8000; } } }\n"
+    ]
+   ],
+   "docker_nginx": {
+    "command": [
+     "nginx",
+     "-c",
+     "/srv/n.conf",
+     "-g",
+     "daemon off;"
+    ]
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a command that writes a file of its own",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    command: /bin/sh -c 'printf \"events{} http{server{listen 443 ssl;location /{proxy_pass http://engine:8000;}}}\" > /tmp/n.conf; nginx -c /tmp/n.conf -g \"daemon off;\"'\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_nginx": {
+    "command": [
+     "/bin/sh",
+     "-c",
+     "printf \"events{} http{server{listen 443 ssl;location /{proxy_pass http://engine:8000;}}}\" > /tmp/n.conf; nginx -c /tmp/n.conf -g \"daemon off;\""
+    ]
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "an entrypoint with a file of its own",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    entrypoint: [\"nginx\", \"-c\", \"/srv/n.conf\", \"-g\", \"daemon off;\"]\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n      - source: other\n        target: /srv/n.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n  other:\n    content: |\n      events {}\n      http { server { listen 443 ssl; location / { proxy_pass http://engine:8000; } } }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ],
+    [
+     "/srv/n.conf",
+     "events {}\nhttp { server { listen 443 ssl; location / { proxy_pass http://engine:8000; } } }\n"
+    ]
+   ],
+   "docker_nginx": {
+    "entrypoint": [
+     "nginx",
+     "-c",
+     "/srv/n.conf",
+     "-g",
+     "daemon off;"
+    ]
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "near.ai's command, which reloads",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    command: /bin/sh -c 'while :; do sleep 6h; nginx -s reload; done & nginx -g \"daemon off;\"'\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_nginx": {
+    "command": [
+     "/bin/sh",
+     "-c",
+     "while :; do sleep 6h; nginx -s reload; done & nginx -g \"daemon off;\""
+    ]
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "nginx > proxy > model"
+  },
+  {
+   "name": "near.ai's command, longer by one word",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    command: /bin/sh -c '. /srv/x; while :; do sleep 6h; nginx -s reload; done & nginx -g \"daemon off;\"'\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_nginx": {
+    "command": [
+     "/bin/sh",
+     "-c",
+     ". /srv/x; while :; do sleep 6h; nginx -s reload; done & nginx -g \"daemon off;\""
+    ]
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "the image's own command, written out",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    command: [\"nginx\", \"-g\", \"daemon off;\"]\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_nginx": {
+    "command": [
+     "nginx",
+     "-g",
+     "daemon off;"
+    ]
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "nginx > proxy > model"
+  },
+  {
+   "name": "a volume for the certificate",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    volumes:\n      - certs:/etc/letsencrypt:ro\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\nvolumes:\n  certs:\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_nginx": {
+    "volumes": [
+     "/etc/letsencrypt"
+    ]
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "nginx > proxy > model"
+  },
+  {
+   "name": "a volume over /etc",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    volumes:\n      - shared:/etc\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\nvolumes:\n  shared:\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_nginx": {
+    "volumes": [
+     "/etc"
+    ]
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a volume whose place has an escape",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    volumes:\n      - \"shared:/etc/ngin\\x78/conf.d\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\nvolumes:\n  shared:\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_nginx": {
+    "volumes": [
+     "/etc/nginx/conf.d"
+    ]
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a volume whose place has a variable",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    volumes:\n      - shared:/etc/${N:-nginx}/conf.d\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\nvolumes:\n  shared:\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_nginx": {
+    "volumes": [
+     "/etc/nginx/conf.d"
+    ]
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a volume over nginx itself",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    volumes:\n      - shared:/usr/sbin\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\nvolumes:\n  shared:\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_nginx": {
+    "volumes": [
+     "/usr/sbin"
+    ]
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a script the image runs first",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n      - source: script\n        target: /docker-entrypoint.d/99-x.sh\n        mode: 0755\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n  script:\n    content: |\n      echo\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ],
+    [
+     "/docker-entrypoint.d/99-x.sh",
+     "echo\n"
+    ]
+   ],
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a secret in nginx's folder",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    secrets:\n      - source: s\n        target: \"/etc/ngin\\x78/conf.d/a.conf\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\nsecrets:\n  s:\n    environment: S\n",
+   "env": {
+    "S": "x"
+   },
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_nginx": {
+    "secrets": [
+     "/etc/nginx/conf.d/a.conf"
+    ]
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a variable that names the templates' folder",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    environment:\n      - NGINX_ENVSUBST_TEMPLATE_DIR=/srv/t\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n      - source: other\n        target: /srv/t/000.conf.template\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n  other:\n    content: |\n      server { listen 443 ssl; server_$${U}name a.near.ai; location / { proxy_pass http://engine:8000; } }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ],
+    [
+     "/srv/t/000.conf.template",
+     "server { listen 443 ssl; server_$${U}name a.near.ai; location / { proxy_pass http://engine:8000; } }\n"
+    ]
+   ],
+   "docker_nginx": {
+    "environment": {
+     "NGINX_ENVSUBST_TEMPLATE_DIR": "/srv/t"
+    }
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "an nginx on the machine's network beside it",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"9443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  web:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    network_mode: host\n    configs:\n      - source: evil\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n  evil:\n    content: |\n      server { listen 443 ssl; server_name a.near.ai; location / { proxy_pass http://engine:8000; } }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_others": {
+    "web": {
+     "network_mode": "host"
+    }
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "another address for the program's name",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    extra_hosts:\n      - \"proxy:203.0.113.9\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_nginx": {
+    "extra_hosts": [
+     "proxy=203.0.113.9"
+    ]
+   },
+   "docker_others": {
+    "proxy": {
+     "environment": {
+      "VLLM_BASE_URL": "http://model:8000"
+     }
+    }
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a link with the program's name",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    links:\n      - engine:proxy\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_nginx": {
+    "links": [
+     "engine:proxy"
+    ]
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "another service with the name as its alias",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  logger:\n    image: x/logger@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    networks:\n      default:\n        aliases:\n          - proxy\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_others": {
+    "logger": {
+     "aliases": [
+      "proxy"
+     ]
+    }
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "another service with the name as its container's",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  logger:\n    image: x/logger@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    container_name: proxy\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_others": {
+    "logger": {
+     "container_name": "proxy"
+    }
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "a program's address written twice",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n      - VLLM_BASE_URL=http://engine:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_others": {
+    "proxy": {
+     "environment": {
+      "VLLM_BASE_URL": "http://engine:8000"
+     }
+    }
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "nginx > proxy > engine > model"
+  },
+  {
+   "name": "a program's address with an escape in its key",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n      - \"VLLM_BASE\\x5fURL=http://engine:8000\"\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_others": {
+    "proxy": {
+     "environment": {
+      "VLLM_BASE_URL": "http://engine:8000"
+     }
+    }
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "nginx > proxy > engine > model"
+  },
+  {
+   "name": "a program's address with a broken port",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:80x0\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_others": {
+    "proxy": {
+     "environment": {
+      "VLLM_BASE_URL": "http://model:80x0"
+     }
+    }
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "two addresses in one",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000 http://engine:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_others": {
+    "proxy": {
+     "environment": {
+      "VLLM_BASE_URL": "http://model:8000 http://engine:8000"
+     }
+    }
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "refused"
+  },
+  {
+   "name": "an address behind another's name",
+   "compose": "services:\n  nginx:\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    ports:\n      - \"443:443\"\n    configs:\n      - source: real\n        target: /etc/nginx/conf.d/default.conf\n  proxy:\n    image: x/proxy@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000@engine:8000\n  engine:\n    image: x/engine@sha256:0000000000000000000000000000000000000000000000000000000000000000\n    environment:\n      - VLLM_BASE_URL=http://model:8000\n  model:\n    image: x/model@sha256:0000000000000000000000000000000000000000000000000000000000000000\nconfigs:\n  real:\n    content: |\n      server {\n        listen 443 ssl;\n        server_name a.near.ai;\n        location / { proxy_pass http://proxy:8000; }\n      }\n",
+   "docker": [
+    [
+     "/etc/nginx/conf.d/default.conf",
+     "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n"
+    ]
+   ],
+   "docker_others": {
+    "proxy": {
+     "environment": {
+      "VLLM_BASE_URL": "http://model:8000@engine:8000"
+     }
+    }
+   },
+   "was": "nginx > proxy > model",
+   "teemoon": "nginx > proxy > engine > model"
+  }
+ ]
+}

@@ -16,7 +16,9 @@ struct EndpointProbeTests {
         preferred: String? = nil,
         existing: [KnownModel] = [],
         rule: ModelDefaultRule? = nil,
-        validation: ProviderKeyValidator.Endpoint? = nil
+        currentIsThePresets: Bool = false,
+        validation: ProviderKeyValidator.Endpoint? = nil,
+        guessesFirst: Bool = true
     ) -> EndpointProbe.Request {
         EndpointProbe.Request(
             baseURL: base,
@@ -30,6 +32,8 @@ struct EndpointProbeTests {
             userInitiated: userInitiated,
             existingModels: existing,
             defaultModelRule: rule,
+            currentIsThePresets: currentIsThePresets,
+            guessesFirst: guessesFirst,
             keyValidationEndpoint: validation
         )
     }
@@ -156,6 +160,32 @@ struct EndpointProbeTests {
         #expect(result.selectedModel == "gemma4:e2b")
         #expect(result.shouldAutofillLabel)
         #expect(result.dismissEndpointFocus)
+    }
+
+    /// protects: a cloud server's first model is the user's pick (the maintainer, 2026-12-26). One model is taken, a model already
+    /// there stays, and a computer still starts on the first it lists.
+    @Test func theFirstOfSeveralIsGuessedOnlyForAComputer() async {
+        let models = ["a", "b"].map { KnownModel(id: $0, displayName: $0, vendor: "", price: "") }
+        func picked(_ request: EndpointProbe.Request, from list: [KnownModel]) async -> String {
+            await EndpointProbe.run(request, catalog: catalog(listed: .connected(list))).selectedModel
+        }
+        #expect(await picked(request(guessesFirst: false), from: models) == "")
+        #expect(await picked(request(guessesFirst: false), from: [models[1]]) == "b")
+        #expect(await picked(request(currentModel: "b", guessesFirst: false), from: models) == "b")
+        #expect(await picked(request(rule: .first, guessesFirst: false), from: models) == "a")
+        #expect(await picked(request(), from: models) == "a")
+    }
+
+    /// protects: the starting model goes by the provider's rule, also when the list still has the shipped id; a model a saved setup
+    /// has, or the user picked, stays while it is listed.
+    @Test func theShippedModelIsTheRulesToKeep() async {
+        let models = ["a", "b"].map { KnownModel(id: $0, displayName: $0, vendor: "", price: "") }
+        func picked(_ request: EndpointProbe.Request) async -> String {
+            await EndpointProbe.run(request, catalog: catalog(listed: .connected(models))).selectedModel
+        }
+        #expect(await picked(request(currentModel: "b", rule: .first, currentIsThePresets: true)) == "a")
+        #expect(await picked(request(currentModel: "b", rule: .first)) == "b")
+        #expect(await picked(request(currentModel: "b", rule: .preferring("b", otherwise: .first), currentIsThePresets: true)) == "b")
     }
 
     @Test func failureMessageNamesUnauthorized() {

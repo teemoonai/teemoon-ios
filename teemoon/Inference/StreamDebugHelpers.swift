@@ -46,12 +46,16 @@ enum WireImageSummary {
         return out
     }
 
-    /// The JSON value with every image data URL replaced by its description.
+    /// The JSON value with every image replaced by its description: a data URL, one quoted inside a longer text
+    /// (`PhotoBytes`), and the Messages wire's image block, whose bytes stand alone beside their type.
     static func summarized(_ value: Any) -> Any {
         switch value {
-        case let s as String: return describe(s) ?? s
+        case let s as String: return describe(s) ?? PhotoBytes.summarized(s)
         case let a as [Any]: return a.map(summarized)
-        case let d as [String: Any]: return d.mapValues(summarized)
+        case var d as [String: Any]:
+            if d["type"] as? String == "base64", let type = d["media_type"] as? String, let data = d["data"] as? String,
+               let line = describe("data:\(type);base64,\(data)") { d["data"] = line }
+            return d.mapValues(summarized)
         default: return value
         }
     }
@@ -62,7 +66,7 @@ func prettyPrintedJSON(_ string: String) -> String {
           let obj = try? JSONSerialization.jsonObject(with: data),
           let pretty = try? JSONSerialization.data(withJSONObject: WireImageSummary.summarized(obj), options: .prettyPrinted),
           let result = String(data: pretty, encoding: .utf8)
-    else { return string }
+    else { return PhotoBytes.summarized(string) }
     return result
 }
 
@@ -108,7 +112,8 @@ struct ErrorDrainer {
 
 func apiErrorMessage(from responseBody: String, httpStatus: Int, provider: String) -> String {
     guard let data = responseBody.data(using: .utf8),
-          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+          let object = try? JSONSerialization.jsonObject(with: data),
+          let json = WireImageSummary.summarized(object) as? [String: Any]   // the sentence may quote the request, photo and all
     else { return LLMError.providerMessage(httpStatus: httpStatus, provider: provider) }
     if let problem = ProblemDetails.message(json: json, httpStatus: httpStatus, provider: provider) {
         return problem

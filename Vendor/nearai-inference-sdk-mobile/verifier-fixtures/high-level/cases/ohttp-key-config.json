@@ -1,0 +1,339 @@
+{
+ "name": "ohttp-key-config",
+ "op": "verify_ohttp_key_config",
+ "about": "Upstream's VerifyOHTTPKeyConfig: the key configuration in hex once its Ed25519 signature by the verified signer has been checked, or the error code. Keys are public test keys made from fixed seeds. One declared divergence: for a key configuration that is not hex upstream's Go SDK returns an untyped error; the bindings give ohttp.signature_invalid, as upstream's Rust SDK does.",
+ "cases": [
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "d07101af52eb356dd157d3cadf46a5fff1ae658e8397bc1f3041c14122b9e342a90ab8e5800ee20ab464ebad90d1fe1873f22e4b233210e00b18be72a8fdc100",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "config_hex": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001"
+   },
+   "id": "ok",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0x0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "0xD07101AF52EB356DD157D3CADF46A5FFF1AE658E8397BC1F3041C14122B9E342A90AB8E5800EE20AB464EBAD90D1FE1873F22E4B233210E00B18BE72A8FDC100",
+    "signing_algo": "ed25519",
+    "signing_key": "0X79B5562E8FE654F94078B112E8A98BA7901F853AE695BED7E0E3910BAD049664"
+   },
+   "expect": {
+    "config_hex": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001"
+   },
+   "id": "ok-hex-prefix-and-upper-case",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0000",
+    "signature": "d07101af52eb356dd157d3cadf46a5fff1ae658e8397bc1f3041c14122b9e342a90ab8e5800ee20ab464ebad90d1fe1873f22e4b233210e00b18be72a8fdc100",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signature_invalid"
+   },
+   "id": "config-bytes-changed",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signature_invalid"
+   },
+   "id": "signature-zero",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "d17101af52eb356dd157d3cadf46a5fff1ae658e8397bc1f3041c14122b9e342a90ab8e5800ee20ab464ebad90d1fe1873f22e4b233210e00b18be72a8fdc100",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signature_invalid"
+   },
+   "id": "signature-bit-flipped",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signature_invalid"
+   },
+   "id": "signature-short",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "d07101af52eb356dd157d3cadf46a5fff1ae658e8397bc1f3041c14122b9e342a90ab8e5800ee20ab464ebad90d1fe1873f22e4b233210e00b18be72a8fdc10000",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signature_invalid"
+   },
+   "id": "signature-long",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "zz",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signature_invalid"
+   },
+   "id": "signature-not-hex",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signature_invalid"
+   },
+   "id": "signature-empty",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "6deb4639da8dda5fa30d96a37aaec5bc2b84b3a9acffaaf98046962df7c76a8092f2b2439d88225a60ef0071fa730ee81e948f5b93566654bd9bc5f696a00702",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signature_invalid"
+   },
+   "id": "signed-by-another-key",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "6deb4639da8dda5fa30d96a37aaec5bc2b84b3a9acffaaf98046962df7c76a8092f2b2439d88225a60ef0071fa730ee81e948f5b93566654bd9bc5f696a00702",
+    "signing_algo": "ed25519",
+    "signing_key": "fd1724385aa0c75b64fb78cd602fa1d991fdebf76b13c58ed702eac835e9f618"
+   },
+   "expect": {
+    "error": "ohttp.signer_mismatch"
+   },
+   "id": "another-key-signs-and-names-itself",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "d07101af52eb356dd157d3cadf46a5fff1ae658e8397bc1f3041c14122b9e342a90ab8e5800ee20ab464ebad90d1fe1873f22e4b233210e00b18be72a8fdc100",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signer_mismatch"
+   },
+   "id": "unverified-signer",
+   "signer": {
+    "signingAddress": "2222222222222222222222222222222222222222222222222222222222222222",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "d07101af52eb356dd157d3cadf46a5fff1ae658e8397bc1f3041c14122b9e342a90ab8e5800ee20ab464ebad90d1fe1873f22e4b233210e00b18be72a8fdc100",
+    "signing_algo": "ecdsa",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signer_mismatch"
+   },
+   "id": "attestation-algorithm-ecdsa",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "d07101af52eb356dd157d3cadf46a5fff1ae658e8397bc1f3041c14122b9e342a90ab8e5800ee20ab464ebad90d1fe1873f22e4b233210e00b18be72a8fdc100",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signer_mismatch"
+   },
+   "id": "signer-algorithm-ecdsa",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ecdsa"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "d07101af52eb356dd157d3cadf46a5fff1ae658e8397bc1f3041c14122b9e342a90ab8e5800ee20ab464ebad90d1fe1873f22e4b233210e00b18be72a8fdc100",
+    "signing_algo": "ed25519",
+    "signing_key": ""
+   },
+   "expect": {
+    "error": "ohttp.signer_mismatch"
+   },
+   "id": "keys-empty",
+   "signer": {
+    "signingAddress": "",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "d07101af52eb356dd157d3cadf46a5fff1ae658e8397bc1f3041c14122b9e342a90ab8e5800ee20ab464ebad90d1fe1873f22e4b233210e00b18be72a8fdc100",
+    "signing_algo": "ed25519",
+    "signing_key": "zz"
+   },
+   "expect": {
+    "error": "ohttp.signer_mismatch"
+   },
+   "id": "keys-not-hex",
+   "signer": {
+    "signingAddress": "zz",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0100200707070707070707070707070707070707070707070707070707070707070707000400010001",
+    "signature": "d07101af52eb356dd157d3cadf46a5fff1ae658e8397bc1f3041c14122b9e342a90ab8e5800ee20ab464ebad90d1fe1873f22e4b233210e00b18be72a8fdc100",
+    "signing_algo": "ed25519",
+    "signing_key": "aa"
+   },
+   "expect": {
+    "error": "input.invalid"
+   },
+   "id": "keys-equal-but-short",
+   "signer": {
+    "signingAddress": "aa",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "",
+    "signature": "d07101af52eb356dd157d3cadf46a5fff1ae658e8397bc1f3041c14122b9e342a90ab8e5800ee20ab464ebad90d1fe1873f22e4b233210e00b18be72a8fdc100",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signature_invalid"
+   },
+   "go_differs": {
+    "error": "untyped"
+   },
+   "id": "config-empty",
+   "note": "Upstream's Go SDK returns an untyped error here; its Rust SDK returns ohttp.signature_invalid, which the bindings follow.",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "zz",
+    "signature": "d07101af52eb356dd157d3cadf46a5fff1ae658e8397bc1f3041c14122b9e342a90ab8e5800ee20ab464ebad90d1fe1873f22e4b233210e00b18be72a8fdc100",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signature_invalid"
+   },
+   "go_differs": {
+    "error": "untyped"
+   },
+   "id": "config-not-hex",
+   "note": "Upstream's Go SDK returns an untyped error here; its Rust SDK returns ohttp.signature_invalid, which the bindings follow.",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  },
+  {
+   "attestation": {
+    "key_config": "0",
+    "signature": "d07101af52eb356dd157d3cadf46a5fff1ae658e8397bc1f3041c14122b9e342a90ab8e5800ee20ab464ebad90d1fe1873f22e4b233210e00b18be72a8fdc100",
+    "signing_algo": "ed25519",
+    "signing_key": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"
+   },
+   "expect": {
+    "error": "ohttp.signature_invalid"
+   },
+   "go_differs": {
+    "error": "untyped"
+   },
+   "id": "config-odd-length",
+   "note": "Upstream's Go SDK returns an untyped error here; its Rust SDK returns ohttp.signature_invalid, which the bindings follow.",
+   "signer": {
+    "signingAddress": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "signingAlgo": "ed25519"
+   }
+  }
+ ]
+}

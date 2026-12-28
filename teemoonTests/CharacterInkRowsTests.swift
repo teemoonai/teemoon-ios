@@ -8,6 +8,7 @@
 //  16% shadow halo around it; art with no dark outline (the moon's pale disc) counts every row with alpha > 0.
 //
 
+#if os(iOS)
 import Testing
 import UIKit
 @testable import teemoon
@@ -67,3 +68,4 @@ struct CharacterInkRowsTests {
         #expect(abs(m.lowerBound - 0.15625) < 0.003 && abs(m.upperBound - 0.84375) < 0.003, "moon measured \(m)")
     }
 }
+#endif

@@ -19,7 +19,9 @@ enum EncryptedModelCTA: Equatable {
     /// offer the key form, editing the legacy setup when there is one.
     case addNearAIKey(existing: Provider?)
 
+    /// A near.ai /v1/messages setup is never a target: it can't seal, and its key form would not add one that can.
     static func resolve(nearAI: Provider?, hasKey: Bool) -> EncryptedModelCTA {
+        let nearAI = nearAI.flatMap { $0.isSealableNearAI ? $0 : nil }
         if let nearAI, hasKey { return .switchToNearAI(nearAI) }
         return .addNearAIKey(existing: nearAI)
     }

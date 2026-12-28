@@ -52,6 +52,7 @@ struct InfoPlistParityTests {
         "LSSupportsOpeningDocumentsInPlace",
         "CFBundleURLTypes",
         "BGTaskSchedulerPermittedIdentifiers",   // background cloud replies: BGContinuedProcessingTask is iOS-only
+        "UIApplicationSceneManifest",            // one window on the iPhone; the Mac app keeps its windows
     ]
 
     private static func plist(_ name: String, file: String = #filePath) throws -> [String: Any] {
@@ -117,3 +118,15 @@ struct InfoPlistParityTests {
         #expect(mac["CFBundleDocumentTypes"] == nil && mac["LSSupportsOpeningDocumentsInPlace"] == nil)
     }
 }
+
+#if os(iOS)
+@Suite("Info.plist: one window on the iPhone")
+struct OneWindowTests {
+    /// protects: an opened Duo kept two teemoon windows, and typing went to the one out of sight (2026-12-27). Read from the
+    /// built app: Xcode's generated manifest says several.
+    @Test func theBuiltAppAllowsOneWindow() throws {
+        let manifest = try #require(Bundle.main.object(forInfoDictionaryKey: "UIApplicationSceneManifest") as? [String: Any])
+        #expect(manifest["UIApplicationSupportsMultipleScenes"] as? Bool == false)
+    }
+}
+#endif

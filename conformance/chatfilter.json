@@ -93,7 +93,7 @@
           }
         ],
         "name" : "exposed-not-nearai-user",
-        "note" : "not a near.ai user (the maintainer, pm 2026-12-06): the filter is not offered and the row is hidden",
+        "note" : "not a near.ai user (the maintainer, 2026-12-06): the filter is not offered and the row is hidden",
         "number" : 2,
         "threads" : [
           "t1",
@@ -303,7 +303,7 @@
           }
         ],
         "name" : "exposed-nearai-user-none-marked-inactive",
-        "note" : "a near.ai user with nothing marked: the filter is offered, so they can ask whether a chat was exposed (pm 2026-12-06)",
+        "note" : "a near.ai user with nothing marked: the filter is offered, so they can ask whether a chat was exposed (2026-12-06)",
         "number" : 6,
         "threads" : [
           "t1",
@@ -519,7 +519,7 @@
       "apply" : "listed: the threads the resolved active filter keeps, in thread order; every thread with none. Search runs inside it.",
       "deleteOffered" : "deleteOffered: the resolved active filter has offersDeleteAll and count > 0.",
       "emptyResult" : "emptyResult: the resolved active filter has a qualifier and listed is empty. The list draws the qualifier and its link as the result, never a plain \"no results\".",
-      "exposureShown" : "exposureShown: the exposure filter's shownWhen[filtering] is (incidentPublished and (nearaiConfigured or sealedHistory or importedHistory)) or filtering. everyday and marked do not change it (the maintainer, pm 2026-12-06).",
+      "exposureShown" : "exposureShown: the exposure filter's shownWhen[filtering] is (incidentPublished and (nearaiConfigured or sealedHistory or importedHistory)) or filtering. everyday and marked do not change it (the maintainer, 2026-12-06).",
       "link" : "link: the resolved active filter's link when it has a qualifier, else null. The list draws it after the qualifier, at any count, word for word.",
       "qualifier" : "qualifier: the resolved active filter's qualifier, else null. The list draws it word for word and composes nothing about the chats that do not match.",
       "resolve" : "resolvedActiveId is activeId when a filter with that id is in filters, else null: an active filter that disappears resets the list to no filter.",

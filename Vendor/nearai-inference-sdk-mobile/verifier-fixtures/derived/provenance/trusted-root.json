@@ -1,0 +1,99 @@
+{
+  "certificateAuthorities": [
+    {
+      "certChain": {
+        "certificates": [
+          {
+            "rawBytes": "MIICDzCCAZSgAwIBAgIBBDAKBggqhkjOPQQDAzAuMRgwFgYDVQQKEw9wcm92ZW5hbmNlIHRlc3QxEjAQBgNVBAMTCXRlc3Qgcm9vdDAeFw0yNTAxMDEwMDAwMDBaFw0zNjAxMDEwMDAwMDBaMDkxGDAWBgNVBAoTD3Byb3ZlbmFuY2UgdGVzdDEdMBsGA1UEAxMUcmV0aXJlZCBpbnRlcm1lZGlhdGUwdjAQBgcqhkjOPQIBBgUrgQQAIgNiAAQcH50Hi4bx/eSAM4mGq4i60qGJjNJGXD/MwZIuGgaDnlYYGiakv3dffsWzOFCLmPkyJepFisAFVIMu0Rnb5QO2EH/6+zqKhCNoSPswKY8Yhq3uaNqZpJwLpVqOBzFvN72jezB5MA4GA1UdDwEB/wQEAwIBBjATBgNVHSUEDDAKBggrBgEFBQcDAzASBgNVHRMBAf8ECDAGAQH/AgEAMB0GA1UdDgQWBBTZHuwJwQWmJJNItFlOn7f1uefP3zAfBgNVHSMEGDAWgBRPnywFCTeM/ju1aCltLmcJcyfHqDAKBggqhkjOPQQDAwNpADBmAjEA+O6ZbLGS+bb7KF2rkBG8rO+AyGFTLTXMLItptvK1O0owzv1agNk78Rch6y4u6iKoAjEA+kStkSWXq64rMDwhSmL/kRCQDHMbv7uVYvVo9m1JPEbZYQIQ0SNSeQs0k23McKs7"
+          },
+          {
+            "rawBytes": "MIIByjCCAVCgAwIBAgIBATAKBggqhkjOPQQDAzAuMRgwFgYDVQQKEw9wcm92ZW5hbmNlIHRlc3QxEjAQBgNVBAMTCXRlc3Qgcm9vdDAeFw0yNTAxMDEwMDAwMDBaFw00MDAxMDEwMDAwMDBaMC4xGDAWBgNVBAoTD3Byb3ZlbmFuY2UgdGVzdDESMBAGA1UEAxMJdGVzdCByb290MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEY95X/WW16OdIZfMh5QfKE9BoBMABn8AWG0ieotKpi1mJX1JCisrMjsXUk3Jbu6QfyHI66ZW6Ji6JZc2lzpnnRZKBvnWg9Gdyk8IKvMoKKyWpllqZwEGS4p7mYITs2wmso0IwQDAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUT58sBQk3jP47tWgpbS5nCXMnx6gwCgYIKoZIzj0EAwMDaAAwZQIxAN8eU1q+9Of5KsEBicjrI4//K8aYWP+YxNZaoWyzaws9H7rXHoGa0BOYZw70MH92YgIwD8WWg+JSPhoVRVz/9BsyswpdW4p+QTY1g3vXyLoiUQpDxM1mtH+m0ZGd2lLnHuA1"
+          }
+        ]
+      },
+      "subject": {
+        "commonName": "test",
+        "organization": "provenance test"
+      },
+      "uri": "https://fulcio.test",
+      "validFor": {
+        "end": "2026-03-01T00:00:00Z",
+        "start": "2025-01-01T00:00:00Z"
+      }
+    },
+    {
+      "certChain": {
+        "certificates": [
+          {
+            "rawBytes": "MIICCjCCAZGgAwIBAgIBAjAKBggqhkjOPQQDAzAuMRgwFgYDVQQKEw9wcm92ZW5hbmNlIHRlc3QxEjAQBgNVBAMTCXRlc3Qgcm9vdDAeFw0yNTAxMDEwMDAwMDBaFw0zNjAxMDEwMDAwMDBaMDYxGDAWBgNVBAoTD3Byb3ZlbmFuY2UgdGVzdDEaMBgGA1UEAxMRdGVzdCBpbnRlcm1lZGlhdGUwdjAQBgcqhkjOPQIBBgUrgQQAIgNiAARDuLBABWBdQDD/4dpxoARdtUMygT6SoyQl0t4BQC5aPcqsGJE859cy+lJ4sZFBx4w8MpLQ65tVnud6TFt9Qor0PkXnOoSRdrvWyYu0DA6ngSAFnDfB1uDgwCO46+4ZAhijezB5MA4GA1UdDwEB/wQEAwIBBjATBgNVHSUEDDAKBggrBgEFBQcDAzASBgNVHRMBAf8ECDAGAQH/AgEAMB0GA1UdDgQWBBQxLJps/slKJ5ChwZiFkt5ocmg1pTAfBgNVHSMEGDAWgBRPnywFCTeM/ju1aCltLmcJcyfHqDAKBggqhkjOPQQDAwNnADBkAjBO83GFDrNsgIMLeAXrrgR5jmkThEwRD3/pLdRBxy/Ccr0LgebxTps/ycTzwwXajXkCMGh4BP7kjO5ZaVGgvp86RL04fV/kkq8GQsF48G2wcudod88Wr4lSqvckLIiFfBl8dQ=="
+          },
+          {
+            "rawBytes": "MIIByjCCAVCgAwIBAgIBATAKBggqhkjOPQQDAzAuMRgwFgYDVQQKEw9wcm92ZW5hbmNlIHRlc3QxEjAQBgNVBAMTCXRlc3Qgcm9vdDAeFw0yNTAxMDEwMDAwMDBaFw00MDAxMDEwMDAwMDBaMC4xGDAWBgNVBAoTD3Byb3ZlbmFuY2UgdGVzdDESMBAGA1UEAxMJdGVzdCByb290MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEY95X/WW16OdIZfMh5QfKE9BoBMABn8AWG0ieotKpi1mJX1JCisrMjsXUk3Jbu6QfyHI66ZW6Ji6JZc2lzpnnRZKBvnWg9Gdyk8IKvMoKKyWpllqZwEGS4p7mYITs2wmso0IwQDAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUT58sBQk3jP47tWgpbS5nCXMnx6gwCgYIKoZIzj0EAwMDaAAwZQIxAN8eU1q+9Of5KsEBicjrI4//K8aYWP+YxNZaoWyzaws9H7rXHoGa0BOYZw70MH92YgIwD8WWg+JSPhoVRVz/9BsyswpdW4p+QTY1g3vXyLoiUQpDxM1mtH+m0ZGd2lLnHuA1"
+          }
+        ]
+      },
+      "subject": {
+        "commonName": "test",
+        "organization": "provenance test"
+      },
+      "uri": "https://fulcio.test",
+      "validFor": {
+        "start": "2025-01-01T00:00:00Z"
+      }
+    },
+    {
+      "certChain": {
+        "certificates": [
+          {
+            "rawBytes": "MIICDTCCAZOgAwIBAgIBBTAKBggqhkjOPQQDAzAuMRgwFgYDVQQKEw9wcm92ZW5hbmNlIHRlc3QxEjAQBgNVBAMTCXRlc3Qgcm9vdDAeFw0yNTAxMDEwMDAwMDBaFw0zNjAxMDEwMDAwMDBaMDgxGDAWBgNVBAoTD3Byb3ZlbmFuY2UgdGVzdDEcMBoGA1UEAxMTZnV0dXJlIGludGVybWVkaWF0ZTB2MBAGByqGSM49AgEGBSuBBAAiA2IABPz0fqY4lkNDUJxTlKT+1pHgP4VwuZrP3lenZxIhz40nteqAvg0W9WVIs80oCEPDKQZLyffmkTdPNQqJmk+NZmTilY2q7K38I7v8flMypEJv/g2hvm2GyS0WhN9oSc9lHqN7MHkwDgYDVR0PAQH/BAQDAgEGMBMGA1UdJQQMMAoGCCsGAQUFBwMDMBIGA1UdEwEB/wQIMAYBAf8CAQAwHQYDVR0OBBYEFIsk0gX+peuUkoc9NJ16TvBwJuWGMB8GA1UdIwQYMBaAFE+fLAUJN4z+O7VoKW0uZwlzJ8eoMAoGCCqGSM49BAMDA2gAMGUCMQD1Kg4ZwGihROkZ1xPpPfzgDDQpIvtqZAMgobQn/5zaO1WePxlvLmZhuRD8rt4meEcCMCzr2Qrpzcfrdk1JKlJHiYV4b+WmrziTgpGu8OA3L/Ta5Vcma/tUFkjYZA33TQo6gw=="
+          },
+          {
+            "rawBytes": "MIIByjCCAVCgAwIBAgIBATAKBggqhkjOPQQDAzAuMRgwFgYDVQQKEw9wcm92ZW5hbmNlIHRlc3QxEjAQBgNVBAMTCXRlc3Qgcm9vdDAeFw0yNTAxMDEwMDAwMDBaFw00MDAxMDEwMDAwMDBaMC4xGDAWBgNVBAoTD3Byb3ZlbmFuY2UgdGVzdDESMBAGA1UEAxMJdGVzdCByb290MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEY95X/WW16OdIZfMh5QfKE9BoBMABn8AWG0ieotKpi1mJX1JCisrMjsXUk3Jbu6QfyHI66ZW6Ji6JZc2lzpnnRZKBvnWg9Gdyk8IKvMoKKyWpllqZwEGS4p7mYITs2wmso0IwQDAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUT58sBQk3jP47tWgpbS5nCXMnx6gwCgYIKoZIzj0EAwMDaAAwZQIxAN8eU1q+9Of5KsEBicjrI4//K8aYWP+YxNZaoWyzaws9H7rXHoGa0BOYZw70MH92YgIwD8WWg+JSPhoVRVz/9BsyswpdW4p+QTY1g3vXyLoiUQpDxM1mtH+m0ZGd2lLnHuA1"
+          }
+        ]
+      },
+      "subject": {
+        "commonName": "test",
+        "organization": "provenance test"
+      },
+      "uri": "https://fulcio.test",
+      "validFor": {
+        "start": "2027-01-01T00:00:00Z"
+      }
+    }
+  ],
+  "ctlogs": [
+    {
+      "baseUrl": "https://ct.test",
+      "hashAlgorithm": "SHA2_256",
+      "logId": {
+        "keyId": "cIeHFzp3AxZTEjuLiDdGGOiGkIjGXTVCcqHCGYVEZM8="
+      },
+      "publicKey": {
+        "keyDetails": "PKIX_ECDSA_P256_SHA_256",
+        "rawBytes": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcrUD8phc5qeYcFj3FlUycZEVmYerElZQtXLaGS1hAhcwL68Rja6NBVVOnEoWxZaiWf3OHSpP0L9HYnW9K22aNg==",
+        "validFor": {
+          "start": "2026-01-01T00:00:00Z"
+        }
+      }
+    }
+  ],
+  "mediaType": "application/vnd.dev.sigstore.trustedroot+json;version=0.1",
+  "timestampAuthorities": [],
+  "tlogs": [
+    {
+      "baseUrl": "https://rekor.test",
+      "hashAlgorithm": "SHA2_256",
+      "logId": {
+        "keyId": "8cJ78kR4MS9AY9cA/6B3zOBRW8J/S7BEdsWl4nyGZK4="
+      },
+      "publicKey": {
+        "keyDetails": "PKIX_ECDSA_P256_SHA_256",
+        "rawBytes": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENEVL0n3eZShXNEH2a8h66qhBuYmgwFkdJ7YK9xiyRYSymRZSK4STQxw1/Q2PPpDnDT9gdbQ6Ug2xVZb59MEe7w==",
+        "validFor": {
+          "start": "2026-01-01T00:00:00Z"
+        }
+      }
+    }
+  ]
+}

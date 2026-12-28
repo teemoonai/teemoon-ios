@@ -13,8 +13,8 @@ struct PlaceLabelTests {
 
     @Test func emptyNameTakesFriendlyHostWhenNoPreset() {
         let next = PlaceLabel.proposed(
-            currentName: "", lastAuto: "", presetName: "", host: "ringzero.tailnet.ts.net")
-        #expect(next == "ringzero")
+            currentName: "", lastAuto: "", presetName: "", host: "my-mac.tailnet.ts.net")
+        #expect(next == "my-mac")
     }
 
     @Test func matchingAutoLabelRefreshes() {

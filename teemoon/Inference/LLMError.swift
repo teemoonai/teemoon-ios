@@ -89,17 +89,37 @@ struct LLMError: Error {
 /// A transport failure as the error card's line. The words are conformance/errorcopy.json; change them
 /// only through `ConformanceErrorCopyVectors`, which Android runs too.
 enum NetworkFailure: Equatable {
-    case timedOut, stalled, offline, dropped, unreachable, unreachableHome, insecure, other
+    case timedOut, stalled, offline, dropped, unreachable, unreachableHome, insecure, insecureAfterASend, other
 
-    init(_ code: URLError.Code, answerStarted: Bool, selfHosted: Bool) {
+    /// "Nothing was sent" is said only when nothing left: no text came back, no earlier request of the turn went out, and
+    /// this one made no connection. The system says "not connected" for a request cut off halfway too, so a phone that was
+    /// online when the turn began (`onlineAtStart`) gets the dropped line. `online` is now.
+    init(_ code: URLError.Code, answerStarted: Bool, selfHosted: Bool, earlierRequestLeft: Bool = false,
+         onlineAtStart: Bool = false, online: Bool = true) {
+        let left = answerStarted || earlierRequestLeft
         switch code {
         case .timedOut: self = answerStarted ? .stalled : .timedOut
-        case .notConnectedToInternet, .dataNotAllowed: self = .offline
+        case .notConnectedToInternet, .dataNotAllowed: self = left || onlineAtStart ? .dropped : .offline
         case .networkConnectionLost: self = .dropped
-        case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed: self = selfHosted ? .unreachableHome : .unreachable
+        case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+            self = online ? (selfHosted ? .unreachableHome : .unreachable) : left ? .dropped : .offline
         case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
-             .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid: self = .insecure
+             .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid: self = left ? .insecureAfterASend : .insecure
         default: self = .other
+        }
+    }
+
+    /// Its card says "nothing was sent".
+    var sentNothing: Bool { self == .offline || self == .insecure }
+
+    /// The network's code in `error`: near.ai's pinned connection reports one it couldn't open as a POSIX error.
+    static func code(of error: Error) -> URLError.Code? {
+        if let error = error as? URLError { return error.code }
+        switch (error as? POSIXError)?.code {
+        case .ENETDOWN?, .ENETUNREACH?, .EHOSTDOWN?, .EHOSTUNREACH?, .ECONNREFUSED?, .EADDRNOTAVAIL?: return .cannotConnectToHost
+        case .ETIMEDOUT?: return .timedOut
+        case .ECONNRESET?, .ECONNABORTED?, .ENOTCONN?, .EPIPE?: return .networkConnectionLost
+        default: return nil
         }
     }
 
@@ -112,6 +132,8 @@ enum NetworkFailure: Equatable {
         case .unreachable: "can't reach \(provider). check your connection and try again."
         case .unreachableHome: "can't reach \(provider). is it on and on this network?"
         case .insecure: "couldn't open a secure connection to \(provider), so nothing was sent."
+        // Android's line, approved 2026-12-26.
+        case .insecureAfterASend: "couldn't open a secure connection to \(provider). try again."
         case .other: "something went wrong talking to \(provider). the details are below."
         }
     }

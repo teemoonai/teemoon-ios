@@ -2,7 +2,7 @@
 //  CardPhasesOnSendTests.swift
 //  teemoonTests
 //
-//  Build 51 on the maintainer's phone: a plain send's card had no cache figure, because
+//  Build 51 on a test phone: a plain send's card had no cache figure, because
 //  only a retry set `turnOrigin`, so a send's phases were nil (or a stale retry's).
 //
 
@@ -37,7 +37,7 @@ import Testing
         }
         // A stale origin from an earlier retry must not survive into the next send.
         llm.turnOrigin = Date(timeIntervalSince1970: 1)
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         vm.prompt = "hello"
         var thread: ChatThread?
         let tapped = Date()
@@ -75,7 +75,7 @@ import Testing
         llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: Uncached(), priorMessages: prior, events: events)
         }
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         let session = ConfidentialSession(providers: store)
         vm.prompt = "hello"
         var thread: ChatThread?

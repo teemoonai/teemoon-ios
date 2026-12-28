@@ -1,6 +1,6 @@
 //
 //  RenameRenderTests.swift — renders the rename sheet to PNG beside android's rename-variants sheets (02_sheet-empty,
-//  03_sheet-text; the field now opens on the shown title, selected: pm 2026-11-30). A tool, not a gate: no asserts, and it skips unless TEEMOON_RENDER_RENAME=1 (xcodebuild:
+//  03_sheet-text; the field now opens on the shown title, selected: 2026-11-30). A tool, not a gate: no asserts, and it skips unless TEEMOON_RENDER_RENAME=1 (xcodebuild:
 //  TEST_RUNNER_TEEMOON_RENDER_RENAME=1, TEST_RUNNER_TEEMOON_RENDER_OUT=<dir>). The sheet's content is drawn in place at the
 //  medium detent over a plain ground: no keyboard, no grabber, and the bar's glass pills do not capture.
 //
@@ -23,8 +23,7 @@ final class RenameRenderTests: XCTestCase {
     static let firstWords = "what should i pack for a weekend in lisbon in march?"
 
     private func thread(_ title: String?, firstWords: String? = RenameRenderTests.firstWords) -> ChatThread {
-        let c = try! ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                    configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let c = try! TestStore.inMemory()
         Self.keep.append(c)
         let t = ChatThread(); t.title = title; c.mainContext.insert(t)
         if let firstWords { c.mainContext.insert(Message(role: .user, content: firstWords, thread: t)) }

@@ -24,6 +24,12 @@ struct AttachSheet: View {
     static let footnote = "photos are resized on this phone and their location is removed before they're sent."
     static let chooseImageModel = "choose an image-capable model"
     static func cantSee(_ model: String) -> String { "\(model) can't see images." }
+    /// The card's width as the popover above + at regular width ( V2).
+    static let popoverWidth: CGFloat = 360
+    /// A swipe down the popover closes it, as a pull down closes the sheet.
+    static func swipeCloses(translation: CGSize) -> Bool {
+        translation.height > 40 && translation.height > abs(translation.width)
+    }
 
     @State private var contentHeight: CGFloat = 260
 

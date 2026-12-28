@@ -8,7 +8,7 @@
 import SwiftUI
 
 extension View {
-    /// A failed import as a system alert (UI audit #8).
+    /// A failed import as a system alert (UI audit ).
     func chatImportFailureAlert(_ importer: ChatImportModel) -> some View {
         let alert = importer.failureAlert
         return self.alert(alert?.title ?? "", isPresented: Binding(get: { importer.failureAlert != nil },

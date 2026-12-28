@@ -31,10 +31,10 @@ struct ReplyEndTransportTests {
                 quoteVerification: nil, gpuQuoteVerification: nil, modelQuoteVerification: nil,
                 fetchedAt: Date(), providerID: UUID())
             context = TEEContext(baseURL: try #require(provider.openAIBaseURL), model: provider.model, apiKey: "k",
-                                 attestation: record, gpuNodeURL: nil, e2eePeer: try E2EEPeer(modelEd25519PubKey: key))
+                                 attestation: record, gpuNodeURL: nil, e2eePeer: try E2EEPeer.sealing(to: key))
         }
         return HTTPTransport(provider: provider, apiKey: "k", teeContext: context, tools: [],
-                             urlSession: URLSession(configuration: config))
+                             urlSession: URLSession(configuration: config), wire: .stubbed(URLSession(configuration: config)))
     }
 
     private func run(_ t: HTTPTransport) async throws -> TurnOutput {

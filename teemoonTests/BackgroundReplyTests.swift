@@ -98,7 +98,7 @@ struct BackgroundReplyPolicyTests {
         #expect(BackgroundReplyPolicy.holdsGraceTask(.continuedProcessing, continuedLaunched: false, refused: true))
     }
 
-    /// the maintainer 2026-11-29 ("Only when needed"): the system's banner shows only for a reply the user actually leaves.
+    /// The maintainer 2026-11-29 ("Only when needed"): the system's banner shows only for a reply the user actually leaves.
     @Test func theRequestIsSubmittedWhenTheAppLeavesNotOnSend() {
         #expect("\(BackgroundReplyPolicy.submitAt)" == "resignActive")
     }
@@ -318,7 +318,7 @@ struct BackgroundReplyPolicyTests {
         llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
         }
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         vm.prompt = "a long question"
         var thread: ChatThread?
         vm.generate(currentThread: &thread, modelContext: container.mainContext, settings: AppSettings(),
@@ -364,7 +364,7 @@ struct BackgroundReplyPolicyTests {
         #expect(fake.submitted.isEmpty, "leaving after the reply ended asks for nothing")
     }
 
-    /// iOS 18.6–25: no continued processing, so today's grace task, and its expiry still stops the turn.
+    /// No continued processing (the macOS build): the grace task, and its expiry still stops the turn.
     @Test func belowIOS26TheGracePeriodStillEndsTheTurnInterrupted() async throws {
         let fake = FakeReplyScheduler(continued: false)
         let run = try start(Self.slowAnswer, scheduler: fake)

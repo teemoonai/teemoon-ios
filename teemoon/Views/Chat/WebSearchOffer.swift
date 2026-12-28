@@ -33,10 +33,12 @@ struct WebSearchOffer: View {
     /// A STANDARD LINK, not an in-app browser. A deliberate choice, and it also
     /// settles the clipboard question: with no browser there is no dock
     /// watching the pasteboard, and teemoon should not be reading it anyway.
-    /// iOS shows a paste banner for programmatic reads, and an app whose pitch
-    /// is what it does not see has no business looking. `PasteButton` is
-    /// user-initiated, needs no permission, and reveals nothing until tapped.
+    /// iOS asks the user about programmatic reads, and an app whose pitch
+    /// is what it does not see has no business looking. The system's paste
+    /// button needs no permission and reveals nothing until tapped.
     @SwiftUI.State private var model: WebSearchOfferModel
+    @SwiftUI.State private var paste = KeyPasteCard(handsTextOn: true)
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// What the model actually searched for, straight off the tool call. Naming
     /// it is what separates this from a generic upsell — the user can see the
     /// app is describing their question, not advertising a feature.
@@ -88,7 +90,7 @@ struct WebSearchOffer: View {
                     Image(systemName: "arrow.up.right")
                         .scaledFont(size: 12, weight: .semibold)
                 }
-                // The primary pill: accent.fill under its on-accent ink (pm 2026-11-29: black wherever white is under
+                // The primary pill: accent.fill under its on-accent ink (2026-11-29: black wherever white is under
                 // 4.5:1; white on #FF7A1A was 2.6).
                 .foregroundStyle(theme.onAccent(dark: colorScheme == .dark).color)
                 .frame(maxWidth: .infinity)
@@ -99,56 +101,40 @@ struct WebSearchOffer: View {
             .accessibilityIdentifier("chat.webOffer.getKey")
             .padding(.top, 12)
 
-            HStack(spacing: 8) {
-                // MONOSPACED, per `.il { font-family: SF Mono }` — the glyph and
-                // the label are one run in the design, and the key that lands
-                // here is monospaced too, so the row reads as a field before
-                // anything is in it.
-                Text("\u{2318}")
-                    .scaledFont(size: 13, design: .monospaced)
-                    .foregroundStyle(.secondary)
-                Text(model.key.isEmpty ? "paste key" : maskedKey)
-                    .scaledFont(size: 13, design: .monospaced)
-                    .foregroundStyle(model.key.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-                    .lineLimitGrowing(1)
-                Spacer(minLength: 8)
-                // A PLAIN BUTTON, not a PasteButton.
-                //
-                // PasteButton is the privacy-preferable control — it hands the
-                // string over without the app reading the pasteboard, so no
-                // iOS paste banner. But it will not take styling: it ignored
-                // `.textCase(.lowercase)` and kept the system's capitalised
-                // "Paste", and `.buttonStyle(.borderless)` made it draw an
-                // ACCENT-TINTED capsule rather than removing the fill.
-                // `.tint(.clear)` had only cleared the fill's colour, not the
-                // fill. Three attempts, all visible only on hardware.
-                //
-                // The cost of this swap is honest and small: reading the
-                // pasteboard shows iOS's paste banner. The user just tapped a
-                // control labelled "paste", so being told teemoon pasted is
-                // redundant rather than surprising — and it is still the user
-                // initiating, never a background read.
-                Button {
-                    #if os(iOS)
-                    guard let pasted = UIPasteboard.general.string else { return }
-                    #else
-                    guard let pasted = NSPasteboard.general.string(forType: .string) else { return }
-                    #endif
-                    Task { await model.paste(pasted, onAccepted: onKeyAccepted) }
-                } label: {
-                    Text("paste")
-                        .scaledFont(size: 13, weight: .semibold)
-                        .foregroundStyle(Color.accentColor)
+            // At the accessibility sizes the button gets its own line, as on the key card at send (KeyFixCard).
+            let row = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+            row {
+                HStack(spacing: 8) {
+                    // MONOSPACED, per `.il { font-family: SF Mono }` — the glyph and
+                    // the label are one run in the design, and the key that lands
+                    // here is monospaced too, so the row reads as a field before
+                    // anything is in it.
+                    Text("\u{2318}")
+                        .scaledFont(size: 13, design: .monospaced)
+                        .foregroundStyle(.secondary)
+                    Text(model.key.isEmpty ? "paste key" : KeyMask.text(model.key))
+                        .scaledFont(size: 13, design: .monospaced)
+                        .foregroundStyle(model.key.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                        .lineLimitGrowing(1)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("chat.webOffer.paste")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // The system's button, as on places & keys (2026-12-26). The app's own "paste" read the clipboard itself, and
+                // iOS answers that with a question over the chat. The system words and capitalises this one.
+                KeyPasteBeside(paste: paste, identifier: "chat.webOffer") { text in
+                    Task { await model.pasted(text, onAccepted: onKeyAccepted) }
+                }
             }
-            // 11/13 from `.il`, against the 10/12 that made the row too tall.
-            .padding(.horizontal, 13)
-            .padding(.vertical, 11)
+            // The button is 48 tall: the design's 11 around it would make the row too tall.
+            .padding(.leading, 13)
+            .padding(.trailing, 5)
+            .padding(.vertical, 5)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color(.tertiarySystemFill)))
             .padding(.top, 13)
+            .onChange(of: paste.phase) { _, phase in
+                if phase == .nothingArrived { Task { await model.pasted(nil, onAccepted: onKeyAccepted) } }
+            }
 
             // THE STATUS LINE — accepted, checking, or the reason it failed.
             // Design C has no such state, which is why it had no margin and sat
@@ -156,7 +142,10 @@ struct WebSearchOffer: View {
             // baseline-aligned HStack rather than a Label so the glyph does not
             // drift when the text wraps to two lines.
             Group {
-                if model.accepted {
+                if model.nothingArrived, paste.phase != .reading {
+                    statusRow(icon: "exclamationmark.circle", tint: AnyShapeStyle(.secondary), text: Self.nothingArrived)
+                        .accessibilityIdentifier("chat.webOffer.nothingArrived")
+                } else if model.accepted {
                     statusRow(icon: "checkmark.circle.fill",
                               tint: AnyShapeStyle(Color.green),
                               // Names what happens NEXT, not just what
@@ -171,6 +160,8 @@ struct WebSearchOffer: View {
                             .scaledFont(size: 12)
                             .foregroundStyle(.secondary)
                     }
+                } else if let line = model.keyCheck.refusedLine {
+                    statusRow(icon: "exclamationmark.circle", tint: AnyShapeStyle(.secondary), text: line)
                 } else if let check = model.check, check != .valid {
                     statusRow(icon: KeyCheckCopy.icon(for: check),
                               tint: check == .rejected ? AnyShapeStyle(Color.red)
@@ -181,9 +172,15 @@ struct WebSearchOffer: View {
             .padding(.top, 9)
             // The accepted line is held for a beat before the card goes.
             .animation(motion.fade.animation, value: model.accepted)
+            .onChange(of: model.nothingArrived) { _, said in
+                if said { AccessibilityNotification.Announcement(Self.nothingArrived).post() }
+            }
         }
         .padding(.top, 2)
     }
+
+    /// The paste card's words (KeyAddCopy).
+    static var nothingArrived: String { "\(KeyAddCopy.nothingArrived). \(KeyAddCopy.nothingArrivedBody)" }
 
     /// One shape for every outcome, so success and failure cannot drift apart.
     /// `.firstTextBaseline` because the message can wrap and a centred glyph
@@ -199,12 +196,6 @@ struct WebSearchOffer: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    /// Enough to recognise, not enough to read over a shoulder.
-    private var maskedKey: String {
-        let key = model.key
-        return key.count > 8 ? "\(key.prefix(4))…\(key.suffix(4))" : "••••"
     }
 
     var body: some View {
@@ -235,7 +226,7 @@ struct WebSearchOffer: View {
                 // it is leaving, and leaving lives in the corner. It also frees
                 // the button row for the one thing that changes as the card
                 // progresses: "set it up" becoming "get a key".
-                Button { model.dismiss(onDismiss) } label: {
+                Button { paste.leave(); model.dismiss(onDismiss) } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.tertiary)

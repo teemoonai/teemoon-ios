@@ -9,6 +9,7 @@
 
 import CryptoKit
 import Foundation
+import NearAITrust
 import SwiftData
 import Testing
 @testable import teemoon
@@ -83,6 +84,15 @@ import Testing
 
     // MARK: The request
 
+    /// protects: Brave writes its cost block into a title too; the title never reads it, the developer card keeps it.
+    @Test func aBraveTitleIsReadWithoutItsBlocks() async {
+        let raw = #"Weekend in Paris<usage>{"X-Request-Requests": 1}</usage>"#
+        let out = await ChatTitleRequest.run(Self.answer(raw), provider: .braveAnswers, threadID: UUID(), sealed: false,
+                                             firstUserText: "q", firstReply: "a")
+        #expect(out.reply == "Weekend in Paris")
+        #expect(out.debugInfo.responseBody == raw)
+    }
+
     @Test func theFirstCompleteReplyAsksOnceAndStoresTheSanitisedTitle() async throws {
         let title = Self.answer("Title: \"Things To See In Paris!\"\nmore text")
         let run = try start(turn: Self.answer("The Louvre, then the Seine."), title: title)
@@ -118,7 +128,7 @@ import Testing
         #expect(thread.title == nil)
     }
 
-    /// The body as HTTPTransport builds it: 24 tokens, no tools, the lowest level, nothing else added.
+    /// The body as HTTPTransport builds it: the title's cap, no tools, the lowest level, nothing else added.
     @Test func theHTTPBodyCarriesMaxTokensAndNoTools() async throws {
         TitleBodyCapture.bodies.value = []
         let provider = Provider(name: "p", endpoint: "https://title-body.invalid/v1", model: "m")
@@ -135,6 +145,23 @@ import Testing
         #expect(outcome.debugInfo.responseBody?.isEmpty == false, "its card says why")
     }
 
+    /// A model that thinks first (2026-12-26): 34 tokens of reasoning, then the title. The stand-in stops at the
+    /// request's own `max_tokens`, so a cap of 24 ends on reasoning alone and the chat keeps no title.
+    @Test func aReplyThatThinksPast24TokensStillTitlesTheChat() async throws {
+        TitleBodyCapture.bodies.value = []
+        TitleBodyCapture.thinksFor.value = 34
+        defer { TitleBodyCapture.thinksFor.value = nil }
+        let run = try start(turn: Self.answer("A red bicycle."), title: Self.answer("unused"))
+        run.vm.makeTitleTransport = { provider, key, tee in
+            ChatTitleRequest.liveTransport(provider: provider, apiKey: key, teeContext: tee,
+                                           urlSession: TitleBodyCapture.session())
+        }
+        try await settle(run)
+        #expect(TitleBodyCapture.bodies.value.count == 1, "exactly one title request")
+        #expect(run.thread?.title == "red bicycle")
+        #expect(run.thread?.titleSource == .generated)
+    }
+
     /// near.ai-style: with a peer the body goes out as a v4 envelope (the default), the text never in clear.
     @Test func anAttestedProvidersTitleGoesSealed() async throws {
         TitleBodyCapture.bodies.value = []
@@ -147,9 +174,10 @@ import Testing
             quoteVerification: nil, gpuQuoteVerification: nil, modelQuoteVerification: nil,
             fetchedAt: Date(), providerID: UUID())
         let context = TEEContext(baseURL: try #require(provider.openAIBaseURL), model: provider.model, apiKey: "k",
-                                 attestation: record, gpuNodeURL: nil, e2eePeer: try E2EEPeer(modelEd25519PubKey: key))
+                                 attestation: record, gpuNodeURL: nil, e2eePeer: try E2EEPeer.sealing(to: key))
         let transport = try #require(ChatTitleRequest.liveTransport(
-            provider: provider, apiKey: "k", teeContext: context, urlSession: TitleBodyCapture.session()))
+            provider: provider, apiKey: "k", teeContext: context, urlSession: TitleBodyCapture.session(),
+            wire: .stubbed(TitleBodyCapture.session())))
         let outcome = await ChatTitleRequest.run(transport, provider: provider, threadID: UUID(), sealed: true,
                                                  firstUserText: "a private question", firstReply: "a private answer")
         let body = try #require(TitleBodyCapture.bodies.value.first)
@@ -178,7 +206,7 @@ import Testing
         #expect(run.thread?.titleSource == nil)
     }
 
-    // MARK: The title when the app is in the background (the maintainer 2026-12-08, pm/evidence/maintainer/2026-12-08-ios-title-network-lost-bg.png:
+    // MARK: The title when the app is in the background (the maintainer 2026-12-08, the maintainer's evidence captures:
     // the reply finished in the background, the title request after it had no background time, iOS suspended the app
     // and the request died after 284 s with -1005; a failed title was never asked again that launch)
 
@@ -325,7 +353,8 @@ import Testing
     /// A near.ai turn with every verdict in, so it goes sealed and its title is due. `midTurn` runs on the main actor
     /// while the turn streams, after the gate passed: the state the title request must re-read.
     private func attestedTurn(sentHeaders: [String: String]? = nil,
-                              midTurn: @escaping @MainActor (ConfidentialSession, ProviderStore) -> Void = { _, _ in })
+                              midTurn: @escaping @MainActor (ConfidentialSession, ProviderStore) -> Void = { _, _ in },
+                              beforeTheTask: @escaping @MainActor (ConfidentialSession) -> Void = { _ in })
         async throws -> Attested {
         var provider = Provider.nearAI
         provider.model = AttestationRecord.preview.model ?? provider.model
@@ -367,7 +396,11 @@ import Testing
         let title = Self.answer("paris")
         let calls = TitleCalls()
         let vm = ChatViewModel()
-        vm.makeTitleTransport = { _, _, tee in calls.tees.value.append(tee); return title }
+        vm.makeTitleTransport = { _, _, tee in
+            calls.tees.value.append(tee)
+            beforeTheTask(session)
+            return title
+        }
         vm.prompt = "a private question"
         var thread: ChatThread?
         vm.generate(currentThread: &thread, modelContext: container.mainContext, settings: settings,
@@ -389,8 +422,8 @@ import Testing
         #expect(run.title.seen.value.count == 1)
     }
 
-    /// the maintainer 2026-12-08 ("Near ai ios doesnt seem to generate title"): the turn went out as near.ai's E2EE v4, as every
-    /// sealed turn has since b4ada7f6; its title must still go, sealed, once.
+    /// The maintainer 2026-12-08 ("Near ai ios doesnt seem to generate title"): the turn went out as near.ai's E2EE v4, as every
+    /// sealed turn has since a dev commit; its title must still go, sealed, once.
     @Test func anAttestedChatsTitleGoesAfterAV4Turn() async throws {
         let run = try await attestedTurn(sentHeaders: ["X-Encryption-Version": "4", "X-Signing-Algo": "ed25519"])
         #expect(run.session.lastSealedE2EEVersion == "4", "precondition: the session recorded a v4 turn")
@@ -402,7 +435,7 @@ import Testing
     /// The model's key can't be used by the time the title goes: nothing, never the title in clear.
     @Test func anAttestedChatsTitleIsNeverPlain() async throws {
         let run = try await attestedTurn { session, _ in
-            session.makePeer = { _ in throw E2EEError.encryptionFailed }
+            session.makePeer = { _ in nil }
         }
         #expect(run.session.sendPolicy == .allow, "precondition: only the sealed context is gone")
         #expect(run.calls.tees.value.allSatisfy { $0?.e2eePeer != nil },
@@ -431,6 +464,88 @@ import Testing
         #expect(run.title.seen.value.isEmpty, "the title went out while a send would be pending")
     }
 
+    /// protects: item 2 (an earlier commit, the 1.2.2 review): the title request read the address and key the turn started
+    /// with. A place edited while its reply streamed is asked for no title: it would go to an address nobody tapped.
+    @Test func noTitleForAPlaceEditedWhileItsReplyStreamed() async throws {
+        let box = LockedBox<ProviderStore?>(nil)
+        let turn = Scripted { partial in
+            await MainActor.run {
+                guard let store = box.value, var edited = store.activeProvider else { return }
+                edited.endpoint = "http://127.0.0.1:10/v1"
+                store.updateProvider(edited)
+            }
+            partial("The Louvre, then the Seine.")
+            return TurnOutput(content: "The Louvre, then the Seine.", finish: .stop)
+        }
+        let title = Self.answer("Paris")
+        let run = try start(turn: turn, title: title)
+        box.value = run.store
+        try await settle(run)
+        try #require(run.store.activeProvider?.endpoint == "http://127.0.0.1:10/v1", "precondition: the place was edited")
+        #expect(title.seen.value.isEmpty, "the title went to a place edited since the tap")
+    }
+
+    /// protects: the review of 2026-12-23. The gate was read before the title's task was made, not as its first step: a
+    /// place edited in between still got the chat's first words. `makeTitleTransport` runs exactly in between.
+    @Test func noTitleForAPlaceEditedBeforeItsTaskStarts() async throws {
+        let title = Self.answer("Paris")
+        let run = try start(turn: Self.answer("The Louvre, then the Seine."), title: title)
+        let asked = LockedBox(false)
+        run.vm.makeTitleTransport = { _, _, _ in
+            asked.value = true
+            if var edited = run.store.activeProvider {
+                edited.endpoint = "http://127.0.0.1:10/v1"
+                run.store.updateProvider(edited)
+            }
+            return title
+        }
+        try await settle(run)
+        try #require(asked.value, "precondition: the first read let the title through")
+        #expect(title.seen.value.isEmpty, "the title went to a place edited since the gate was read")
+    }
+
+    /// The same, for the checks: a hard failure and a re-check that land in between.
+    @Test(arguments: [true, false])
+    func noTitleWhenTheChecksChangeBeforeItsTaskStarts(hard: Bool) async throws {
+        let never = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+        defer { never.cancel() }
+        let run = try await attestedTurn(beforeTheTask: { session in
+            session.tlsAttestation = hard ? .failed("fingerprint mismatch") : nil
+            session.tlsTask = hard ? nil : never
+        })
+        #expect(run.calls.tees.value.count == 1, "precondition: the first read let the title through")
+        #expect(run.title.seen.value.isEmpty, "the title went out after the checks changed")
+    }
+
+    /// protects: a check counts for one hour, and nothing more is sealed to a record whose gateway key a send refused (the
+    /// maintainer's calls, 2026-12-22). A title asks nobody, so it waits for the next record. Android's security review found
+    /// its title going out on both (2026-12-23); here the reads were there and no test held them.
+    @Test(arguments: [true, false])
+    func noTitleOnARecordPastItsHourOrWhosePinWasRefused(pastItsHour: Bool) async throws {
+        let run = try await attestedTurn { session, _ in
+            if pastItsHour {
+                session.now = { Date().addingTimeInterval(ConfidentialSession.attestationMaxAge + 1) }
+            } else {
+                session.pinRefusedRecordKey = session.attestation.map(SentBeforeConfirmed.recordKey(for:))
+            }
+        }
+        #expect(run.session.sendPolicy == .allow && !run.session.sendPending, "precondition: only the record's age or its pin holds the title")
+        #expect(run.title.seen.value.isEmpty, "a title was sealed to a record nothing more may be sealed to")
+    }
+
+    /// protects: a request is sealed to the record its gate read. Security review, 2026-12-23: the title's context was made
+    /// before its task started, and the task's gate read the session's record, which may be a newer one by then.
+    @Test func noTitleSealedToTheRecordBeforeANewerOne() async throws {
+        let run = try await attestedTurn(beforeTheTask: { session in
+            let newer = AttestationRecord.preview
+            #expect(session.attestation.map(SentBeforeConfirmed.recordKey(for:)) != SentBeforeConfirmed.recordKey(for: newer), "precondition: another record")
+            session.attestation = newer
+        })
+        #expect(run.calls.tees.value.count == 1, "precondition: the first read let the title through")
+        #expect(run.session.sendPolicy == .allow && !run.session.sendPending, "precondition: the newer record passes")
+        #expect(run.title.seen.value.isEmpty, "the title went out sealed to the record before")
+    }
+
     /// The model was switched while the reply streamed: the turn no longer owns the session, so no title.
     @Test func noTitleWhenTheTurnNoLongerOwnsTheSession() async throws {
         let run = try await attestedTurn { _, store in
@@ -441,7 +556,7 @@ import Testing
         #expect(run.title.seen.value.isEmpty, "the title went out for a place the session no longer serves")
     }
 
-    // MARK: A first reply whose send was not clear (backlog #46; the maintainer 2026-12-12, a near.ai chat stuck on "What is":
+    // MARK: A first reply whose send was not clear (the maintainer 2026-12-12, a near.ai chat stuck on "What is":
     // the first send went out on "send anyway" while a check still ran, so its title was not due, and from the second
     // reply on `completedReplies == 1` never held again)
 
@@ -509,7 +624,7 @@ import Testing
         vm.generate(currentThread: &thread, modelContext: container.mainContext, settings: settings,
                     providers: store, session: session, llm: llm)
         for _ in 0..<250 where vm.generatingThreadID != nil { try await Task.sleep(for: .milliseconds(20)) }
-        try #require(vm.hardwareConfirmRequested, "precondition: the gate asked while TLS was checking")
+        try #require(!vm.raisedAsks.isEmpty, "precondition: the gate asked while TLS was checking")
         session.rememberConfirmation(pending: true, answering: .verification)
         vm.generate(currentThread: &thread, modelContext: container.mainContext, settings: settings,
                     providers: store, session: session, llm: llm, acceptedDegrade: true)
@@ -549,6 +664,8 @@ import Testing
 
 private final class TitleBodyCapture: URLProtocol {
     static let bodies = LockedBox<[[String: Any]]>([])
+    /// nil: every request fails offline. Else a reply of this many reasoning tokens, then "Red Bicycle", cut at `max_tokens`.
+    static let thinksFor = LockedBox<Int?>(nil)
     static func session() -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [TitleBodyCapture.self]
@@ -563,7 +680,21 @@ private final class TitleBodyCapture: URLProtocol {
             var buf = [UInt8](repeating: 0, count: 4096)
             while stream.hasBytesAvailable { let n = stream.read(&buf, maxLength: buf.count); if n <= 0 { break }; data.append(buf, count: n) }
         }
-        if let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] { Self.bodies.value.append(body) }
+        let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        if let body { Self.bodies.value.append(body) }
+        if let thinking = Self.thinksFor.value {
+            let cap = body?["max_tokens"] as? Int ?? .max
+            var events = (0..<min(thinking, cap)).map { _ in #"{"choices":[{"delta":{"reasoning_content":"hm "}}]}"# }
+            let whole = cap >= thinking + 2
+            if whole { events.append(#"{"choices":[{"delta":{"content":"Red Bicycle"}}]}"#) }
+            events.append(#"{"choices":[{"delta":{},"finish_reason":"\#(whole ? "stop" : "length")"}]}"#)
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: ["Content-Type": "text/event-stream"])!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data((events + ["[DONE]"]).map { "data: \($0)\n\n" }.joined().utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
     }
     override func stopLoading() {}

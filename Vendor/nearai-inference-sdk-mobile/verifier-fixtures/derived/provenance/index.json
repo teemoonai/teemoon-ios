@@ -1,0 +1,549 @@
+{
+ "about": "Written by TestCrossCheckGenerateProvenance (workbench/cross-check/high-level/reference/go/crosscheck_provenance_test.go). Test keys, made as it ran and not kept. upstream_says is the cause upstream's verifier gave when the file was made; it is a note, not compared.",
+ "bundles": [
+  {
+   "name": "good",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "good-slsa-v02",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "good-legacy-extensions",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "good-signer-identity",
+   "signer_identity": "https://github.com/example/shared/.github/workflows/attest.yml@refs/heads/main",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "good-two-subjects",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "good-no-eku",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "wrong-repository",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "untrusted identity"
+  },
+  {
+   "name": "wrong-workflow",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "untrusted identity"
+  },
+  {
+   "name": "wrong-issuer",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify certificate identity: no matching CertificateIdentity found, last error: expected issuer value \"https://token.actions.githubusercontent.com\", got \"https://accounts.example.test\""
+  },
+  {
+   "name": "identity-not-first-uri",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify certificate identity: no matching CertificateIdentity found, last error: expected SAN value \"https://github.com/example/app/.github/workflows/release.yml@refs/tags/v1.2.3\", got \"https://github.com/attacker/app/.github/workflows/x.yml@refs/heads/main\""
+  },
+  {
+   "name": "expired-certificate",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: integrated time outside certificate validity"
+  },
+  {
+   "name": "certificate-not-yet-valid",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: integrated time outside certificate validity"
+  },
+  {
+   "name": "another-authority",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "server-auth-certificate",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "no-certificate-timestamp",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify signed certificate timestamp: only able to verify 0 SCT entries; unable to meet threshold of 1"
+  },
+  {
+   "name": "certificate-timestamp-bad-signature",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify signed certificate timestamp: only able to verify 0 SCT entries; unable to meet threshold of 1"
+  },
+  {
+   "name": "certificate-timestamp-unknown-log",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify signed certificate timestamp: only able to verify 0 SCT entries; unable to meet threshold of 1"
+  },
+  {
+   "name": "certificate-timestamp-for-another-certificate",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify signed certificate timestamp: only able to verify 0 SCT entries; unable to meet threshold of 1"
+  },
+  {
+   "name": "changed-subject",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: transparency log dsse/intoto entry payload hash 64e00c0df9517f86d6a1b4ca9392eab9b5ec41866c48e0df24c87b3f58ad5b46 does not match envelope payload hash 39797388b7617ec5dd7ecb65128f21127b87ca6a9f1265df24091b332d095ce4"
+  },
+  {
+   "name": "another-subject",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify signature: provided artifact digest does not match any digest in statement"
+  },
+  {
+   "name": "two-subjects-neither",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify signature: provided artifact digest does not match any digest in statement"
+  },
+  {
+   "name": "no-subjects",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify signature: provided artifact digests does not match digests in statement"
+  },
+  {
+   "name": "statement-type",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "provenance source mismatch"
+  },
+  {
+   "name": "predicate-unknown",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "provenance source mismatch"
+  },
+  {
+   "name": "predicate-another-workflow",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "provenance source mismatch"
+  },
+  {
+   "name": "predicate-another-repository",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "provenance source mismatch"
+  },
+  {
+   "name": "predicate-another-commit",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "provenance source mismatch"
+  },
+  {
+   "name": "predicate-another-source",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "provenance source mismatch"
+  },
+  {
+   "name": "envelope-signed-by-another-key",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify signature: could not verify envelope: accepted signatures do not match threshold, Found: 0, Expected 1"
+  },
+  {
+   "name": "two-signatures",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify signature: exactly one signature is required"
+  },
+  {
+   "name": "promise-for-another-entry",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: not enough verified log entries from transparency log: 0 \u003c 1"
+  },
+  {
+   "name": "promise-for-another-time",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: not enough verified log entries from transparency log: 0 \u003c 1"
+  },
+  {
+   "name": "proof-for-another-entry",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: calculated root:\n[17 238 170 158 166 13 119 248 206 214 113 244 28 72 93 234 49 101 10 155 142 215 154 136 64 122 28 182 151 179 44 72]\n does not match expected root:\n[228 46 130 0 229 115 248 245 178 252 55 104 241 181 66 206 83 221 86 254 176 197 182 215 110 91 123 132 172 28 227 170]"
+  },
+  {
+   "name": "no-inclusion-proof",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "inclusion proof missing in bundle (required for bundle v0.2)"
+  },
+  {
+   "name": "checkpoint-by-another-key",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: signature on checkpoint did not verify"
+  },
+  {
+   "name": "checkpoint-with-another-root",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: proof root hash does not match signed tree head, expected e306a90c193b808d084d13541f19f936aa3c97a2689a4fa512c3f03edba9a2df got 8c4e396b61a0a4964cb34f973ef1bb1a46639fbfb93bb57194051587b5857da4"
+  },
+  {
+   "name": "checkpoint-with-a-second-signature",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: signature on checkpoint did not verify"
+  },
+  {
+   "name": "unknown-log",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: not enough verified log entries from transparency log: 0 \u003c 1"
+  },
+  {
+   "name": "entry-names-another-signature",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: transparency log signature does not match"
+  },
+  {
+   "name": "entry-names-another-certificate",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: transparency log certificate does not match"
+  },
+  {
+   "name": "entry-names-another-payload",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: transparency log dsse/intoto entry payload hash 39797388b7617ec5dd7ecb65128f21127b87ca6a9f1265df24091b332d095ce4 does not match envelope payload hash 7ef1a7f1e562f2c670e5887e310ab81b976ae97de13a433637650eb028aec17a"
+  },
+  {
+   "name": "duplicate-entry",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: duplicate tlog entries found"
+  },
+  {
+   "name": "unknown-field",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "proto: (line 12:2): unknown field \"somethingNew\""
+  },
+  {
+   "name": "media-type-v0.4",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "validation error: unsupported media type: bundle version v0.4 is not yet supported"
+  },
+  {
+   "name": "unsupported-checkpoint-other-size",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "unsupported-rfc3161-timestamp",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "unsupported-second-entry-unknown-log",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "unsupported-media-type-v0.3.1",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "unsupported-intoto-entry",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "unsupported-p384-leaf",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "unsupported-no-promise",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: %!w(\u003cnil\u003e)"
+  },
+  {
+   "name": "before-the-logs-time",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: not enough verified log entries from transparency log: 0 \u003c 1"
+  },
+  {
+   "name": "after-the-intermediate-expired",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "authority-past-its-time",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "authority-before-its-time",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "issuer-name-with-another-key",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "issuer-key-under-another-name",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "checkpoint-by-another-key-with-the-logs-hint",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: signature on checkpoint did not verify"
+  },
+  {
+   "name": "checkpoint-by-the-log-with-another-hint",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: signature on checkpoint did not verify"
+  },
+  {
+   "name": "checkpoint-without-a-tree-id",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: verifying log entry: verifying inclusion: index is beyond size: 6060 \u003e= 7"
+  },
+  {
+   "name": "proof-with-a-hash-too-many",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: wrong proof size 4, want 3"
+  },
+  {
+   "name": "promise-with-a-byte-after-it",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify log inclusion: not enough verified log entries from transparency log: 0 \u003c 1"
+  },
+  {
+   "name": "certificate-timestamp-before-the-logs-time",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify signed certificate timestamp: only able to verify 0 SCT entries; unable to meet threshold of 1"
+  },
+  {
+   "name": "critical-extension-nobody-knows",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "an-extension-twice",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "validation error: x509: certificate contains duplicate extension with OID \"1.3.6.1.4.1.57264.1.8\""
+  },
+  {
+   "name": "identity-at-another-ref",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "provenance source mismatch"
+  },
+  {
+   "name": "media-type-twice",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "proto: (line 12:2): duplicate field \"mediaType\""
+  },
+  {
+   "name": "subject-twice",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to fetch envelope statement: validation error: invalid attestation: decoding json"
+  },
+  {
+   "name": "entry-body-is-not-what-the-bundle-says",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "unsupported-entry-kind-is-not-the-bodys",
+   "signer_identity": "",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "identity-go-rewrites-asked-as-written",
+   "signer_identity": "https://github.com/example/app/a^b@refs/heads/main",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": false,
+   "upstream_says": "untrusted identity"
+  },
+  {
+   "name": "unsupported-identity-go-rewrites",
+   "signer_identity": "https://github.com/example/app/a%5Eb@refs/heads/main",
+   "trusted_root": "trusted-root.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  },
+  {
+   "name": "odd-intermediate-is-not-a-ca",
+   "signer_identity": "",
+   "trusted_root": "trusted-root-odd.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "odd-intermediate-may-not-sign-certificates",
+   "signer_identity": "",
+   "trusted_root": "trusted-root-odd.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "odd-intermediate-excludes-the-name",
+   "signer_identity": "",
+   "trusted_root": "trusted-root-odd.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "odd-root-allows-no-intermediate",
+   "signer_identity": "",
+   "trusted_root": "trusted-root-odd.json",
+   "upstream_accepts": false,
+   "upstream_says": "failed to verify leaf certificate: leaf certificate verification failed"
+  },
+  {
+   "name": "unsupported-odd-intermediate-permits-the-name",
+   "signer_identity": "",
+   "trusted_root": "trusted-root-odd.json",
+   "upstream_accepts": true,
+   "upstream_says": ""
+  }
+ ],
+ "commit": "0123456789abcdef0123456789abcdef01234567",
+ "digest": "sha256:5f6d0f3b4c1e2a9d8b7c6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b",
+ "ref": "refs/tags/v1.2.3",
+ "repository": "example/app",
+ "workflow": ".github/workflows/release.yml"
+}

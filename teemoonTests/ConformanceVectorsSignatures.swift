@@ -74,7 +74,7 @@ enum ConformanceSignatureVectors {
         let sig = try JSONDecoder().decode(TEEMessageSignature.self, from: JSONSerialization.data(withJSONObject: fields))
         let exchange = SignedExchange(requestBodyCandidates: c.requestBodiesB64.compactMap { Data(base64Encoded: $0) },
                                       responseText: c.responseText)
-        return TEESignatureVerifier.evaluate(sig, attestation: record(c.attestation), exchange: exchange)
+        return SignatureVerdictTests.evaluate(sig, attestation: record(c.attestation), exchange: exchange)
     }
 
     struct E2EECapture: Decodable {

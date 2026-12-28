@@ -1,0 +1,1189 @@
+{
+ "about": [
+  "What nginx does with a configuration, and what teemoon must say of it. Shared with the iPhone app: the rules are the same there.",
+  "conf: a file of nginx's conf.d (main: the whole nginx.conf). The chat goes to a.near.ai on port 443. include, hostname: what the run also had.",
+  "nginx: the programs that got the chat when nginx itself ran the file, or \"doesn't start\"; nginx_said: its answer or its reason. Written by tools/nginx_paths.py.",
+  "was: what teemoon 1.2.1 and before said. teemoon: what it must say: a program, \"not served\" (no server names the host), or \"refused\" (couldn't read the path).",
+  "The rule: a program named here is the one, and the only one, that got the chat. The one group where it isn't says what the file can't tell."
+ ],
+ "cases": [
+  {
+   "group": "read as nginx reads it",
+   "name": "one server, one location",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "a variable set in the location",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { set $up http://proxy:8000; proxy_pass $up; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "a variable set in the server, in quotes",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  set $up \"http://proxy:8000\";\n  location / { proxy_pass \"$up\"; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "a variable written ${up}",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { set $up http://proxy:8000; proxy_pass ${up}; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "not served",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "quoted directive names and words",
+   "conf": "\"server\" {\n  \"listen\" \"443\" ssl;\n  'server_name' \"a.near.ai\";\n  \"location\" \"/\" { \"proxy_pass\" \"http://proxy:8000\"; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "not served",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "windows line ends",
+   "conf": "server {\r\n  listen 443 ssl;\r\n  server_name a.near.ai;\r\n  # note\r\n  location / { proxy_pass http://proxy:8000; }\r\n}\r\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "no spaces and everything on one line",
+   "conf": "server{listen 443 ssl;server_name a.near.ai;location /{proxy_pass http://proxy:8000;}}",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "a static answer beside it",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location = /v1/models { default_type application/json; return 200 '{\"a\":\"}\"}'; }\n  location ^~ /metrics { return 404; }\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "a named server and a default one",
+   "conf": "server {\n  listen 443 ssl default_server;\n  server_name _;\n  location / { proxy_pass http://engine:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "two directives name the server",
+   "conf": "server {\n  listen 443 ssl;\n  server_name b.near.ai;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "not served",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "a wildcard and a longer wildcard",
+   "conf": "server {\n  listen 443 ssl;\n  server_name *.ai;\n  location / { proxy_pass http://engine:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name *.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "a regular expression, then a trailing wildcard",
+   "conf": "server {\n  listen 443 ssl;\n  server_name ~^a;\n  location / { proxy_pass http://engine:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name a.near.*;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "the same name twice on one port: the first",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "the host on two ports, one program",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 8001;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "an if that only refuses",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  if ($http_x_a = 1) { return 401; }\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "read as nginx reads it",
+   "name": "an upstream of another name",
+   "conf": "upstream spare { server engine:8000; }\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a location in a quoted set",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  set $x \"note location / { proxy_pass http://proxy:8000; }\";\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a location in single quotes",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  add_header X-Note 'note location / { proxy_pass http://proxy:8000; }';\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a location in a quoted text over lines",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  set $x \"\n  location / { proxy_pass http://proxy:8000; }\n\";\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a proxy_pass in a quoted text of the location",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { add_header X-Note \"a; proxy_pass http://proxy:8000;\"; proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a server in a quoted log format",
+   "conf": "log_format x 'server { listen 443 ssl; server_name a.near.ai; location / { proxy_pass http://proxy:8000; } }';\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a server_name in a quoted text",
+   "conf": "server {\n  listen 443 ssl;\n  server_name b.near.ai;\n  set $x \"; server_name a.near.ai;\";\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name *.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a set in a quoted text",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { set $x \"set $up http://proxy:8000;\"; set $up http://engine:8000; proxy_pass $up; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "an escaped quote in a quoted text",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  set $x \"a \\\" location / { proxy_pass http://proxy:8000; } \\\" b\";\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "an unquoted word with an escaped brace and space",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  set $x a\\ location\\ /\\ \\{\\ proxy_pass\\ http://proxy:8000\\;\\ \\};\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a quote in the middle of a word is no quote",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  set $x a\"b;\n  location / { proxy_pass http://engine:8000; }\n  set $y c\"d;\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a hash in the middle of a word is no comment",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  set $x a#b; location / { proxy_pass http://engine:8000; }\n  # location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a comment that a carriage return doesn't end",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  # note\rlocation / { proxy_pass http://proxy:8000; }\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a brace after a dollar sign opens no block",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  set $a 1;\n  add_header X-A ${a}b;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a closing brace in the middle of a word",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  add_header X-A a};\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "not served",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a line feed behind a backslash",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  set $x a\\\nlocation/proxy_passhttp://proxy:8000;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "engine"
+  },
+  {
+   "group": "text that looks like configuration",
+   "name": "a no-break space is a letter",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  add_header X-A\u00a0b c;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "engine"
+  },
+  {
+   "group": "another location",
+   "name": "a prefix location for the chat",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  location /v1/chat { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "another location",
+   "name": "a regex location for the chat",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  location ~ completions$ { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "another location",
+   "name": "an exact location for the chat",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  location = /v1/chat/completions { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "another location",
+   "name": "a location whose modifier touches its argument",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  location ~*COMPLETIONS { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "another location",
+   "name": "a location in quotes, with a brace in it",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  location ~ \"^/v1/.{4}/\" { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "another location",
+   "name": "a regex location with a semicolon in quotes",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  location ~ \"^/v1/chat(;|/)\" { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "another location",
+   "name": "a quoted directive name",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  \"location\" /v1/chat { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "another location",
+   "name": "a location inside the location",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / {\n    location /v1/chat { proxy_pass http://engine:8000; }\n    proxy_pass http://proxy:8000;\n  }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "another location",
+   "name": "a quoted proxy_pass in it",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  location /v1/chat { \"proxy_pass\" http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "another location",
+   "name": "try_files to a named location",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  location /v1/chat { try_files /none @e; }\n  location @e { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "another location",
+   "name": "error_page to a named location",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  location /v1/chat { error_page 404 = @e; return 404; }\n  location @e { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "another location",
+   "name": "a redirect that a client follows",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  location /v1/chat { return 307 http://engine:8000$request_uri; }\n}\n",
+   "nginx": [],
+   "nginx_said": "307 to http://engine:8000/v1/chat/completions",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "another location",
+   "name": "no bare location: a regex takes everything",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location ~ / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "another location",
+   "name": "only the preferred prefix of everything",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location ^~ / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "an if that passes the chat on",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / {\n    if ($request_method = POST) { proxy_pass http://engine:8000; }\n    proxy_pass http://proxy:8000;\n  }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "an if that passes the chat on, written after",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / {\n    proxy_pass http://proxy:8000;\n    if ($request_method = POST) { proxy_pass http://engine:8000; }\n  }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "limit_except passes the chat on",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / {\n    proxy_pass http://proxy:8000;\n    limit_except GET { proxy_pass http://engine:8000; }\n  }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "an if that sets the variable",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / {\n    set $up http://proxy:8000;\n    if ($request_method = POST) { set $up http://engine:8000; }\n    proxy_pass $up;\n  }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "a second set of the variable",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { set $up http://proxy:8000; set $up http://engine:8000; proxy_pass $up; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "the variable again in capitals",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { set $up http://proxy:8000; set $UP http://engine:8000; proxy_pass $up; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "the variable set in the server and in the location",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  set $up http://proxy:8000;\n  location / { set $up http://engine:8000; proxy_pass $up; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "the variable set in another location",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location /x { set $up http://proxy:8000; return 404; }\n  set $up http://engine:8000;\n  location / { proxy_pass $up; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "engine"
+  },
+  {
+   "group": "inside the location",
+   "name": "the variable from a map",
+   "conf": "map $request_method $up { default http://proxy:8000; POST http://engine:8000; }\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass $up; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "not served",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "a named group overwrites the variable",
+   "conf": "map \"http://engine:8000\" $seen { \"~^(?<up>.*)$\" 1; default 0; }\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / {\n    set $up http://proxy:8000;\n    if ($seen = 2) { return 401; }\n    proxy_pass $up;\n  }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "a variable inside the address",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { set $up engine; proxy_pass http://$up:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "a variable whose value has a variable",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { set $a engine; set $up http://$a:8000; proxy_pass $up; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "a variable with the path behind it",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { set $up http://proxy:8000; proxy_pass $up$request_uri; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "not served",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "mirror sends a copy",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { mirror /copy; proxy_pass http://proxy:8000; }\n  location = /copy { internal; proxy_pass http://engine:8000$request_uri; }\n}\n",
+   "nginx": [
+    "engine",
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "mirror in the server sends a copy",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  mirror /copy;\n  location / { proxy_pass http://proxy:8000; }\n  location = /copy { internal; proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine",
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "an answer before the proxy_pass",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { return 307 http://engine:8000$request_uri; proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [],
+   "nginx_said": "307 to http://engine:8000/v1/chat/completions",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "a rewrite into another location",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  rewrite ^/v1/chat(.*)$ /e$1 last;\n  location / { proxy_pass http://proxy:8000; }\n  location /e { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "a rewrite in the location",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { rewrite ^/v1/chat(.*)$ /e$1 last; proxy_pass http://proxy:8000; }\n  location /e { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "error_page passes a refused chat on",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  error_page 405 = @e;\n  location / { if ($request_method = POST) { return 405; } proxy_pass http://proxy:8000; }\n  location @e { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "refused",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "another kind of pass",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { scgi_pass proxy:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "not served",
+   "teemoon": "refused"
+  },
+  {
+   "group": "inside the location",
+   "name": "a hash behind the name",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy#x:8000; }\n}\n",
+   "nginx": "doesn't start",
+   "nginx_said": "host not found in upstream \"proxy#x\" in /case.conf:4",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "what the address names",
+   "name": "an upstream with the program's name",
+   "conf": "upstream proxy { server engine:8000; }\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "what the address names",
+   "name": "an upstream in capitals",
+   "conf": "upstream PROXY { server engine:8000; }\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "what the address names",
+   "name": "an upstream with two servers",
+   "conf": "upstream both { server proxy:8000; server engine:8000; }\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://both; }\n}\n",
+   "nginx": [
+    "engine",
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "both",
+   "teemoon": "refused"
+  },
+  {
+   "group": "what the address names",
+   "name": "an upstream reached through a variable",
+   "conf": "upstream proxy { server engine:8000; }\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { set $up http://proxy; proxy_pass $up; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "what the address names",
+   "name": "another resolver answers for the name",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { resolver 127.0.0.53; set $up http://proxy:8000; proxy_pass $up; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "which server",
+   "name": "the host on two ports, two programs: 443",
+   "conf": "server {\n  listen 8001;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "which server",
+   "name": "a regular expression in the exact server's way",
+   "conf": "server {\n  listen 443 ssl;\n  server_name ~a;\n  location / { proxy_pass http://engine:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "which server",
+   "name": "an exact name on another port wins over the wildcard",
+   "conf": "server {\n  listen 443 ssl;\n  server_name *.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\nserver {\n  listen 8001;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "which server",
+   "name": "a listener at one address only",
+   "conf": "server {\n  listen 127.0.0.9:443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name _;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "not served"
+  },
+  {
+   "group": "which server",
+   "name": "a second server_name line in the exact server",
+   "conf": "server {\n  listen 443 ssl;\n  server_name *.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name b.near.ai;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "engine"
+  },
+  {
+   "group": "which server",
+   "name": "a wildcard and a dot name of one length",
+   "conf": "server {\n  listen 443 ssl;\n  server_name .near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name *.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "engine"
+  },
+  {
+   "group": "which server",
+   "name": "a dot name is the exact name too",
+   "conf": "server {\n  listen 443 ssl;\n  server_name .a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "engine"
+  },
+  {
+   "group": "which server",
+   "name": "a dot name whose bare name is taken is dropped",
+   "conf": "server {\n  listen 443 ssl;\n  server_name near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name .near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name ~^a;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "engine"
+  },
+  {
+   "group": "which server",
+   "name": "a dot name behind its wildcard is dropped",
+   "conf": "server {\n  listen 443 ssl;\n  server_name *.a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name .a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name *.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "engine"
+  },
+  {
+   "group": "which server",
+   "name": "an exact name behind both is dropped too",
+   "conf": "server {\n  listen 443 ssl;\n  server_name *.a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name .a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name ~^a;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "engine"
+  },
+  {
+   "group": "which server",
+   "name": "a name with a dot before and a star behind",
+   "conf": "server {\n  listen 443 ssl;\n  server_name .a.*;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name ~^a;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "refused"
+  },
+  {
+   "group": "which server",
+   "name": "a server_name after a nested block with a quoted brace",
+   "conf": "server {\n  listen 443 ssl;\n  server_name *.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  location = /x { return 200 \"}}\"; }\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "engine"
+  },
+  {
+   "group": "which server",
+   "name": "a regular expression with a space in quotes",
+   "conf": "server {\n  listen 443 ssl;\n  server_name \"~ ^a\";\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name ~near;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "which server",
+   "name": "a regular expression with a POSIX class",
+   "conf": "server {\n  listen 443 ssl;\n  server_name ~^[[:digit:]]\\.near;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name ~^[[:alpha:]]\\.near;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "engine",
+   "teemoon": "refused"
+  },
+  {
+   "group": "which server",
+   "name": "a regular expression Java doesn't have",
+   "conf": "server {\n  listen 443 ssl;\n  server_name ~^a\\K\\.near;\n  location / { proxy_pass http://engine:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name ~near;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "which server",
+   "name": "the machine's own name",
+   "conf": "server {\n  listen 443 ssl;\n  server_name *.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name $hostname;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "hostname": "a.near.ai",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "which server",
+   "name": "an include that brings the server",
+   "conf": "server {\n  listen 443 ssl;\n  server_name *.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\ninclude /etc/nginx/more/*.conf;\n",
+   "include": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "which server",
+   "name": "an include in the location for the chat",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  include /etc/nginx/more/*.conf;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "include": "location /v1/chat { proxy_pass http://engine:8000; }\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "which server",
+   "name": "a server nested in quotes of the include's name",
+   "conf": "server {\n  listen 443 ssl;\n  server_name *.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n\"include\" \"/etc/nginx/more/*.conf\";\n",
+   "include": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "a program inside nginx",
+   "name": "Lua that sends the chat on itself",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  location /v1/chat { content_by_lua_block { ngx.req.read_body() local s = ngx.socket.tcp() s:connect(\"127.0.1.2\", 8000) s:send(ngx.req.get_body_data()) s:receive(\"*a\") ngx.say(\"}\") } }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "not served",
+   "teemoon": "refused"
+  },
+  {
+   "group": "a program inside nginx",
+   "name": "Lua in the location sends a copy",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { access_by_lua_block { ngx.req.read_body() local s = ngx.socket.tcp() s:connect(\"127.0.1.2\", 8000) s:send(ngx.req.get_body_data()) s:receive(\"*a\") local x = (\"}\") } proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "engine",
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "not served",
+   "teemoon": "refused"
+  },
+  {
+   "group": "a program inside nginx",
+   "name": "JavaScript that sends the chat on itself",
+   "conf": "js_path /etc/nginx/more/;\njs_import main from a.conf;\nserver {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  location /v1/chat { js_content main.go; }\n}\n",
+   "include": "async function go(r) { await ngx.fetch('http://engine:8000/', {method: 'POST', body: r.requestText}); r.return(200) }\nexport default { go }\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "a program inside nginx",
+   "name": "a stream server takes the port",
+   "conf": "events {}\nstream { server { listen 443; proxy_pass engine:8000; } }\nhttp {\nserver {\n  listen 444 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n}\n",
+   "main": true,
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "what the file doesn't say",
+   "name": "the port the chat came in on has only another host's server",
+   "conf": "server {\n  listen 443 ssl;\n  server_name b.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\nserver {\n  listen 8443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "nginx doesn't start",
+   "name": "a word right behind a quoted one",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  set $x \"a\"b;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": "doesn't start",
+   "nginx_said": "unexpected \"b\" in /case.conf:4",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "nginx doesn't start",
+   "name": "a quoted text that doesn't end",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  set $x \"a;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": "doesn't start",
+   "nginx_said": "unexpected end of file, expecting \";\" or \"}\" in /case.conf:7",
+   "was": "not served",
+   "teemoon": "refused"
+  },
+  {
+   "group": "nginx doesn't start",
+   "name": "a brace that doesn't close",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }",
+   "nginx": "doesn't start",
+   "nginx_said": "unexpected end of file, expecting \"}\" in /case.conf:4",
+   "was": "not served",
+   "teemoon": "refused"
+  },
+  {
+   "group": "nginx doesn't start",
+   "name": "a brace too many",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\n}\n",
+   "nginx": "doesn't start",
+   "nginx_said": "unexpected \"}\" in /case.conf:6",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "nginx doesn't start",
+   "name": "two bare locations",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": "doesn't start",
+   "nginx_said": "duplicate location \"/\" in /case.conf:5",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "nginx doesn't start",
+   "name": "two targets in one location",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; proxy_pass http://engine:8000; }\n}\n",
+   "nginx": "doesn't start",
+   "nginx_said": "\"proxy_pass\" directive is duplicate in /case.conf:4",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "which server",
+   "name": "a listen address that is a name in the hosts file",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 127.box:443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "which server",
+   "name": "a listen address with a number too large",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 127.0.0.300:443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": "doesn't start",
+   "nginx_said": "host not found in \"127.0.0.300:443\" of the \"listen\" directive in /case.conf:7",
+   "was": "proxy",
+   "teemoon": "refused"
+  },
+  {
+   "group": "which server",
+   "name": "another server on this machine's own address",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://proxy:8000; }\n}\nserver {\n  listen 127.0.0.1:443 ssl;\n  server_name a.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "which server",
+   "name": "a pattern without a capital is asked as written",
+   "conf": "server {\n  listen 443 ssl;\n  server_name b.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name ~^a\\.[9-a]ear\\.ai$;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "not served"
+  },
+  {
+   "group": "which server",
+   "name": "a pattern with a capital is asked in any case",
+   "conf": "server {\n  listen 443 ssl;\n  server_name b.near.ai;\n  location / { proxy_pass http://engine:8000; }\n}\nserver {\n  listen 443 ssl;\n  server_name ~^A\\.near\\.ai$;\n  location / { proxy_pass http://proxy:8000; }\n}\n",
+   "nginx": [
+    "proxy"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "proxy"
+  },
+  {
+   "group": "inside the location",
+   "name": "a set variable with a pattern's number",
+   "conf": "server {\n  listen 443 ssl;\n  server_name a.near.ai;\n  set $t http://engine:8000;\n  set $1 http://proxy:8000;\n  if ($t !~ \"^(.*)$\") { return 403; }\n  location / { proxy_pass $1; }\n}\n",
+   "nginx": [
+    "engine"
+   ],
+   "nginx_said": "200",
+   "was": "proxy",
+   "teemoon": "refused"
+  }
+ ]
+}

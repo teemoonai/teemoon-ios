@@ -3,6 +3,7 @@
 //  teemoon
 //
 
+import NearAITrust
 import SwiftUI
 
 extension TrustLadderView {
@@ -31,19 +32,26 @@ extension TrustLadderView {
         // public and checked" chain node already carries that reassurance in
         // plain language, so the full list would just be duplicate machinery.
         if rung != .everyday {
+            let groups = enclaveGroups, errors = expertErrors
+            let model = groups.first(where: \.primary).map { errors.card(primary: true, quote: $0.quoteVerified) }
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("known code").font(.subheadline).fontWeight(.semibold)
-                    if TrustVerdict.knownCodeCaptionShows(provenance: summary.provenanceState, auditState: modelNodeAuditState) {
-                        Text("running \(modelName)'s pinned, published build — its operator can't swap in a version that logs your chats.")
+                    if let caption = errors.knownCodeCaption(model, model: modelName, startScript: session.attestation?.modelStartScript == true,
+                                                             provenance: summary.provenanceState, auditState: modelNodeAuditState) {
+                        Text(caption)
                             .font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                ForEach(enclaveGroups) { group in
-                    EnclaveGroupView(group: group, rung: rung, scope: group.primary ? session.trustScope : nil)
+                ForEach(Array(errors.withoutGroup(groups).enumerated()), id: \.offset) { _, error in SectionErrorView(error: error) }
+                ForEach(groups) { group in
+                    EnclaveGroupView(group: group, rung: rung, scope: group.primary ? session.trustScope : nil,
+                                     error: errors.sections[ExpertErrors.enclave(primary: group.primary)],
+                                     mark: errors.card(primary: group.primary, quote: group.quoteVerified),
+                                     proof: errors.proof(primary: group.primary, quote: group.quoteVerified))
                 }
-                if enclaveGroups.isEmpty {
+                if groups.isEmpty {
                     Text(session.attestationState == .verifying
                          ? "resolving image provenance…"
                          : "no verified image set available.")
@@ -67,9 +75,10 @@ extension TrustLadderView {
     /// One section of the proof under the picker; each gates itself by rung.
     @ViewBuilder func section(_ s: TrustLadderSection, _ proxy: ScrollViewProxy, _ incidents: [IncidentNotice.Notice]) -> some View {
         switch s {
-        case .chain: chainSection(proxy)
+        case .chain:
+            chainSection(proxy)
         case .knownCode: knownCodeSection
-        case .hardware: hardwareSection
+        case .hardware: hardwareSection { target in withAnimation(Motion.scroll(reduceMotion: reduceMotion)) { proxy.scrollTo(target, anchor: .top) } }
         case .transport: transportSection
         case .incidents: incidentsSection(incidents)
         case .limits: disclosedLimitsSection
@@ -85,7 +94,7 @@ extension TrustLadderView {
         guard let exposureWatch, exposureWatch.state.reachableFromExpert else { return nil }
         return {
             exposureWatch.openFilteredRequested = true
-            dismiss()
+            if let onClose { onClose() } else { dismiss() }
         }
     }
 
@@ -130,6 +139,9 @@ extension TrustLadderView {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// Every error of the page, in the section whose check raised it.
+    var expertErrors: ExpertErrors { session.expertErrors(summary, groupDrawn: enclaveGroups.contains(where: \.primary)) }
+
     /// Model enclave first, then gateway. See EnclaveGroupingTests.
     var enclaveGroups: [EnclaveGroup] { grouping.groups() }
 
@@ -144,22 +156,20 @@ extension TrustLadderView {
     /// The root the whole chain sits on: genuine silicon, vouched for by Intel
     /// and NVIDIA — not by the provider. Full card at expert; one-line
     /// reassurance at everyday.
-    @ViewBuilder var hardwareSection: some View {
+    @ViewBuilder func hardwareSection(_ jump: @escaping (String) -> Void) -> some View {
         // Expert-only. Everyday drops the standalone hardware statement: the
         // hero already says "sealed hardware", and the "what you still trust"
         // line names the Intel/NVIDIA root of trust — a separate "runs on real
         // chips" reassurance was redundant and read as if genuineness were
         // unverified (it isn't).
-        if rung == .expert, session.attestation != nil, summary.dcapState != nil || summary.showGPURow {
+        let errors = expertErrors, lines = errors.hardwareLines(session.attestation, notices: session.trustPageErrors.notices)
+        if rung == .expert, !lines.isEmpty {
             EvidenceCard(
                 title: "genuine hardware",
-                subtitle: "real, tamper-resistant chips — vouched for by Intel and NVIDIA themselves, not by \(providerDisplayName).") {
-                if summary.dcapState != nil {
-                    EvidenceRow(label: "intel tdx quote", state: summary.dcapState, detail: summary.dcapDetail)
-                }
-                if summary.showGPURow {
-                    EvidenceRow(label: (session.attestation?.gpuModelName ?? "nvidia gpu").lowercased(),
-                                state: summary.nrasState ?? .pending, detail: summary.gpuRowDetail)
+                subtitle: errors.hardwareSubtitle(vouchers: summary.hardwareVouchers, provider: providerDisplayName)) {
+                ForEach(lines, id: \.label) { line in
+                    EvidenceRow(label: line.label, state: line.row.state, detail: line.row.detail, errors: line.row.errors, notices: line.notices,
+                                line: line.row.line, jump: line.row.jump, onJump: jump)
                 }
                 // The guest OS moved OUT of this card: it's reviewable measured
                 // software, not silicon, so it now rides as the first row of the
@@ -172,12 +182,13 @@ extension TrustLadderView {
 
     /// The model node's TLS probe; hidden when there's no direct host (`.notPerformed`).
     @ViewBuilder var transportSection: some View {
-        if rung == .expert, let row = summary.tlsRow {
+        if rung == .expert, let row = expertErrors.rows[.tls] {
             EvidenceCard(
                 title: AttestationSummary.transportTitle,
                 subtitle: AttestationSummary.transportSubtitle) {
-                EvidenceRow(label: AttestationSummary.transportLabel, state: row.state, detail: row.detail)
+                EvidenceRow(label: AttestationSummary.transportLabel, state: row.state, detail: row.detail, errors: row.errors, line: row.line)
             }
+            .id("tls")
         }
     }
 
@@ -188,14 +199,10 @@ extension TrustLadderView {
     @ViewBuilder var disclosedLimitsSection: some View {
         if rung == .expert {
             EvidenceCard(
-                title: "disclosed limits",
-                subtitle: "what this build does not do — named, not hidden.") {
-                limitRow("gateway — pinned only once attested",
-                         "your chats to near.ai's gateway are pinned to the key the gateway's attestation binds. near.ai's attestation requests, model and enclave lists, the key check, and a send after \"send anyway\" use standard WebPKI.")
-                limitRow("no oblivious-HTTP relay",
-                         "requests are not routed through a third-party OHTTP relay, so \(providerDisplayName)'s gateway can correlate requests to your source address.")
-                limitRow("metadata visible",
-                         "\(providerDisplayName) still sees that you chat, when, and how much — just not what you say.")
+                title: "disclosed limits") {
+                limitRow(LimitsCopy.pinTitle, LimitsCopy.pin)
+                limitRow(LimitsCopy.relayTitle, LimitsCopy.relay(provider: providerDisplayName))
+                limitRow(LimitsCopy.metadataTitle, LimitsCopy.metadata(provider: providerDisplayName))
                 // Derived live from the hash-verified inner compose's networks
                 // section: the *absence* of confinement is shown only when the
                 // document is present to establish it. If near.ai ever adds an
@@ -203,8 +210,7 @@ extension TrustLadderView {
                 // compose, this row disappears (and should become a check).
                 if let inner = session.modelLayerManifest,
                    MeasuredConfig.lacksEgressConfinement(composeYAML: inner) {
-                    limitRow("no network egress restriction",
-                             "nothing at the network layer prevents these containers from connecting out — the attested compose declares no internal-only network and no egress allowlist. confinement rests on their audited code behavior.")
+                    limitRow(LimitsCopy.egressTitle, LimitsCopy.egress)
                 }
             }
         }
@@ -221,21 +227,20 @@ extension TrustLadderView {
             // anti-overpromise guardrail), but the three technical items fold
             // into a single idea for a lay reader. Full breakdown at expert.
             EvidenceCard(
-                title: "what you still trust",
-                subtitle: "the one part no proof can remove.") {
+                title: "what you still trust") {
                 // Not "that the chips are genuine" — attestation already proves
                 // that (the quotes chain to Intel's and NVIDIA's own CAs). What
                 // no proof removes is trusting Intel and NVIDIA *themselves*:
                 // that their sealed hardware really protects the way they claim.
-                trustRow("shield.lefthalf.filled", "you're still trusting that the published open-source code is honest, and that Intel's and NVIDIA's sealed chips really protect your data the way they promise.")
+                trustRow("shield.lefthalf.filled", ResidualTrustCopy.everyday(makers: summary.hardwareVouchers))
             }
         } else {
             EvidenceCard(
                 title: "what you still trust",
-                subtitle: "verification shrinks what you trust — it can't take it to zero. this is the part no proof removes.") {
-                trustRow("eye", "the model reads your messages in the clear **inside** the enclave — and no one outside it (\(providerDisplayName) included) can.")
-                trustRow("chevron.left.forwardslash.chevron.right", "\(providerDisplayName)'s open-source code is benign — it's public, so anyone can audit it.")
-                trustRow("cpu", "Intel's and NVIDIA's hardware roots and their attestation services.")
+                subtitle: "checks reduce what you have to trust. they can't remove it.") {
+                trustRow("eye", ResidualTrustCopy.plaintext)
+                trustRow("chevron.left.forwardslash.chevron.right", ResidualTrustCopy.code(provider: providerDisplayName))
+                trustRow("cpu", ResidualTrustCopy.roots(summary.hardwareRootOwners))
             }
         }
     }

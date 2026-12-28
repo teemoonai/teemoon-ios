@@ -2,7 +2,7 @@
 //  ChatFilterClipUITests.swift
 //  teemoonUITests
 //
-//  Chat filter B's proof clip (workspace rule, pm 2026-11-27): the filter button, its menu, the pick narrowing the list
+//  Chat filter B's proof clip (workspace rule, 2026-11-27): the filter button, its menu, the pick narrowing the list
 //  with the qualifier and "what happened" (state 1), then a relaunch with the same chats sent before the incident and
 //  the empty state as the result (state 2), in the real app on the simulator. android's committed open-incident audits index (UITEST_AUDITS_INDEX),
 //  `--uitesting`, fake data only. Prints a TAPLOG line per tap (epoch seconds, points).
@@ -31,7 +31,7 @@ final class ChatFilterClipUITests: XCTestCase {
         // android's clip input (ProofClipsTest.exposureShowRule): the published, closed 6–8 november record, chats inside it
         app.launchEnvironment["UITEST_AUDITS_INDEX"] = try AuditsFixture.closed39eed56()
         app.launchEnvironment["UITEST_INCIDENT_CHATS_AT"] = "2026-11-07"
-        app.launch()
+        ProductE2E.start(app)
 
         let chats = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chats.waitForExistence(timeout: 20), "chats-list button never appeared")
@@ -73,7 +73,7 @@ final class ChatFilterClipUITests: XCTestCase {
         // the empty state and "what happened" are the result
         app.terminate()
         app.launchEnvironment["UITEST_INCIDENT_CHATS_AT"] = "2026-10-20"
-        app.launch()
+        ProductE2E.start(app)
         XCTAssertTrue(chats.waitForExistence(timeout: 20))
         chats.tap()
         XCTAssertTrue(button.waitForExistence(timeout: 10), "a near.ai user with nothing marked is not offered the filter")

@@ -9,6 +9,8 @@
 
 import CryptoKit
 import Foundation
+import NearAIInferenceSDK
+@testable import NearAITrust
 import Testing
 @testable import teemoon
 
@@ -144,6 +146,45 @@ struct ActionLogBindingTests {
         #expect(BootLogReplay.instanceID(info: info, nodeQuoteHex: nil) == nil, "no node quote: no id")
     }
 
+    /// protects: what the software of a verified enclave writes to RTMR3 after its boot is never read as measured, and a log
+    /// that doesn't say where the boot ended is refused (2026-12-24: the last event of a name was believed).
+    @Test(.enabled(if: TestFixture.sourceTreeAvailable())) func everySharedBootLogIsReadByNearAIsRule() throws {
+        let data = try TestFixture.conformance("bootlog.json")
+        let cases = try #require((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["cases"] as? [[String: Any]])
+        #expect(cases.count >= 30)
+        for c in cases {
+            let name = try #require(c["name"] as? String)
+            let entries = BootLogReplay.entries(from: c["events"]), rtmr3 = try Data(hexString: c["rtmr3"] as! String)
+            let result = BootLogReplay.check(entries: entries, nodeRTMR3: rtmr3, appCompose: c["appCompose"] as? String,
+                                             osImageHash: try Data(hexString: c["osImageHash"] as! String))
+            let said = switch result { case .matches: "matches"; case .absent: "absent"; case .mismatch(let why): "mismatch:\(why.rawValue)" }
+            #expect(said == c["check"] as? String, "\(name)")
+            let want = c["measured"] as? [String: String]
+            #expect(BootLogReplay.instanceID(entries: entries, nodeRTMR3: rtmr3) == want?["instanceID"], "\(name)")
+            let got = BootLogReplay.read(entries: entries, nodeRTMR3: rtmr3).measured
+            #expect(got == want.map { .init(composeHash: $0["composeHash"], osImageHash: $0["osImageHash"], instanceID: $0["instanceID"], mrKMS: $0["mrKMS"],
+                                            keyProvider: $0["keyProvider"].flatMap { try? Data(hexString: $0) }) }, "\(name)")
+        }
+    }
+
+    /// protects: for a report near.ai's SDK verified its reading counts, and the app's own list, when it is there, may not say something
+    /// else. With none the SDK's reading is enough.
+    @Test(.enabled(if: TestFixture.sourceTreeAvailable())) func everySharedVerifiedReportIsReadAsTheSDKMeasuredIt() throws {
+        let data = try TestFixture.conformance("bootlog.json")
+        let rows = try #require((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["verified"] as? [[String: Any]])
+        #expect(rows.count >= 13)
+        for row in rows {
+            let name = try #require(row["name"] as? String), sdk = try #require(row["sdk"] as? [String: String])
+            let names = ["composeHash": "compose_hash", "osImageHash": "os_image_hash", "instanceID": "instance_id", "mrKMS": "mr_kms"]
+            let check = NearReportCheck.signing("0x00", .ecdsa, measured: Dictionary(uniqueKeysWithValues: sdk.map { (names[$0.key]!, $0.value) }))
+            let result = BootLogReplay.result(check, list: row["events"], nodeRTMR3: try Data(hexString: row["rtmr3"] as! String), osImageHash: try Data(hexString: row["osImageHash"] as! String))
+            let said = switch result { case .matches: "matches"; case .absent: "absent"; case .mismatch(let why): "mismatch:\(why.rawValue)"; case nil: "unread" }
+            #expect(said == row["check"] as? String, "\(name)")
+            #expect(BootLogReplay.result(NearReportCheck(), list: row["events"], nodeRTMR3: Data(), osImageHash: nil) == nil, "the SDK didn't verify it")
+        }
+        #expect(BootLogReplay.result(.signing("0x00", .ecdsa), list: "no list", nodeRTMR3: Data(), osImageHash: nil) == .mismatch(.otherReading), "there, and nobody can read it")
+    }
+
     @Test func imrAndEventTypeMayArriveAsStrings() {
         let rows: [[String: Any]] = [["imr": "3", "event_type": "134217729", "digest": String(repeating: "00", count: 48),
                                       "event": "x", "event_payload": ""]]
@@ -217,10 +258,10 @@ struct ActionLogReadingTests {
             #expect(services.allSatisfy { $0.source.fileSHA256 == pair["file_sha256"] as? String })
         }
         let dropped = ["2781fa66", "1121ee56", "0e55b0e7", "0a51138e"]
-        #expect(!check.contains { s in dropped.contains { s.commit.hasPrefix($0) } }, "mutation #5: 1121ee56 is absent")
+        #expect(!check.contains { s in dropped.contains { s.commit.hasPrefix($0) } }, "mutation 5: 1121ee56 is absent")
     }
 
-    /// Mutation #9 (rule 3): every up runs --remove-orphans. A scoped up of the Q8Canary file at a revision
+    /// Mutation (rule 3): every up runs --remove-orphans. A scoped up of the Q8Canary file at a revision
     /// without r4, after r4's up, retires r4, and the Q8Canary pair is gone.
     @Test func anyUpRetiresServicesItsRevisionLacks() throws {
         guard let f = try ActionLogBindingTests.fixture() else { return }
@@ -238,7 +279,7 @@ struct ActionLogReadingTests {
         #expect(ActionLogReading.pairsToCheck(unmutated).check.count == 4, "rule 3 leaves the fixture's four pairs")
     }
 
-    /// Mutation #10: S in R1 and R3 but not R2 was removed as an orphan at R2's up. Bounding by R3 alone would
+    /// Mutation : S in R1 and R3 but not R2 was removed as an orphan at R2's up. Bounding by R3 alone would
     /// give S back to R1; neither R1 nor an older file may claim it.
     @Test func aMiddleRevisionThatDroppedAServiceRetiresIt() {
         let actions: [[String: Any]] = [
@@ -258,7 +299,7 @@ struct ActionLogReadingTests {
         #expect(sources.count == 47 && Set(sources).count == 47)
     }
 
-    /// Mutation #6: a cap on fetches changes only how many pairs are marked fetched, never the set.
+    /// Mutation : a cap on fetches changes only how many pairs are marked fetched, never the set.
     @Test func theCapNeverChangesWhichPairsAreListed() throws {
         guard let f = try ActionLogBindingTests.fixture() else { return }
         let table = ActionLogReading.runningServices(actions: f.actions as! [[String: Any]],
@@ -270,7 +311,7 @@ struct ActionLogReadingTests {
         }
     }
 
-    /// Mutation #5: a whole-file up of F, newer than a service-scoped up of F that named S, where the new
+    /// Mutation : a whole-file up of F, newer than a service-scoped up of F that named S, where the new
     /// revision has no S. S isn't running and the older pair isn't listed.
     @Test func aWholeFileUpRetiresServicesItsRevisionDropped() {
         let actions: [[String: Any]] = [
@@ -333,8 +374,8 @@ struct ActionLogReadingTests {
         }
     }
 
-    /// Mutation #7: rotate-token's up moved after every other up → running.
-    /// Mutation #8: an up of another file after everything, whose revision defines only "late" → every service
+    /// Mutation : rotate-token's up moved after every other up → running.
+    /// Mutation : an up of another file after everything, whose revision defines only "late" → every service
     /// but that one undecidable.
     @Test func livenessMutations() throws {
         guard let f = try ActionLogBindingTests.fixture() else { return }
@@ -378,7 +419,7 @@ struct ActionLogReadingTests {
         let unrefuted = ActionLogReading.undecidableServices(actions: actions, running: running, servicesIn: names)
         #expect(unrefuted.count > 20, "precondition: sage-pull's later whole-file up reads as evicting the serving stack")
         let alive = running.filter { s in
-            ChatPathTests.body(s.source).map { ChatPath.Compose($0).services[s.service]?.modelName == "Qwen/Qwen3.8-27B" } == true
+            ChatPathTests.body(s.source).map { ComposeText.file($0)?.service(s.service)?.modelName == "Qwen/Qwen3.8-27B" } == true
         }
         #expect(alive.map(\.service) == ["proxy-qwen38-27b"], "MODEL_NAME matches exactly, not by prefix")
         #expect(ActionLogReading.undecidableServices(actions: actions, running: running, servicesIn: names, alive: alive).isEmpty)
@@ -479,18 +520,18 @@ struct TrustScopeLineTests {
     }
 
     @Test func eachResultGetsItsApprovedLine() {
-        #expect(TrustScopeText.actionLogLine(.bound)?.text == "action log bound to this enclave's hardware ✓")
+        #expect(TrustScopeText.actionLogLine(.bound)?.text == "action log tied to hardware ✓")
         #expect(TrustScopeText.actionLogLine(.notBound)?.tone == .caution)
-        #expect(TrustScopeText.actionLogLine(.unchecked)?.text.hasPrefix("action log not checked: intel's check") == true)
+        #expect(TrustScopeText.actionLogLine(.unchecked)?.text.hasPrefix("action log not checked: Intel's check") == true)
         #expect(TrustScopeText.actionLogLine(.mismatch(.nonce)) == .init(text: "action log doesn't match its quote. do not trust.",
                                                                        detail: "the quote answers a different request.", tone: .broken))
         #expect(TrustScopeText.actionLogLine(nil) == nil)
         #expect(TrustScopeText.bootLogLine(.matches)?.tone == .proven && TrustScopeText.bootLogLine(.absent)?.tone == .broken)
         #expect(TrustScopeText.bootLogLine(.mismatch(.rtmr3))?.text == "boot event log doesn't match the quote. do not trust.")
-        #expect(TrustScopeText.osImageSuffix(.matches) == " · in the quote ✓" && TrustScopeText.osImageSuffix(.absent).isEmpty)
+        #expect(TrustScopeText.osImageSuffix(.matches) == " · reported in the quote" && TrustScopeText.osImageSuffix(.absent).isEmpty)
     }
 
-    /// 1.1.2 (audit trust1c): no boot log blocks the send (0788e2a4), so its expert row reads broken, never caution.
+    /// 1.1.2 (audit trust1c): no boot log blocks the send, so its expert row reads broken, never caution.
     /// The row's tone follows the gate: broken exactly when that boot result breaks the trust scope. Wording unchanged.
     @Test func aBootLogRowReadsBrokenExactlyWhenItBlocks() {
         for boot: BootLogReplay.Result in [.matches, .absent, .mismatch(.rtmr3)] {
@@ -556,7 +597,7 @@ struct TrustScopeLineTests {
 @Suite("Trust scope — an unreviewed running compose manager")
 @MainActor
 struct RunningManagerUnreviewedTests {
-    static let line = "running manager unreviewed: teemoon has no review of this build yet."
+    static let line = "running manager unaudited: teemoon has no fable miniaudit of this build yet."
     let d = String(repeating: "6e", count: 32), r = String(repeating: "a0", count: 32)
 
     @Test func theRowSaysSoInOrangeAndNeverBorrowsTheDeclaredReview() {

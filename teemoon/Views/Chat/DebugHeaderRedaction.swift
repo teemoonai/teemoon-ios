@@ -4,44 +4,19 @@
 
 import Foundation
 
-/// Credential handling for the debug panel — two different rules for two
-/// different exposures.
+/// Credential handling for the debug cards. No build draws or copies a whole credential.
 ///
-/// - `value` hides credentials ON SCREEN, and only when the app is being
-///   driven for capture (`--uitesting`).
-/// - `copyValue` / `copyHeaderBlock` / `copyURLString` hide them on the
-///   PASTEBOARD, unconditionally, in every build.
-///
-/// The screen case:
-///
-/// The panel prints request headers verbatim, `Authorization` included, and the
-/// marketing site invites people to open it ("settings → developer → debug
-/// panel · open it any time to verify"). A screenshot of it therefore carries a
-/// live bearer token — which is not hypothetical: teemoon.ai shipped
-/// `debug-redacted.png` with `Authorization: Bearer sk-…` legible on it, the
-/// filename notwithstanding. Only the body had ever been redacted.
-///
-/// `value` is scoped to `--uitesting` on purpose. A developer reading their own
-/// panel wants the real header — that is the point of the panel — so this
-/// changes nothing for them. It makes a CAPTURE structurally incapable of
-/// carrying a key, rather than relying on someone remembering to paint over it
-/// afterwards.
-///
-/// The copy case is NOT scoped, and must not be: see `copyValue`.
+/// - `value`: ON SCREEN, selectable text included. First six and last four, as the key page draws a key (`KeyMask`):
+///   enough to answer "is the key going out, and is it the right one?", never enough to use from a screenshot.
+/// - `copyValue` / `copyHeaderBlock` / `copyURLString`: on the PASTEBOARD, the last four only.
 enum DebugHeaderRedaction {
-    #if DEBUG
-    private static let active = ProcessInfo.processInfo.arguments.contains("--uitesting")
-    #else
-    private static let active = false   // a store launch is never a test capture
-    #endif
-
     /// Header names whose values are credentials. Matched case-insensitively
     /// because header casing is not guaranteed.
     private static let secretHeaders = ["authorization", "x-subscription-token", "x-api-key", "api-key"]
 
     /// The keys the app holds, and the header names providers are configured to send
-    /// them under (`authHeaderName`); the app sets both at launch. Read only when
-    /// something is copied. Names alone missed a provider's own header, and a 401 that
+    /// them under (`authHeaderName`); the app sets both at launch. The keys are read only
+    /// when something is copied. Names alone missed a provider's own header, and a 401 that
     /// echoes the key put it on the clipboard (gardener 2026-10-25, Android c0ed24c).
     nonisolated(unsafe) static var storedSecrets: () -> [String] = { [] }
     nonisolated(unsafe) static var credentialHeaderNames: () -> Set<String> = { [] }
@@ -56,44 +31,38 @@ enum DebugHeaderRedaction {
 
     /// Free text as copied (a body, a message, a tool result, an error): every stored
     /// key in it is masked like a header value. Longest first, so a key that contains
-    /// another is masked whole.
+    /// another is masked whole. No photo's bytes either (`PhotoBytes`): both cards' copied text ends here.
     static func scrubStoredSecrets(_ text: String) -> String {
-        secrets().sorted { $0.count > $1.count }.reduce(text) { acc, secret in
+        secrets().sorted { $0.count > $1.count }.reduce(PhotoBytes.summarized(text)) { acc, secret in
             acc.contains(secret) ? acc.replacingOccurrences(of: secret, with: mask(secret)) : acc
         }
     }
 
+    /// Words in a header's name that make its value a credential. The configured names (`credentialHeaderNames`) don't
+    /// cover a setup that was removed after the request. A public key (near.ai's X-Client-Pub-Key) is no secret.
+    private static let secretWords = ["key", "token", "secret", "auth", "password", "cookie", "credential"]
+    private static let schemes: Set<String> = ["bearer", "basic", "token", "key", "apikey", "api-key", "bot"]
+
+    /// One header's value as drawn. Never read `storedSecrets` here: that is the Keychain, and this runs in a view body.
     static func value(_ value: String, for name: String) -> String {
-        guard active, secretHeaders.contains(name.lowercased()) else { return value }
-        // Keep the SHAPE — a reader should still see that a bearer token was
-        // sent and roughly how long it is, since "is the key actually going
-        // out?" is a real question the panel answers.
-        if let scheme = value.split(separator: " ", maxSplits: 1).first, value.contains(" ") {
-            return "\(scheme) ••••••••••••••••"
-        }
-        return "••••••••••••••••"
+        let name = name.lowercased()
+        guard secretHeaders.contains(name) || credentialHeaderNames().contains(name)
+                || (!name.contains("pub-key") && secretWords.contains { name.contains($0) }) else { return value }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = trimmed.split(separator: " ", maxSplits: 1)
+        guard parts.count == 2, schemes.contains(parts[0].lowercased()) else { return KeyMask.text(trimmed) }
+        return "\(parts[0]) \(KeyMask.text(parts[1].trimmingCharacters(in: .whitespaces)))"
     }
 
-    // MARK: - Copy path (redacted in EVERY build)
+    /// The headers as drawn, one per line.
+    static func headerBlock(_ headers: [String: String]) -> String {
+        headers.sorted { $0.key < $1.key }.map { "\($0.key): \(value($0.value, for: $0.key))" }.joined(separator: "\n")
+    }
 
-    /// Redaction for the value of one header, on the COPY path.
-    ///
-    /// Unconditional — no `--uitesting` gate. The two things are not the same
-    /// risk and must not share a switch:
-    ///
-    /// - READING the panel is the developer looking at their own screen, in
-    ///   their own hands, at a key they already possess. That stays verbatim
-    ///   on purpose: "is the key actually going out, and is it the right one?"
-    ///   is the question the panel exists to answer.
-    /// - COPYING it puts a live credential on the system pasteboard, which
-    ///   syncs to every signed-in Mac and iPad, is readable by whatever app is
-    ///   foregrounded next, and — since "copy debug info" is what someone taps
-    ///   to paste a failure into an issue, a chat, or a support thread — is
-    ///   very often on its way to a stranger. The error card that hosts this
-    ///   menu appears on ANY provider error, not only in developer mode.
-    ///
-    /// Keeps scheme + last 4 so a pasted report still answers "which key was
-    /// this?" against the panel on the reporter's own screen.
+    // MARK: - Copy path
+
+    /// One header's value as copied. The pasteboard syncs to every signed-in Mac and iPad, and "copy debug info" is
+    /// what someone taps to paste a failure into an issue or a chat, so it keeps less than the screen does.
     static func copyValue(_ value: String, for name: String) -> String {
         let lower = name.lowercased()
         guard secretHeaders.contains(lower) || credentialHeaderNames().contains(lower) || carriesStoredSecret(value)
@@ -103,11 +72,12 @@ enum DebugHeaderRedaction {
 
     /// `Bearer ••••…f456` — scheme kept, secret reduced to its last 4.
     /// A secret too short to have a meaningful tail is masked whole rather
-    /// than leaking most of itself as a "hint".
+    /// than leaking most of itself as a "hint". Only a known scheme is one, as on screen (`value`): any other first word may be
+    /// part of the secret, and is masked with it.
     private static func mask(_ value: String) -> String {
         var scheme = ""
         var secret = value[...]
-        if value.contains(" "), let head = value.split(separator: " ", maxSplits: 1).first {
+        if value.contains(" "), let head = value.split(separator: " ", maxSplits: 1).first, schemes.contains(head.lowercased()) {
             scheme = "\(head) "
             secret = value.dropFirst(head.count + 1)
         }

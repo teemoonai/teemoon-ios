@@ -20,7 +20,7 @@ extension View {
     }
 }
 
-/// A reply's links are the accent, underlined (pm 2026-11-29, android 3f2020d6): not Textual's own blue.
+/// A reply's links are the accent, underlined (2026-11-29, android 3f2020d6): not Textual's own blue.
 struct ChatLinkStyle: ViewModifier {
     @Environment(\.theme) private var theme
 

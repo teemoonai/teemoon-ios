@@ -2,7 +2,7 @@
 //  SmokeOverloadTests.swift
 //  teemoonTests
 //
-//  When a live smoke call counts as "provider overloaded" (pm 2026-11-13): http 429 or 503 whose body says overloaded
+//  When a live smoke call counts as "provider overloaded" (2026-11-13): http 429 or 503 whose body says overloaded
 //  or retry. Those are retried, then recorded as a named skip; anything else still fails.
 //
 
@@ -31,7 +31,7 @@ struct SmokeOverloadTests {
         #expect(SmokeOverload.backoffSeconds == [2, 4, 8])
     }
 
-    /// A provider outage (pm 2026-11-13): 502, 503 or 504 saying unavailable, overloaded or try again.
+    /// A provider outage (2026-11-13): 502, 503 or 504 saying unavailable, overloaded or try again.
     @Test func a502To504SayingUnavailableIsAnOutageToo() {
         #expect(SmokeOverload.status(
             in: "near.ai (http 502): The model is currently unavailable. Please try again later.") == 502)
@@ -41,7 +41,7 @@ struct SmokeOverloadTests {
     }
 
     /// The live near.ai E2E test is a trust check: an outage may skip it only before any reply was verified; after a
-    /// verified turn, or on any verification failure, it fails (pm 2026-11-13).
+    /// verified turn, or on any verification failure, it fails (2026-11-13).
     @Test func anOutageSkipsATrustCheckOnlyBeforeAnythingWasVerified() {
         let outage = "near.ai (http 502): The model is currently unavailable. Please try again later."
         #expect(SmokeOverload.outageBeforeVerification(verifiedTurns: 0, message: outage) == 502)

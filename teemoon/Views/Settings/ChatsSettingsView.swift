@@ -9,6 +9,9 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 import os
+#if os(iOS)
+import UIKit
+#endif
 
 private let logger = Logger(subsystem: "ai.teemoon", category: "settings")
 
@@ -26,6 +29,11 @@ struct ChatsSettingsView: View {
     /// False only once the import sheet's dismissal has finished: the delete offer waits for it.
     @State private var importSheetUp = false
     @Binding var currentThread: Thread?
+    #if os(iOS)
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+    private var notices: ReadyNoticeCenter { .shared }
+    #endif
     
     var body: some View {
         @Bindable var settings = settings
@@ -37,6 +45,24 @@ struct ChatsSettingsView: View {
                     LabeledContent("system prompt", value: SystemPromptRow.value(for: settings.systemPrompt))
                 }
             }
+
+            #if os(iOS)
+            // Second, not last: its footer must show whole at the sheet's medium height on the smallest iPhone.
+            Section {
+                Toggle(ReadyNotice.Words.settingsToggle, isOn: Binding(get: { notices.isOn }, set: { on in
+                    Task {
+                        guard await notices.setOn(on) == .openSystemSettings,
+                              let url = URL(string: UIApplication.openNotificationSettingsURLString) else { return }
+                        openURL(url)
+                    }
+                }))
+                .tint(.green)
+                .accessibilityIdentifier("chats.readyNotice")
+            } footer: {
+                Text(notices.permission == .denied ? ReadyNotice.Words.settingsFooterDenied
+                                                   : ReadyNotice.Words.settingsFooter)
+            }
+            #endif
 
             if DeviceLayout.current == .phone {
                 Section {
@@ -50,7 +76,7 @@ struct ChatsSettingsView: View {
                     .tint(.green)
                     .accessibilityIdentifier("chats.generatedTitles")
             } footer: {
-                // Final wording (the maintainer 2026-11-30, pm features/chat-titles.md): change it only with his go.
+                // Final wording (the maintainer 2026-11-30, review features/chat-titles.md): change it only with his go.
                 Text("after the first reply, the app asks your chosen model for a short title.")
             }
 
@@ -99,6 +125,10 @@ struct ChatsSettingsView: View {
                 #endif
         }
         .chatImportDeleteOffer(importer, fromOutside: false, sheetUp: importSheetUp)
+        #if os(iOS)
+        // Back from iOS Settings: the switch reads what the system says now.
+        .task(id: scenePhase) { if scenePhase == .active { await notices.refresh() } }
+        #endif
         .themePage()
         .navigationTitle("chats")
         #if os(iOS)

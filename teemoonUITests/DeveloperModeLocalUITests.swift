@@ -62,7 +62,7 @@ final class DeveloperModeLocalUITests: XCTestCase {
         app.launchArguments = ["--uitesting"]
         app.launchEnvironment["UITEST_SEED_LOCAL_ENDPOINT"] = engine.endpoint
         app.launchEnvironment["UITEST_SEED_LOCAL_MODEL"] = engine.model
-        app.launch()
+        ProductE2E.start(app)
 
         // 1 — turn developer mode on through the UI a user would use.
         app.buttons["chat.settings"].tap()

@@ -4,7 +4,7 @@
 //
 //  On the stream rig (2026-10-25) an inline-<think> reply read "thought for 4s" while streaming and
 //  "thought for 7s" once saved: the header stamped the paced view's clock, and the saved row showed the whole
-//  turn. Parity with Android (7f8dff3): the time is turn start → the first `</think>`, stamped where the
+//  turn. Parity with Android: the time is turn start → the first `</think>`, stamped where the
 //  text arrives, saved with the reply; a reply that did not think keeps the whole turn. While thinking, the
 //  header reads the chip's own label.
 //
@@ -58,7 +58,7 @@ struct ThinkingClockTests {
         llm.makeLanguageModel = { _, _, prior, _, events, _ in
             TransportLanguageModel(transport: Scripted(), priorMessages: prior, events: events)
         }
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         var thread: ChatThread?
         for prompt in ["think first", "plain"] {
             vm.prompt = prompt

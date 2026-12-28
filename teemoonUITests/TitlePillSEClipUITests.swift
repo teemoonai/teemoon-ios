@@ -3,7 +3,7 @@
 //  teemoonUITests
 //
 //  The title pill (title + a caption wrapped to two lines) sits inside the navigation bar, below the status bar, at every
-//  text size (pm 2026-12-05). Run on the iPhone SE 3rd generation (teemoon-se3) and the 17 Pro (teemoon-ci27).
+//  text size (2026-12-05). Run on the iPhone SE 3rd generation (teemoon-se3) and the 17 Pro (teemoon-ci27).
 //  Seeded hard block, the longest caption, fake data only. Prints PILLCLIP frames; stills go to an attachment, the
 //  runner's tmp folder, and PILL_SHOT_DIR (set it with the TEST_RUNNER_ prefix) when set.
 //  The caption's line count against the lines it needs is TitleCaptionWrapTests (hosted, pixels).
@@ -87,7 +87,7 @@ final class TitlePillSEClipUITests: XCTestCase {
         app.launchArguments = ["--uitesting", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
             + ProductE2E.noReviewAsk
         app.launchEnvironment["UITEST_SEED_LONG_THREAD"] = "4"
-        app.launch()
+        ProductE2E.start(app)
         defer { app.terminate() }
         let chats = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chats.waitForExistence(timeout: 20), "chats-list button never appeared")

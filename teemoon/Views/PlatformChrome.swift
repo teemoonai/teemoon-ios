@@ -159,7 +159,6 @@ enum ModelChipCopy {
         #endif
     }
     static var settingsFooter: String { "manage hosts and keys here. \(switchMidChat)." }
-    static var placesKeysFooter: String { "\(switchMidChat) — not here." }
 }
 
 /// Instruction copy names the gesture through this, never a literal "tap": nobody taps a Mac.
@@ -366,18 +365,28 @@ extension View {
 /// Our grouped pages stand on the theme's ground: in light always (#F5F4F2 for the default, android groupedBackground, not
 /// the system's cool #F2F2F7), in dark for a theme of its own (mochi's plum). The default's dark keeps the system
 /// grounds, so a sheet keeps its elevated pair. The row panels stay the system's. Never on a system sheet's own chrome.
-/// `pattern`: the theme's tiled pattern too, full bleed under the bars (a page of ours: pm 2026-11-30, "every view is
+/// `pattern`: the theme's tiled pattern too, full bleed under the bars (a page of ours: 2026-11-30, "every view is
 /// themed except trust surfaces"); never a placed element (the palm is the chat's), never on a trust surface.
 struct ThemeGroupedGround: ViewModifier {
     var pattern = false
     @Environment(\.theme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.inInspector) private var inInspector
 
     static func ground(_ theme: ThemeTokens, dark: Bool) -> LiftRGB? { dark && theme.isDefault ? nil : theme.tokens(dark: dark).ground }
 
     func body(content: Content) -> some View {
+        if inInspector {
+            // The trailing panel is a pane beside the chat, as the list is: its tone in both appearances.
+            content.modifier(PaneGround(pattern: pattern))
+        } else {
+            page(content)
+        }
+    }
+
+    private func page(_ content: Content) -> some View {
         let ground = Self.ground(theme, dark: colorScheme == .dark)
-        content
+        return content
             .scrollContentBackground(ground != nil ? .hidden : .automatic)
             .background {
                 ZStack {
@@ -386,6 +395,130 @@ struct ThemeGroupedGround: ViewModifier {
                 }
                 .ignoresSafeArea()
             }
+    }
+}
+
+/// The sheet's own ground under a page of ours: the page's ground, never the system's white or black. While a sheet
+/// grows or shrinks as a page slides, its pages are laid out at one height and the sheet is at another: the strip
+/// between shows the sheet's own ground. A colour, never a view: a view is laid out with the pages and leaves the strip.
+struct ThemeSheetGround: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.inInspector) private var inInspector
+
+    func body(content: Content) -> some View {
+        if inInspector {
+            content // the panel is no sheet: PanelRoot draws its ground
+        } else {
+            content.presentationBackground(
+                ThemeGroupedGround.ground(theme, dark: colorScheme == .dark)?.color ?? PlatformTone.groupedBackground)
+        }
+    }
+}
+
+/// A pane beside a screen at regular width (the chats sidebar, the settings list, the trailing panel's pages): the
+/// environment's pane theme (PaneTone) drawn from its token in both appearances, never the default's system black, and
+/// under the column's bar.
+struct PaneGround: ViewModifier {
+    /// False on a trust page, which draws none.
+    var pattern = true
+    @Environment(\.theme) private var theme
+    @Environment(\.inInspector) private var inInspector
+
+    func body(content: Content) -> some View {
+        let ground = theme.color(\.ground)
+        let page = content
+            .scrollContentBackground(.hidden)
+            .background { ZStack { ground; if pattern { ThemePattern(tiledOnly: true) } }.ignoresSafeArea() }
+        #if os(iOS)
+        // The panel has no stack of its own: there this would be the chat's.
+        if inInspector { page } else { page.containerBackground(ground, for: .navigation) }
+        #else
+        page
+        #endif
+    }
+}
+
+/// The hairline at a pane's edge toward the chat, one pixel wide; draws nothing where the two tones part the panes by
+/// themselves (SidebarPaneLook.divider, nil in every theme today).
+struct PaneHairline: View {
+    /// The chat's theme, not the pane's.
+    let chat: ThemeTokens
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        if let divider = SidebarPaneLook.divider(chat, dark: scheme == .dark) {
+            Rectangle()
+                .fill(divider.color)
+                .frame(width: SidebarPaneLook.dividerWidth / max(displayScale, 1))
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+#if os(iOS)
+/// The split view's own divider: 1 pt between its columns, outside the list's view and the chat's alike, one grey in every
+/// theme (#E7E7E8, #2A2A2C) and with no setting for it. The pane's tone parts the two by itself (PaneTone), as at the
+/// panel's edge, so a strip of that tone lies over it, on top of the split view. Only at rest: it goes the moment the list
+/// does and comes back once the slide is over, never riding along. Where a system draws no divider it is 1 pt more of list.
+struct ListEdgeCover: ViewModifier {
+    static let width: CGFloat = 1
+
+    let shown: Bool
+    /// The list column's trailing edge on screen; 0 before it is measured.
+    let edge: CGFloat
+    /// The chat's theme.
+    let chat: ThemeTokens
+    @State private var atRest = true
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if shown, atRest, edge > 0 {
+                    GeometryReader { window in
+                        Rectangle()
+                            .fill(PaneTone.theme(chat, beside: .chat).color(\.ground))
+                            .frame(width: Self.width)
+                            .offset(x: edge - window.frame(in: .global).minX)
+                    }
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .transition(.identity)
+                }
+            }
+            .onChange(of: shown) { _, _ in atRest = false }
+            .task(id: shown) {
+                guard !atRest else { return }
+                try? await Task.sleep(for: .seconds(PaneSlide.length))
+                if !Task.isCancelled { atRest = true }
+            }
+    }
+}
+#endif
+
+/// A card's fill: in the trailing panel the pane's own card (PaneTone.card), since the system's greys sit darker than a
+/// theme's dark pane; anywhere else exactly what it was.
+struct PaneCardFill: ShapeStyle {
+    var elsewhere: Color = PlatformTone.secondaryGroupedBackground
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.inInspector
+            ? PaneTone.card(environment.theme, dark: environment.colorScheme == .dark).color : elsewhere
+    }
+}
+
+/// A grouped list's or form's rows in the trailing panel take the same card; nil elsewhere keeps the system's. On
+/// sections, never on one with a clear row of its own.
+struct PaneRows: ViewModifier {
+    @Environment(\.inInspector) private var inInspector
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content.listRowBackground(inInspector ? PaneTone.card(theme, dark: scheme == .dark).color : nil)
     }
 }
 
@@ -403,7 +536,7 @@ struct SheetControlDisc: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        if #available(iOS 26, *), let tint = Self.tint(theme, dark: colorScheme == .dark) {
+        if let tint = Self.tint(theme, dark: colorScheme == .dark) {
             content.buttonStyle(SheetControlStyle(card: tint.color, ink: theme.tokens(dark: true).ink.color))
         } else {
             content
@@ -417,7 +550,6 @@ struct SheetControlDisc: ViewModifier {
 #if os(iOS)
 /// The ink goes on the label itself: glassProminent picks its own label colour (black on a dark card) over any
 /// foregroundStyle set outside the style.
-@available(iOS 26, *)
 private struct SheetControlStyle: PrimitiveButtonStyle {
     let card: Color, ink: Color
 
@@ -434,6 +566,12 @@ extension View {
 
     /// The theme's ground only: trust surfaces (the ladder, verification) and the sources sheet.
     func themeGroupedGround() -> some View { modifier(ThemeGroupedGround()) }
+    /// The ground of a sheet whose pages are `themePage`s (where, settings): opaque, the page's own.
+    func themeSheetGround() -> some View { modifier(ThemeSheetGround()) }
     /// A page of ours (the chats list, settings and its pages, where, rename, the model browser): ground and tiled pattern.
     func themePage() -> some View { modifier(ThemeGroupedGround(pattern: true)) }
+    /// A regular-width pane's own tone: set `\.theme` to `PaneTone.theme(_:beside:)` outside this.
+    func paneGround() -> some View { modifier(PaneGround()) }
+    /// Every section of a page the trailing panel shows (PanelToneTests).
+    func paneRows() -> some View { modifier(PaneRows()) }
 }

@@ -190,7 +190,7 @@ struct BraveGroundingResponse: Decodable, Sendable {
 /// genuinely is expensive, or a model whose context window can't take 2,600
 /// tokens on top of persona and history — reintroduce it keyed on the CONTEXT
 /// WINDOW, which teemoon knows from the catalogue. Not on `isSelfHosted`, which
-/// was a proxy for the wrong thing. `git show fec4207` has the old shape.
+/// was a proxy for the wrong thing. `git show an earlier commit` has the old shape.
 enum GroundingBudget {
     /// Pages Brave should return, capped at the model's requested `count`.
     static func urlCap(forCount count: Int) -> Int { min(count, 10) }
@@ -452,8 +452,7 @@ struct BraveWebSearchTool: Tool {
     /// know and a wrong key is otherwise SILENT: it saves, the chip lights, and
     /// every later search 401s where only the model can see it.
     static func checkKey(_ apiKey: String, http: any HTTPClient = URLSessionHTTP()) async -> KeyCheck {
-        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return .rejected }
+        guard let trimmed = KeyEntry.usable(apiKey) else { return .rejected }
 
         var components = URLComponents(string: endpoint)!
         components.queryItems = [
@@ -461,7 +460,7 @@ struct BraveWebSearchTool: Tool {
             URLQueryItem(name: "maximum_number_of_urls", value: "1"),
         ]
         var request = URLRequest(url: components.url!)
-        request.setValue(trimmed, forHTTPHeaderField: "X-Subscription-Token")
+        KeyedRedirectGuard.setKey(trimmed, header: "X-Subscription-Token", on: &request)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 15
 
@@ -576,6 +575,12 @@ struct BraveWebSearchTool: Tool {
                            messageHistory: nil, responseBody: nil, underlyingError: nil)
         }
 
+        guard KeyEntry.isClean(apiKey) else {
+            throw LLMError(source: .braveGrounding, userMessage: LLMError.groundingMessage(httpStatus: 401),
+                           httpStatus: 401, url: url, requestHeaders: nil, requestBodyJSON: nil,
+                           messageHistory: nil, responseBody: nil, underlyingError: nil)
+        }
+
         // An EXPLICIT timeout, because the defaults do not bound this.
         //
         // `URLRequest`'s default 60 s is an *idle* timeout — it fires only when
@@ -592,7 +597,7 @@ struct BraveWebSearchTool: Tool {
         // A failed search is recoverable — the tool returns an error string the
         // model can answer around. A hung one is not.
         var request = URLRequest(url: url, timeoutInterval: 20)
-        request.setValue(apiKey, forHTTPHeaderField: "X-Subscription-Token")
+        KeyedRedirectGuard.setKey(apiKey, header: "X-Subscription-Token", on: &request)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
         let (data, response): (Data, URLResponse)

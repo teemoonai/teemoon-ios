@@ -49,6 +49,7 @@ extension ProviderStore {
         if let current = Keychain.load(for: account), !current.isEmpty { return current }
         let legacyAccount = provider.id.uuidString
         guard let legacy = Keychain.load(for: legacyAccount), !legacy.isEmpty else { return "" }
+        guard KeyEntry.usable(legacy, at: URL(string: provider.endpoint)) != nil else { return legacy }   // never written again; `credential` hands it to nobody
         do {
             try Keychain.save(legacy, for: account)
             try? Keychain.delete(for: legacyAccount)
@@ -61,9 +62,10 @@ extension ProviderStore {
         return legacy
     }
 
-    /// The stored API key for a provider, or empty when none is required/saved.
+    /// The stored API key for a provider, or empty when none is required/saved. Text an earlier version stored as a key,
+    /// with a space (at a known provider) or a line break inside, is none (KeyEntry): the send asks for a key, and nothing leaves.
     func credential(for provider: Provider) -> String {
-        provider.requiresAPIKey ? Self.migratedCredential(for: provider) : ""
+        provider.requiresAPIKey ? KeyEntry.usable(Self.migratedCredential(for: provider), at: URL(string: provider.endpoint)) ?? "" : ""
     }
 
     /// Whether a send to this provider will carry a key. Uses the SAME lookup
@@ -79,7 +81,7 @@ extension ProviderStore {
     /// The cloud presets the add-key picker should still offer: those with no
     /// keyed setup on their endpoint. A keyed one is edited from its own row.
     func presetsWithoutKey() -> [Provider] {
-        Provider.presets.filter { credential(forEndpoint: $0.endpoint) == nil }
+        Provider.presets.filter { credential(anySpellingOf: $0.endpoint) == nil }
     }
 
     /// The key already saved for whichever configured provider points at this
@@ -95,6 +97,19 @@ extension ProviderStore {
         guard !target.isEmpty else { return nil }
         for provider in providers
         where provider.endpoint.trimmingCharacters(in: .whitespaces).lowercased() == target {
+            let key = credential(for: provider)
+            if !key.isEmpty { return key }
+        }
+        return nil
+    }
+
+    /// `credential(forEndpoint:)`, then Anthropic's address spelled another way. Only to ask whether the place has a key
+    /// (autodetect's "replace", the picker). Never to read a setup's own key: of two old setups, a keyless one would show,
+    /// send and save the other's.
+    func credential(anySpellingOf endpoint: String) -> String? {
+        if let key = credential(forEndpoint: endpoint) { return key }
+        guard let one = Provider.oneMessagesAddress(endpoint) else { return nil }
+        for provider in providers where !provider.isLocal && Provider.oneMessagesAddress(provider.endpoint) == one {
             let key = credential(for: provider)
             if !key.isEmpty { return key }
         }
@@ -140,8 +155,9 @@ extension ProviderStore {
     /// The endpoint-keyed write. `legacyID` is cleared alongside, so a record that
     /// still had a UUID copy doesn't keep answering with a key the user just removed.
     func setCredential(_ apiKey: String, forEndpoint endpoint: String?, legacyID: UUID?) throws {
-        let trimmed = apiKey.trimmingCharacters(in: .whitespaces)
+        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let account = endpoint.flatMap { Self.keyAccount(endpoint: $0) }
+        SealedTails.shared.end()
         if trimmed.isEmpty {
             if let account { try Keychain.delete(for: account) }
             if let legacyID { try? Keychain.delete(for: legacyID.uuidString) }
@@ -153,7 +169,9 @@ extension ProviderStore {
                 // account nothing will read.
                 throw Keychain.KeychainError.invalidInput("no endpoint to store this key under")
             }
-            try Keychain.save(trimmed, for: account)
+            // The one already stored here may be written again: an earlier version took one with spaces for any server.
+            guard KeyEntry.mayStore(trimmed, for: endpoint.flatMap { URL(string: $0) }) || trimmed == Keychain.load(for: account) else { throw Keychain.KeychainError.invalidInput("not a key") }
+            try storeKey(trimmed, account)
             if let legacyID { try? Keychain.delete(for: legacyID.uuidString) }
         }
     }

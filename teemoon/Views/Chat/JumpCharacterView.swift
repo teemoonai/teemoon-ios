@@ -2,7 +2,7 @@
 //  JumpCharacterView.swift
 //  teemoon
 //
-//  The jump character as drawn (android JumpCharacter.kt at 87be0217; policy in JumpCharacter.swift): ChatView seats it
+//  The jump character as drawn (android JumpCharacter.kt at a dev commit; policy in JumpCharacter.swift): ChatView seats it
 //  by its seat, a stander whole on the composer panel's top edge, a peeker half behind the panel. A tap plays the reaction and, while
 //  the chat is scrolled up, takes the jump; a long press opens the theme row (ThemeRowView) and a slide re-themes live.
 //  At the end a tap opens the same row and it stays (ThemeRowCatcher takes the screen's touches until it closes).
@@ -14,10 +14,10 @@ import SwiftUI
 import UIKit
 
 /// The character and its target in one: the art at `size`, posed by `JumpCharacterModel`, in a `size`-square target
-/// (at least 44). The timeline runs unless Reduce Motion holds it still (the idle runs everywhere, pm 2026-12-02).
+/// (at least 44). The timeline runs unless Reduce Motion holds it still (the idle runs everywhere, 2026-12-02).
 struct JumpCharacterView: View {
     /// A peeker is drawn behind the panel (`.art`) and touched in front of it (`.target`), so a press on its foot below
-    /// the panel's edge holds it (pm 2026-12-06). Exactly one instance per chat takes touches: the haptic and row clock
+    /// the panel's edge holds it (2026-12-06). Exactly one instance per chat takes touches: the haptic and row clock
     /// live there.
     enum Part { case whole, art, target }
 
@@ -29,10 +29,9 @@ struct JumpCharacterView: View {
     var focusComposer: (() -> Void)? = nil
     @Environment(AppSettings.self) private var settings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var press: JumpPress?
-    @State private var pressX: CGFloat = 0
     /// The panel's top edge on screen.
     @State private var edgeY = CGFloat.infinity
+    @State private var touches = JumpTouchSession()
 
     var body: some View {
         // At rest (JumpCharacterModel.resting) the timeline is paused: an idle chat draws no frames.
@@ -66,14 +65,13 @@ struct JumpCharacterView: View {
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: {
             edgeY = $0 - JumpCharacterGeometry.sink(size, character)
         }
-        .gesture(pressGesture)
-        .task(id: press?.start) {
-            guard press != nil else { return }
-            try? await Task.sleep(for: .seconds(JumpPress.hold))
-            if press?.held(at: Date()) == true {
-                model.openRow(current: settings.appTheme, character: character, atGlobalX: pressX, reduceMotion: reduceMotion, now: Date())
-            }
-        }
+        // Both, into one session: the UIKit recognizer has the touch at touch-down (the system gesture gate holds the
+        // drag ~0.66 s) but SwiftUI can fail it mid-press; the drag keeps the touch to the lift. Never an overlay
+        // UIView: ImageRenderer draws one as a placeholder box.
+        .gesture(JumpTouchGesture(session: touches) { touch($0) })
+        .simultaneousGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { touches.dragChanged(origin: $0.startLocation, at: $0.location, time: $0.time) }
+            .onEnded { touches.dragEnded(origin: $0.startLocation, at: $0.location, time: $0.time) })
         // the row's own clock: it takes the finger once the wave settles, and goes once the close has played
         .task(id: model.row?.phase) {
             guard let row = model.row else { return }
@@ -97,14 +95,14 @@ struct JumpCharacterView: View {
         // the row's ticks; Haptics keeps the app's setting, which .sensoryFeedback ignores
         .onAppear { model.onTick = { _ in Haptics.play() } }
         .onDisappear {
-            press = nil
             model.cancelRow(switcher: ThemeSwitcher(settings: settings))
         }
         .accessibilityElement()
         .accessibilityLabel(JumpCharacterAccess.label(jumpAvailable: model.jumpAvailable, theme: settings.appTheme))
         .accessibilityValue(model.jumpAvailable ? settings.appTheme.label : "")
         .modifier(JumpActivation(activates: JumpCharacterAccess.activates(jumpAvailable: model.jumpAvailable)) {
-            tapCharacter()
+            _ = model.activateForVoiceOver(current: settings.appTheme, character: character, reduceMotion: reduceMotion,
+                                           now: Date(), switcher: ThemeSwitcher(settings: settings))
         })
         .accessibilityAction(named: Text(verbatim: JumpCharacterAccess.themeActions[0].name)) {
             stepTheme(JumpCharacterAccess.themeActions[0].delta)
@@ -115,29 +113,21 @@ struct JumpCharacterView: View {
         .accessibilityIdentifier("chat.jumpCharacter")
     }
 
-    /// A tap, or a hold then a slide: the row opens on the saved theme; each slot previews its theme with a 0.2 s
-    /// crossfade; the lift saves unless the finger is back on the start.
-    private var pressGesture: some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .onChanged { value in
-                if press?.origin != value.startLocation { press = JumpPress(start: value.time, origin: value.startLocation) }
-                press?.moved(to: value.location)
-                pressX = value.location.x
-                if let id = model.moveRow(to: value.location, now: Date()) {
-                    withAnimation(.easeInOut(duration: ThemeRowMotion.themeFade)) { ThemeSwitcher(settings: settings).preview(id) }
-                }
-            }
-            .onEnded { value in
-                let release = press?.released(at: value.time) ?? .nothing
-                let below = (press?.origin.y ?? 0) > edgeY
-                press = nil
-                switch release {
-                case .tap where below && focusComposer != nil: focusComposer?()
-                case .tap: tapCharacter()
-                case .row: model.releaseRow(now: Date(), switcher: ThemeSwitcher(settings: settings))
-                case .nothing: break
-                }
-            }
+    /// A tap, or a hold then a slide, on the hit area: the model's call; each preview crossfades 0.2 s.
+    private func touch(_ event: JumpTouchEvent) {
+        let outcome = model.touch(event, current: settings.appTheme, character: character, reduceMotion: reduceMotion,
+                                  edgeY: edgeY, composerTakesBelow: focusComposer != nil,
+                                  switcher: ThemeSwitcher(settings: settings), now: Date())
+        if event.phase == .held { JumpTouchTrace.log("openRow → row \(model.row == nil ? "NOT open (no layout?)" : "open")") }
+        if event.phase == .ended || event.phase == .cancelled { JumpTouchTrace.log("lift → theme \(settings.appTheme.label)") }
+        switch outcome {
+        case .preview(let id):
+            JumpTouchTrace.log("preview \(id.label)")
+            withAnimation(.easeInOut(duration: ThemeRowMotion.themeFade)) { ThemeSwitcher(settings: settings).preview(id) }
+        case .focusComposer: focusComposer?()
+        case .tap: tapCharacter()
+        case .none: break
+        }
     }
 
     private func tapCharacter() {
@@ -233,7 +223,7 @@ struct ThemeRowView: View {
     }
 }
 
-/// While a row a tap opened is up (`JumpCharacterModel.stickyRowOpen`) every touch on the screen is the row's, with nothing
+/// While VoiceOver's sticky row is up (`JumpCharacterModel.stickyRowOpen`) every touch on the screen is the row's, with nothing
 /// drawn: on a slot it picks, anywhere else it only closes the row. Never let one through to the chat under it.
 struct ThemeRowCatcher: View {
     let model: JumpCharacterModel
@@ -340,8 +330,6 @@ struct ThemeRowLabelView: View {
     }
 }
 
-#endif
-
 /// Typing in the composer is activity: the resting character starts again (JumpCharacterModel.typed).
 /// Reads the draft here, never in ChatView.body: a draft read there re-runs the chat screen on every key.
 struct WakesOnTyping: ViewModifier {
@@ -351,3 +339,5 @@ struct WakesOnTyping: ViewModifier {
         content.onChange(of: viewModel.prompt) { model.typed(now: Date()) }
     }
 }
+
+#endif

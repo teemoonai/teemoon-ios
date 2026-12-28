@@ -2,7 +2,7 @@
 //  ConformanceExposureScopeVectors.swift
 //  teemoonTests
 //
-//  A recipe-scoped image exposure (audits 4fc1876, index.json exposure[<image page>].scoped_by = "recipe"; pm
+//  A recipe-scoped image exposure (audits 4fc1876, index.json exposure[<image page>].scoped_by = "recipe"; review
 //  1.1.1-plan 2026-11-22T11:39Z): the leak lives in one program of the image, so the recipe page of the revision that
 //  created the path service decides whether it is on this chat's path. Audit's four vectors. Expected outputs are
 //  written by hand from the rule, never from the production type.
@@ -72,7 +72,7 @@ struct ExposureScopeVectors: Encodable {
         let compose: String
         let expected: Expected
     }
-    /// Which sentence the trust sheet and hero quote for a LEAKS rollup (1.2.1, pm 2026-12-11 option b).
+    /// Which sentence the trust sheet and hero quote for a LEAKS rollup (1.2.1, 2026-12-11 option b).
     struct Quote: Encodable {
         struct Expected: Encodable { let quotes: String }
         let number: Int
@@ -151,12 +151,12 @@ enum ConformanceExposureScopeVectors {
     static let flux = "model-sg-flux2-klein-4b-tp1"
     static let scoped = ExposureScopeVectors.ImagePage(image: sglang, digest: sglangDigest, verdictClass: "leaks",
                                                        scope_kind: "image", scoped_by: "recipe")
-    /// pack-small-models f4916294 (commit 2a23eb9c): gated LEAKS, exposure-services FLUX only.
+    /// pack-small-models a dev commit: gated LEAKS, exposure-services FLUX only.
     static let pack = ExposureScopeVectors.Revision(
         commit: "2a23eb9c0503d730cb87bf65628a08e0ee8f74b0", file: "prod/pack-small-models.yaml",
         fileSHA256: "f4916294365d6ee89143de1a4838625b96ccc1b682812a19a8642ff857058cf4",
         page: .init(verdictClass: "leaks", services: [flux]))
-    /// pack-small-models 4456a75d (commit df023e50), staged on e4b83d92 2026-11-22: no page.
+    /// pack-small-models a dev commit, staged on a dev commit 2026-11-22: no page.
     static let unpaged = ExposureScopeVectors.Revision(
         commit: "df023e50e85f7b7024e6d2c77e23e5f64636f4c2", file: "prod/pack-small-models.yaml",
         fileSHA256: "4456a75dc3d8a0f44bec6507ce2994612aa46fe19cc0adf8a9f4f6cffc8e57ea", page: nil)
@@ -370,7 +370,7 @@ enum ConformanceExposureScopeVectors {
     @MainActor
     static func path(_ c: ExposureScopeVectors.Case) -> ChatPath.Result? {
         guard let host = c.host, let compose = c.compose else { return nil }
-        let services = ChatPath.Compose(compose).services.keys.sorted()
+        let services = ActionLogReading.serviceNames(inCompose: compose).sorted()
         return walk(host: host, running: services, compose: compose, source: source(c.revision))
     }
 
@@ -431,7 +431,7 @@ struct ConformanceExposureScopeTests {
         }
     }
 
-    /// pm 2026-12-11 option (b): an unresolved path never quotes a finding whose reach depends on the path.
+    /// 2026-12-11 option (b): an unresolved path never quotes a finding whose reach depends on the path.
     @Test(arguments: ConformanceExposureScopeVectors.quotes.map(\.number))
     func eachQuote(_ number: Int) throws {
         let q = try #require(ConformanceExposureScopeVectors.quotes.first { $0.number == number })

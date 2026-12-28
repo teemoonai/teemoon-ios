@@ -15,7 +15,7 @@ private let logger = Logger(subsystem: "ai.teemoon", category: "verdict-deadline
 @MainActor
 final class VerdictDeadline {
 
-    /// the maintainer 2026-11-14: near.ai's tier ends in a verdict within 20 s.
+    /// The maintainer 2026-11-14: near.ai's tier ends in a verdict within 20 s.
     static let twentySeconds: Duration = .seconds(20)
 
     /// DRAFT (verify-deadline): the degrade reason when near.ai's tier list never arrived.

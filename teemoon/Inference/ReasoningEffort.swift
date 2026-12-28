@@ -3,10 +3,10 @@
 //  teemoon
 //
 //  How long the SAME model on the SAME provider thinks. Never a model or
-//  provider switch. Chat sends `.fast` (the maintainer, 2026-10-19, after pm's eval:
+//  provider switch. Chat sends `.fast` (the maintainer, 2026-10-19, after the maintainer's eval:
 //  low lost no objective task; an omitted level let GLM 5.3 overthink into
-//  the output cap). Never "none" by default (grok-4.3 at none got the hard maths wrong); only developer
-//  mode's per-model choice can send it, where the model lists it (docs/REASONING_LEVEL.md).
+//  the output cap). Never "none" by default (grok-4.3 at none got the hard maths wrong) but for a model that
+//  ignores low (`ReasoningControl.effort`'s `plain`); else only developer mode's choice sends it (docs/REASONING_LEVEL.md).
 //
 
 import Foundation
@@ -27,15 +27,15 @@ enum ReasoningEffort: String, Codable, Sendable, CaseIterable {
         bodyFields(for: provider, chosen: ReasoningLevel.chosen(for: provider))
     }
 
-    /// `chosen` is developer mode's level for this model (docs/REASONING_LEVEL.md); nil sends today's low.
+    /// `chosen` is developer mode's level for this model (docs/REASONING_LEVEL.md); nil sends the control's own plain level.
     func bodyFields(for provider: Provider, chosen: String?) -> [String: Any]? {
         guard !Self.refused.value.contains(Self.refusalKey(provider)) else { return nil }
         let high = self == .thinkHarder
         let control = ReasoningControl.current(for: provider)
         let chosen = ReasoningLevel.usable(chosen, for: control)
-        let level = ReasoningLevel.sent(self, chosen: chosen)
+        let level = ReasoningLevel.sent(self, chosen: chosen, plain: ReasoningLevel.defaultLevel(for: control))
         switch control {
-        case .effort(let cap):
+        case .effort(let cap, _):
             var fields: [String: Any] = ["reasoning_effort": level]
             if high, let cap { fields["max_tokens"] = cap }
             return fields
@@ -88,7 +88,17 @@ enum ReasoningEffort: String, Codable, Sendable, CaseIterable {
             .replacingOccurrences(of: "_", with: "").replacingOccurrences(of: ".", with: "")
             .replacingOccurrences(of: " ", with: "")
         return text.contains("reasoningeffort") || text.contains("chattemplatekwargs")
-            || text.contains("enablethinking")
+            || text.contains("enablethinking") || saysItCannotThink(body)
+    }
+
+    /// Ollama names no field. Only the error message counts, and only when it ends with the words: a message that goes
+    /// on ("… thinking blocks in history") is about something else. Android matches the same way.
+    private static func saysItCannotThink(_ body: Data) -> Bool {
+        guard let error = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["error"],
+              var message = (error as? String) ?? (error as? [String: Any])?["message"] as? String else { return false }
+        message = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if message.hasSuffix(".") { message.removeLast() }
+        return message.hasSuffix("does not support thinking")
     }
 
     static func noteRefused(by provider: Provider) {
@@ -109,8 +119,9 @@ enum ReasoningEffort: String, Codable, Sendable, CaseIterable {
 /// A server that might silently ignore the field gets nothing, so Think Harder is
 /// never a plain re-ask dressed up as more thinking.
 enum ReasoningControl: Equatable, Sendable {
-    /// `reasoning_effort` low/high; `cap` is Think Harder's max_tokens, nil for none.
-    case effort(cap: Int?)
+    /// `reasoning_effort` low/high; `cap` is Think Harder's max_tokens, nil for none. `plain` is what an ordinary message
+    /// sends: "none" for a model that thinks as long at low as with nothing sent (the maintainer, 2026-12-26).
+    case effort(cap: Int?, plain: String = "low")
     /// OpenRouter's `reasoning.effort`.
     case openRouter
     /// `chat_template_kwargs.enable_thinking` off/on (NVIDIA: measured, effort is ignored).
@@ -119,11 +130,18 @@ enum ReasoningControl: Equatable, Sendable {
     case onDevice
     case none
 
+    /// near.ai's DeepSeek: at low it thought 2 to 10 s before an answer GLM started at once, as with no field; "none" ended
+    /// that (measured 2026-12-26). By family, so its next version needs no change.
+    static func ignoresLow(_ model: String) -> Bool {
+        (model.split(separator: "/").last ?? "").lowercased().hasPrefix("deepseek")
+    }
+
     static func resolve(provider: Provider, serverKind: LocalServerKind?, modelParameters: [String]?) -> ReasoningControl {
         if provider.isLocal { return .onDevice }
-        guard !provider.capabilities.contains(.builtInGrounding),
+        // The Messages body carries no effort (docs/ANTHROPIC_MESSAGES.md §11 Q2): nothing to offer.
+        guard provider.wireFormat == .openAIChat, !provider.capabilities.contains(.builtInGrounding),
               let host = provider.openAIBaseURL?.host?.lowercased() else { return .none }
-        if Provider.isNearAIHost(host) { return .effort(cap: ReasoningEffort.thinkHarderOutputTokens) }
+        if Provider.isNearAIHost(host) { return .effort(cap: ReasoningEffort.thinkHarderOutputTokens, plain: ignoresLow(provider.model) ? "none" : "low") }
         if host == "api.fireworks.ai" || host == "api.x.ai" { return .effort(cap: nil) }
         if host == "openrouter.ai" { return modelParameters?.contains("reasoning") == true ? .openRouter : .none }
         if host == "integrate.api.nvidia.com" { return .thinkingSwitch }
@@ -162,8 +180,12 @@ enum ReasoningControl: Equatable, Sendable {
 
     /// A self-hosted server nothing has classified yet (added before 1.0.6, or never opened in
     /// Where) is asked once whether it is Ollama, before the first send. One request, ~2 s at most.
+    /// The home server's kind probe `classifyIfNeeded` runs by default. Tests replace it (SendAfterWaitTests).
+    @MainActor static var ollamaProbe: @MainActor (URL) async -> Bool = { await OllamaAdapter.isOllama(baseURL: $0, timeout: 2) }
+
     @MainActor static func classifyIfNeeded(_ provider: Provider, store: ProviderStore,
-                                            isOllama: (URL) async -> Bool = { await OllamaAdapter.isOllama(baseURL: $0, timeout: 2) }) async {
+                                            isOllama: (@MainActor (URL) async -> Bool)? = nil) async {
+        let isOllama = isOllama ?? ollamaProbe
         guard !provider.isLocal, provider.isSelfHosted, store.storedKind(of: provider) == nil,
               probed[provider.endpoint] == nil, let base = provider.openAIBaseURL else { return }
         let answer = await isOllama(base)

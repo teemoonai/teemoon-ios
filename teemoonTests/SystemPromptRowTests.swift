@@ -2,7 +2,7 @@
 //  SystemPromptRowTests.swift
 //  teemoonTests
 //
-//  UI audit #10 (approved 2026-10-25): the system prompt is a row reading "default" or "custom" that opens its
+//  UI audit (approved 2026-10-25): the system prompt is a row reading "default" or "custom" that opens its
 //  own screen, instead of an editor filling Settings → chats.
 //
 

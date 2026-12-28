@@ -41,7 +41,7 @@ struct LauncherIndexWiringTests {
         let (svc, defaults) = try service(tags: ["prod": Self.index], indexes: [Self.index: bytes])
 
         let outcome = await svc.verify(.init(image: Self.launcher, digest: Self.child))
-        guard case .verified(let repo, _, let ref, let commit, _) = outcome else {
+        guard case .verified(let repo, _, let ref, let commit) = outcome else {
             Issue.record("expected the child to verify through its index, got \(outcome)"); return
         }
         #expect(repo == "https://github.com/nearai/compose-manager")
@@ -250,8 +250,7 @@ struct LauncherIndexRuleVectorTests {
         let reasons = try #require(LauncherIndexRules.rules()["failure_reasons"] as? [String: String])
         for c in try LauncherIndexRules.cases("rule_a_signer") {
             let given = ImageProvenance.verified(repositoryURL: c["repository"]!, workflowIdentity: c["workflow_identity"]!,
-                                                 sourceRef: c["source_ref"], sourceCommit: "8e07c3583909",
-                                                 transparencyLogChecked: true)
+                                                 sourceRef: c["source_ref"], sourceCommit: "8e07c3583909")
             let out = LauncherIndex.signedByItsBuilder(given)
             switch c["expect"] {
             case "verified": #expect(out == given, "\(c["name"]!)")
@@ -265,7 +264,7 @@ struct LauncherIndexRuleVectorTests {
         let rules = try LauncherIndexRules.rules()
         let bundle = try LauncherIndexRules.file(try #require(rules["attestation_file"] as? String))
         let real = ProvenanceVerifier().verify(attestationJSON: bundle, expectedDigest: LauncherIndexTests.index)
-        guard case .verified(_, _, _, let commit, _) = real else { Issue.record("the attestation file: \(real)"); return }
+        guard case .verified(_, _, _, let commit) = real else { Issue.record("the attestation file: \(real)"); return }
         #expect(LauncherIndex.signedByItsBuilder(real) == real)
         #expect(commit == signer["source_commit_of_attestation_file"] as? String)
     }
@@ -283,7 +282,7 @@ struct LauncherIndexRuleVectorTests {
         let wrongBranch = LauncherIndex.signedByItsBuilder(.verified(
             repositoryURL: LauncherIndex.builderRepository,
             workflowIdentity: LauncherIndex.builderRepository + "/.github/workflows/build.yml@refs/heads/dev",
-            sourceRef: "refs/heads/dev", sourceCommit: nil, transparencyLogChecked: true))
+            sourceRef: "refs/heads/dev", sourceCommit: nil))
         #expect(wrongBranch.failureReason == reasons["identityNotThisBuild"])
         let ref = ProvenanceService.ImageRef(image: LauncherIndexWiringTests.launcher, digest: LauncherIndexTests.child)
         let manifest = ProvenanceService.ManifestProvenance.incomplete(

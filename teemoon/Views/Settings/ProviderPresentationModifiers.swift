@@ -14,6 +14,7 @@ struct ProviderSheets: ViewModifier {
     @Binding var showDownloadSheet: Bool
     @Binding var selectedModel: String
     let models: [KnownModel]
+    let modelsTitle: String?
     let showsConfidentialityTags: Bool
     let downloadBaseURL: URL?
     /// The where sheet's filters (§4e), carried into the browser and the Ollama links.
@@ -28,10 +29,12 @@ struct ProviderSheets: ViewModifier {
         content
             .sheet(isPresented: $showModelBrowser) {
                 ModelBrowserView(selectedModel: $selectedModel,
-                                 door: ModelBrowserDoor(models: models,
+                                 door: ModelBrowserDoor(title: modelsTitle,
+                                                        models: models,
                                                         showsConfidentialityTags: showsConfidentialityTags),
                                  onSelect: onSelectModel,
                                  initialFilters: browseFilters)
+                .leavesInspector()
                 #if os(macOS)
                 .frame(minWidth: 400, minHeight: 450)
                 #endif
@@ -46,6 +49,7 @@ struct ProviderSheets: ViewModifier {
                                             onStarted: onDownloadStarted,
                                             installed: models.map(\.id),
                                             browseFilters: browseFilters)
+                    .leavesInspector()
                     #if os(macOS)
                     .frame(minWidth: 400, minHeight: 450)
                     #endif
@@ -57,10 +61,9 @@ struct ProviderSheets: ViewModifier {
 struct ProviderConfirmations: ViewModifier {
     @Binding var showDeleteConfirm: Bool
     @Binding var pendingDelete: KnownModel?
-    /// Non-nil when the keychain refused the key on save. Surfaced rather than
-    /// swallowed: the provider is saved but has no credential, and silence there
-    /// only reappears later as an unexplained unauthorized request.
-    @Binding var keySaveError: String?
+    /// The keychain refused the key on save: nothing was saved, and the form is still there with its text. The title says all
+    /// of it, as in autodetect.
+    @Binding var keySaveError: Bool
     /// Non-nil when a confirmed server-side model delete failed. The dialog above
     /// promised "this frees disk and can't be undone" — on failure the row simply
     /// reappears, and without this alert nothing says why.
@@ -86,14 +89,10 @@ struct ProviderConfirmations: ViewModifier {
                 Text("delete “\(m.displayName)” from the server? this frees disk and can't be undone.")
             }
             .alert(
-                "couldn't save the api key",
-                isPresented: Binding(get: { keySaveError != nil },
-                                     set: { if !$0 { keySaveError = nil } }),
-                presenting: keySaveError
-            ) { _ in
-                Button("ok", role: .cancel) { keySaveError = nil }
-            } message: { reason in
-                Text("the provider was saved, but the key could not be written to the keychain — \(reason)")
+                SetupCopy.keyNotStored,
+                isPresented: $keySaveError
+            ) {
+                Button("ok", role: .cancel) {}
             }
             .alert(
                 "couldn't delete the model",

@@ -30,9 +30,9 @@ extension ConfidentialSession {
     /// async: the YAML work must not run on the main actor (docs/ATTESTATION_FLOW.md, "Where the work runs").
     nonisolated static func scopeModelLayer(_ inner: String, model: String?,
                                             parse: @Sendable (String, String?) -> ModelArtifact?) async
-        -> (scoped: String, artifact: ModelArtifact?) {
-        let scoped = PlaintextExposure.scoped(inner, toModel: model)
-        return (scoped, parse(scoped, model))
+        -> (scoped: String, isCut: Bool, artifact: ModelArtifact?) {
+        let (scoped, isCut) = PlaintextExposure.cut(inner, toModel: model)
+        return (scoped, isCut, parse(scoped, model))
     }
 
     func verifyImageProvenance(for record: AttestationRecord) {
@@ -84,7 +84,7 @@ extension ConfidentialSession {
                     // list reflect only the model you're talking to. Hash
                     // verification already passed on the FULL attested inner; the
                     // scoped view is a subset of that same document.
-                    let (scopedInner, artifact) = await Self.scopeModelLayer(inner, model: record.model, parse: parse)
+                    let (scopedInner, isCut, artifact) = await Self.scopeModelLayer(inner, model: record.model, parse: parse)
                     // The manifest is ALWAYS kept: identity was already established
                     // by the verified served `model_name` (gpuReportServesExpectedModel),
                     // so the compose is only DISPLAY enrichment. On reused/combined
@@ -100,6 +100,7 @@ extension ConfidentialSession {
                         // Keep the verified (scoped) text: PlaintextExposure + the
                         // measured-config panel read this same document.
                         self?.modelLayerManifest = scopedInner
+                        self?.modelLayerIsCut = isCut
                         if let artifact,
                            !NearAIModelCatalog.differentVendor(artifact.servedName, record.model) {
                             logger.warning("[provenance] artifact base=\(artifact.baseModelName, privacy: .public) served=\(artifact.servedName ?? "nil", privacy: .public) for \(record.model ?? "nil", privacy: .public)")
@@ -121,13 +122,18 @@ extension ConfidentialSession {
                     // Transient — could not reach the source. Advisory only; the
                     // next refresh retries. Never a tamper accusation.
                     layerVerification = .fetchFailed
+                case .tooLarge:
+                    layerVerification = .tooLarge
                 }
                 // Publish the recipe verdict IMMEDIATELY (before the slow
                 // per-image manifest sweep below). A detected hash mismatch must
                 // degrade fail-closed the instant it's known — not render green
                 // for the seconds `verifyManifests` takes, and never be dropped
                 // if this task is cancelled mid-sweep (model switch / re-verify).
-                if !Task.isCancelled { self?.modelLayerVerification = layerVerification }
+                if !Task.isCancelled {
+                    self?.modelLayerVerification = layerVerification
+                    self?.knownMismatches.settleRecipe(layerVerification)
+                }
             }
             let result = await service.verifyManifests(all)
             guard !Task.isCancelled else { return }
@@ -159,7 +165,7 @@ extension ConfidentialSession {
     /// The record's DCAP verdicts and its trust scopes, on one DCAP pass: a quote both ask about goes to Intel once.
     func verifyQuotes(for record: AttestationRecord) {
         if freezeAttestationFixtures { return } // planted verdicts stay; a live answer must not replace them
-        let dcap = dcapService.forOneRecord()
+        let dcap = dcapService.forOneRecord(record, front: front)
         verifyDCAP(for: record, using: dcap)
         verifyTrustScope(for: record, using: dcap)
     }
@@ -169,7 +175,8 @@ extension ConfidentialSession {
     /// hard failure degrades the security state via `attestationState`.
     func verifyDCAP(for record: AttestationRecord, using dcap: DCAPService? = nil) {
         dcapTask?.cancel()
-        dcapVerification = nil
+        // A refusal the fetch already made holds the send now: never leave it unread until Intel answers for another quote.
+        dcapVerification = DCAPService.refusedAtFetch(record)
         let service = dcap ?? dcapService
         dcapTask = Task { [weak self] in
             let result = await service.verify(record: record)
@@ -195,13 +202,12 @@ extension ConfidentialSession {
         runningComparisonTask = nil
         let service = dcap ?? dcapService
         let pairs = runningPairCheck
-        let now = UInt64(record.fetchedAt.timeIntervalSince1970)
         let host = record.gpuNodeHost
         // Every listed enclave holds the sealed key: each gets the read enclave's trust scope (A4).
         let listed = record.modelCandidates.flatMap { $0.enclaves.isEmpty ? nil : $0 }
         if let listed {
             listedTrustScopeTask = Task { [weak self] in
-                let scopes = await ModelCandidates.trustScopes(listed, dcap: { await service.verify(quoteHex: $0, label: $1, nowSecs: now) })
+                let scopes = await ModelCandidates.trustScopes(listed, dcap: { await service.verify(quoteHex: $0, label: $1) })
                 guard !Task.isCancelled else { return }
                 self?.listedTrustScopes = scopes
                 if scopes.contains(where: \.hardBreak) { logger.warning("[trust-scope] listed enclave hard break — degrading session") }
@@ -212,9 +218,9 @@ extension ConfidentialSession {
         if let json, let quote {
             let nonce = record.gpuNonce
             trustScopeTask = Task { [weak self] in
-                let node = await service.verify(quoteHex: quote, label: "gpu", nowSecs: now)
+                let node = await service.verify(quoteHex: quote, label: "gpu")
                 let scope = await TrustScope.checkBound(reportJSON: json, nodeQuoteHex: quote, nonceHex: nonce,
-                                                        dcap: { await service.verify(quoteHex: $0, label: "compose-manager", nowSecs: now) },
+                                                        dcap: { await service.verify(quoteHex: $0, label: "compose-manager") },
                                                         nodeDCAP: node)
                     ?? TrustScope(binding: .notBound, boot: .absent)
                 guard !Task.isCancelled else { return }
@@ -227,23 +233,50 @@ extension ConfidentialSession {
         // (c) after (a)(b), merged into the answered scopes: a mismatch it finds degrades the session for the NEXT send.
         runningComparisonTask = Task { [weak self] in
             await readTask?.value
+            var rows: [TrustScope.RunningRow] = []
+            var readLogSeen = false
             if !Task.isCancelled, let json, let scope = self?.trustScope {
                 let withRows = await TrustScope.withRunning(scope, reportJSON: json, pairs: pairs, host: host)
                 guard !Task.isCancelled else { return }
                 self?.trustScope?.running = withRows.running
                 self?.trustScope?.chatPath = withRows.chatPath
                 self?.trustScope?.runningImages = withRows.runningImages
+                self?.trustScope?.unattributedServices = withRows.unattributedServices
+                rows = withRows.running
+                readLogSeen = TrustScope.hasActionLog(reportJSON: json)
+                // Known at once: the listed comparison below may take as long again.
+                self?.knownMismatches.note(rows)
             }
             await listedTask?.value
-            guard !Task.isCancelled, let listed, let scopes = self?.listedTrustScopes else { return }
+            guard !Task.isCancelled else { return }
+            guard let listed, let scopes = self?.listedTrustScopes else {
+                // No list (it failed to load, or near.ai sent none): the listed enclaves' logs were not read, so a
+                // file one of them pinned can only end by matching, never by not being named here.
+                self?.knownMismatches.settle(rows, everyLogSeen: false)
+                return
+            }
             let withRows = await ModelCandidates.runningRows(listed, scopes: scopes, pairs: pairs, host: host)
             guard !Task.isCancelled, self?.listedTrustScopes?.count == withRows.count else { return }
             for (i, scope) in withRows.enumerated() {
                 self?.listedTrustScopes?[i].running = scope.running
                 self?.listedTrustScopes?[i].chatPath = scope.chatPath
                 self?.listedTrustScopes?[i].runningImages = scope.runningImages
+                self?.listedTrustScopes?[i].unattributedServices = scope.unattributedServices
             }
+            // An enclave that serves no log, or an unreadable one, was not seen.
+            let listedLogsSeen = listed.enclaves.allSatisfy { $0.reportJSON.map(TrustScope.hasActionLog(reportJSON:)) == true }
+            self?.knownMismatches.settle(rows + withRows.flatMap(\.running), everyLogSeen: readLogSeen && listedLogsSeen)
             if withRows.contains(where: \.runningMismatch) { logger.warning("[trust-scope] listed running mismatch — degrading session") }
+        }
+    }
+
+    /// NVIDIA's answer to one piece of evidence; one it couldn't give because the app was away is asked for again on the return.
+    var askNVIDIA: NRASService.Verify {
+        let service = nrasService, front = front
+        return { payload, nonce in
+            await front.leg(unanswered: { if case .inconclusive = $0 { true } else { false } }) {
+                await service.verify(payloadJSON: payload, expectedNonceHex: nonce)
+            }
         }
     }
 
@@ -264,17 +297,22 @@ extension ConfidentialSession {
             if modelAbsent { gpuAttestation = .inconclusive(NRASVerification.evidenceAbsent) }
             return
         }
-        let service = nrasService
+        let nvidia = askNVIDIA, started = gpuHeadStart
+        // Asked when the list landed, for a record this fetch made; any other is asked now.
+        let ask: @Sendable (String, String?) async -> NRASVerification = { payload, nonce in
+            if let answer = await started.take(payload, nonce: nonce) { return answer }
+            return await nvidia(payload, nonce)
+        }
         let nonce = record.modelNonce
         nrasTask = Task { [weak self] in
             let results = await withTaskGroup(of: (Int, NRASVerification).self) { group in
-                if let payload { group.addTask { (0, await service.verify(payloadJSON: payload, expectedNonceHex: nonce)) } }
+                if let payload { group.addTask { (0, await ask(payload, nonce)) } }
                 for (i, (p, isRead)) in listed.enumerated() {
                     group.addTask {
                         guard let p, !p.isEmpty else {
                             return (i + 1, NRASVerification.listed(.inconclusive(NRASVerification.evidenceAbsent), readInstance: isRead))
                         }
-                        let verdict = await service.verify(payloadJSON: p, expectedNonceHex: listNonce)
+                        let verdict = await ask(p, listNonce)
                         return (i + 1, NRASVerification.listed(verdict, readInstance: isRead))
                     }
                 }

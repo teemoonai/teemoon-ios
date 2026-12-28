@@ -1,0 +1,801 @@
+{
+ "about": "Written by TestCrossCheckGenerateTimestamps (workbench/cross-check/high-level/reference/go/crosscheck_timestamps_test.go). Test keys, made as it ran and not kept. sigstore_go_says is a note, not compared.",
+ "artifact": "a file somebody signed\n",
+ "bundles": [
+  {
+   "name": "good",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "file-good",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-v1",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "file-good-v1",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-v1-without-any-time-of-the-entry",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "file-good-v1-without-any-time-of-the-entry",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-entry-time-inside",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-log-with-an-ecdsa-key",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-log-with-a-port-and-a-path",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-witness",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-signed-twice",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-with-certificates",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-sha512",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-sha384",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-an-unknown-attribute",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-no-signing-time",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-accuracy",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-p384",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-under-an-intermediate",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-under-an-intermediate-for-timestamps",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-key-for-commitment",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "good-no-key-usage",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-after-the-certificate",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify leaf certificate: leaf certificate verification failed",
+   "stricter": false
+  },
+  {
+   "name": "file-timestamp-after-the-certificate",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify leaf certificate: leaf certificate verification failed",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-before-the-certificate",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify leaf certificate: leaf certificate verification failed",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-a-second-after-the-certificate",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify leaf certificate: leaf certificate verification failed",
+   "stricter": false
+  },
+  {
+   "name": "good-timestamp-in-the-certificates-last-second",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-after-fulcios-authority",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify leaf certificate: leaf certificate verification failed",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-a-fraction-of-a-second",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "no-timestamp",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: %!w(\u003cnil\u003e)",
+   "stricter": false
+  },
+  {
+   "name": "file-no-timestamp",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: %!w(\u003cnil\u003e)",
+   "stricter": false
+  },
+  {
+   "name": "no-timestamp-v1",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: %!w(\u003cnil\u003e)",
+   "stricter": false
+  },
+  {
+   "name": "two-timestamps",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "file-two-timestamps",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-that-is-none",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2\nerror parsing response into Timestamp: asn1: structure error: tags don't match (16 vs {class:1 tag:14 length:111 isCompound:true}) {optional:false explicit:false application:false private:false defaultValue:\u003cnil\u003e tag:\u003cnil\u003e stringType:0 timeType:0 set:false omitEmpty:false} response @2",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-over-another-signature",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nhashed messages don't match\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "file-timestamp-over-another-signature",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nhashed messages don't match\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-by-sha1",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nweak hash algorithm: must be SHA-256, SHA-384, or SHA-512",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-signed-by-sha1",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: TSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512\nTSR signer digest algorithm: weak hash algorithm: must be SHA-256, SHA-384, or SHA-512",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-with-two-hashes",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-of-a-stranger",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "file-timestamp-of-a-stranger",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-of-a-stranger-with-certificates",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: certificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\nerror while verifying signer certificate chain: x509: certificate signed by unknown authority\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-of-a-stranger-of-the-same-names",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: x509: ECDSA verification failure\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-of-a-stranger-of-the-same-names-with-certificates",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: certificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\nerror while verifying signer certificate chain: x509: certificate signed by unknown authority\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-with-a-strangers-certificate-too",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-with-certificates-and-not-the-signers",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer\nerror parsing response into Timestamp: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-by-another-serial-number",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-by-another-issuer",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-by-another-key",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: x509: ECDSA verification failure\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-signer-without-a-purpose",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nfailed to verify TSA certificate: certificate must set EKU to critical",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-signer-for-code",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signer certificate chain: x509: certificate specifies an incompatible key usage\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-signer-for-code-too",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nfailed to verify EKU on leaf certificate: failed to verify EKU on leaf certificate: certificate has 2 extended key usages, expected only one\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-signer-for-an-unknown-purpose-too",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nfailed to verify EKU on leaf certificate: failed to verify EKU on leaf certificate: certificate has 2 extended key usages, expected only one\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-signer-purpose-not-critical",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nfailed to verify TSA certificate: certificate must set EKU to critical\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-signer-key-for-encipherment",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nfailed to verify TSA certificate: certificate key usage must include digitalSignature or contentCommitment\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-signer-itself-an-authority",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: certificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\nfailed to verify TSA certificate: TSA certificate must be an end-entity certificate, not a CA\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate\ncertificate embedded in the TSR does not match the provided TSA certificate",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-signer-expired",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: signing time \"2026-07-15T14:01:00Z\" is outside of certificate validity \"2025-01-01T00:00:00Z\" to \"2026-05-01T00:00:00Z\"\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-signer-not-yet-valid",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: signing time \"2026-07-15T15:01:00Z\" is outside of certificate validity \"2027-05-01T00:00:00Z\" to \"2036-01-01T00:00:00Z\"\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-authority-retired",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\ntimestamp is after the validity period end\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-authority-of-the-future",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\ntimestamp is before the validity period start\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-under-an-intermediate-for-code",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signer certificate chain: x509: certificate specifies an incompatible key usage\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-under-an-intermediate-that-is-no-authority",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signer certificate chain: x509: certificate signed by unknown authority (possibly because of \"x509: invalid signature: parent certificate cannot sign this kind of certificate\" while trying to verify candidate authority certificate \"under-an-intermediate-that-is-no-authority intermediate\")\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-under-an-expired-intermediate",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signer certificate chain: x509: certificate has expired or is not yet valid: current time 2026-07-15T20:01:00Z is after 2026-01-01T00:00:00Z\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-with-two-signers",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nsigner certificate was not found\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-with-no-signer",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers\nerror while verifying signature: pkcs7: Message has no signers",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-refused-by-its-authority",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()\nerror parsing response into Timestamp: the request is rejected:  ()",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-granted-with-changes",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()\nerror parsing response into Timestamp: the request is granted with modifications:  ()",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-attribute-names-another-digest",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: Message digest mismatch\n\tExpected: 6B17A693AB4850539B6F35722894AD8E5D7539E58123786AB2B1789D9FC1E561\n\tActual  : DFDE743AC18E8AAA28E3E724000D93CC2E03095BB288F49D9AA58B48B2AD4193\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-attribute-names-no-digest",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: attribute type not in attributes\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-attribute-names-another-type",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-attribute-names-no-type",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-attribute-twice",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-attributes-out-of-order",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: x509: ECDSA verification failure\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-without-attributes",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-signing-time-outside-its-certificate",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: signing time \"2037-01-01T00:00:00Z\" is outside of certificate validity \"2025-01-01T00:00:00Z\" to \"2036-01-01T00:00:00Z\"\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-with-an-unsigned-attribute",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-with-revocation-lists",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-of-another-version",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-content-of-another-version",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-for-post-quantum-keys",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nfailed to verify policy OID on leaf certificate: policy OID 1.3.6.1.4.1.57264.2.1 requires an ML-DSA certificate chain\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-with-an-extension",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-with-an-accuracy-that-is-none",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded\nerror parsing response into Timestamp: asn1: structure error: integer not minimally-encoded",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-with-a-negative-serial-number",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-with-a-negative-nonce",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-ordering-written-out-as-false",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "good-ordered",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-with-a-policy-that-is-no-name",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-with-an-attribute-that-has-no-name",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded\nerror parsing response into Timestamp: asn1: syntax error: integer is not minimally encoded",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-far-in-the-future",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signer certificate chain: x509: certificate has expired or is not yet valid: current time 9926-07-16T22:01:00Z is after 2036-01-01T00:00:00Z\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-signer-of-another-version",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "timestamp-names-another-algorithm-than-signed-it",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: x509: ECDSA verification failure\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-lists-another-hash",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "entry-time-outside",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: integrated time outside certificate validity",
+   "stricter": false
+  },
+  {
+   "name": "entry-time-outside-v1",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: integrated time outside certificate validity",
+   "stricter": false
+  },
+  {
+   "name": "entry-with-a-promise",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: not enough verified log entries from transparency log: 0 \u003c 1",
+   "stricter": false
+  },
+  {
+   "name": "entry-with-a-promise-and-no-timestamp",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: not enough verified log entries from transparency log: 0 \u003c 1",
+   "stricter": false
+  },
+  {
+   "name": "entry-without-a-proof",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "inclusion proof missing in bundle (required for bundle v0.2)",
+   "stricter": false
+  },
+  {
+   "name": "entry-of-another-signature",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: verifying inclusion: calculated root:\n[218 81 182 69 188 160 1 198 104 120 22 211 111 198 151 138 237 22 75 164 105 42 112 28 79 189 54 249 177 53 85 241]\n does not match expected root:\n[75 115 158 204 166 39 245 236 20 82 154 130 249 166 11 190 158 244 93 69 71 92 165 190 40 123 223 132 135 62 58 232]",
+   "stricter": false
+  },
+  {
+   "name": "file-entry-of-another-signature",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: verifying inclusion: calculated root:\n[58 145 117 239 52 208 243 251 19 146 185 134 180 213 115 166 149 177 155 59 221 165 205 18 149 86 98 37 50 13 122 209]\n does not match expected root:\n[69 233 15 22 202 45 28 217 90 210 62 130 99 3 122 9 22 112 134 242 183 168 255 73 122 155 88 150 251 189 8 228]",
+   "stricter": false
+  },
+  {
+   "name": "entry-of-another-certificate",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: verifying inclusion: calculated root:\n[133 23 70 119 68 45 254 71 84 243 176 119 166 63 249 120 220 24 169 51 213 140 235 209 62 252 216 65 110 93 236 154]\n does not match expected root:\n[240 164 122 197 213 242 113 3 11 230 43 71 75 147 97 244 79 88 182 24 180 152 214 59 151 197 116 64 58 198 218 114]",
+   "stricter": false
+  },
+  {
+   "name": "entry-of-another-digest",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: verifying inclusion: calculated root:\n[143 80 224 64 106 133 216 73 171 134 105 96 115 134 112 83 201 62 18 133 194 164 183 159 86 180 161 237 2 39 226 224]\n does not match expected root:\n[148 33 201 213 213 43 193 242 117 70 215 75 132 217 141 47 75 62 37 234 179 78 212 199 221 240 206 96 193 183 245 214]",
+   "stricter": false
+  },
+  {
+   "name": "file-entry-of-another-digest",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: verifying inclusion: calculated root:\n[105 85 224 202 192 147 141 95 193 154 15 236 217 60 44 179 35 23 12 18 219 184 242 215 118 162 146 52 93 47 43 238]\n does not match expected root:\n[83 226 16 88 72 94 56 103 62 42 179 92 191 198 188 187 105 101 183 145 110 86 161 7 77 72 49 249 213 46 116 111]",
+   "stricter": false
+  },
+  {
+   "name": "entry-with-a-body-the-log-does-not-hold",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "entry-with-a-body-in-other-spacing",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "file-entry-with-a-body-in-other-spacing",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "entry-with-a-v1-body",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: verifying inclusion: calculated root:\n[67 151 67 51 127 73 184 21 95 106 176 146 236 14 80 224 94 77 41 74 166 252 112 62 60 103 89 78 211 199 177 191]\n does not match expected root:\n[74 247 91 125 159 165 92 0 140 167 79 206 199 160 120 236 99 77 76 179 180 66 2 202 210 142 210 44 105 84 7 168]",
+   "stricter": false
+  },
+  {
+   "name": "entry-at-another-index",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: verifying inclusion: calculated root:\n[125 159 182 51 87 88 228 70 239 67 33 219 56 104 97 252 237 232 21 167 26 188 180 88 12 103 186 38 8 75 16 159]\n does not match expected root:\n[21 19 206 4 52 110 49 211 234 127 202 55 0 86 155 244 192 240 140 241 5 138 196 251 12 76 15 72 243 219 82 75]",
+   "stricter": false
+  },
+  {
+   "name": "entry-with-another-index-in-the-proof",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "entry-with-another-size-in-the-proof",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "proof-for-another-entry",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: verifying inclusion: calculated root:\n[29 34 31 133 100 200 233 123 22 168 11 52 213 37 204 93 145 116 228 246 188 130 149 24 57 188 53 29 125 63 125 67]\n does not match expected root:\n[3 161 168 51 246 43 245 32 242 23 79 44 192 101 72 75 34 207 90 137 78 237 120 134 111 212 59 62 217 73 75 101]",
+   "stricter": false
+  },
+  {
+   "name": "checkpoint-by-another-key",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: unverified checkpoint signature: failed to verify signatures on checkpoint: invalid signature for key log2026-1.rekor.test+aa26cfae",
+   "stricter": false
+  },
+  {
+   "name": "checkpoint-by-another-key-under-its-own-hint",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: unverified checkpoint signature: failed to verify signatures on checkpoint: note has no verifiable signatures",
+   "stricter": false
+  },
+  {
+   "name": "checkpoint-of-another-log",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: unverified checkpoint signature: failed to verify signatures on checkpoint: note has no verifiable signatures",
+   "stricter": false
+  },
+  {
+   "name": "checkpoint-with-another-origin",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: unverified checkpoint signature: got Origin \"another.test\" but expected \"log2026-1.rekor.test\"",
+   "stricter": false
+  },
+  {
+   "name": "checkpoint-with-a-v1-origin",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: signature on checkpoint did not verify",
+   "stricter": false
+  },
+  {
+   "name": "checkpoint-signed-under-another-name",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: unverified checkpoint signature: failed to verify signatures on checkpoint: note has no verifiable signatures",
+   "stricter": false
+  },
+  {
+   "name": "checkpoint-of-an-ecdsa-key-signed-under-another-name",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: unverified checkpoint signature: failed to verify signatures on checkpoint: note has no verifiable signatures",
+   "stricter": false
+  },
+  {
+   "name": "checkpoint-with-a-witness-alone",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: unverified checkpoint signature: failed to verify signatures on checkpoint: note has no verifiable signatures",
+   "stricter": false
+  },
+  {
+   "name": "checkpoint-with-a-malformed-witness",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: unverified checkpoint signature: failed to verify signatures on checkpoint: malformed note",
+   "stricter": false
+  },
+  {
+   "name": "checkpoint-with-a-witness-of-no-valid-name",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: unverified checkpoint signature: failed to verify signatures on checkpoint: malformed note",
+   "stricter": false
+  },
+  {
+   "name": "checkpoint-signed-again-and-broken",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "good-checkpoint-with-a-line-more",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": false
+  },
+  {
+   "name": "checkpoint-with-a-control-character",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: unverified checkpoint signature: failed to verify signatures on checkpoint: malformed note",
+   "stricter": false
+  },
+  {
+   "name": "checkpoint-with-too-many-signatures",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify log inclusion: verifying log entry: unverified checkpoint signature: failed to verify signatures on checkpoint: malformed note",
+   "stricter": false
+  },
+  {
+   "name": "log-of-the-future",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "log-with-a-user-in-its-url",
+   "sigstore_go_accepts": true,
+   "sigstore_go_says": "",
+   "stricter": true
+  },
+  {
+   "name": "signed-by-another-key",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify signature: could not verify envelope: accepted signatures do not match threshold, Found: 0, Expected 1",
+   "stricter": false
+  },
+  {
+   "name": "file-signed-by-another-key",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify signature: could not verify message: invalid signature when validating ASN.1 encoded signature",
+   "stricter": false
+  },
+  {
+   "name": "another-authority",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify leaf certificate: leaf certificate verification failed",
+   "stricter": false
+  },
+  {
+   "name": "no-certificate-timestamp",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify signed certificate timestamp: only able to verify 0 SCT entries; unable to meet threshold of 1",
+   "stricter": false
+  },
+  {
+   "name": "timestamp-of-another-bundle",
+   "sigstore_go_accepts": false,
+   "sigstore_go_says": "failed to verify timestamps: threshold not met for verified signed \u0026 log entry integrated timestamps: 0 \u003c 1; error: unable to verify signed timestamps: error while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nhashed messages don't match\nleaf certificate must be present in the TSR or as a verify option\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer\nerror while verifying signature: pkcs7: No certificate for signer",
+   "stricter": false
+  }
+ ],
+ "identity": "https://github.com/example/app/.github/workflows/release.yml@refs/tags/v1.2.3",
+ "issuer": "https://token.actions.githubusercontent.com",
+ "statement_digest": "5f6d0f3b4c1e2a9d8b7c6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b"
+}

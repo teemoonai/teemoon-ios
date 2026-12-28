@@ -1,0 +1,8 @@
+{
+  "os_image_hash": "5555555555555555555555555555555555555555555555555555555555555555",
+  "cpu_count": 4,
+  "memory_size": 8589934592,
+  "qemu_version": "9",
+  "num_gpus": 1,
+  "sev_snp_measurement": "{\"vcpus\":4,\"vcpu_type\":\"EPYC-v4\",\"guest_features\":1}"
+}

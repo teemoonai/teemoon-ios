@@ -2,7 +2,7 @@
 //  BottomStripContrastTests.swift
 //  teemoonTests
 //
-//  The strip under the composer (the maintainer via pm 2026-12-05, "Match": Claude iOS's strip keeps ~0.10 of the text's
+//  The strip under the composer (the maintainer via 2026-12-05, "Match": Claude iOS's strip keeps ~0.10 of the text's
 //  contrast, heavily blurred: shapes, not words). Replaces the 2026-12-04 "blurred but readable, ≥ 0.45" margin.
 //  Measured in pixels (drawHierarchy) on the shipping ChatView: plain text and an all-link reply, teemoon dark and
 //  nap cat light. Contrast kept = the text's largest RGB distance from the ground in the strip, against the same text
@@ -57,8 +57,7 @@ final class BottomStripContrastTests: XCTestCase {
     private static let links = String(repeating: "[the river tram](https://example.com/tram) ", count: 90)
 
     private func chat(theme: ThemeTokens, reply: String) -> some View {
-        let container = try! ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try! TestStore.inMemory()
         Self.keep.append(container)
         let t = ChatThread(); t.title = "two days in lisbon"; container.mainContext.insert(t)
         for i in 0..<3 {

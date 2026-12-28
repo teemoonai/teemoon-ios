@@ -2,11 +2,11 @@
 //  ComposerPlaceholderTests.swift
 //  teemoonTests
 //
-//  The composer's placeholder is a hint, not content (the maintainer, pm 2026-11-30: "is the message placeholder in composer too
-//  visible? Shouldnt it be more dim?"). pm's rule: about 3.1:1 over the composer's BARE fill, never under 3.0, never over
+//  The composer's placeholder is a hint, not content (the maintainer, 2026-11-30: "is the message placeholder in composer too
+//  visible? Shouldnt it be more dim?"). The maintainer's rule: about 3.1:1 over the composer's BARE fill, never under 3.0, never over
 //  3.3, and always dimmer than ink2 (android 1ed70059 / 2794f62c, thePlaceholderIsAHint; values
-//  pm/evidence/design-system/themes-120/placeholder/tokens.md). It drew ink2 at 4.5:1 and up before. The words are
-//  "ask anything" (WORDING GO 2026-11-30, pm features/design-system.md ~174).
+//  the maintainer's evidence captures). It drew ink2 at 4.5:1 and up before. The words are
+//  "ask anything" (WORDING GO 2026-11-30, review features/design-system.md ~174).
 //  The shipping ChatComposer is hosted on the theme's plain ground at every theme × light/dark, drawn at 2×, and the
 //  placeholder's stem pixels are measured against what the composer draws (light: the bare surface; dark: the glass).
 //
@@ -40,7 +40,7 @@ final class ComposerPlaceholderPinnedTests: SheetContrastCase {
     }
 
     /// The placeholder's stem colour (the commonest ink pixel: the antialiased edges spread, the stems repeat) is judged
-    /// against what the composer draws under it: light's bare surface (android 2794f62c), dark's Liquid Glass (pm
+    /// against what the composer draws under it: light's bare surface (android 2794f62c), dark's Liquid Glass (review
     /// 2026-12-01 keeps the glass; android's dark is its panel). The extreme-pixel measure is printed too; it reads ~8%
     /// over the stem in light.
     func testThePlaceholderIsAHint() throws {
@@ -71,7 +71,10 @@ final class ComposerPlaceholderPinnedTests: SheetContrastCase {
                 counts[px[x, y], default: 0] += 1
             } }
             let stem = try XCTUnwrap(counts.max { $0.value < $1.value }?.key, "\(name): no stem")
-            let fill = dark ? LiftRGB(hex: m.ground) : c.surface
+            // Dark is judged on the glass the values were solved on: a hosted drawHierarchy gets the plate under the
+            // glass (about #202020 on 26.5) but not the glass as the screen composites it, so that ground is no measure.
+            let solved = try XCTUnwrap(ThemeContrastTests.iosDarkGlass[t.id], "\(name): no solved glass")
+            let fill = dark ? LiftRGB(hex: solved) : c.surface
             let ratio = LiftRGB.contrast(LiftRGB(hex: stem), fill), ink2 = LiftRGB.contrast(c.ink2, fill)
             print(String(format: "[placeholder] %@: %.2f:1 (stem %@ on %@), ink2 %.2f:1; extreme: %.2f:1 (%@ on %@)",
                          name, ratio, RenderedContrast.hex(stem), RenderedContrast.hex(Self.hex(fill)), ink2, m.ratio,
@@ -82,9 +85,15 @@ final class ComposerPlaceholderPinnedTests: SheetContrastCase {
             if !dark, RenderedContrast.channelDelta(m.ground, Self.hex(fill)) > 2 {
                 failed.append("\(name): the composer drew \(RenderedContrast.hex(m.ground)), not its surface")
             }
-            // Dark's glass is what the values were solved on (ThemeContrastTests.iosDarkGlass): a moved ground is a re-solve.
-            if dark, let want = ThemeContrastTests.iosDarkGlass[t.id], RenderedContrast.channelDelta(m.ground, want) > 2 {
-                failed.append("\(name): the dark composer drew \(RenderedContrast.hex(m.ground)), not the glass the values were solved on")
+            // What the capture can pin: the stem is the placeholder role, opaque, so its ratio on the solved glass holds.
+            // The system draws glyphs 3 to 5 steps off their colour, away from the ground: a plain UILabel in the same
+            // capture does too, a solid patch is exact (iOS 26.5, 2026-12-27). So 6, not 4; the role itself is pinned above.
+            if RenderedContrast.channelDelta(stem, Self.hex(c.placeholder)) > 6 {
+                failed.append("\(name): the stem drew \(RenderedContrast.hex(stem)), not the placeholder role \(RenderedContrast.hex(Self.hex(c.placeholder)))")
+            }
+            // The plate under the glass occludes: never the bare theme ground showing through.
+            if dark, RenderedContrast.channelDelta(m.ground, Self.hex(c.ground)) <= 2 {
+                failed.append("\(name): the dark composer drew its bare ground \(RenderedContrast.hex(m.ground)), no plate")
             }
         } }
         ContrastHost.retire()

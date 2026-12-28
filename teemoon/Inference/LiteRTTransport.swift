@@ -456,21 +456,28 @@ struct LiteRTTransport: GenerationTransport {
 
     /// `trimmedHistory`, keeping each turn's images and counting their vision tokens against the budget.
     static func historyTurns(_ messages: [[String: Any]], budgetTokens: Int) -> [HistoryTurn] {
-        guard budgetTokens > 0 else { return [] }
+        historyTurnsKept(messages, budgetTokens: budgetTokens).turns
+    }
+
+    /// `historyTurns`, and how many of `messages` (the newest) fit: TurnReport.historyKept.
+    static func historyTurnsKept(_ messages: [[String: Any]], budgetTokens: Int) -> (turns: [HistoryTurn], suffix: Int) {
+        guard budgetTokens > 0 else { return ([], 0) }
         var kept: [HistoryTurn] = []
         var used = 0
+        var suffix = 0
         for message in messages.reversed() {
             let parts = OnDeviceImage.parts(of: message["content"])
             let cost = estimatedTokens(parts.text) + parts.images.count * Int(OnDeviceImage.visionTokenBudget)
             guard used + cost <= budgetTokens else { break }
             used += cost
+            suffix += 1
             guard !parts.text.isEmpty || !parts.images.isEmpty else { continue }
             kept.insert(.init(role: (message["role"] as? String) ?? "user", text: parts.text, images: parts.images), at: 0)
         }
         if kept.count < messages.count {
             logger.info("[litert] trimmed history to \(kept.count, privacy: .public)/\(messages.count, privacy: .public) turns to fit the context")
         }
-        return kept
+        return (kept, suffix)
     }
 
     static func trimmedHistory(
@@ -595,7 +602,7 @@ struct LiteRTTransport: GenerationTransport {
             .first { ($0["role"] as? String) == "system" }
             .flatMap { $0["content"] as? String }
             .flatMap { $0.isEmpty ? nil : LiteRTLM.Message($0, role: .system) }
-        let seeded = Self.historyTurns(
+        let (seeded, historyKept) = Self.historyTurnsKept(
             messages
                 .dropLast()                                   // the live turn is sent below
                 .filter { ($0["role"] as? String) != "system" }, // carried separately
@@ -799,7 +806,7 @@ struct LiteRTTransport: GenerationTransport {
                 // which LATCHED: `answer` is cumulative, so the marker never left it
                 // and the first one froze partial updates for the rest of the turn —
                 // the reply then landed in one batch at the end. Same sticky-
-                // suppression defect the SSE path had (commit b364fad,
+                // suppression defect the SSE path had (commit a dev commit,
                 // StreamSuppressionTests), in cruder form. The engine yields per-
                 // chunk deltas (`piece`) even though this loop accumulates them, so
                 // the shared delta-fed machine ports directly: feed it the piece,
@@ -984,7 +991,8 @@ struct LiteRTTransport: GenerationTransport {
                 // them, so without this the panel lists no tools for a turn that
                 // visibly searched.
                 executedToolCalls: records,
-                verify: nil)
+                verify: nil,
+                historyKept: historyKept)
         )
     }
 }

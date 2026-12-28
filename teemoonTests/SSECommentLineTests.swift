@@ -2,7 +2,7 @@
 //  SSECommentLineTests.swift
 //  teemoonTests
 //
-//  SSE comment lines through the real transport (pm 2026-12-09: android answered "127.0.0.1 sent an empty answer" on
+//  SSE comment lines through the real transport (2026-12-09: android answered "127.0.0.1 sent an empty answer" on
 //  marketing's fixture, ": " + 8 KB of x before each "data:" line). A short keep-alive as OpenRouter sends, an 8 KB
 //  comment in its own event and inside the data's event, and an 8 KB data line.
 //

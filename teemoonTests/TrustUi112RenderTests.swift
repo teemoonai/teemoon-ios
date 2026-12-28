@@ -80,8 +80,7 @@ final class TrustUi112RenderTests: XCTestCase {
     private static var keep: [ModelContainer] = []
 
     private func container() -> ModelContainer {
-        let c = try! ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
-                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let c = try! TestStore.inMemory()
         Self.keep.append(c)
         return c
     }
@@ -195,7 +194,7 @@ final class TrustUi112RenderTests: XCTestCase {
                         ListHost().environment(Self.renderSettings()).environment(watch).modelContainer(container)
                     }
                 }
-                // filtered with nothing marked: the empty state and "what happened" as the result (pm 2026-12-06)
+                // filtered with nothing marked: the empty state and "what happened" as the result (2026-12-06)
                 let (container, watch) = listWatch(previewIncidentAudit(), sealedInWindow: false)
                 watch.openFilteredRequested = true
                 try shootScreen("\(dark ? "dark" : "light")\(size == .large ? "" : "AX3")_chatsList_emptyResult", dark: dark, size: size) {
@@ -279,7 +278,7 @@ final class TrustUi112RenderTests: XCTestCase {
 }
 
 extension TrustUi112RenderTests {
-    /// The expert rung beside 1.1.1's (pm 2026-11-28): good, couldn't check (intel's collateral and the TLS probe didn't
+    /// The expert rung beside 1.1.1's (2026-11-28): good, couldn't check (intel's collateral and the TLS probe didn't
     /// answer) and the incident, light and dark, at 1x, as {prefix}_{light|dark}_{state}.png. Skips unless
     /// TEEMOON_RENDER_EXPERT=1; TEEMOON_RENDER_PREFIX names the build (default "restored").
     func testRenderExpertRung() throws {

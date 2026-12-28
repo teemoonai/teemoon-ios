@@ -2,7 +2,7 @@
 //  BottomStripStillsUITests.swift
 //  teemoonUITests
 //
-//  The strip under the composer's proof (pm 2026-12-05, "Match" Claude's strip): stills of a chat with links scrolled
+//  The strip under the composer's proof (2026-12-05, "Match" Claude's strip): stills of a chat with links scrolled
 //  under the composer, teemoon dark and nap cat light, fake data only (UITEST_SEED_LINK_THREAD: replies with a link every line or two). Stills
 //  go to STRIP_SHOT_DIR (set it with the TEST_RUNNER_ prefix); without it the test skips. BottomStripContrastTests
 //  measures the strip; these are what a person looks at.
@@ -24,7 +24,7 @@ final class BottomStripStillsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting", "-appColorScheme", mode, "-appTheme", theme]
         app.launchEnvironment["UITEST_SEED_LINK_THREAD"] = "1"
-        app.launch()
+        ProductE2E.start(app)
         let chats = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chats.waitForExistence(timeout: 20), "chats-list button never appeared")
         chats.tap()

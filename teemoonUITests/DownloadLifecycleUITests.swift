@@ -34,6 +34,17 @@ final class DownloadLifecycleUITests: XCTestCase {
 
     // MARK: Rig
 
+    /// A real background session, from the real CDN on a live run or from a loopback Hub
+    /// (TEST_RUNNER_UITEST_HUB_BASE_URL=http://127.0.0.1:…) on any run: the app keeps background sessions real
+    /// only for a loopback Hub. The CDN off a live run would be a live host.
+    /// The Hub must be THROTTLED (tools/run_download_uitests.sh: fake_hub.py --rate 0.2): these tests read progress
+    /// mid-transfer, and 30 MB from loopback finishes before the first sample.
+    private func requireRealBackgroundDownload() throws {
+        let hub = ProductE2E.localHub(ProcessInfo.processInfo.environment["UITEST_HUB_BASE_URL"])
+        try XCTSkipUnless(ProductE2E.isLiveRun || hub != nil,
+                          "the real CDN: TEEMOON_LIVE=1, or a loopback Hub in TEST_RUNNER_UITEST_HUB_BASE_URL")
+    }
+
     private func launch(arguments: [String] = [], environment: [String: String] = [:],
                         clean: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
@@ -52,12 +63,12 @@ final class DownloadLifecycleUITests: XCTestCase {
             app.launchEnvironment["UITEST_HUB_BASE_URL"] = hub
         }
         environment.forEach { app.launchEnvironment[$0] = $1 }
-        app.launch()
+        ProductE2E.start(app)
         if clean {
             openWhere(app)
             if app.buttons["cancel download"].firstMatch.exists {
                 cancelAnyDownload(app)
-                app.launch()
+                ProductE2E.start(app)
             } else {
                 closeWhere(app)
             }
@@ -159,6 +170,7 @@ final class DownloadLifecycleUITests: XCTestCase {
 
     /// Background, kill, relaunch, cancel, resume — against the real CDN.
     func testDownloadSurvivesBackgroundKillAndResumes() throws {
+        try requireRealBackgroundDownload()
         var app = launch(clean: true)
         openWhere(app)
 
@@ -232,6 +244,7 @@ final class DownloadLifecycleUITests: XCTestCase {
     /// The path is forced expensive: the tap asks, "wait for wi-fi" parks the
     /// download with a visible reason, tapping again offers mobile data.
     func testMobileDataPromptAndWaitingForWifi() throws {
+        try requireRealBackgroundDownload()
         let app = launch(arguments: ["-simulateExpensivePath"], clean: true)
         openWhere(app)
 
@@ -374,6 +387,7 @@ final class DownloadLifecycleUITests: XCTestCase {
     /// the bytes land so it can verify and install them; `testCaptureCurrentState`
     /// is how you look, later, without disturbing anything.
     func testStartDownloadAndKill() throws {
+        try requireRealBackgroundDownload()
         let app = launch(clean: true)
         openWhere(app)
         let start = resumeRow(app)

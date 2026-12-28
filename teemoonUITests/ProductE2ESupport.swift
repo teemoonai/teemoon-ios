@@ -58,9 +58,11 @@ enum ProductE2E {
         }
     }
 
-    /// Skip when `host` does not answer HTTPS from this runner. Any HTTP status counts as an answer: only a transport
-    /// failure (offline, DNS, refused, timeout) skips, so a live server that misbehaves still fails its test.
+    /// Skip unless this is a live run (TEEMOON_LIVE=1) and `host` answers HTTPS from this runner. Any HTTP status
+    /// counts as an answer: only a transport failure (offline, DNS, refused, timeout) skips, so a live server that
+    /// misbehaves still fails its test. Never let reachability alone open the app's network.
     static func requireReachable(_ host: String, timeout: TimeInterval = 8) throws {
+        guard isLiveRun else { throw XCTSkip("\(host) is a live host: TEEMOON_LIVE=1 (TEST_RUNNER_TEEMOON_LIVE=1) only") }
         guard let url = URL(string: "https://\(host)/") else { throw XCTSkip("bad host \(host)") }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = "HEAD"
@@ -77,6 +79,9 @@ enum ProductE2E {
             throw XCTSkip("live server \(host) unreachable from this runner (\(failure?.localizedDescription ?? "timed out"))")
         }
     }
+
+    /// TEEMOON_LIVE=1 on the runner (TEST_RUNNER_TEEMOON_LIVE=1): the paid run that exists to reach live hosts.
+    static var isLiveRun: Bool { ProcessInfo.processInfo.environment["TEEMOON_LIVE"] == "1" }
 
     /// Simulator-wide tmp the UI-test runner (iOS) can write with FileManager.
     /// Not the app sandbox — `Process`/`simctl` are unavailable in this target.
@@ -131,6 +136,159 @@ enum ProductE2E {
     /// "+" asks for a review every 5th launch the simulator remembers across runs, and the card covers the toolbar
     /// until it is dismissed. Pinned off (argument domain) for every launch; do not tap it away instead.
     static let noReviewAsk = ["-numberOfVisits", "0", "-numberOfVisitsOfLastRequest", "0"]
+
+    /// The app refuses every live host (LiveNetRefusal, the unit tests' guard) and answers the GETs in
+    /// Fixtures/livenet/manifest.json from those files. Left off only on a live run or a `liveBecause:` start.
+    static let noLiveNet = ["-teemoonNoLiveNet", "YES"]
+
+    /// The ONE way a UI test starts the app (UITestLaunchHelperTests fails a `.launch()` anywhere else): adds
+    /// `-teemoonNoLiveNet YES`, its refusal log and the fixture directory, unless the run is live. `liveBecause` is for
+    /// a run that drives a person's own providers on purpose (device check, driver, real-model trace), each opted in
+    /// by its own environment flag; never pass it to make a failing test pass.
+    static func start(_ app: XCUIApplication, liveBecause reason: String? = nil) {
+        if isLiveRun || reason != nil {
+            if let reason { print("[uitest-runner] live network kept: \(reason)") }
+            app.launchArguments = withoutNoLiveNet(app.launchArguments)
+            app.launch()
+            return
+        }
+        if !app.launchArguments.contains(noLiveNet[0]) { app.launchArguments += noLiveNet }
+        if app.launchEnvironment[noLiveNetLogKey] == nil, let log = noLiveNetLog() {
+            app.launchEnvironment[noLiveNetLogKey] = log.path
+            failOnRefusals(log)
+        }
+        if app.launchEnvironment[noLiveNetFixturesKey] == nil, let fixtures = stageLiveNetFixtures() {
+            app.launchEnvironment[noLiveNetFixturesKey] = fixtures.path
+        }
+        // A real background session for a loopback Hub only; the app checks the host again.
+        if let hub = localHub(app.launchEnvironment["UITEST_HUB_BASE_URL"]) {
+            app.launchEnvironment[noLiveNetLocalHubKey] = hub
+        }
+        app.launch()
+    }
+
+    /// A test that starts a model download points the app at the runner's loopback Hub
+    /// (TEST_RUNNER_UITEST_HUB_BASE_URL; tools/run_download_uitests.sh starts it throttled). Without one it skips off a
+    /// live run: the CDN is a live host, the guard refuses it, and the test would pass on a download that never ran.
+    /// `key` is UITEST_FAKE_HUB for a test that must finish a download, which needs the real file unthrottled.
+    static func useDownloadHub(_ app: XCUIApplication, key: String = "UITEST_HUB_BASE_URL") throws {
+        if let hub = localHub(ProcessInfo.processInfo.environment[key]) {
+            app.launchEnvironment["UITEST_HUB_BASE_URL"] = hub
+            return
+        }
+        guard isLiveRun else {
+            throw XCTSkip("starts a model download: a loopback Hub in TEST_RUNNER_\(key) (tools/run_download_uitests.sh), or TEEMOON_LIVE=1")
+        }
+    }
+
+    /// Fails the running test, at its teardown, if the app's guard refused it anything: a refused request is a test
+    /// that ran without what it was testing. A test that passes its own log asserts on it itself and is not watched.
+    private static func failOnRefusals(_ log: URL) {
+        guard let test = UITestNetWatch.running else { return }
+        test.addTeardownBlock {
+            let expected = UITestNetWatch.expectedRefusals
+            let refused = (ProductE2E.refusedLiveRequests(log) ?? []).filter { !expected.contains($0) }
+            XCTAssertEqual(refused, [], "the app asked live hosts and its guard refused them (log: \(log.path))")
+        }
+    }
+
+    /// What a saved near.ai key starts: the gateway's and its starting model's direct host's attestation reports. The
+    /// fixture table cannot answer them honestly (it serves 200 only, and a real report leads on to NRAS's POST).
+    static let nearAIAttestationOnKeySave: Set<String> = [
+        "GET https://cloud-api.near.ai/v1/attestation/report",
+        "GET https://deepseek-v4-1-flash-1214.completions.near.ai/v1/attestation/report",
+    ]
+
+    /// "connect" to `http://example.com/v1`, the address iOS refuses for its http: the one list it asks for.
+    static let publicHTTPHostOnConnect: Set<String> = ["GET https://example.com/v1/models"]
+
+    /// The running test's teardown does not fail on these exact refused lines (`METHOD https://host/path`). Exact
+    /// lines only, never a host or a prefix; UITestLaunchHelperTests names the tests allowed to call it.
+    static func expectRefusals(_ lines: Set<String>) {
+        UITestNetWatch.expectedRefusals.formUnion(lines)
+    }
+
+    /// Stands in for near.ai's report servers for the running test: the gateway and the own hosts of the models it uses (GLM
+    /// 5.2's unless named) answer "503, busy". The app rightly asks both for a report as soon as a near.ai model is the chosen
+    /// place, seeded verdict or not. For tests whose verdict is seeded (UITEST_SEED_ATTESTATION) or that read none. Any other
+    /// live request, another model's report too, still fails the teardown.
+    static func answerNearAIReportsBusy(from modelHosts: [String] = ["glm-5-2"]) {
+        for host in ["cloud-api.near.ai"] + modelHosts.map({ "\($0).completions.near.ai" }) {
+            UITestNetWatch.extraFixtures["\(host)/v1/attestation/report"] = "503_nearai_report.json"
+        }
+    }
+
+    /// LiveNetRefusal.localHubEnvironmentKey (the app's; this target does not import it).
+    static let noLiveNetLocalHubKey = "TEEMOON_NO_LIVE_NET_LOCAL_HUB"
+
+    /// `raw` when it is a Hub on this machine (127.x, localhost, ::1); nil for anything else.
+    static func localHub(_ raw: String?) -> String? {
+        guard let raw, let host = URL(string: raw)?.host?.lowercased() else { return nil }
+        let loopback = host == "localhost" || host.hasSuffix(".localhost") || host == "::1" || host.hasPrefix("127.")
+        return loopback ? raw : nil
+    }
+
+    private static func withoutNoLiveNet(_ arguments: [String]) -> [String] {
+        guard let at = arguments.firstIndex(of: noLiveNet[0]) else { return arguments }
+        var out = arguments
+        out.removeSubrange(at..<min(at + 2, out.count))
+        return out
+    }
+
+    /// LiveNetRefusal.fixturesEnvironmentKey (the app's; this target does not import it).
+    static let noLiveNetFixturesKey = "TEEMOON_NO_LIVE_NET_FIXTURES"
+
+    /// Fixtures/livenet copied into simulator tmp, where the app can read it; nil off the simulator (refused instead).
+    static func stageLiveNetFixtures(file: String = #filePath) -> URL? {
+        guard let keys = stagedKeysDirectory() else { return nil }
+        let source = URL(fileURLWithPath: file).deletingLastPathComponent().appendingPathComponent("Fixtures/livenet")
+        let dest = keys.deletingLastPathComponent().appendingPathComponent("teemoon-uitest-livenet", isDirectory: true)
+        try? FileManager.default.removeItem(at: dest)
+        do {
+            try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: source, to: dest)
+            if !UITestNetWatch.extraFixtures.isEmpty {
+                let manifest = dest.appendingPathComponent("manifest.json")
+                let table = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: manifest))
+                try JSONEncoder().encode(table.merging(UITestNetWatch.extraFixtures) { $1 }).write(to: manifest)
+            }
+        } catch {
+            print("[uitest-runner] could not stage live-net fixtures: \(error)")
+            return nil
+        }
+        return dest
+    }
+
+    /// Where the app writes what it refused, readable by the runner; nil off the simulator.
+    static func noLiveNetLog() -> URL? {
+        guard let keys = stagedKeysDirectory() else { return nil }
+        let dir = keys.deletingLastPathComponent().appendingPathComponent("teemoon-uitest-netlog", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent(UUID().uuidString + ".log")
+    }
+
+    /// The live hosts a launch's app asked, read from its log; nil when the guard never said it was installed.
+    /// Only `METHOD scheme://…` lines (LiveNetRefusal.logLine): the guard's status lines are not requests.
+    static func refusedLiveRequests(_ log: URL) -> [String]? {
+        guardLog(log)?.filter { $0.range(of: #"^[A-Z]+ [a-z][a-z0-9+.-]*://"#, options: .regularExpression) != nil }
+    }
+
+    /// What the app answered from Fixtures/livenet ("GET https://host/path"); nil when the guard was not installed.
+    static func servedFixtures(_ log: URL) -> [String]? {
+        guardLog(log)?.filter { $0.hasPrefix("served ") }.map { String($0.dropFirst("served ".count)) }
+    }
+
+    /// The probe's outcomes ("<kind>: refused" or "<kind>: reached …"), sorted; nil when the guard was not installed.
+    static func probeOutcomes(_ log: URL) -> [String]? {
+        guardLog(log)?.filter { $0.hasPrefix("probe ") }.map { String($0.dropFirst("probe ".count)) }.sorted()
+    }
+
+    private static func guardLog(_ log: URL) -> [String]? {
+        guard let text = try? String(contentsOf: log, encoding: .utf8) else { return nil }
+        let lines = text.split(separator: "\n").map(String.init)
+        guard lines.first == "installed" else { return nil }
+        return Array(lines.dropFirst())
+    }
 
     /// A near.ai launch loads the LIVE audits index, and a record in its everyday period brings up the chat's one-time
     /// incident sheet over the chat, on a fresh simulator only. Every record in the committed copy is marked seen
@@ -197,9 +355,12 @@ enum ProductE2E {
         let app = XCUIApplication()
         app.launchArguments = arguments + noReviewAsk + seen
         app.launchEnvironment = env
-        app.launch()
+        start(app)
         return app
     }
+
+    /// LiveNetRefusal.logEnvironmentKey (the app's; this target does not import it).
+    static let noLiveNetLogKey = "TEEMOON_NO_LIVE_NET_LOG"
 
     static func launchNearAI(model: String = "z-ai/glm-5.3-flash",
                              developerMode: Bool = false) -> XCUIApplication {
@@ -545,8 +706,9 @@ enum ProductE2E {
             return
         }
         let window = app.windows.firstMatch.frame
-        XCTAssertLessThan(frame.midX, window.midX * 0.55,
-                          "thinking chip should sit on the leading edge, frame=\(frame)",
+        // By its edge and width, not its middle: the text names the place it waits for, as long as that is.
+        XCTAssertLessThan(frame.width, window.width * 0.75,
+                          "thinking chip should be as wide as its text, frame=\(frame)",
                           file: file, line: line)
         XCTAssertLessThan(frame.minX, 48,
                           "thinking chip leading edge should be near the left, minX=\(frame.minX)",
@@ -568,4 +730,25 @@ enum ProductE2E {
         }
         return false
     }
+}
+
+/// The UI-test bundle's principal class (INFOPLIST_KEY_NSPrincipalClass): knows which test is running, so a launch can
+/// hang its refusal check on that test's teardown.
+@objc(UITestNetWatch)
+final class UITestNetWatch: NSObject, XCTestObservation {
+    nonisolated(unsafe) static var running: XCTestCase?
+
+    override init() {
+        super.init()
+        XCTestObservationCenter.shared.addTestObserver(self)
+    }
+
+    /// ProductE2E.expectRefusals; cleared per test.
+    nonisolated(unsafe) static var expectedRefusals: Set<String> = []
+
+    /// ProductE2E.answerNearAIReportsBusy: "host/path" to its file, beside the manifest's own; cleared per test.
+    nonisolated(unsafe) static var extraFixtures: [String: String] = [:]
+
+    func testCaseWillStart(_ testCase: XCTestCase) { Self.running = testCase; Self.expectedRefusals = []; Self.extraFixtures = [:] }
+    func testCaseDidFinish(_ testCase: XCTestCase) { Self.running = nil; Self.expectedRefusals = []; Self.extraFixtures = [:] }
 }

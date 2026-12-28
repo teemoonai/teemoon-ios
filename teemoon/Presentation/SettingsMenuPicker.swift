@@ -12,7 +12,7 @@ enum SettingsMenuPicker {
     /// (the system grey read 3.6:1 on the row).
     static func valueTint(_ theme: ThemeTokens) -> Color { theme.color(\.ink2) }
 
-    /// `valueTint` on the Picker would grey the row's glyph too; the glyph is ink like every row icon (pm 2026-11-29
+    /// `valueTint` on the Picker would grey the row's glyph too; the glyph is ink like every row icon (2026-11-29
     /// pick 4, android 779f17d7).
     static let glyphTint = Color.primary
 }

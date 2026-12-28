@@ -26,7 +26,7 @@ final class ChatIdleUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitesting", "-appTheme", "napCat", "-appColorScheme", "dark"]
         app.launchEnvironment["UITEST_SEED_LONG_THREAD"] = String(Self.turns)
-        app.launch()
+        ProductE2E.start(app)
         let chats = app.buttons["list.bullet"].firstMatch
         XCTAssertTrue(chats.waitForExistence(timeout: 20), "chats-list button never appeared")
         chats.tap()

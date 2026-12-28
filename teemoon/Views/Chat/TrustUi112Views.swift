@@ -43,6 +43,18 @@ struct CapsuleTag: View {
     }
 }
 
+/// A chip that states a fact and claims nothing: grey on the fill.
+struct QuietTag: View {
+    let text: String
+    var weight: Font.Weight = .regular
+
+    var body: some View {
+        Text(text).font(.caption2.weight(weight)).foregroundStyle(.secondary)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(Color(.tertiarySystemFill), in: Capsule())
+    }
+}
+
 /// "what happened" (or any title) and arrow.up.right, opening `url` outside the app.
 struct IncidentLinkLine: View {
     let text: String
@@ -50,7 +62,7 @@ struct IncidentLinkLine: View {
     var body: some View {
         Link(destination: url) {
             // Wraps at accessibility sizes; truncating hides where the link goes.
-            // A link is the accent, underlined (pm 2026-11-29, android 3f2020d6).
+            // A link is the accent, underlined (2026-11-29, android 3f2020d6).
             Text("\(text) \(Image(systemName: "arrow.up.right"))")
                 .underline()
                 .fixedSize(horizontal: false, vertical: true)
@@ -62,7 +74,7 @@ struct IncidentLinkLine: View {
 
 // MARK: - 3A: the incident card and the chat's one-time sheet
 
-/// The orange card above the proof: the title, the index's summary verbatim, "what happened", and the X (#60).
+/// The orange card above the proof: the title, the index's summary verbatim, "what happened", and the X.
 struct IncidentCard: View {
     let notice: IncidentNotice.Notice
     /// nil draws no X. The X hides this card only; the incidents list and sheets still show the incident.
@@ -122,7 +134,7 @@ struct IncidentCard: View {
 
 /// The one-time sheet over a near.ai chat (pick B): the title, the summary verbatim, "what happened", "show chats
 /// that may have been exposed" from one marked chat, and "got it". System-drawn: a native half sheet, not android's motion.
-/// The sheet's colours, "1 · neutral" (the maintainer, pm 2026-11-28; android 5c4e1cc8): ink "got it", "show chats…" outlined in
+/// The sheet's colours, "1 · neutral" (the maintainer, 2026-11-28; android 5c4e1cc8): ink "got it", "show chats…" outlined in
 /// the secondary ink with ink text, warningMark only on the triangle. "what happened" is the theme's link, underlined.
 /// Plain values so IncidentSheetColorsTests pins them.
 enum IncidentSheetColors {

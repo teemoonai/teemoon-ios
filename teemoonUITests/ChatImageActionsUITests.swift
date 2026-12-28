@@ -64,7 +64,7 @@ final class ChatImageActionsUITests: XCTestCase {
                       "tapping remove left the image attached")
     }
 
-    /// the maintainer's device check 2026-11-11: with an image in the composer, the paperclip menu's items did nothing (a second
+    /// The maintainer's device check 2026-11-11: with an image in the composer, the paperclip menu's items did nothing (a second
     /// "take photo" seemed to stall). The composer's interactive glass took the taps once the menu sat inside its shape.
     func testChoosingPhotosOpensPhotosWithAnImageAttached() {
         let app = launchWithAnAttachedImage()
@@ -158,18 +158,13 @@ final class ChatImageActionsUITests: XCTestCase {
         XCTAssertTrue(ProductE2E.waitUntilSettled(app), "generation did not settle")
         let image = app.buttons["chat.messageImage"].firstMatch
         XCTAssertTrue(image.waitForExistence(timeout: 10), "the sent image is not in the transcript")
-        // Known on iOS 27 (also on near-import 8b2db20d): a second, unhittable element with the same label and frame;
-        // not the reply menu's anchor (hiding it changed nothing; replies are one element). 1.1.1 item; strict, so
-        // this flags the day it is fixed.
-        XCTExpectFailure("iOS 27: a sent photo surfaces as two accessibility elements (1.1.1)", strict: true) {
-            XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "chat.messageImage").count, 1,
-                           "one photo, more than one element")
-        }
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "chat.messageImage").count, 1,
+                       "one photo, more than one element")
         XCTAssertTrue(image.isHittable, "the sent image is not hittable")
     }
 
     /// A reply's text is one element too: the long-press menu's anchor sits behind every reply, and on iOS 27 it
-    /// surfaced a second copy of the photo (pm, 2026-11-14).
+    /// surfaced a second copy of the photo (2026-11-14).
     func testAReplysTextIsOneAccessibilityElement() {
         let app = launchWithAnAttachedImage()
         ProductE2E.send(app)

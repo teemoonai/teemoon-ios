@@ -2,7 +2,7 @@
 //  DownloadSpaceCheckTests.swift
 //  teemoonTests
 //
-//  #68: a local model download needs the bytes still to come plus 500 MB
+//  : a local model download needs the bytes still to come plus 500 MB
 //  free before it starts. Equal is enough; one byte short is not. A resumed
 //  download counts only what it has left.
 //

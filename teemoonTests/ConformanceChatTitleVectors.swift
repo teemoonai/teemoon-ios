@@ -2,7 +2,7 @@
 //  ConformanceChatTitleVectors.swift
 //  teemoonTests
 //
-//  Generated chat titles (docs/CHAT_TITLES.md; the maintainer 2026-11-30, pm features/chat-titles.md): the request's prompt, the
+//  Generated chat titles (docs/CHAT_TITLES.md; the maintainer 2026-11-30, review features/chat-titles.md): the request's prompt, the
 //  reply's sanitiser, when a request is sent and what a generated title may overwrite. Expected values are written by
 //  hand from the rule.
 //
@@ -126,7 +126,7 @@ enum ConformanceChatTitleVectors {
         t("setting-off", on: false, false),
         t("send-would-ask", clear: false, false, owe: true),
         t("tried-this-launch", tried: true, false),
-        // Backlog #46 (the maintainer 2026-12-12): a first reply sent before verification settled owes its title.
+        //  (the maintainer 2026-12-12): a first reply sent before verification settled owes its title.
         t("owed-next-clear-reply", replies: 2, owed: true, true),
         t("owed-still-not-clear", replies: 2, clear: false, owed: true, false, owe: true),
         t("owed-failed", end: "failed", replies: 2, owed: true, false),
@@ -193,7 +193,7 @@ struct ConformanceChatTitleTests {
         #expect(r?.title == c.resultTitle && r?.source.rawValue == c.resultSource, "\(c.name)")
     }
 
-    @Test func itsKitVersion() { #expect(ConformanceVectors.kitVersion(for: "chattitles") == "0.2.0") }
+    @Test func itsKitVersion() { #expect(ConformanceVectors.kitVersion(for: "chattitles") == "0.2.1") }
 
     @Test func theCommittedFixtureMatchesTheTable() throws {
         guard TestFixture.sourceTreeAvailable() else { return }

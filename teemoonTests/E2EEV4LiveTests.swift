@@ -27,10 +27,10 @@ struct E2EEV4LiveTests {
         provider.model = Self.model
         let baseURL = try #require(provider.openAIBaseURL)
         let record = try await AttestationService.fetch(baseURL: baseURL, apiKey: apiKey, model: Self.model,
-                                                        providerID: provider.id, gpuNodeURL: nil)
+                                                        providerID: provider.id)
         let modelKey = try #require(record.modelEd25519PubKey, "near.ai attested no Ed25519 model key for \(Self.model)")
         print("[e2ee-v4-live] attestation fetched (free GET): model key \(modelKey.hexString.prefix(16))…, model quote verified: \(record.modelQuoteVerification != nil)")
-        let peer = try E2EEPeer(modelEd25519PubKey: modelKey)
+        let peer = try ReferencePeer(modelEd25519PubKey: modelKey)
         let url = baseURL.appendingPathComponent("chat/completions")
 
         let json = await Self.jsonTurn(url: url, apiKey: apiKey, peer: peer)
@@ -43,7 +43,7 @@ struct E2EEV4LiveTests {
         #expect(stream.ok, "stream: \(stream.summary)")
     }
 
-    /// pm 2026-12-06: one run answers "does every model near.ai serves with E2EE take v4?". The list is the live, keyless
+    /// 2026-12-06: one run answers "does every model near.ai serves with E2EE take v4?". The list is the live, keyless
     /// /v1/models; near.ai's own fleet (`owned_by` nearai) minus non-chat models. A model with no attested Ed25519 key is
     /// reported, not probed. Each probed model gets one JSON and one streaming v4 request, named by its attested model.
     @Test func everyE2EEModelNearAIServesAcceptsV4() async throws {
@@ -66,16 +66,16 @@ struct E2EEV4LiveTests {
             let record: AttestationRecord
             do {
                 record = try await AttestationService.fetch(baseURL: baseURL, apiKey: apiKey, model: id,
-                                                            providerID: provider.id, gpuNodeURL: nil)
+                                                            providerID: provider.id)
             } catch {
-                print("[e2ee-v4-all] \(id) | attestation failed: \(E2EEV3LiveTests.oneLine(String(describing: error)).prefix(200))")
+                print("[e2ee-v4-all] \(id) | attestation failed: \(Self.oneLine(String(describing: error)).prefix(200))")
                 failed.append(id); continue
             }
             guard let modelKey = record.modelEd25519PubKey else {
                 print("[e2ee-v4-all] \(id) | no attested model key: not an E2EE model, not probed"); continue
             }
             let named = record.attestedModelName ?? id
-            let peer = try E2EEPeer(modelEd25519PubKey: modelKey)
+            let peer = try ReferencePeer(modelEd25519PubKey: modelKey)
             let url = baseURL.appendingPathComponent("chat/completions")
             let json = await Self.jsonTurn(url: url, apiKey: apiKey, peer: peer, model: named)
             print("[e2ee-v4-all] \(id) as \(named) | JSON   | \(json.summary)")
@@ -96,7 +96,7 @@ struct E2EEV4LiveTests {
         provider.extraParams = ["max_tokens": "512"]
         let baseURL = try #require(provider.openAIBaseURL)
         let record = try await AttestationService.fetch(baseURL: baseURL, apiKey: apiKey, model: provider.model,
-                                                        providerID: provider.id, gpuNodeURL: nil)
+                                                        providerID: provider.id)
         try #require(record.modelEd25519PubKey != nil, "near.ai attested no model key for \(provider.model)")
         let results = LockedBox<[RequestResult]>([])
         let callbacks = StreamCallbacks(onSourcesFound: { _ in }, onQueriesFound: { _ in }, onToolExecutionEnded: {},
@@ -115,6 +115,22 @@ struct E2EEV4LiveTests {
         #expect(result.isE2EEActive, "request went out in plaintext")
         #expect(sent == "4", "the app sent version \(sent ?? "none"), not 4")
         #expect(!text.isEmpty, "the v4 reply opened to nothing")
+    }
+
+    static func requestIDs(_ headers: [AnyHashable: Any]) -> String {
+        let picked = headers.compactMap { key, value -> String? in
+            let name = String(describing: key)
+            let lower = name.lowercased()
+            guard !lower.contains("auth"), !lower.contains("cookie"), !lower.contains("key") else { return nil }
+            guard lower.contains("request") || lower.contains("trace") || lower.contains("cf-ray")
+                    || lower.hasSuffix("-id") || lower == "date" else { return nil }
+            return "\(lower)=\(value)"
+        }.sorted()
+        return picked.isEmpty ? "no id header" : picked.joined(separator: " ")
+    }
+
+    static func oneLine(_ s: String) -> String {
+        String(s.replacingOccurrences(of: "\n", with: " ").prefix(400))
     }
 
     struct Outcome {
@@ -137,12 +153,12 @@ struct E2EEV4LiveTests {
     /// Status, ids and the error's type/code/message from a refusal. Never the request.
     static func describeRefusal(_ status: Int, _ body: Data, _ headers: [AnyHashable: Any], into o: inout Outcome) {
         o.add("HTTP \(status)")
-        o.add(E2EEV3LiveTests.requestIDs(headers))
+        o.add(Self.requestIDs(headers))
         if let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
            let err = obj["error"] as? [String: Any] {
-            o.add("error.type=\(err["type"] ?? "-") error.code=\(err["code"] ?? "-") message=\(E2EEV3LiveTests.oneLine("\(err["message"] ?? "-")").prefix(200))")
+            o.add("error.type=\(err["type"] ?? "-") error.code=\(err["code"] ?? "-") message=\(Self.oneLine("\(err["message"] ?? "-")").prefix(200))")
         } else {
-            o.add("body: \(E2EEV3LiveTests.oneLine(String(decoding: body.prefix(300), as: UTF8.self)))")
+            o.add("body: \(Self.oneLine(String(decoding: body.prefix(300), as: UTF8.self)))")
         }
     }
 
@@ -151,7 +167,7 @@ struct E2EEV4LiveTests {
         return "prompt=\(u["prompt_tokens"] ?? "-") completion=\(u["completion_tokens"] ?? "-") total=\(u["total_tokens"] ?? "-")"
     }
 
-    static func jsonTurn(url: URL, apiKey: String, peer: E2EEPeer, model: String = E2EEV4LiveTests.model) async -> Outcome {
+    static func jsonTurn(url: URL, apiKey: String, peer: ReferencePeer, model: String = E2EEV4LiveTests.model) async -> Outcome {
         var o = Outcome()
         do {
             let sealed = try E2EEV4.sealChat(["model": model, "messages": [["role": "user", "content": prompt]],
@@ -165,7 +181,7 @@ struct E2EEV4LiveTests {
                 return o
             }
             o.add("HTTP 200")
-            o.add(E2EEV3LiveTests.requestIDs(http?.allHeaderFields ?? [:]))
+            o.add(Self.requestIDs(http?.allHeaderFields ?? [:]))
             let outer = try (JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
             o.add("outer keys=\(outer.keys.sorted())")
             let blob = (outer["encrypted_response"] as? String).flatMap { try? Data(hexString: $0) }
@@ -184,12 +200,12 @@ struct E2EEV4LiveTests {
                 o.add("opened: NO (\(error))")
             }
         } catch {
-            o.add("error: \(E2EEV3LiveTests.oneLine(String(describing: error)))")
+            o.add("error: \(Self.oneLine(String(describing: error)))")
         }
         return o
     }
 
-    static func streamTurn(url: URL, apiKey: String, peer: E2EEPeer, model: String = E2EEV4LiveTests.model) async -> Outcome {
+    static func streamTurn(url: URL, apiKey: String, peer: ReferencePeer, model: String = E2EEV4LiveTests.model) async -> Outcome {
         var o = Outcome()
         do {
             let sealed = try E2EEV4.sealChat(["model": model, "messages": [["role": "user", "content": prompt]],
@@ -206,7 +222,7 @@ struct E2EEV4LiveTests {
                 return o
             }
             o.add("HTTP 200")
-            o.add(E2EEV3LiveTests.requestIDs(http?.allHeaderFields ?? [:]))
+            o.add(Self.requestIDs(http?.allHeaderFields ?? [:]))
 
             let opener = E2EEV4StreamOpener(session: sealed.session)
             var events = 0, salts = Set<String>(), endCount: UInt64?, done = false, content = 0, reasoning = 0
@@ -252,7 +268,7 @@ struct E2EEV4LiveTests {
             if let failure { o.add("refused: \(failure)") }
             o.ok = failure == nil && endCount == UInt64(events) && events > 0 && salts.count == 1 && done
         } catch {
-            o.add("error: \(E2EEV3LiveTests.oneLine(String(describing: error)))")
+            o.add("error: \(Self.oneLine(String(describing: error)))")
         }
         return o
     }

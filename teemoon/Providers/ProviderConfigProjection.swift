@@ -77,7 +77,8 @@ enum ProviderConfigProjection {
                     activeModelID: provider.model.isEmpty ? nil : provider.model,
                     presetDescription: provider.presetDescription,
                     signupURL: provider.signupURL,
-                    servedModels: prior?.servedModels
+                    servedModels: prior?.servedModels,
+                    apiChoice: provider.apiChoice
                 )
             )
 
@@ -139,7 +140,9 @@ enum ProviderConfigProjection {
         return ConfigSnapshot(
             servers: servers,
             equipped: equipped,
-            currentEquippedID: currentEquippedID
+            currentEquippedID: currentEquippedID,
+            // A setup saved before its model was picked has no row to stand for it.
+            currentServerID: currentEquippedID == nil ? providers.first { $0.id.uuidString == currentProviderID }?.id : nil
         ).validated()
     }
 
@@ -185,13 +188,14 @@ enum ProviderConfigProjection {
                 // of the app still asks the question. `isLocal` is what callers
                 // branch on, so this must never be nil for an on-device server.
                 localModelID: server.kind == .onDevice ? (active.isEmpty ? nil : active) : nil,
-                equippedModels: modelIDs.isEmpty ? nil : modelIDs
+                equippedModels: modelIDs.isEmpty ? nil : modelIDs,
+                apiChoice: server.apiChoice
             )
         }
 
         let current = snapshot.currentEquippedID.flatMap { id in
             snapshot.equipped.first { $0.id == id }
         }
-        return (providers, current?.serverID.uuidString)
+        return (providers, (current?.serverID ?? snapshot.currentServerID)?.uuidString)
     }
 }

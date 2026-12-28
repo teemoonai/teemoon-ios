@@ -158,6 +158,9 @@ final class EmbeddedFakeSSEServer: @unchecked Sendable {
             let body = String(decoding: buffer[bodyStart..<(bodyStart + contentLength)], as: UTF8.self)
             let path = requestLine.split(separator: " ").dropFirst().first.map(String.init) ?? ""
             self.bodiesLock.lock(); self._requestLines.append(requestLine); self.bodiesLock.unlock()
+            if self.onlyLists, !(requestLine.hasPrefix("GET") && path.hasPrefix("/v1/models")) {
+                return self.send(conn, status: 404, body: #"{"error":"not found"}"#)
+            }
             if self.ollama, path.hasPrefix("/api/") { return self.ollamaAPI(conn, path: path, body: body) }
             if path.contains("/llm/context") { return self.braveContext(conn) }
             if requestLine.hasPrefix("POST") {
@@ -184,6 +187,9 @@ final class EmbeddedFakeSSEServer: @unchecked Sendable {
             + "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n" + body
         conn.send(content: Data(response.utf8), completion: .contentProcessed { _ in conn.cancel() })
     }
+
+    /// A server that only lists (`GET /v1/models`): anything else is 404, so it reads as neither ollama nor lm studio.
+    var onlyLists = false
 
     /// A host that refuses the key it is given: `/models` answers 401.
     var rejectsKey = false

@@ -10,11 +10,13 @@
 		5A4E0000000000000000000A /* teemoonShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5A4E00000000000000000002 /* teemoonShare.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4B17E70300000000000000E3 /* LiteRTLM in Frameworks */ = {isa = PBXBuildFile; productRef = 4B17E70200000000000000E2 /* LiteRTLM */; };
 		4B1FFD272F7C650900681DD1 /* ModelBackend in Frameworks */ = {isa = PBXBuildFile; productRef = 4B1FFD262F7C650900681DD1 /* ModelBackend */; };
-		4B5955FF3002FE0400E4C510 /* DcapQvl in Frameworks */ = {isa = PBXBuildFile; productRef = DCA9000000000000000000A2 /* DcapQvl */; };
 		4BC03B682FA0EDD70050EE21 /* TDXQuoteVerifier in Frameworks */ = {isa = PBXBuildFile; productRef = 4BC03B672FA0EDD70050EE21 /* TDXQuoteVerifier */; };
+		5E55AD0000000000000000A3 /* SEVSNPVerifier in Frameworks */ = {isa = PBXBuildFile; productRef = 5E55AD0000000000000000A2 /* SEVSNPVerifier */; };
+		9A1A000000000000000000B3 /* NearAITrust in Frameworks */ = {isa = PBXBuildFile; productRef = 9A1A000000000000000000B2 /* NearAITrust */; };
 		4BFA11D02FB0000000000003 /* WuffsDecode in Frameworks */ = {isa = PBXBuildFile; productRef = 4BFA11D02FB0000000000002 /* WuffsDecode */; };
 		4BC69B572F848AFC001ABA10 /* Textual in Frameworks */ = {isa = PBXBuildFile; productRef = 4BC69B562F848AFC001ABA10 /* Textual */; };
 		5EC2561000000000000000B3 /* libsecp256k1 in Frameworks */ = {isa = PBXBuildFile; productRef = 5EC2561000000000000000B2 /* libsecp256k1 */; };
+		4A3150000000000000000003 /* Yams in Frameworks */ = {isa = PBXBuildFile; productRef = 4A3150000000000000000002 /* Yams */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -144,9 +146,11 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				4B5955FF3002FE0400E4C510 /* DcapQvl in Frameworks */,
 				5EC2561000000000000000B3 /* libsecp256k1 in Frameworks */,
+				4A3150000000000000000003 /* Yams in Frameworks */,
 				4BC03B682FA0EDD70050EE21 /* TDXQuoteVerifier in Frameworks */,
+				5E55AD0000000000000000A3 /* SEVSNPVerifier in Frameworks */,
+				9A1A000000000000000000B3 /* NearAITrust in Frameworks */,
 				4BFA11D02FB0000000000003 /* WuffsDecode in Frameworks */,
 				4BC69B572F848AFC001ABA10 /* Textual in Frameworks */,
 				4B1FFD272F7C650900681DD1 /* ModelBackend in Frameworks */,
@@ -281,9 +285,11 @@
 				4B1FFD262F7C650900681DD1 /* ModelBackend */,
 				4BC69B562F848AFC001ABA10 /* Textual */,
 				4BC03B672FA0EDD70050EE21 /* TDXQuoteVerifier */,
+				5E55AD0000000000000000A2 /* SEVSNPVerifier */,
+				9A1A000000000000000000B2 /* NearAITrust */,
 				4BFA11D02FB0000000000002 /* WuffsDecode */,
-				DCA9000000000000000000A2 /* DcapQvl */,
 				5EC2561000000000000000B2 /* libsecp256k1 */,
+				4A3150000000000000000002 /* Yams */,
 				4B17E70200000000000000E2 /* LiteRTLM */,
 			);
 			productName = teemoon;
@@ -329,9 +335,13 @@
 				4B1FFD252F7C650900681DD1 /* XCLocalSwiftPackageReference "Packages/ModelBackend" */,
 				4BC69B552F848AFC001ABA10 /* XCLocalSwiftPackageReference "Vendor/textual" */,
 				4BC03B662FA0EDD70050EE21 /* XCLocalSwiftPackageReference "Packages/TDXQuoteVerifier" */,
+				5E55AD0000000000000000A1 /* XCLocalSwiftPackageReference "Packages/SEVSNPVerifier" */,
+				9A1A000000000000000000A1 /* XCLocalSwiftPackageReference "Vendor/nearai-inference-sdk-mobile" */,
+				9A1A000000000000000000B1 /* XCLocalSwiftPackageReference "Packages/NearAITrust" */,
+				9A1A000000000000000000C1 /* XCRemoteSwiftPackageReference "WasmKit" */,
 				4BFA11D02FB0000000000001 /* XCLocalSwiftPackageReference "Packages/WuffsDecode" */,
-				DCA9000000000000000000A1 /* XCRemoteSwiftPackageReference "dcap-qvl-swift" */,
 				5EC2561000000000000000B1 /* XCRemoteSwiftPackageReference "swift-secp256k1" */,
+				4A3150000000000000000001 /* XCRemoteSwiftPackageReference "Yams" */,
 				4B17E70100000000000000E1 /* XCLocalSwiftPackageReference "Packages/LiteRTLM" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -381,6 +391,7 @@
 /* Begin PBXShellScriptBuildPhase section */
 		7E5A0000000000000000A064 /* Stamp git sha */ = {
 			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
@@ -461,17 +472,17 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = teemoonShare/teemoonShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 74;
+				CURRENT_PROJECT_VERSION = 77;
 				DEVELOPMENT_TEAM = 4786V39YGH;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = teemoonShare/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SHARE_APP_BUNDLE_ID).share";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = NO;
@@ -497,17 +508,17 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = teemoonShare/teemoonShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 74;
+				CURRENT_PROJECT_VERSION = 77;
 				DEVELOPMENT_TEAM = 4786V39YGH;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = teemoonShare/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SHARE_APP_BUNDLE_ID).share";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = NO;
@@ -526,6 +537,42 @@
 			};
 			name = Release;
 		};
+		5A4E000000000000000000A1 /* Play */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = teemoonShare/teemoonShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 73;
+				DEVELOPMENT_TEAM = 4786V39YGH;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = teemoonShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SHARE_APP_BUNDLE_ID).share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = NO;
+				SDKROOT = iphoneos;
+				SHARE_APP_BUNDLE_ID = ai.teemoon.app.play;
+				"SHARE_APP_BUNDLE_ID[sdk=iphoneos*]" = ai.teemoon.app.play;
+				SHARE_OPENS_APP = YES;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Play;
+		};
 		4B019B6E2FA7A6AE00579381 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -533,9 +580,10 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 4786V39YGH;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = UITestNetWatch;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = ai.teemoon.app.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -557,9 +605,10 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 4786V39YGH;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = UITestNetWatch;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = ai.teemoon.app.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -575,6 +624,32 @@
 			};
 			name = Release;
 		};
+		4B019B6F2FA7A6AE005793A1 /* Play */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 4786V39YGH;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = UITestNetWatch;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ai.teemoon.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = teemoon;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Play;
+		};
 		4B1FFD1E2F7C5B7400681DD1 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -586,7 +661,7 @@
 				INFOPLIST_KEY_NSPrincipalClass = NoLiveNetGuard;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = ai.teemoon.appTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -612,7 +687,7 @@
 				INFOPLIST_KEY_NSPrincipalClass = NoLiveNetGuard;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = ai.teemoon.appTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -627,6 +702,32 @@
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
+		};
+		4B1FFD1F2F7C5B7400681DA1 /* Play */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 18;
+				DEVELOPMENT_TEAM = 4786V39YGH;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.4;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ai.teemoon.appTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/teemoon.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/teemoon";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Play;
 		};
 		860E9CDD2CB055B100C5BB52 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -743,6 +844,62 @@
 			};
 			name = Release;
 		};
+		860E9CDE2CB055B100C5BBA1 /* Play */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "PLAY $(inherited)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Play;
+		};
 		860E9CE02CB055B100C5BB52 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -752,7 +909,7 @@
 				CODE_SIGN_ENTITLEMENTS = teemoon/teemoon.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "teemoon/teemoon-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 74;
+				CURRENT_PROJECT_VERSION = 77;
 				DEVELOPMENT_ASSET_PATHS = "\"teemoon/Preview Content\"";
 				DEVELOPMENT_TEAM = 4786V39YGH;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -762,8 +919,8 @@
 				"INFOPLIST_FILE[sdk=macosx*]" = "teemoon/Info-macOS.plist";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
-				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = NO;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = NO;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
@@ -772,11 +929,11 @@
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 15.6;
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "ai.teemoon.app$(BUNDLE_ID_SUFFIX)";
 				"PRODUCT_BUNDLE_IDENTIFIER[sdk=iphoneos*]" = ai.teemoon.app;
 				"PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*]" = ai.teemoon.app;
@@ -803,7 +960,7 @@
 				CODE_SIGN_ENTITLEMENTS = teemoon/teemoon.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "teemoon/teemoon-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 74;
+				CURRENT_PROJECT_VERSION = 77;
 				DEVELOPMENT_ASSET_PATHS = "\"teemoon/Preview Content\"";
 				DEVELOPMENT_TEAM = 4786V39YGH;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -813,8 +970,8 @@
 				"INFOPLIST_FILE[sdk=macosx*]" = "teemoon/Info-macOS.plist";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
-				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = NO;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = NO;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
@@ -823,11 +980,11 @@
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 15.6;
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "ai.teemoon.app$(BUNDLE_ID_SUFFIX)";
 				"PRODUCT_BUNDLE_IDENTIFIER[sdk=iphoneos*]" = ai.teemoon.app;
 				"PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*]" = ai.teemoon.app;
@@ -846,6 +1003,58 @@
 			};
 			name = Release;
 		};
+		860E9CE12CB055B100C5BBA1 /* Play */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APP_DISPLAY_NAME = "teemoon play";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconPlay;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = teemoon/teemoon.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "teemoon/teemoon-macOS.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 73;
+				DEVELOPMENT_ASSET_PATHS = "\"teemoon/Preview Content\"";
+				DEVELOPMENT_TEAM = 4786V39YGH;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = teemoon/Info.plist;
+				"INFOPLIST_FILE[sdk=macosx*]" = "teemoon/Info-macOS.plist";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = NO;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = NO;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 15.6;
+				MARKETING_VERSION = 1.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ai.teemoon.app.play;
+				"PRODUCT_BUNDLE_IDENTIFIER[sdk=iphoneos*]" = ai.teemoon.app.play;
+				"PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*]" = ai.teemoon.app.play;
+				"PRODUCT_BUNDLE_IDENTIFIER[sdk=xros*]" = ai.teemoon.app.play;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = NO;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				XROS_DEPLOYMENT_TARGET = 2.0;
+			};
+			name = Play;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -854,6 +1063,7 @@
 			buildConfigurations = (
 				5A4E0000000000000000000D /* Debug */,
 				5A4E0000000000000000000E /* Release */,
+				5A4E000000000000000000A1 /* Play */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -863,6 +1073,7 @@
 			buildConfigurations = (
 				4B019B6E2FA7A6AE00579381 /* Debug */,
 				4B019B6F2FA7A6AE00579381 /* Release */,
+				4B019B6F2FA7A6AE005793A1 /* Play */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -872,6 +1083,7 @@
 			buildConfigurations = (
 				4B1FFD1E2F7C5B7400681DD1 /* Debug */,
 				4B1FFD1F2F7C5B7400681DD1 /* Release */,
+				4B1FFD1F2F7C5B7400681DA1 /* Play */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -881,6 +1093,7 @@
 			buildConfigurations = (
 				860E9CDD2CB055B100C5BB52 /* Debug */,
 				860E9CDE2CB055B100C5BB52 /* Release */,
+				860E9CDE2CB055B100C5BBA1 /* Play */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -890,6 +1103,7 @@
 			buildConfigurations = (
 				860E9CE02CB055B100C5BB52 /* Debug */,
 				860E9CE12CB055B100C5BB52 /* Release */,
+				860E9CE12CB055B100C5BBA1 /* Play */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -909,6 +1123,18 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TDXQuoteVerifier;
 		};
+		5E55AD0000000000000000A1 /* XCLocalSwiftPackageReference "Packages/SEVSNPVerifier" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/SEVSNPVerifier;
+		};
+		9A1A000000000000000000A1 /* XCLocalSwiftPackageReference "Vendor/nearai-inference-sdk-mobile" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "Vendor/nearai-inference-sdk-mobile";
+		};
+		9A1A000000000000000000B1 /* XCLocalSwiftPackageReference "Packages/NearAITrust" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/NearAITrust;
+		};
 		4BFA11D02FB0000000000001 /* XCLocalSwiftPackageReference "Packages/WuffsDecode" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/WuffsDecode;
@@ -925,15 +1151,23 @@
 			repositoryURL = "https://github.com/21-DOT-DEV/swift-secp256k1";
 			requirement = {
 				kind = exactVersion;
-				version = 0.23.2;
+				version = 0.25.1;
 			};
 		};
-		DCA9000000000000000000A1 /* XCRemoteSwiftPackageReference "dcap-qvl-swift" */ = {
+		9A1A000000000000000000C1 /* XCRemoteSwiftPackageReference "WasmKit" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/Phala-Network/dcap-qvl-swift";
+			repositoryURL = "https://github.com/swiftwasm/WasmKit.git";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.5.2;
+				kind = revision;
+				revision = b6272c1b4ce19c32adefa6ea2a487665d7d1d000;
+			};
+		};
+		4A3150000000000000000001 /* XCRemoteSwiftPackageReference "Yams" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/jpsim/Yams.git";
+			requirement = {
+				kind = exactVersion;
+				version = 6.4.1;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -952,6 +1186,15 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = TDXQuoteVerifier;
 		};
+		5E55AD0000000000000000A2 /* SEVSNPVerifier */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SEVSNPVerifier;
+		};
+		9A1A000000000000000000B2 /* NearAITrust */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 9A1A000000000000000000B1 /* XCLocalSwiftPackageReference "Packages/NearAITrust" */;
+			productName = NearAITrust;
+		};
 		4BFA11D02FB0000000000002 /* WuffsDecode */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = WuffsDecode;
@@ -966,10 +1209,10 @@
 			package = 5EC2561000000000000000B1 /* XCRemoteSwiftPackageReference "swift-secp256k1" */;
 			productName = libsecp256k1;
 		};
-		DCA9000000000000000000A2 /* DcapQvl */ = {
+		4A3150000000000000000002 /* Yams */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = DCA9000000000000000000A1 /* XCRemoteSwiftPackageReference "dcap-qvl-swift" */;
-			productName = DcapQvl;
+			package = 4A3150000000000000000001 /* XCRemoteSwiftPackageReference "Yams" */;
+			productName = Yams;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

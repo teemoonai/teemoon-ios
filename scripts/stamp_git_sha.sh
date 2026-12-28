@@ -1,6 +1,6 @@
 #!/bin/sh
 # The app target's "Stamp git sha" phase: writes TeemoonBuild.plist into the bundle's resources; Settings' version line
-# reads "dev" when it carries TeemoonGitSHA. Never touch the processed Info.plist: that made a cycle with the extension
+# reads "beta" when it carries TeemoonGitSHA; TeemoonBuildTime (UTC, ISO 8601) is written only beside a sha. Never touch the processed Info.plist: that made a cycle with the extension
 # embed. Never stamp when ACTION=install (Archive: TestFlight, App Store). Source: TEEMOON_GIT_SHA in any
 # configuration (the Mac's Release dev install from a git archive), else git in Debug. Hex only, so the XML stays XML.
 set -u
@@ -19,9 +19,15 @@ if [ "${ACTION:-}" != "install" ]; then
     fi
 fi
 
-if [ -n "$sha" ]; then entry="	<key>TeemoonGitSHA</key>
+if [ -n "$sha" ]; then
+    built=$(date -u +%Y-%m-%dT%H:%M:%SZ | tr -cd '0-9TZ:-')
+    entry="	<key>TeemoonGitSHA</key>
 	<string>$sha</string>
-"; else entry=""; fi
+"
+    [ -n "$built" ] && entry="${entry}	<key>TeemoonBuildTime</key>
+	<string>$built</string>
+"
+else entry=""; fi
 body="<?xml version=\"1.0\" encoding=\"UTF-8\"?>
 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
 <plist version=\"1.0\">

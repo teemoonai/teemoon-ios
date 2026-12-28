@@ -38,18 +38,22 @@ import Testing
         var replies: [Message] { thread?.sortedMessages.filter { $0.role == .assistant } ?? [] }
     }
 
-    private func start(_ transport: Scripted, endpoint: String = "http://127.0.0.1:9/v1",
-                       prompt: String = "question") throws -> Run {
-        let container = try TestStore.inMemory()
+    private func start(_ transport: any GenerationTransport, endpoint: String = "http://127.0.0.1:9/v1",
+                       prompt: String = "question", grounds: Bool = false, stored: URL? = nil,
+                       onEvents: @escaping @Sendable (StreamCallbacks) -> Void = { _ in }) throws -> Run {
+        let container = try TestStore.keep(ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self,
+                                                          configurations: stored.map { ModelConfiguration(url: $0) }
+                                                              ?? ModelConfiguration(isStoredInMemoryOnly: true)))
         let store = ProviderStore(inMemory: true)
         let provider = Provider(name: "p", endpoint: endpoint, model: "m", requiresAPIKey: false)
         store.addProvider(provider)
         store.currentProviderID = provider.id.uuidString
         let llm = ChatGeneration()
         llm.makeLanguageModel = { _, _, prior, _, events, _ in
-            TransportLanguageModel(transport: transport, priorMessages: prior, events: events)
+            onEvents(events)
+            return TransportLanguageModel(transport: transport, priorMessages: prior, events: events, groundsItsOwnAnswers: grounds)
         }
-        let vm = ChatViewModel()
+        let vm = ChatViewModel.offline()
         vm.prompt = prompt
         var thread: ChatThread?
         let session = ConfidentialSession(providers: store)
@@ -93,6 +97,68 @@ import Testing
         #expect(run.replies.map(\.content) == ["Partial"])
     }
 
+    /// Text reaches the chat through a publish gate on the turn's link, as from HTTPTransport: "Hel" is shown,
+    /// "lo" arrived inside the current frame and is still pending when the stop comes.
+    final class Gated: GenerationTransport, @unchecked Sendable {
+        let link = LockedBox<StreamGateLink?>(nil)
+        let holding = LockedBox(false)
+        func runTurn(messages: [[String: Any]], includeTools: Bool,
+                     onPartialContent: @escaping @Sendable (String) -> Void) async throws -> TurnOutput {
+            let timer = StreamPublishGateTests.ManualTimer()
+            let link = self.link.value
+            let gate = StreamPublishGate(schedule: timer.schedule, link: link, publish: onPartialContent)
+            link?.attach(gate)
+            defer {
+                gate.cancel()
+                link?.detach(gate)
+            }
+            gate.append("Hel")
+            timer.fireAll()
+            gate.append("lo")
+            holding.value = true
+            try await Task.sleep(for: .seconds(30))
+            return TurnOutput(content: "Hello")
+        }
+    }
+
+    /// G3 with the publish gate: a stop keeps the text that arrived but was not shown yet, exactly once.
+    @Test func aStopKeepsTextPendingInThePublishGateExactlyOnce() async throws {
+        let transport = Gated()
+        let run = try start(transport, onEvents: { transport.link.value = $0.gateLink })
+        for _ in 0..<250 where !(transport.holding.value && run.llm.output == "Hel") {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(transport.link.value != nil, "the turn handed its link to the language model")
+        try #require(run.llm.output == "Hel", "only the published frame shows before the stop")
+        run.llm.stop()
+        #expect(run.llm.output == "Hello")
+        try await settle(run)
+        #expect(run.replies.map(\.statusRaw) == ["stopped"])
+        #expect(run.replies.map(\.content) == ["Hello"])
+    }
+
+    /// protects: a Brave reply stopped while a tail is held back keeps it, on screen and saved, unless it is a block.
+    @Test(arguments: [("<", "<"), ("<usage>", "<usage>"), (#"<usage>{"X-Request-To"#, ""),
+                      (#"<citation>{"start_index": 5, "url": "https://a.example/x"}</cita"#, "")])
+    func aReplyStoppedOnAHeldTailKeepsItUnlessItIsABlock(tail: String, kept: String) async throws {
+        let held = LockedBox(false)
+        let transport = Scripted { partial in
+            partial("The tag is:")
+            partial("The tag is:" + tail)
+            held.value = true
+            try await Task.sleep(for: .seconds(30))
+            return TurnOutput(content: "The tag is:" + tail)
+        }
+        let run = try start(transport, grounds: true)
+        for _ in 0..<250 where !(held.value && run.llm.output == "The tag is:") { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(held.value && run.llm.output == "The tag is:", "the tail is held back while it streams")
+        run.llm.stop()
+        #expect(run.llm.output == "The tag is:" + kept)
+        try await settle(run)
+        #expect(run.replies.map(\.statusRaw) == ["stopped"])
+        #expect(run.replies.map(\.content) == ["The tag is:" + kept])
+    }
+
     @Test func aCompleteReplyReadsComplete() async throws {
         let run = try start(Scripted { partial in partial("Done."); return TurnOutput(content: "Done.", finish: .stop) })
         try await settle(run)
@@ -118,6 +184,100 @@ import Testing
         try await settle(run)
         #expect(run.replies.map(\.statusRaw) == ["cutOff"])
     }
+
+    static let brokenConnections: [any Error] = [
+        URLError(.timedOut), URLError(.networkConnectionLost), URLError(.notConnectedToInternet), URLError(.secureConnectionFailed),
+        URLError(.cannotConnectToHost), POSIXError(.ECONNRESET), POSIXError(.ENOTCONN), POSIXError(.ETIMEDOUT),
+    ]
+
+    /// protects: a reply that starts and then goes silent, or whose connection breaks (Wi-Fi lost, a reset, TLS closed), keeps its
+    /// text and ends as one cut short, with its retry (2026-12-27: the text was replaced by an error card). One that never showed a
+    /// word still fails.
+    @Test(arguments: brokenConnections.indices)
+    func aReplyWhoseConnectionBreaksKeepsItsText(kind: Int) async throws {
+        let run = try start(Scripted { partial in partial("The answer is"); throw Self.brokenConnections[kind] })
+        try await settle(run)
+        #expect(run.replies.map(\.statusRaw) == ["cutOff"])
+        #expect(run.replies.map(\.content) == ["The answer is"])
+        #expect(run.llm.lastError == nil)
+
+        let mute = try start(Scripted { _ in throw Self.brokenConnections[kind] })
+        try await settle(mute)
+        #expect(mute.replies.map(\.statusRaw) == ["failed"])
+        #expect(mute.llm.lastError != nil)
+    }
+
+    /// protects: only a broken connection ends a reply as cut short with no card.
+    @Test func whatKeepsNoText() {
+        for error in Self.brokenConnections {
+            #expect(ChatGeneration.keepsShownText(after: error, shown: "The answer is"), "\(error)")
+            #expect(!ChatGeneration.keepsShownText(after: error, shown: ""), "\(error)")
+        }
+        for error in [URLError(.cancelled), CancellationError(), E2EEError.decryptionFailed] as [any Error] {
+            #expect(!ChatGeneration.keepsShownText(after: error, shown: "The answer is"), "\(error)")
+        }
+    }
+
+    private struct Failures: Decodable {
+        struct Case: Decodable { let name, error: String, text, thinkHarder: Bool, saved: String, shown, card: Bool }
+        struct Part: Decodable { let cases: [Case] }
+        let failureAfterText: Part
+    }
+
+    private struct OtherFailure: Error {}
+
+    private static func failure(_ kind: String) throws -> any Error {
+        func llm(_ status: Int?, _ cause: (any Error)?) -> LLMError {
+            LLMError(source: .provider(name: "p"), userMessage: "it failed", httpStatus: status, url: nil, requestHeaders: nil,
+                     requestBodyJSON: nil, messageHistory: nil, responseBody: nil, underlyingError: cause)
+        }
+        switch kind {
+        case "http": return llm(500, nil)
+        case "streamError": return llm(529, nil)
+        case "undecryptable": return llm(nil, E2EEError.decryptionFailed)
+        case "other": return OtherFailure()
+        default: throw CocoaError(.featureUnsupported)
+        }
+    }
+
+    /// protects: a turn that fails after words were shown has them on disk, with the card (2026-12-27: they were cleared and the row saved
+    /// as failed, so they were gone at the next start). The store is opened a second time and read there.
+    @Test(.enabled(if: TestFixture.sourceTreeAvailable()))
+    func aTurnThatFailsAfterWordsKeepsThemAcrossARelaunch() async throws {
+        let cases = try JSONDecoder().decode(Failures.self, from: TestFixture.conformance("turnends.json")).failureAfterText.cases
+        #expect(cases.count >= 6)
+        for c in cases {
+            let error = try Self.failure(c.error), fails = LockedBox(!c.thinkHarder)
+            let dir = FileManager.default.temporaryDirectory.appending(component: "failedturn-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appending(component: "chats.store")
+            var run = try start(Scripted { partial in
+                guard fails.value else { partial("The old reply."); return TurnOutput(content: "The old reply.", finish: .stop) }
+                if c.text { partial("The answer is") }
+                throw error
+            }, stored: url)
+            Self.keep.append(run.container)
+            try await settle(run)
+            if c.thinkHarder {
+                fails.value = true
+                let question = try #require(run.thread?.sortedMessages.first { $0.role == .user })
+                run.vm.retry(from: question, currentThread: &run.thread, modelContext: run.container.mainContext, settings: AppSettings(),
+                             providers: run.store, session: run.session, llm: run.llm, effort: .thinkHarder)
+                try await settle(run)
+            }
+            let id = try #require(run.thread).id
+            #expect((run.vm.lastError(in: id) != nil) == c.card, "\(c.name): the card")
+            #expect(run.session.verifiedResponseCount == 0, "\(c.name): a failed turn's text counts as verified")
+
+            let again = try ModelContainer(for: ChatThread.self, Message.self, ImageAttachment.self, configurations: ModelConfiguration(url: url))
+            Self.keep.append(again)
+            let rows = try ModelContext(again).fetch(FetchDescriptor<Message>()).filter { $0.role == .assistant }
+            #expect(rows.map(\.statusRaw) == [c.saved == "oldReply" ? "complete" : c.saved], "\(c.name)")
+            #expect(rows.map(\.content) == [c.saved == "oldReply" ? "The old reply." : c.shown ? "The answer is" : ""], "\(c.name)")
+        }
+    }
+    /// A container that goes while its store is still read traps: kept for the process.
+    private static var keep: [ModelContainer] = []
 
     /// G5: an undecryptable sealed reply keeps no text and says so.
     @Test func aDecryptFailureKeepsNoText() async throws {

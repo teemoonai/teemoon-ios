@@ -10,6 +10,13 @@ struct EnclaveGroupView: View {
     let rung: TrustRung
     /// Trust scope for the model enclave's record; the gateway has none.
     var scope: TrustScope? = nil
+    /// Its check's own error, in place of what the group is when it passed.
+    var error: SectionError? = nil
+    /// `ExpertErrors.card`.
+    let mark: CardMark
+    /// `ExpertErrors.proof`: what rests on a quote that doesn't stand is grey, with no tick.
+    var proof = CardProof()
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private func row(_ image: ImageEntry) -> ImageRowView {
         let isManager = image.name.hasSuffix("compose-manager")
@@ -17,38 +24,51 @@ struct EnclaveGroupView: View {
         let shown = !isManager ? image : TrustScope.managerRow(image, seat: scope?.composeManager, pageFor: page)
         return ImageRowView(image: shown, rung: rung,
                             valueSuffix: image.kind == .guestOS ? TrustScopeText.osImageSuffix(scope?.boot) : "",
-                            scopeLines: isManager ? TrustScopeText.composeManagerLines(scope?.composeManager, pageFor: page) : [])
+                            scopeLines: isManager ? TrustScopeText.composeManagerLines(scope?.composeManager, proof: proof, pageFor: page) : [], proof: proof)
+    }
+
+    /// near.ai's start script on this machine: a plain fact, no glyph and no colour. Nothing when its manifest has none.
+    @ViewBuilder private var startScriptRow: some View {
+        if let line = group.startScript {
+            Text(line)
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var quoteFailedMark: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "xmark.seal.fill")
+            Text("quote failed").font(.caption2.weight(.semibold))
+        }
+        .foregroundStyle(.red)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            // At the accessibility sizes the mark's words go under the role: beside it they broke inside themselves ("quot/e").
+            let wordsBelow = typeSize.isAccessibilitySize && mark == .quoteFailed
             HStack(alignment: .top, spacing: 6) {
                 // Wraps whole pieces: an HStack hyphenated "en-clave" and "prima-ry" at accessibility sizes.
                 FlowLayout(spacing: 6) {
                     Text(group.role).font(.footnote).fontWeight(.semibold)
                     if group.primary {
-                        CapsuleTag(text: "primary · own quote", tone: .ok)
+                        if proof.quote { CapsuleTag(text: "primary · own quote", tone: .ok) } else { QuietTag(text: "primary · own quote", weight: .medium) }
                     }
                 }
                 Spacer(minLength: 0)
-                // Tri-state: a FAILED quote must show a red counter-signal, not
-                // silently drop the seal (false and nil were visually identical —
-                // a hardware-quote failure read as "still pending").
-                switch group.quoteVerified {
-                case .some(true):
-                    Image(systemName: "checkmark.seal.fill").font(.caption).foregroundStyle(teeVerified)
-                case .some(false):
-                    HStack(spacing: 3) {
-                        Image(systemName: "xmark.seal.fill")
-                        Text("quote failed").font(.caption2.weight(.semibold))
-                    }
-                    .foregroundStyle(.red)
-                case .none:
-                    EmptyView()
+                // A failed quote must show a red counter-signal, not silently drop the seal: that read as "still pending".
+                switch mark {
+                case .passed: Image(systemName: "checkmark.seal.fill").font(.caption).foregroundStyle(teeVerified)
+                case .failed: Image(systemName: "xmark.seal.fill").font(.caption).foregroundStyle(.red)
+                case .unchecked: Image(systemName: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Color.warningMark)
+                case .quoteFailed: if !wordsBelow { quoteFailedMark }
+                case .unmarked: EmptyView()
                 }
             }
-            Text(group.binding).font(.caption).foregroundStyle(.secondary)
-            if group.primary, let line = TrustScopeText.bootLogLine(scope?.boot) {
+            if wordsBelow { quoteFailedMark }
+            if let error { SectionErrorView(error: error) } else { proofText(group.binding, tokenFont: .caption.monospaced()).font(.caption) }
+            if group.primary, let line = TrustScopeText.bootLogLine(scope?.boot, proof: proof) {
                 TrustScopeLineView(line: line)
             }
             if let deployment = group.deployment {
@@ -73,6 +93,7 @@ struct EnclaveGroupView: View {
                 ForEach(measured) { image in
                     row(image)
                 }
+                startScriptRow   // the measured manifest's own script: beside the images it names, above the seam
                 // The seam + recipe are load-bearing — NEVER silently drop them
                 // (that's this screen's "silence reads as safe" anti-pattern). The
                 // card renders whenever there's an action-log pin, a verdict, or
@@ -82,7 +103,7 @@ struct EnclaveGroupView: View {
                 let hasPinOrVerdict = !recipeImages.isEmpty || recipe.fileSHA != nil || recipe.verification != nil
                 if !measured.isEmpty { TrustSeamDivider(binding: scope?.binding) }
                 if hasPinOrVerdict {
-                    RecipeCardView(recipe: recipe, images: recipeImages, rung: rung, scope: scope)
+                    RecipeCardView(recipe: recipe, images: recipeImages, rung: rung, scope: scope, proof: proof)
                 } else {
                     NoActionLogNotice()
                 }
@@ -90,6 +111,7 @@ struct EnclaveGroupView: View {
                 ForEach(group.images) { image in
                     row(image)
                 }
+                startScriptRow
             }
             // The one caption stating the counterpart of the role tags. It
             // must render even (especially) when no image is tagged — an
@@ -135,6 +157,6 @@ struct EnclaveGroupView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PlatformTone.secondaryGroupedBackground, in: RoundedRectangle(cornerRadius: 12))
+        .background(PaneCardFill(), in: RoundedRectangle(cornerRadius: 12))
     }
 }

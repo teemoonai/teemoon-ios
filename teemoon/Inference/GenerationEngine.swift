@@ -22,6 +22,7 @@
 
 import Foundation
 import ModelBackend
+import NearAITrust
 import os
 
 private let logger = Logger(subsystem: "ai.teemoon", category: "inference")
@@ -118,6 +119,7 @@ struct GenerationEngine: Sendable {
         initialMessages: [WireMessage],
         prompt: String,
         urlSession: URLSession,
+        wire: NearWire = NearAI.wire,
         effort: ReasoningEffort? = nil,
         affinityID: String? = nil,
         promptImages: [WireImage] = []
@@ -128,10 +130,22 @@ struct GenerationEngine: Sendable {
             initialMessages: initialMessages,
             prompt: prompt,
             promptImages: promptImages,
-            transport: HTTPTransport(
-                provider: provider, apiKey: apiKey, teeContext: teeContext,
-                tools: tools, urlSession: urlSession, effort: effort, affinityID: affinityID
-            ),
+            transport: {
+                var transport = HTTPTransport(
+                    provider: provider, apiKey: apiKey, teeContext: teeContext,
+                    tools: tools, urlSession: urlSession, effort: effort, affinityID: affinityID, wire: wire
+                )
+                transport.onRequestSent = events.onRequestSent
+                transport.onModelText = events.onModelText
+                transport.onReplyOver = events.onReplyOver
+                transport.placeStands = events.placeStands
+                if let seal = events.seal { transport.seal = seal }
+                transport.stopsBeforeFirst = events.stopsBeforeFirstRequest
+                transport.stopsBeforeNext = events.stopsBeforeNextRound
+                transport.busy = events.busy
+                transport.gateLink = events.gateLink
+                return transport
+            }(),
             groundsItsOwnAnswers: provider.capabilities.contains(.builtInGrounding)
         )
     }
@@ -174,11 +188,17 @@ struct GenerationEngine: Sendable {
 
     // MARK: - The loop
 
-    func run(onText: @escaping @Sendable (String) -> Void) async throws {
+    func run(onText deliver: @escaping @Sendable (String) -> Void) async throws {
         // Hoisted once: several escaping closures below need it, and a
         // per-iteration `let events = events` shadowed the property in a way
         // that made an earlier capture in the same scope illegal.
         let events = events
+        let link = events.gateLink
+        // Every text the chat is handed, also noted on the link: a stop keeps the newest (StreamGateLink).
+        let onText: @Sendable (String) -> Void = { text in
+            link?.noteShown(text)
+            deliver(text)
+        }
         var messages: [[String: Any]] = initialMessages.map { ["role": $0.role, "content": Self.content($0.content, $0.images)] }
         messages.append(["role": "user", "content": Self.content(prompt, promptImages)])
 
@@ -193,6 +213,8 @@ struct GenerationEngine: Sendable {
         var promptTokens: Int?
         var cachedTokens: Int?
         var effortLevels: [String?] = []
+        // The first request's: a later round's history is the turn's own tool exchange, not the chat's.
+        var firstHistoryKept: Int?
 
         while true {
             let includeTools = !tools.isEmpty && !textToolCallRoundHappened && remainingToolRounds > 0
@@ -218,7 +240,7 @@ struct GenerationEngine: Sendable {
 
             // Partial text is per-turn; everything before it is ours.
             let prefix = textSoFar
-            let visible = displayText
+            let visible = displayText, grounds = groundsItsOwnAnswers
             // "Working, nothing to show yet" — from here to this turn's first
             // visible character. The UI cannot infer this: after a tool round
             // the transcript already holds text, so nothing changes on screen
@@ -226,21 +248,32 @@ struct GenerationEngine: Sendable {
             turnIndex += 1
             let thisTurn = turnIndex
             let producedText = LockedBox<Bool>(false)
+            // For a transport that does not say it itself; HTTPTransport has said it by now, reasoning included.
+            let modelText = ModelText.Teller(events.onModelText)
             events.onAwaitingModel(thisTurn, true)
             defer { events.onAwaitingModel(thisTurn, false) }
             events.onAwaitingResponse(thisTurn, Date())
             defer { events.onAwaitingResponse(thisTurn, nil) }
+            // Keep this the last await before the first request: the gate's last look and the hand-over are one step.
+            if thisTurn == 1, let stops = events.stopsBeforeFirstRequest, await stops() { throw SendWithdrawn() }
             let turn = try await transport.runTurn(
                 messages: messages,
                 includeTools: includeTools,
                 onResponse: { events.onAwaitingResponse(thisTurn, nil) }
             ) { partial in
+                modelText.heard(reasoning: "", content: partial)
                 if !partial.isEmpty, !producedText.value {
                     producedText.value = true
                     events.onAwaitingModel(thisTurn, false)
                 }
-                onText(prefix + visible(partial))
+                // No `prefix +` on a first round: that copies the whole reply on every update.
+                let text = prefix.isEmpty ? visible(partial) : prefix + visible(partial)
+                guard grounds else { return onText(text) }
+                // A stop here is the reply's end: a tail held back as a possible block stays, unless it is one.
+                link?.noteShown(text, atStop: { prefix + BraveAnswersFormat.split(partial, isFinal: true).visible })
+                deliver(text)
             }
+            if thisTurn == 1 { firstHistoryKept = turn.report.historyKept }
             let r = turn.report
             effortLevels.append(ReasoningEffort.sentLevel(inBodyJSON: r.requestBodyJSON)
                                 ?? r.requestHeaders?["thinking"].map { "thinking \($0)" })
@@ -278,13 +311,29 @@ struct GenerationEngine: Sendable {
                 appendFollowUpMessages(
                     to: &messages, assistantContent: turn.content,
                     toolCalls: turn.toolCalls, toolResults: roundRecords.results,
-                    isTextBased: turn.isTextBasedToolCall
+                    isTextBased: turn.isTextBasedToolCall, assistantBlocks: turn.assistantBlocks
                 )
                 textSoFar += turn.content
                 if !textSoFar.isEmpty { onText(textSoFar) }
                 if turn.isTextBasedToolCall { textToolCallRoundHappened = true }
                 remainingToolRounds -= 1
                 toolRoundsRun += 1
+                // Keep this the last await before the follow-up request.
+                if let stops = events.stopsBeforeNextRound, await stops() {
+                    let report = turn.report
+                    phaseEvents.append(PhaseEvent(kind: .done, at: Date()))
+                    events.onSuccess(RequestResult(
+                        url: report.url, requestHeaders: report.requestHeaders,
+                        requestBodyJSON: report.requestBodyJSON, sealedBodyJSON: report.sealedBodyJSON,
+                        responseBody: textSoFar.isEmpty ? nil : textSoFar,
+                        toolCalls: allToolRecords + report.executedToolCalls,
+                        outputTokens: turn.completionTokens,
+                        phaseEvents: phaseEvents, promptTokens: promptTokens, cachedTokens: cachedTokens,
+                        teeVerification: nil, isE2EEActive: report.isE2EEActive,
+                        effortLevels: effortLevels, finish: .endedWithoutDone, historyKept: firstHistoryKept
+                    ))
+                    return
+                }
                 continue
             }
             if !turn.toolCalls.isEmpty {
@@ -298,7 +347,7 @@ struct GenerationEngine: Sendable {
             // inline; split them out so the saved text is prose and the citations
             // reach the same sources rail the web-search tool feeds.
             if groundsItsOwnAnswers {
-                let (visible, sources) = BraveAnswersFormat.split(turn.content)
+                let (visible, sources) = BraveAnswersFormat.split(turn.content, isFinal: true)
                 textSoFar += visible
                 if !sources.isEmpty { events.onSourcesFound(sources) }
             } else {
@@ -406,7 +455,8 @@ struct GenerationEngine: Sendable {
                 teeVerification: verification,
                 isE2EEActive: report.isE2EEActive,
                 effortLevels: effortLevels,
-                finish: turn.finish
+                finish: turn.finish,
+                historyKept: firstHistoryKept
             ))
             return
         }
@@ -673,7 +723,8 @@ struct GenerationEngine: Sendable {
         assistantContent: String,
         toolCalls: [Int: ToolCallState],
         toolResults: [(id: String, content: String)],
-        isTextBased: Bool
+        isTextBased: Bool,
+        assistantBlocks: Data? = nil
     ) {
         if isTextBased {
             if !assistantContent.isEmpty {
@@ -688,8 +739,12 @@ struct GenerationEngine: Sendable {
                 return ["id": tc.id, "type": "function",
                         "function": ["name": tc.name, "arguments": tc.arguments]]
             }
-            messages.append(["role": "assistant", "content": assistantContent,
-                             "tool_calls": openAIToolCalls])
+            var assistant: [String: Any] = ["role": "assistant", "content": assistantContent, "tool_calls": openAIToolCalls]
+            // The Messages wire echoes its own blocks (thinking signatures included) unchanged within the turn.
+            if let assistantBlocks, let blocks = try? JSONSerialization.jsonObject(with: assistantBlocks) as? [[String: Any]] {
+                assistant[AnthropicMessagesRequest.privateBlocksKey] = blocks
+            }
+            messages.append(assistant)
             for r in toolResults {
                 messages.append(["role": "tool", "tool_call_id": r.id, "content": r.content])
             }

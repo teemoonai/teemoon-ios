@@ -1,0 +1,513 @@
+{
+ "name": "model-hardware",
+ "op": "model_hardware",
+ "about": "Upstream go/model_hardware.go and go/local_attestation.go on a model report built from fixtures: `call` names the function (ParseModelCollateralParams, ParseModelCPUCollateralParams, ParseIntelCollateralParams, ModelIntelQuote, or the unexported verifyModelHardware with the default Intel verifier at `pccs_url` and the default AMD verifier). `attestation` gives the report's fields: `dstack` and `intel_quote` and `compose_manager_quote` are fixture files whose bytes are hex-encoded into the field (`dstack_hex`: the text itself); `app_compose` is text. `pccs` scripts the PCCS by URL and `kds` AMD's KDS by file (crl, vcek, chain), as in the Intel and AMD case files; `now` is the Unix time; `accepted_tcb_statuses` is the policy. Results: the lookup inputs; the quote's SHA-256; or the authenticated report data and the deployment's measurements; or the error's code and retryable flag, where an untyped upstream error has the code \"\". Requests are counted for verify_model_hardware unless `count_requests` is false.",
+ "cases": [
+  {
+   "id": "params-of-a-tdx-envelope",
+   "call": "parse_model_collateral_params",
+   "note": "upstream's TestModelIntelQuoteForCollateral: a dstack envelope around the TDX quote.",
+   "attestation": {
+    "dstack": "@test-fixtures/tdx-quote.scale"
+   },
+   "expect": {
+    "compose_manager": null,
+    "cpu": {
+     "ca": "platform",
+     "fmspc": "b0c06f000000",
+     "kind": "intel"
+    },
+    "ok": true
+   }
+  },
+  {
+   "id": "params-of-a-bare-tdx-quote",
+   "call": "parse_model_collateral_params",
+   "note": "A report without an envelope: its intel_quote.",
+   "attestation": {
+    "intel_quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote"
+   },
+   "expect": {
+    "compose_manager": null,
+    "cpu": {
+     "ca": "platform",
+     "fmspc": "b0c06f000000",
+     "kind": "intel"
+    },
+    "ok": true
+   }
+  },
+  {
+   "id": "params-of-an-snp-report-with-a-manager-quote",
+   "call": "parse_model_collateral_params",
+   "note": "upstream's test: an SEV-SNP report with embedded certificates, and a Compose Manager TDX quote.",
+   "attestation": {
+    "dstack": "@test-fixtures/turin-with-chain.scale",
+    "compose_manager_quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote"
+   },
+   "expect": {
+    "compose_manager": {
+     "ca": "platform",
+     "fmspc": "b0c06f000000"
+    },
+    "cpu": {
+     "chain_path": "",
+     "crl_path": "/vcek/v1/Turin/crl",
+     "kind": "amd",
+     "vcek_path": ""
+    },
+    "ok": true
+   }
+  },
+  {
+   "id": "params-of-a-detached-snp-report",
+   "call": "parse_model_collateral_params",
+   "note": "The VCEK and chain paths of a report without certificates.",
+   "attestation": {
+    "dstack": "@verifier-fixtures/rs/src/dstack/fixtures/turin.scale"
+   },
+   "expect": {
+    "compose_manager": null,
+    "cpu": {
+     "chain_path": "/vcek/v1/Turin/cert_chain",
+     "crl_path": "/vcek/v1/Turin/crl",
+     "kind": "amd",
+     "vcek_path": "/vcek/v1/Turin/7a1bcdf514f62d66?fmcSPL=1&blSPL=3&teeSPL=3&snpSPL=8&ucodeSPL=118"
+    },
+    "ok": true
+   }
+  },
+  {
+   "id": "params-with-a-manager-quote-without-a-chain",
+   "call": "parse_model_collateral_params",
+   "note": "upstream's test: the manager quote has an encrypted PPID and no PCK chain. Upstream returns an untyped error; the bindings give it quote.verification_failed.",
+   "attestation": {
+    "dstack": "@test-fixtures/turin-with-chain.scale",
+    "compose_manager_quote": "@test-fixtures/tdx-quote-encrypted-ppid"
+   },
+   "expect": {
+    "code": "quote.verification_failed",
+    "ok": false,
+    "retryable": false
+   },
+   "go_differs": {
+    "code": "",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "cpu-params-do-not-read-the-manager-quote",
+   "call": "parse_model_cpu_collateral_params",
+   "note": "upstream's test: the same report's CPU lookup succeeds.",
+   "attestation": {
+    "dstack": "@test-fixtures/turin-with-chain.scale",
+    "compose_manager_quote": "@test-fixtures/tdx-quote-encrypted-ppid"
+   },
+   "expect": {
+    "cpu": {
+     "chain_path": "",
+     "crl_path": "/vcek/v1/Turin/crl",
+     "kind": "amd",
+     "vcek_path": ""
+    },
+    "ok": true
+   }
+  },
+  {
+   "id": "params-of-a-milan-report",
+   "call": "parse_model_collateral_params",
+   "note": "A version 3 report: prepare reads it, and the path lookup refuses it.",
+   "attestation": {
+    "dstack": "@test-fixtures/milan.scale"
+   },
+   "expect": {
+    "code": "quote.verification_failed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "params-of-an-envelope-that-is-not-one",
+   "call": "parse_model_collateral_params",
+   "attestation": {
+    "dstack_hex": "00ff"
+   },
+   "expect": {
+    "code": "quote.verification_failed",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-params",
+   "call": "parse_intel_collateral_params",
+   "quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote",
+   "expect": {
+    "intel": {
+     "ca": "platform",
+     "fmspc": "b0c06f000000"
+    },
+    "ok": true
+   }
+  },
+  {
+   "id": "intel-params-of-a-quote-without-a-chain",
+   "call": "parse_intel_collateral_params",
+   "note": "Untyped upstream.",
+   "quote": "@test-fixtures/tdx-quote-encrypted-ppid",
+   "expect": {
+    "code": "quote.verification_failed",
+    "ok": false,
+    "retryable": false
+   },
+   "go_differs": {
+    "code": "",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-params-of-text-that-is-not-hex",
+   "call": "parse_intel_collateral_params",
+   "note": "Untyped upstream.",
+   "quote_hex": "zz",
+   "expect": {
+    "code": "quote.verification_failed",
+    "ok": false,
+    "retryable": false
+   },
+   "go_differs": {
+    "code": "",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "intel-params-of-bytes-that-are-not-a-quote",
+   "call": "parse_intel_collateral_params",
+   "note": "Untyped upstream.",
+   "quote_hex": "ffff",
+   "expect": {
+    "code": "quote.verification_failed",
+    "ok": false,
+    "retryable": false
+   },
+   "go_differs": {
+    "code": "",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "model-intel-quote-of-an-envelope",
+   "call": "model_intel_quote",
+   "note": "upstream's test: the quote inside the envelope is the fixture quote.",
+   "attestation": {
+    "dstack": "@test-fixtures/tdx-quote.scale"
+   },
+   "expect": {
+    "ok": true,
+    "quote_sha256": "c42f9164325024bca2757bc8819b11879a0a369132ea4e2b7c85df4805ea72db"
+   }
+  },
+  {
+   "id": "model-intel-quote-of-a-bare-quote",
+   "call": "model_intel_quote",
+   "attestation": {
+    "intel_quote": "@verifier-fixtures/go/internal/dcap/testdata/tdx_quote"
+   },
+   "expect": {
+    "ok": true,
+    "quote_sha256": "c42f9164325024bca2757bc8819b11879a0a369132ea4e2b7c85df4805ea72db"
+   }
+  },
+  {
+   "id": "model-intel-quote-of-an-snp-report",
+   "call": "model_intel_quote",
+   "attestation": {
+    "dstack": "@verifier-fixtures/rs/src/dstack/fixtures/turin.scale"
+   },
+   "expect": {
+    "code": "input.invalid",
+    "ok": false,
+    "retryable": false
+   }
+  },
+  {
+   "id": "hardware-of-a-tdx-envelope",
+   "call": "verify_model_hardware",
+   "note": "The TDX quote verifies with the PCCS's collateral; the deployment check then refuses this fixture, whose envelope is bound to other report data, with the module's own code.",
+   "now": 1751328000,
+   "pccs_url": "https://pccs.example",
+   "pccs": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der",
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      }
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json",
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      }
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json",
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      }
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "attestation": {
+    "dstack": "@test-fixtures/tdx-quote.scale"
+   },
+   "expect": {
+    "code": "binding.report_data_mismatch",
+    "ok": false,
+    "requests": [
+     "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+     "GET https://pccs.example/sgx/certification/v4/rootcacrl",
+     "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+     "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000"
+    ],
+    "retryable": false
+   }
+  },
+  {
+   "id": "hardware-of-a-tdx-envelope-with-tampered-collateral",
+   "call": "verify_model_hardware",
+   "now": 1751328000,
+   "pccs_url": "https://pccs.example",
+   "pccs": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der",
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      }
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.tampered.json",
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      }
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json",
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      }
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "attestation": {
+    "dstack": "@test-fixtures/tdx-quote.scale"
+   },
+   "expect": {
+    "code": "quote.verification_failed",
+    "ok": false,
+    "requests": [
+     "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+     "GET https://pccs.example/sgx/certification/v4/rootcacrl",
+     "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+     "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000"
+    ],
+    "retryable": false
+   }
+  },
+  {
+   "id": "hardware-of-a-tdx-envelope-under-a-strict-policy",
+   "call": "verify_model_hardware",
+   "note": "A policy that accepts no status this quote has: the quote verifies, and the policy refuses it.",
+   "now": 1751328000,
+   "pccs_url": "https://pccs.example",
+   "pccs": {
+    "https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/pck_crl.der",
+      "headers": {
+       "SGX-PCK-CRL-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/pck_crl_issuer_chain.txt"
+      }
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/tcb.json",
+      "headers": {
+       "SGX-TCB-Info-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/tcb_info_issuer_chain.txt"
+      }
+     }
+    ],
+    "https://pccs.example/tdx/certification/v4/qe/identity?update=standard": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/qe_identity.json",
+      "headers": {
+       "SGX-Enclave-Identity-Issuer-Chain": "@verifier-fixtures/derived/intel-pcs/qe_identity_issuer_chain.txt"
+      }
+     }
+    ],
+    "https://pccs.example/sgx/certification/v4/rootcacrl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/derived/intel-pcs/root_ca_crl.hex"
+     }
+    ]
+   },
+   "accepted_tcb_statuses": [
+    "Revoked"
+   ],
+   "attestation": {
+    "dstack": "@test-fixtures/tdx-quote.scale"
+   },
+   "expect": {
+    "code": "policy.tcb_status_not_allowed",
+    "ok": false,
+    "requests": [
+     "GET https://pccs.example/sgx/certification/v4/pckcrl?ca=platform&encoding=der",
+     "GET https://pccs.example/sgx/certification/v4/rootcacrl",
+     "GET https://pccs.example/tdx/certification/v4/qe/identity?update=standard",
+     "GET https://pccs.example/tdx/certification/v4/tcb?fmspc=B0C06F000000"
+    ],
+    "retryable": false
+   }
+  },
+  {
+   "id": "hardware-of-an-snp-report",
+   "call": "verify_model_hardware",
+   "note": "The SEV-SNP report verifies with KDS's files; the deployment check then refuses this fixture, which has no app compose.",
+   "now": 1797292800,
+   "kds": {
+    "crl": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin.crl"
+     }
+    ],
+    "vcek": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin-vcek.pem"
+     }
+    ],
+    "chain": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/snp/turin-ask.der"
+     }
+    ]
+   },
+   "attestation": {
+    "dstack": "@verifier-fixtures/rs/src/dstack/fixtures/turin.scale"
+   },
+   "expect": {
+    "code": "quote.verification_failed",
+    "ok": false,
+    "requests": [
+     "KDS chain",
+     "KDS crl",
+     "KDS vcek"
+    ],
+    "retryable": false
+   }
+  },
+  {
+   "id": "hardware-of-an-snp-report-under-a-policy-without-uptodate",
+   "call": "verify_model_hardware",
+   "note": "An SEV-SNP report counts as UpToDate; a policy without it refuses before anything is fetched.",
+   "now": 1797292800,
+   "kds": {},
+   "accepted_tcb_statuses": [
+    "OutOfDate"
+   ],
+   "attestation": {
+    "dstack": "@verifier-fixtures/rs/src/dstack/fixtures/turin.scale"
+   },
+   "expect": {
+    "code": "policy.tcb_status_not_allowed",
+    "ok": false,
+    "requests": [],
+    "retryable": false
+   }
+  },
+  {
+   "id": "hardware-of-an-snp-report-when-kds-is-down",
+   "call": "verify_model_hardware",
+   "now": 1797292800,
+   "kds": {
+    "crl": [
+     {
+      "status": 503
+     }
+    ],
+    "vcek": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/dstack/fixtures/turin-vcek.pem"
+     }
+    ],
+    "chain": [
+     {
+      "status": 200,
+      "body": "@verifier-fixtures/rs/src/snp/turin-ask.der"
+     }
+    ]
+   },
+   "count_requests": false,
+   "attestation": {
+    "dstack": "@verifier-fixtures/rs/src/dstack/fixtures/turin.scale"
+   },
+   "expect": {
+    "code": "quote.collateral_unavailable",
+    "ok": false,
+    "retryable": true
+   }
+  },
+  {
+   "id": "hardware-of-an-envelope-that-is-not-one",
+   "call": "verify_model_hardware",
+   "now": 1797292800,
+   "attestation": {
+    "dstack_hex": "00ff"
+   },
+   "expect": {
+    "code": "quote.verification_failed",
+    "ok": false,
+    "requests": [],
+    "retryable": false
+   }
+  }
+ ]
+}
