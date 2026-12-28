@@ -465,6 +465,7 @@ struct AuditIndexRefreshTests {
         // A new process: only the persisted snapshot, fetched a moment ago.
         let relaunched = AuditIndex(defaults: defaults)
         relaunched.loadIfNeeded()
+        for _ in 0..<250 where relaunched.index == nil { try await Task.sleep(for: .milliseconds(20)) }
         try await Task.sleep(for: .milliseconds(200))
         #expect(relaunched.index?.images["nearaidev/x"] == ["sha256:abc"])
         #expect(IndexStubProtocol.requests.count == 1, "the fresh snapshot should have answered")

@@ -33,7 +33,7 @@ final class ProductE2ETests: XCTestCase {
         let composer = ProductE2E.composer(app)
         XCTAssertTrue(composer.waitForExistence(timeout: 15), "composer missing")
         let send = app.buttons["chat.send"]
-        XCTAssertTrue(send.waitForExistence(timeout: 5), "send missing")
+        XCTAssertTrue(send.waitForExistence(timeout: 20), "send missing")
         XCTAssertFalse(send.isEnabled, "send should be disabled when the composer is empty")
     }
 
@@ -45,7 +45,7 @@ final class ProductE2ETests: XCTestCase {
         let clip = app.buttons["chat.attach"].firstMatch
         XCTAssertTrue(clip.waitForExistence(timeout: 15), "paperclip missing")
         clip.tap()
-        XCTAssertTrue(app.buttons["choose photos"].firstMatch.waitForExistence(timeout: 5),
+        XCTAssertTrue(app.buttons["choose photos"].firstMatch.waitForExistence(timeout: 20),
                       "a tap on the paperclip did not open the attach menu")
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
             XCTAssertTrue(app.buttons["take photo"].firstMatch.exists, "the menu has no take photo")
@@ -164,14 +164,14 @@ final class ProductE2ETests: XCTestCase {
 
         let error = app.descendants(matching: .any)["chat.error"].firstMatch
         XCTAssertTrue(error.waitForExistence(timeout: 10) ||
-                      ProductE2E.elementContaining(app, "http 500").waitForExistence(timeout: 5),
+                      ProductE2E.elementContaining(app, "http 500").waitForExistence(timeout: 20),
                       "error surface never appeared after a 500")
 
         server.statusCode = 200
         server.replies = ["retry-ok-zeta"]
 
         let retry = app.buttons["chat.retry"]
-        XCTAssertTrue(retry.waitForExistence(timeout: 5), "retry control missing on the failed turn")
+        XCTAssertTrue(retry.waitForExistence(timeout: 20), "retry control missing on the failed turn")
         retry.tap()
         XCTAssertTrue(ProductE2E.waitUntilSettled(app, timeout: 20), "retry did not settle")
         XCTAssertTrue(ProductE2E.elementContaining(app, "retry-ok-zeta").waitForExistence(timeout: 10),
@@ -197,7 +197,7 @@ final class ProductE2ETests: XCTestCase {
         XCTAssertTrue(ProductE2E.elementContaining(app, "http 400").waitForExistence(timeout: 10),
                       "a tool-refusing model did not produce the 400 card")
         let turnOff = ProductE2E.elementContaining(app, "turn off & retry")
-        XCTAssertTrue(turnOff.waitForExistence(timeout: 5), "a 400 with search on offered no 'turn off & retry'")
+        XCTAssertTrue(turnOff.waitForExistence(timeout: 20), "a 400 with search on offered no 'turn off & retry'")
         turnOff.tap()
         XCTAssertTrue(ProductE2E.waitUntilSettled(app, timeout: 20), "the search-off retry did not settle")
         XCTAssertTrue(ProductE2E.elementContaining(app, "search-off-ok-zeta").waitForExistence(timeout: 10),
@@ -250,7 +250,7 @@ final class ProductE2ETests: XCTestCase {
         func frame(_ text: String) -> CGRect {
             let element = app.staticTexts
                 .matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
-            XCTAssertTrue(element.waitForExistence(timeout: 5), "missing text: \(text)")
+            XCTAssertTrue(element.waitForExistence(timeout: 20), "missing text: \(text)")
             return element.frame
         }
         let replyEnd = frame("line 90 of a long answer").maxY
@@ -282,13 +282,13 @@ final class ProductE2ETests: XCTestCase {
         let headers = app.staticTexts
             .matching(NSPredicate(format: "label BEGINSWITH[c] %@", "headers"))
             .firstMatch
-        XCTAssertTrue(headers.waitForExistence(timeout: 5), "no headers row on the card")
+        XCTAssertTrue(headers.waitForExistence(timeout: 20), "no headers row on the card")
         headers.tap()
         Thread.sleep(forTimeInterval: 1.0)
         let body = app.staticTexts
             .matching(NSPredicate(format: "label ==[c] %@", "request body"))
             .firstMatch
-        XCTAssertTrue(body.waitForExistence(timeout: 5), "no request body row on the card")
+        XCTAssertTrue(body.waitForExistence(timeout: 20), "no request body row on the card")
         body.tap()
         Thread.sleep(forTimeInterval: 1.0)
         headers.tap()
@@ -338,10 +338,10 @@ final class ProductE2ETests: XCTestCase {
     func testSettingsRoundTrip() {
         let app = ProductE2E.launchLocal(server: server)
         ProductE2E.openSettings(app)
-        XCTAssertTrue(app.staticTexts["appearance"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["appearance"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["chats"].exists)
         XCTAssertTrue(app.staticTexts["search"].exists)
-        XCTAssertTrue(app.staticTexts["places & keys"].waitForExistence(timeout: 3)
+        XCTAssertTrue(app.staticTexts["places & keys"].waitForExistence(timeout: 20)
                       || app.buttons["settings.providers"].exists,
                       "places & keys missing")
         ProductE2E.dismissSettings(app)
@@ -355,7 +355,7 @@ final class ProductE2ETests: XCTestCase {
         let app = ProductE2E.launchLocal(server: server)
         ProductE2E.openSettings(app)
         let row = app.buttons["settings.providers"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "no places & keys row")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "no places & keys row")
         let label = row.staticTexts["places & keys"].firstMatch
         XCTAssertTrue(label.exists && label.frame.width > 40, "the row's label is missing: \(row.debugDescription)")
         let chats = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "chats")).firstMatch
@@ -370,16 +370,16 @@ final class ProductE2ETests: XCTestCase {
         let app = ProductE2E.launchLocal(server: server)
         ProductE2E.openSettings(app)
         let appearance = app.staticTexts["appearance"]
-        XCTAssertTrue(appearance.waitForExistence(timeout: 5))
+        XCTAssertTrue(appearance.waitForExistence(timeout: 20))
         appearance.tap()
-        XCTAssertTrue(app.navigationBars["appearance"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["appearance"].waitForExistence(timeout: 20))
 
         // The size row is the page's last, under the theme grid: on a shorter iPhone it is below the fold, and the
         // Form leaves an off-screen row out of the tree, so it must be scrolled to before it can be found.
         func openSizeList() {
             let size = app.descendants(matching: .any)["appearance.size"].firstMatch
             scrollToHittable(size, in: app, swipes: 8)
-            XCTAssertTrue(size.waitForExistence(timeout: 5), "no size row on the appearance page")
+            XCTAssertTrue(size.waitForExistence(timeout: 20), "no size row on the appearance page")
             size.tap()
         }
         func option(_ name: String) -> XCUIElement {
@@ -387,7 +387,7 @@ final class ProductE2ETests: XCTestCase {
         }
 
         openSizeList()
-        XCTAssertTrue(option("xlarge").waitForExistence(timeout: 5), "size list did not open")
+        XCTAssertTrue(option("xlarge").waitForExistence(timeout: 20), "size list did not open")
         let pick = option("xlarge").isSelected ? "xsmall" : "xlarge"
         option(pick).tap()
 
@@ -398,10 +398,10 @@ final class ProductE2ETests: XCTestCase {
 
         ProductE2E.openSettings(app)
         app.staticTexts["appearance"].tap()
-        XCTAssertTrue(app.navigationBars["appearance"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["appearance"].waitForExistence(timeout: 20))
         openSizeList()
         let chosen = option(pick)
-        XCTAssertTrue(chosen.waitForExistence(timeout: 5), "\(pick) missing after reopen")
+        XCTAssertTrue(chosen.waitForExistence(timeout: 20), "\(pick) missing after reopen")
         if !chosen.isSelected {
             let tree = XCTAttachment(string: app.debugDescription)
             tree.name = "APPEARANCE-TREE"
@@ -419,7 +419,7 @@ final class ProductE2ETests: XCTestCase {
         ProductE2E.typeIntoComposer(app, "draft-keep-out")
         ProductE2E.openChats(app)
         let plus = app.buttons["threads.newChat"].firstMatch
-        XCTAssertTrue(plus.waitForExistence(timeout: 5), "new-chat plus missing")
+        XCTAssertTrue(plus.waitForExistence(timeout: 20), "new-chat plus missing")
         plus.tap()
         let composer = ProductE2E.composer(app)
         XCTAssertTrue(composer.waitForExistence(timeout: 8), "composer missing after new chat")
@@ -455,11 +455,11 @@ final class ProductE2ETests: XCTestCase {
         if !alert.waitForExistence(timeout: 2) { // a full swipe goes straight to the alert
             if !swipeDelete.waitForExistence(timeout: 3) {
                 row.swipeLeft() // slow runners can drop the first swipe
-                XCTAssertTrue(swipeDelete.waitForExistence(timeout: 5),
+                XCTAssertTrue(swipeDelete.waitForExistence(timeout: 20),
                               "swipe never revealed the delete action")
             }
             swipeDelete.tap()
-            XCTAssertTrue(alert.waitForExistence(timeout: 5),
+            XCTAssertTrue(alert.waitForExistence(timeout: 20),
                           "delete confirmation alert missing")
         }
         alert.buttons["delete"].firstMatch.tap()
@@ -503,7 +503,7 @@ final class ProductE2ETests: XCTestCase {
         ProductE2E.typeIntoComposer(app, "should-not-leave")
         app.buttons["chat.send"].tap()
         let alert = ProductE2E.sendGateDialog(app)
-        XCTAssertTrue(alert.waitForExistence(timeout: 5),
+        XCTAssertTrue(alert.waitForExistence(timeout: 20),
                       "hard-failure send should raise the blocked alert")
         XCTAssertTrue(ProductE2E.folded(alert.label + alert.staticTexts.allElementsBoundByIndex.map(\.label).joined())
                         .contains("sending blocked")
@@ -511,7 +511,7 @@ final class ProductE2ETests: XCTestCase {
                       "alert is not the hard-block: \(alert.label)")
         XCTAssertFalse(app.buttons["chat.stop"].exists, "send went out under a hard block")
         let dontSend = app.buttons["don't send"].firstMatch
-        XCTAssertTrue(dontSend.waitForExistence(timeout: 5) && dontSend.isHittable,
+        XCTAssertTrue(dontSend.waitForExistence(timeout: 20) && dontSend.isHittable,
                       "the hard block has no visible way out: \(alert.buttons.allElementsBoundByIndex.map(\.label))")
         dontSend.tap()
         XCTAssertTrue((ProductE2E.composer(app).value as? String ?? "").contains("should-not-leave"), "don't send lost the draft")
@@ -544,13 +544,13 @@ final class ProductE2ETests: XCTestCase {
         let error = app.descendants(matching: .any)["chat.error"].firstMatch
         XCTAssertTrue(error.waitForExistence(timeout: 15),
                       "E2EE-unavailable send never raised the chat.error surface")
-        XCTAssertTrue(ProductE2E.elementContaining(app, "nothing was sent").waitForExistence(timeout: 5),
+        XCTAssertTrue(ProductE2E.elementContaining(app, "nothing was sent").waitForExistence(timeout: 20),
                       "the error should say nothing was sent")
         XCTAssertFalse(app.buttons["chat.stop"].exists, "a refused turn must never start generating")
 
         // CORE: the one-tap retry affordance on the failed turn.
         let retry = app.buttons["chat.retry"]
-        XCTAssertTrue(retry.waitForExistence(timeout: 5),
+        XCTAssertTrue(retry.waitForExistence(timeout: 20),
                       "retry affordance missing on the refused turn")
 
         // Retry re-checks the guard: E2EE is still unavailable, so the tap
@@ -559,7 +559,7 @@ final class ProductE2ETests: XCTestCase {
         retry.tap()
         XCTAssertTrue(error.waitForExistence(timeout: 15),
                       "retry should re-refuse while E2EE is still unavailable")
-        XCTAssertTrue(retry.waitForExistence(timeout: 5),
+        XCTAssertTrue(retry.waitForExistence(timeout: 20),
                       "retry affordance should return after the re-refusal")
         XCTAssertFalse(app.buttons["chat.stop"].exists, "retry bypassed the guard and started generating")
     }
@@ -599,13 +599,13 @@ final class ProductE2ETests: XCTestCase {
         ProductE2E.attachScreenshot(app, name: "mismatch-title", to: self)
 
         title.tap()
-        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 20),
                       "everyday sheet did not open from the mismatch title")
         let hero = ProductE2E.elementContaining(app, "one reply didn't check out")
-        XCTAssertTrue(hero.waitForExistence(timeout: 5),
+        XCTAssertTrue(hero.waitForExistence(timeout: 20),
                       "everyday hero never named the failed reply")
-        XCTAssertTrue(ProductE2E.elementContaining(app, "still locked").waitForExistence(timeout: 3)
-                      || ProductE2E.elementContaining(app, "failed its signature check").waitForExistence(timeout: 1),
+        XCTAssertTrue(ProductE2E.elementContaining(app, "still locked").waitForExistence(timeout: 20)
+                      || ProductE2E.elementContaining(app, "failed its signature check").waitForExistence(timeout: 20),
                       "sheet should say the chat is still locked but a reply failed its check")
         ProductE2E.attachScreenshot(app, name: "mismatch-everyday-sheet", to: self)
 
@@ -625,7 +625,10 @@ final class ProductE2ETests: XCTestCase {
     /// and the debug card used to pop in at full height and yank the
     /// answer up. Both are exercised here with the panel armed.
     func testThinkingChipStaysLeadingAndDebugCardAppears() {
-        server.startDelay = 4.0
+        // The reply is held until the chip has been read: a slow machine read it after a fixed delay was over.
+        let hold = DispatchSemaphore(value: 0)
+        server.startHold = hold
+        defer { hold.signal() }
         let app = ProductE2E.launchLocal(
             server: server,
             extraEnv: ["UITEST_DEVELOPER_MODE": "1"]
@@ -635,6 +638,7 @@ final class ProductE2ETests: XCTestCase {
         XCTAssertTrue(app.buttons["chat.stop"].waitForExistence(timeout: 10),
                       "generation never started against the fake SSE server")
         ProductE2E.assertChipIsLeading(app)
+        hold.signal()
         XCTAssertTrue(ProductE2E.waitUntilSettled(app, timeout: 25),
                       "generation did not settle")
         XCTAssertTrue(ProductE2E.waitForDebugCardOnScreen(app),
@@ -656,7 +660,7 @@ final class ProductE2ETests: XCTestCase {
         ProductE2E.typeIntoComposer(app, "should-not-leave")
         app.buttons["chat.send"].tap()
         let alert = ProductE2E.sendGateDialog(app)
-        XCTAssertTrue(alert.waitForExistence(timeout: 5),
+        XCTAssertTrue(alert.waitForExistence(timeout: 20),
                       "hard-failure send should raise the blocked alert with the debug panel on")
         XCTAssertFalse(app.buttons["chat.stop"].exists, "send went out under a hard block")
     }
@@ -676,7 +680,7 @@ final class ProductE2ETests: XCTestCase {
         XCTAssertFalse(ProductE2E.titleLooksBlocked(app),
                        "a reply mismatch must not hard-block sending: \(ProductE2E.titleLabel(app))")
         title.tap()
-        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 20),
                       "everyday sheet did not open with the debug panel on")
         let close = app.buttons["attestation.close"].firstMatch
         if close.waitForExistence(timeout: 3) { close.tap() }
@@ -726,7 +730,7 @@ final class ProductE2ETests: XCTestCase {
         field.tap()
         field.typeText("uitest-not-a-real-key")
         let save = app.buttons["save"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 5), "save missing")
+        XCTAssertTrue(save.waitForExistence(timeout: 20), "save missing")
         save.tap()
 
         // The regression: the sheet behind the form keeps its own snapshot of
@@ -759,7 +763,7 @@ final class ProductE2ETests: XCTestCase {
         let title = ProductE2E.titleBlock(app)
         XCTAssertTrue(title.waitForExistence(timeout: 15), "title block missing")
         title.tap()
-        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["who can read this?"].waitForExistence(timeout: 20),
                       "tapping chat.titleBlock did not open the everyday sheet\(ProductE2E.incidentSheetNote(app))")
         let close = app.buttons["attestation.close"].firstMatch
         if close.waitForExistence(timeout: 3) { close.tap() }

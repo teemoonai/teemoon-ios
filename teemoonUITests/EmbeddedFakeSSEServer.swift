@@ -76,6 +76,9 @@ final class EmbeddedFakeSSEServer: @unchecked Sendable {
     /// Pause before the first token so a UI test can catch the empty-text
     /// thinking chip (it is only on screen until paced text arrives).
     var startDelay: TimeInterval = 0
+    /// Holds a reply before its first word until the test signals, so what only shows while the reply is awaited
+    /// can be read on any machine. 60 s at most.
+    var startHold: DispatchSemaphore?
 
     /// Hold every chat completion's response HEADERS this long, the way a
     /// provider that has not started the request does.
@@ -335,8 +338,10 @@ final class EmbeddedFakeSSEServer: @unchecked Sendable {
         let emitTool = emitToolRound
         let followUp = toolFollowUpReply
         let isFollowUp = Self.isToolFollowUp(requestBody)
-        Thread.detachNewThread { [lines, delay, reasoningLines, scripted, emitTool, followUp, isFollowUp, startDelay, stallEvery, stallDuration, bulletTail] in
+        Thread.detachNewThread { [lines, delay, reasoningLines, scripted, emitTool, followUp, isFollowUp, startDelay, stallEvery, stallDuration, bulletTail, startHold] in
             if startDelay > 0 { Thread.sleep(forTimeInterval: startDelay) }
+            // Signalled on: once released, later requests pass too.
+            if let startHold, startHold.wait(timeout: .now() + 60) == .success { startHold.signal() }
             if emitTool {
                 if isFollowUp {
                     Self.streamWords(conn, followUp, delay: delay)

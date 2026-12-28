@@ -41,7 +41,7 @@ known limits
 - New setups start on newer models: near.ai on DeepSeek V4.1 Flash 1214, Fireworks on Kimi K3, NVIDIA on Nemotron 3.5 Lightning. A saved setup keeps its model.
 - One window: the app no longer opens a second one on an unfolded iPhone.
 - When near.ai is busy, teemoon waits and sends your message again: up to four times, waiting no more than 20 seconds in all, checking and sealing it afresh each time.
-- When AMD's or Intel's service is busy or out of reach, teemoon says that, not that verification failed. Sending stays blocked.
+- When AMD's or Intel's service is busy or out of reach, teemoon says that, not that verification failed. Sending stays blocked. The exception: when Intel can't be reached for the model host's own quote only, teemoon asks first, with "send anyway".
 - A reply you stopped before its first word has a retry.
 - A reply you sent with "send anyway" while a check hadn't finished says so under it. "Failed its check" is said only when a check really failed.
 - "Nothing was sent" is said only when nothing left the phone.
@@ -53,7 +53,7 @@ known limits
 
 ### Security
 
-- near.ai's gateway gets your API key only once its attestation has verified. The enclave list and the reports are asked for without it. The exceptions are in ATTESTATION.md.
+- near.ai's gateway gets your API key only once its attestation has verified. The reports are asked for without it. So is the enclave list, unless this phone verified the gateway in the last hour or near.ai wants the key for the list, and then the key goes on a connection pinned to the gateway that verified. The exceptions are in ATTESTATION.md.
 - A running file that doesn't match near.ai's action log blocks the send even when no hardware confirms that log. It is worded as unconfirmed, not as a failure, and offers "retry check" or "don't send", never "send anyway".
 - A mismatch found once is remembered for that provider and model, across a refresh, a relaunch and a switch away and back. Only a whole comparison as strong as the finding ends it.
 - Which services handle a near.ai chat is read from near.ai's attested nginx configuration by nginx's own rules. When teemoon isn't sure, it says that it couldn't trace the path.
@@ -62,7 +62,7 @@ known limits
 ### Fixed
 
 - A finished reply ends by itself, even when the server leaves the connection open.
-- Words already shown stay when the reply then fails or the connection breaks. It ends as one cut short.
+- Words already shown stay when the reply then fails or the connection breaks. It ends as one cut short. A part of a sealed reply that doesn't decrypt is never shown, and usually none of that reply is kept.
 - A verified near.ai chat no longer stays "a reply didn't check out" until the app is relaunched.
 - A deleted chat leaves the list when you confirm. If the delete fails, the chat comes back with "couldn't delete this chat".
 - The status chip above a reply keeps its text inside its shape at every text size.

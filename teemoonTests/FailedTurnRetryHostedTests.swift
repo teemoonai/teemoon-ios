@@ -134,6 +134,13 @@ final class FailedTurnRetryHostedTests: XCTestCase {
         for _ in 0..<4 { window?.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.08)) }
     }
 
+    /// For what has to happen: a slow machine takes longer than `settle`.
+    private func wait(_ what: String, _ done: () -> Bool) {
+        let end = Date().addingTimeInterval(8)
+        while !done(), Date() < end { window?.layoutIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        XCTAssertTrue(done(), "never: \(what)")
+    }
+
     private func elements(in root: NSObject) -> [(id: String, element: NSObject)] { AXTree.elements(in: root) }
 
     private func retries(in root: UIView) -> [(id: String, element: NSObject)] {
@@ -230,9 +237,11 @@ final class FailedTurnRetryHostedTests: XCTestCase {
                 let root = try show(chat, told: told) { _ in }
                 XCTAssertEqual(retries(in: root).count, 1, name)
                 told.underWay = true
+                wait("\(name): the retry goes") { retries(in: root).isEmpty }
                 settle()
                 XCTAssertEqual(retries(in: root).map(\.id), [], "\(name): a retry that does nothing")
                 told.underWay = false
+                wait("\(name): the retry comes back") { retries(in: root).count == 1 }
                 settle()
                 XCTAssertEqual(retries(in: root).count, 1, "\(name): the retry did not come back")
             }
@@ -248,10 +257,12 @@ final class FailedTurnRetryHostedTests: XCTestCase {
         XCTAssertEqual(retries(in: root).count, 1)
         told.held = ChatViewModel.HeldRows(phoneOnly: [id])
         told.underWay = true
+        wait("the retry goes") { retries(in: root).isEmpty }
         settle()
         XCTAssertEqual(retries(in: root).map(\.id), [], "a retry that does nothing")
         told.held = idle
         told.underWay = false
+        wait("the retry comes back") { retries(in: root).count == 1 }
         settle()
         XCTAssertEqual(retries(in: root).count, 1)
     }

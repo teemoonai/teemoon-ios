@@ -201,11 +201,19 @@ final class ChatViewRetryHostedTests: XCTestCase {
             _ = try element("keyFix.save", root).accessibilityActivate()
             if leaves { open.chat = other }
             wait("the key is saved") { rig.store.credential(for: rig.store.activeProvider!) == "fake-new-key" }
-            settle(1.2)
+            // The stored key is the sign that the save's task is over: it stores the key and decides whether the question
+            // goes again in one step on the main actor, with no wait between.
+            if leaves {
+                XCTAssertFalse(rig.vm.turnUnderWay(in: rig.thread.id), "left: a turn started in the chat that was left")
+            } else {
+                wait("the question goes again") { rig.transport.sent.value.count - before == 1 }
+            }
+            settle(1.2)   // and nothing more goes
             XCTAssertEqual(rig.transport.sent.value.count - before, leaves ? 0 : 1, "left: \(leaves)")
             XCTAssertEqual(open.chat?.id, leaves ? other.id : rig.thread.id, "left: \(leaves): the reader was moved")
             if leaves {
                 open.chat = rig.thread
+                wait("the retry is drawn again") { ids(root).filter { $0 == "chat.retry" }.count == 1 }
                 settle()
                 XCTAssertEqual(ids(root).filter { $0 == "chat.retry" }.count, 1, "the question lost its retry in its own chat")
             }
@@ -242,8 +250,9 @@ final class ChatViewRetryHostedTests: XCTestCase {
             if busy { rig.vm.generatingThreadID = rig.thread.id }
             answers.value = true
             wait("\(name): the key is saved") { settings.braveSearchKey == "fake-search-key" }
-            settle(1.2)
             let goes = !leaves && !busy
+            if goes { wait("\(name): the question goes") { rig.transport.sent.value.count == 1 } }
+            settle(1.2)
             XCTAssertEqual(rig.transport.sent.value.count, goes ? 1 : 0, "\(name): questions sent")
             XCTAssertEqual(open.chat?.id, leaves ? other.id : rig.thread.id, "\(name): the reader was moved")
             if !goes { XCTAssertEqual(rig.contents.last, "OLD ANSWER", "\(name): the old reply went") }
@@ -305,6 +314,7 @@ final class ChatViewRetryHostedTests: XCTestCase {
         XCTAssertTrue(ids(root).contains("keyFix.save"), "no key card at the place that refused the key")
         XCTAssertFalse(ids(root).contains("chat.retry"))
         rig.store.currentProviderID = Provider.fireworks.id.uuidString
+        wait("the card follows the chosen place") { !ids(root).contains("keyFix.save") && ids(root).filter { $0 == "chat.retry" }.count == 1 }
         settle()
         XCTAssertFalse(ids(root).contains("keyFix.save"), "another place is chosen, and the card asks for its key")
         XCTAssertEqual(ids(root).filter { $0 == "chat.retry" }.count, 1, "another place is chosen, and nothing asks it")

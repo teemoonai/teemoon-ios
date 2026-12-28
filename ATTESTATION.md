@@ -165,9 +165,11 @@ check blocks the send:
   cut off because you left the app is made again when you return (`AppFront`).
 - **Who gets your near.ai key** — it goes only to a gateway this phone has verified, over a
   connection pinned to that gateway's attested key (`NearReports.listAsked`, `KeyCheckHTTP`). The
-  enclave list and the reports are asked for without it. Three kinds of plain near.ai chat are the
-  exception: a message sent after "send anyway" with no gateway proof, near.ai's models outside its
-  enclaves, and its Messages address. None of them is called end-to-end encrypted.
+  reports are asked for without it. So is the enclave list, unless this phone verified the gateway in the
+  last hour or near.ai wants the key for the list, and then the key goes on a connection pinned to the
+  gateway that verified. Three kinds of plain near.ai chat are the exception: a message sent after "send
+  anyway" with no gateway proof, near.ai's models outside its enclaves, and its Messages address. None of
+  them is called end-to-end encrypted.
 - **GPU evidence** — the `nvidia_payload` is nonce-checked for freshness and submitted to
   NVIDIA's Remote Attestation Service (`NRASService`) as soon as the list lands. NVIDIA computes the GPU verdict off the
   phone; the phone verifies the signed token it returns (see **The roots are trusted** below). The
