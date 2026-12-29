@@ -104,7 +104,8 @@ struct ListedTrustScopeTests {
     /// 1.1.2 (the SDK's event_log.rs: no IMR3 events is an error): a listed entry with no boot log blocks.
     @Test func aListedEntryWithNoBootLogBlocks() async throws {
         let c = try LiveCandidates.load()
-        let bare = LiveCandidates.editTcb(c.list[2]) { $0.removeValue(forKey: "event_log") }
+        var bare = LiveCandidates.editTcb(c.list[2]) { $0.removeValue(forKey: "event_log") }
+        bare["event_log"] = nil
         let listed = try Self.listed([c.list[0], bare], nonce: c.nonce, key: c.key)
         let scopes = await Self.scopes(listed)
         #expect(scopes[1].boot == .absent)

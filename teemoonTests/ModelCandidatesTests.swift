@@ -55,8 +55,11 @@ enum LiveCandidates {
         var c = c
         var info = c["info"] as! [String: Any]
         var tcb = info["tcb_info"] as! [String: Any]
+        let served = tcb["event_log"] as AnyObject?
         edit(&tcb)
         info["tcb_info"] = tcb; c["info"] = info
+        // A planted log stands alone: beside the entry's own copy it would only be a second reading.
+        if let planted = tcb["event_log"] as AnyObject?, !planted.isEqual(served) { c["event_log"] = nil }
         return c
     }
 }
@@ -166,7 +169,7 @@ struct ModelCandidatesTests {
     /// image against the one the report claims unsigned, and a boot that named no compose file.
     @Test func aVerifiedEntryIsReadAsTheSDKMeasuredIt() async throws {
         let c = try LiveCandidates.load()
-        let boots = c.list.map { BootLogReplay.read(info: $0["info"] as? [String: Any], nodeQuoteHex: $0["intel_quote"] as? String).measured }
+        let boots = c.list.map { BootLogReplay.read(report: $0, nodeQuoteHex: $0["intel_quote"] as? String).measured }
         func listed(_ name: String? = nil, _ value: String? = nil, list: [[String: Any]]? = nil) throws -> ModelCandidates.Listed {
             let checks = boots.enumerated().map { i, boot in
                 var named = ["instance_id": boot?.instanceID, "mr_kms": boot?.mrKMS, "os_image_hash": boot?.osImageHash, "compose_hash": boot?.composeHash].compactMapValues { $0.map { "0x" + $0.uppercased() } }
@@ -183,13 +186,15 @@ struct ModelCandidatesTests {
         for name in ["instance_id", "os_image_hash", "mr_kms", "compose_hash"] {
             #expect(try listed(name, other).enclaves.map(\.result) == [.mismatch(.bootLog), .clean, .clean], "\(name)")
         }
-        // With no list of the app's own the SDK's reading is enough, and the key provider is read from the list the SDK read.
+        // With one copy gone the other is read, for the key provider too.
         let without = c.list.map { LiveCandidates.editTcb($0) { $0["event_log"] = nil } }
         let bare = try listed(list: without)
         #expect(bare.enclaves.map(\.result) == [.clean, .clean, .clean] && bare.enclaves.map(\.keyProviderID) == good.enclaves.map(\.keyProviderID))
         #expect(bare.enclaves[0].keyProviderID != nil && bare.enclaves.map(\.instanceID) == good.enclaves.map(\.instanceID))
-        #expect(try listed("mr_kms", other, list: without).enclaves.map(\.result) == [.clean, .mismatch(.keyProviderDiffers), .mismatch(.keyProviderDiffers)])
-        #expect(try listed("os_image_hash", other, list: without).enclaves.map(\.result) == [.mismatch(.bootLog), .clean, .clean])
+        // With neither copy there is only the SDK's reading.
+        let none = without.map { entry in entry.filter { $0.key != "event_log" } }
+        #expect(try listed("mr_kms", other, list: none).enclaves.map(\.result) == [.clean, .mismatch(.keyProviderDiffers), .mismatch(.keyProviderDiffers)])
+        #expect(try listed("os_image_hash", other, list: none).enclaves.map(\.result) == [.mismatch(.bootLog), .clean, .clean])
         // The SDK doesn't look at key-provider: a boot that names two, which it passes, is refused here.
         var twice = c.list
         twice[0] = LiveCandidates.editTcb(twice[0]) { tcb in
@@ -199,7 +204,7 @@ struct ModelCandidatesTests {
             tcb["event_log"] = events
         }
         #expect(try listed(list: twice).enclaves.map(\.result) == [.mismatch(.bootLog), .clean, .clean])
-        let scopes = await ModelCandidates.trustScopes(try listed("compose_hash", list: without)) { _, _ in nil }
+        let scopes = await ModelCandidates.trustScopes(try listed("compose_hash", list: none)) { _, _ in nil }
         #expect(scopes.map(\.boot) == [.absent, .matches, .matches], "a boot that names no compose file blocks, as before")
     }
 

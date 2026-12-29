@@ -82,8 +82,8 @@ enum ModelCandidates {
               QuoteChecks.mrConfigCommits(qv.measurements.mrConfigID, toComposeSHA256: ComposeDigest().hex(of: compose))
         else { return .mismatch(.mrConfig) }
         let osImage = hex(info?["os_image_hash"])
-        let boot = BootLogReplay.result(sdk, list: tcb?["event_log"], nodeRTMR3: qv.measurements.rtmr3, osImageHash: osImage) ?? BootLogReplay.check(
-            entries: BootLogReplay.entries(from: tcb?["event_log"]), nodeRTMR3: qv.measurements.rtmr3, appCompose: compose, osImageHash: osImage)
+        let boot = BootLogReplay.result(sdk, report: c, nodeRTMR3: qv.measurements.rtmr3, osImageHash: osImage)
+            ?? BootLogReplay.check(report: c, nodeRTMR3: qv.measurements.rtmr3, appCompose: compose, osImageHash: osImage)
         if case .mismatch = boot { return .mismatch(.bootLog) }
         // `.absent` blocks through the enclave's trust scope (`trustScopes`, `listedScopeBroken`).
         return .clean
@@ -120,7 +120,8 @@ enum ModelCandidates {
     /// Which machine a listed entry (its JSON) is, by what its hardware measured; never by the name it gives itself. nil: it doesn't say.
     static func measuredInstance(ofEntry json: Data) -> String? {
         guard let entry = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { return nil }
-        return BootLogReplay.instanceID(info: entry["info"] as? [String: Any], nodeQuoteHex: entry["intel_quote"] as? String) ?? SNPLeg.instanceID(inReport: entry)
+        return BootLogReplay.instanceID(report: entry, nodeQuoteHex: entry["intel_quote"] as? String)
+            ?? SNPLeg.instanceID(inReport: entry)
     }
 
     /// Each listed enclave with its result and what the expert view names it by. An entry is clean only when both say so:
@@ -135,12 +136,8 @@ enum ModelCandidates {
             let snpLeg = SNPLeg(report: c, prefix: sealedKey, nonceHex: nonce)
             let theirs = snpLeg == nil ? sdk?.verified?.deployment.runtimeMeasurements : nil
             // Read here too for the key provider, which the SDK doesn't give or look at (a log that names two is refused); the rest
-            // only for an entry it didn't verify. With no list of the app's own, from the one the SDK read.
-            let quoteHex = c["intel_quote"] as? String
-            var read = BootLogReplay.read(info: info, nodeQuoteHex: quoteHex)
-            if theirs != nil, read == .absent, let node = quoteHex.flatMap({ try? Data(hexString: $0) }).flatMap(TDReport.init(quote:)) {
-                read = BootLogReplay.read(entries: BootLogReplay.reportsOwnList(c), nodeRTMR3: node.rtmr3)
-            }
+            // only for an entry it didn't verify.
+            let read = BootLogReplay.read(report: c, nodeQuoteHex: c["intel_quote"] as? String)
             let boot = read.measured
             let provider = boot?.keyProvider.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             // The entry's id is the one its boot log measured (near.ai's SDK's word for an entry it verified), or its AMD
@@ -391,30 +388,21 @@ enum ListedEnclaveReason {
 
 extension BootLogReplay {
     /// The answer for a report near.ai's SDK verified. It replayed the report's own `event_log` by the same rule, and its measurements
-    /// count. `list`, the app's own (`info.tcb_info.event_log`), must say the same when it is there; with none the SDK's reading is
-    /// enough. Then the guest image the report claims without a signature. nil: the SDK didn't verify it, so `check` reads the list.
-    static func result(_ check: NearReportCheck?, list: Any?, nodeRTMR3: Data, osImageHash claimed: Data?) -> Result? {
+    /// count. The app's reading of the report's logs (`read(report:)`) must say the same when there is one; with none the SDK's reading
+    /// is enough. Then the guest image the report claims without a signature. nil: the SDK didn't verify it, so `check` reads the logs.
+    static func result(_ check: NearReportCheck?, report: [String: Any], nodeRTMR3: Data, osImageHash claimed: Data?) -> Result? {
         guard let measured = check?.verified?.deployment.runtimeMeasurements else { return nil }
-        if let list, !(list is NSNull) {
-            guard let entries = entries(from: list) else { return .mismatch(.otherReading) }
-            switch read(entries: entries, nodeRTMR3: nodeRTMR3) {
-            case .absent: break
-            case .mismatch(let why): return .mismatch(why)
-            case .measured(let own):
-                func same(_ theirs: String?, _ own: String?) -> Bool { plainHex(theirs ?? "") == own ?? "" }
-                guard same(measured.instanceID, own.instanceID), same(measured.mrKMS, own.mrKMS), same(measured.osImageHash, own.osImageHash),
-                      same(measured.composeHash, own.composeHash) else { return .mismatch(.otherReading) }
-            }
+        switch read(report: report, nodeRTMR3: nodeRTMR3) {
+        case .absent: break
+        case .mismatch(let why): return .mismatch(why)
+        case .measured(let own):
+            func same(_ theirs: String?, _ own: String?) -> Bool { plainHex(theirs ?? "") == own ?? "" }
+            guard same(measured.instanceID, own.instanceID), same(measured.mrKMS, own.mrKMS), same(measured.osImageHash, own.osImageHash),
+                  same(measured.composeHash, own.composeHash) else { return .mismatch(.otherReading) }
         }
         guard measured.composeHash != nil else { return .absent }
         if let os = measured.osImageHash, let claimed, plainHex(os) != claimed.hexString { return .mismatch(.osImageHash) }
         return .matches
-    }
-
-    /// The list near.ai's SDK read: a report's own `event_log`, JSON or JSON in a text.
-    static func reportsOwnList(_ report: [String: Any]) -> [Entry]? {
-        guard let text = report["event_log"] as? String else { return entries(from: report["event_log"]) }
-        return entries(from: try? JSONSerialization.jsonObject(with: Data(text.utf8)))
     }
 
     /// The SDK's hex as the log had it: a prefix and capitals are allowed there.

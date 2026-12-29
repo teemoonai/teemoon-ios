@@ -132,7 +132,7 @@ struct ActionLogBindingTests {
         let info = f.report["info"] as! [String: Any]
         let id = try #require(BootLogReplay.instanceID(entries: entries, nodeRTMR3: node.rtmr3))
         #expect(id == info["instance_id"] as? String)
-        #expect(BootLogReplay.instanceID(info: info, nodeQuoteHex: f.report["intel_quote"] as? String) == id)
+        #expect(BootLogReplay.instanceID(report: ["info": info], nodeQuoteHex: f.report["intel_quote"] as? String) == id)
         var other = node.rtmr3; other[0] ^= 1
         #expect(BootLogReplay.instanceID(entries: entries, nodeRTMR3: other) == nil, "a log that doesn't replay names no one")
         let at = try #require(entries.lastIndex { $0.imr == 3 && $0.event == "instance-id" })
@@ -143,7 +143,7 @@ struct ActionLogBindingTests {
         var without = entries; without.remove(at: at)
         #expect(BootLogReplay.instanceID(entries: without, nodeRTMR3: BootLogReplay.replay(without)) == nil, "no instance-id event")
         #expect(BootLogReplay.instanceID(entries: nil, nodeRTMR3: node.rtmr3) == nil)
-        #expect(BootLogReplay.instanceID(info: info, nodeQuoteHex: nil) == nil, "no node quote: no id")
+        #expect(BootLogReplay.instanceID(report: ["info": info], nodeQuoteHex: nil) == nil, "no node quote: no id")
     }
 
     /// protects: what the software of a verified enclave writes to RTMR3 after its boot is never read as measured, and a log
@@ -177,12 +177,39 @@ struct ActionLogBindingTests {
             let name = try #require(row["name"] as? String), sdk = try #require(row["sdk"] as? [String: String])
             let names = ["composeHash": "compose_hash", "osImageHash": "os_image_hash", "instanceID": "instance_id", "mrKMS": "mr_kms"]
             let check = NearReportCheck.signing("0x00", .ecdsa, measured: Dictionary(uniqueKeysWithValues: sdk.map { (names[$0.key]!, $0.value) }))
-            let result = BootLogReplay.result(check, list: row["events"], nodeRTMR3: try Data(hexString: row["rtmr3"] as! String), osImageHash: try Data(hexString: row["osImageHash"] as! String))
+            let result = BootLogReplay.result(check, report: Self.tcbOnly(row["events"]), nodeRTMR3: try Data(hexString: row["rtmr3"] as! String), osImageHash: try Data(hexString: row["osImageHash"] as! String))
             let said = switch result { case .matches: "matches"; case .absent: "absent"; case .mismatch(let why): "mismatch:\(why.rawValue)"; case nil: "unread" }
             #expect(said == row["check"] as? String, "\(name)")
-            #expect(BootLogReplay.result(NearReportCheck(), list: row["events"], nodeRTMR3: Data(), osImageHash: nil) == nil, "the SDK didn't verify it")
+            #expect(BootLogReplay.result(NearReportCheck(), report: Self.tcbOnly(row["events"]), nodeRTMR3: Data(), osImageHash: nil) == nil, "the SDK didn't verify it")
         }
-        #expect(BootLogReplay.result(.signing("0x00", .ecdsa), list: "no list", nodeRTMR3: Data(), osImageHash: nil) == .mismatch(.otherReading), "there, and nobody can read it")
+        #expect(BootLogReplay.result(.signing("0x00", .ecdsa), report: Self.tcbOnly("no list"), nodeRTMR3: Data(), osImageHash: nil) == .mismatch(.otherReading), "there, and nobody can read it")
+    }
+
+    private static func tcbOnly(_ log: Any?) -> [String: Any] { ["info": ["tcb_info": ["event_log": log ?? NSNull()]]] }
+
+    /// protects: an enclave read as broken for one copy of its boot log behind the quote, another copy and the quote agreeing.
+    @Test(.enabled(if: TestFixture.sourceTreeAvailable())) func everySharedReportIsReadByTheLogItsQuoteProves() throws {
+        let data = try TestFixture.conformance("bootlog.json")
+        let rows = try #require((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["reports"] as? [[String: Any]])
+        #expect(rows.count >= 52)
+        for row in rows {
+            let name = try #require(row["name"] as? String)
+            var report = Self.tcbOnly(row["tcb"])
+            if row["tcbInfoAsText"] as? Bool == true {
+                let tcb = try JSONSerialization.data(withJSONObject: ["event_log": row["tcb"] ?? NSNull()])
+                report = ["info": ["tcb_info": String(decoding: tcb, as: UTF8.self)]]
+            }
+            report["event_log"] = row["top"]
+            report["compose_manager_attestation"] = ["event_log": row["manager"]]
+            let rtmr3 = try Data(hexString: row["rtmr3"] as! String)
+            let result = BootLogReplay.check(report: report, nodeRTMR3: rtmr3, appCompose: row["appCompose"] as? String,
+                                             osImageHash: try Data(hexString: row["osImageHash"] as! String))
+            let said = switch result { case .matches: "matches"; case .absent: "absent"; case .mismatch(let why): "mismatch:\(why.rawValue)" }
+            #expect(said == row["check"] as? String, "\(name)")
+            let want = row["measured"] as? [String: String]
+            #expect(BootLogReplay.read(report: report, nodeRTMR3: rtmr3).measured?.composeHash == want?["composeHash"], "\(name)")
+            #expect(BootLogReplay.read(report: report, nodeRTMR3: rtmr3).measured?.instanceID == want?["instanceID"], "\(name)")
+        }
     }
 
     @Test func imrAndEventTypeMayArriveAsStrings() {

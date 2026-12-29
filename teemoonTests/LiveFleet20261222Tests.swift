@@ -110,7 +110,7 @@ struct LiveFleet20261222Tests {
             #expect(ModelCandidates.check(direct.json, sealedKey: key, nonceHex: direct.nonce) == .clean, "\(direct.n)")
             #expect(ModelCandidates.check(direct.json, sealedKey: key, nonceHex: Self.otherNonce) == .mismatch(.nonce), "\(direct.n)")
             let instance = SNPLeg.instanceID(inReport: direct.json)
-                ?? BootLogReplay.instanceID(info: direct.json["info"] as? [String: Any], nodeQuoteHex: direct.json["intel_quote"] as? String)
+                ?? BootLogReplay.instanceID(report: direct.json, nodeQuoteHex: direct.json["intel_quote"] as? String)
             #expect(listed.enclaves.contains { $0.instanceID == instance }, "\(direct.n): \(String(describing: instance))")
         }
         // the 1214 host answered from both listed guests in two samples

@@ -208,12 +208,11 @@ struct TrustScope: Equatable, Sendable {
         }
 
         // (b)
-        let entries = BootLogReplay.entries(from: tcb?["event_log"])
         let osImage = (info?["os_image_hash"] as? String).flatMap { try? Data(hexString: $0) }
-        let boot: BootLogReplay.Result = BootLogReplay.result(sdk, list: tcb?["event_log"], nodeRTMR3: nodeQuote.flatMap(TDReport.init(quote:))?.rtmr3 ?? Data(),
+        let boot: BootLogReplay.Result = BootLogReplay.result(sdk, report: report, nodeRTMR3: nodeQuote.flatMap(TDReport.init(quote:))?.rtmr3 ?? Data(),
                                                                osImageHash: osImage) ?? {
             guard let nodeQuote, let node = TDReport(quote: nodeQuote) else { return .absent }
-            return BootLogReplay.check(entries: entries, nodeRTMR3: node.rtmr3,
+            return BootLogReplay.check(report: report, nodeRTMR3: node.rtmr3,
                                        appCompose: tcb?["app_compose"] as? String, osImageHash: osImage)
         }()
 

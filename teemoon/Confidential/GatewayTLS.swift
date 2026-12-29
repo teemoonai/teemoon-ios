@@ -52,7 +52,7 @@ enum GatewayBootLog {
     /// Approved 2026-11-18 (card gateway-pin-mismatch): the model node's banner names the model; this one names the gateway.
     static let reasonLine = "the boot event log doesn't match the gateway's hardware quote."
 
-    /// Reads only `info.tcb_info.event_log`, the list the quote proves; the leg's top-level `event_log` string differs.
+    /// The leg's logs are read as any report's are (`BootLogReplay.read(report:)`).
     /// `sdk`: near.ai's SDK's check of the same report, whose reading counts when it verified it.
     static func check(leg: [String: Any], sdk: NearReportCheck? = nil) -> BootLogReplay.Result {
         guard let quoteHex = leg["intel_quote"] as? String, let quote = try? Data(hexString: quoteHex),
@@ -63,8 +63,9 @@ enum GatewayBootLog {
             tcb = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
         }
         let osImage = (info?["os_image_hash"] as? String).flatMap { try? Data(hexString: $0) }
-        return BootLogReplay.result(sdk, list: tcb?["event_log"], nodeRTMR3: node.rtmr3, osImageHash: osImage) ?? BootLogReplay.check(
-            entries: BootLogReplay.entries(from: tcb?["event_log"]), nodeRTMR3: node.rtmr3, appCompose: tcb?["app_compose"] as? String, osImageHash: osImage)
+        return BootLogReplay.result(sdk, report: leg, nodeRTMR3: node.rtmr3, osImageHash: osImage)
+            ?? BootLogReplay.check(report: leg, nodeRTMR3: node.rtmr3, appCompose: tcb?["app_compose"] as? String,
+                                   osImageHash: osImage)
     }
 }
 

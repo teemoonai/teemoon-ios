@@ -57,7 +57,7 @@ final class ReadInstanceMemo: Sendable {
         guard let report = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { return (nil, nil) }
         let info = report["info"] as? [String: Any]
         // A quoteless AMD report names its instance in the launch document its HOST_DATA commits to.
-        return (BootLogReplay.instanceID(info: info, nodeQuoteHex: report["intel_quote"] as? String) ?? SNPLeg.instanceID(inReport: report),
+        return (BootLogReplay.instanceID(report: report, nodeQuoteHex: report["intel_quote"] as? String) ?? SNPLeg.instanceID(inReport: report),
                 AttestationRecord.named(info?["instance_id"]))
     }
 }

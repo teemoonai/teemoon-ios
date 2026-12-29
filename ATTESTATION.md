@@ -73,17 +73,23 @@ check blocks the send:
   every listed model report are verified whole by the SDK (the nonce, the key and address in the
   quote, the compose hash, the boot log, and that a model's compose manager quotes the same boot).
   teemoon checks the nonce, the keys and the compose hash in the same bytes a second time: what
-  either refuses is refused. The boot log of a report the SDK verified is the SDK's reading,
-  and a report whose second copy of the log says something else is refused;
+  either refuses is refused. near.ai sends a report's boot log twice, as the report's own `event_log` and in
+  `info.tcb_info`. teemoon reads the copy that replays exactly to the quote's RTMR3, and every fact
+  comes from it. The other copy may be behind it or go on beyond it, and nothing is read from it.
+  The report is refused if no copy replays, if the two say something different where both have an
+  entry, if the part only the other copy has names the guest (compose file, guest OS, instance, app,
+  key service), or if either copy can't be read. The compose manager's log, which comes with its own
+  quote, is not one of the two. The boot log of a report the SDK verified is the SDK's reading of the
+  report's own `event_log`, and teemoon's reading of the copies must say the same;
   teemoon reads the log itself, by the same rule, for the model's own host, which the SDK never
   sees, for a report the SDK didn't verify, before an API key goes to a gateway, and for the key
   provider, which the SDK doesn't give. The hand-rolled
   `TDXQuoteVerifier` stays on as a display parser and cross-check tripwire. For the **gateway**,
   the quote's MRCONFIGID is checked against the hash of the compose manifest it serves, and its
-  boot event log is replayed against the quote's RTMR3; a boot log that doesn't match blocks the
-  send (`GatewayBootLog`). Every **model node** near.ai lists for the model gets the same two
-  checks: MRCONFIGID must commit to the compose it serves, and its boot event log must replay to
-  RTMR3, which puts the compose hash and guest-OS image hash (`os_image_hash`) the guest reports in the quote. A
+  boot event log is replayed against the quote's RTMR3, the copies read as above; a boot log that
+  doesn't match blocks the send (`GatewayBootLog`). Every **model node** near.ai lists for the model gets the same two
+  checks: MRCONFIGID must commit to the compose it serves, and a copy of its boot event log must
+  replay to RTMR3 (as above), which puts the compose hash and guest-OS image hash (`os_image_hash`) the guest reports in the quote. A
   boot log that is missing or doesn't match blocks the send (`ModelCandidates.check`,
   `BootLogReplay`, `TrustScope.hardBreak`). Only events the boot wrote before `system-ready`
   count as measured, and a log without that event is refused. MRTD and RTMR0–2 are not compared against a

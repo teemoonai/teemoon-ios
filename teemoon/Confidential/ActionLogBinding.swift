@@ -146,7 +146,7 @@ enum BootLogReplay {
     /// dstack's runtime event, the only type register 3 holds.
     static let runtimeEventType: UInt32 = 0x0800_0001
 
-    /// `info.tcb_info.event_log`. imr and event_type arrive as numbers or as decimal strings.
+    /// One of a report's logs. imr and event_type arrive as numbers or as decimal strings.
     static func entries(from json: Any?) -> [Entry]? {
         guard let rows = json as? [[String: Any]] else { return nil }
         func int(_ v: Any?) -> Int? {
@@ -175,6 +175,60 @@ enum BootLogReplay {
         entries.filter { $0.imr == 3 }.reduce(Data(count: 48)) { Data(SHA384.hash(data: $0 + digest(of: $1))) }
     }
 
+    /// The logs a report carries, in the order they are tried: its own `event_log` and `info.tcb_info.event_log`. One it doesn't have,
+    /// or has empty, is not there; one nobody can read is nil. The compose manager's log is not one of them: it comes with its own
+    /// quote, taken at another moment, so it is rightly longer or shorter.
+    private static func logs(of report: [String: Any]) -> [[Entry]?] {
+        func decoded(_ log: Any?) -> Any? {
+            guard let text = log as? String else { return log }
+            return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) ?? text
+        }
+        let tcb = ModelCandidates.tcbInfo(report["info"] as? [String: Any])
+        return [report["event_log"], tcb?["event_log"]].map(decoded).filter { log in
+            guard let log, !(log is NSNull) else { return false }
+            return (log as? [Any])?.isEmpty != true
+        }.map { entries(from: $0) }
+    }
+
+    /// Whether `log` says nothing against `proven`, the log the quote proves. Over register 3, by type, name and payload (one list
+    /// states the digests and another leaves them empty): one is an exact beginning of the other. Where `log` goes on, nothing is read
+    /// from the rest, but it may not name an identity, which would be a claim of another guest.
+    private static func agrees(_ log: [Entry], with proven: [Entry]) -> Bool {
+        let mine = log.filter { $0.imr == 3 }, theirs = proven.filter { $0.imr == 3 }
+        return zip(mine, theirs).allSatisfy { a, b in
+            a.eventType == b.eventType && Data(a.event.utf8) == Data(b.event.utf8) && a.payload == b.payload
+        } && !mine.dropFirst(theirs.count).contains { identityEvents.contains($0.event) }
+    }
+
+    /// What a report's boot measured. near.ai sends the log more than once, and a copy can be from before the guest's last events: it
+    /// appends one each time a replica's key changes. The first copy that replays to the quote's register 3 is the log and every fact
+    /// comes from it; the other may be behind it or go on beyond it (`agrees`). conformance/bootlog.json `reports`.
+    static func read(report: [String: Any], nodeRTMR3: Data) -> Reading {
+        let logs = logs(of: report)
+        guard !logs.isEmpty else { return .absent }
+        let readings = logs.map { log in log.map { read(entries: $0, nodeRTMR3: nodeRTMR3) } }
+        guard let at = readings.firstIndex(where: { $0?.measured != nil }), let chosen = logs[at], let said = readings[at] else {
+            // None replays: what is wrong with info.tcb_info's list, else with the first that can be read.
+            let tcb = ModelCandidates.tcbInfo(report["info"] as? [String: Any])
+            if let own = entries(from: tcb?["event_log"]), case .mismatch(let why) = read(entries: own, nodeRTMR3: nodeRTMR3) { return .mismatch(why) }
+            for case .mismatch(let why)? in readings { return .mismatch(why) }
+            return .mismatch(.otherReading)
+        }
+        for log in logs {
+            guard let log else { return .mismatch(.otherReading) }
+            if log.contains(where: { $0.imr == 3 && !$0.digest.isEmpty && $0.digest != digest(of: $0) }) { return .mismatch(.eventDigest) }
+            guard agrees(log, with: chosen) else { return .mismatch(.otherReading) }
+        }
+        return said
+    }
+
+    static func check(report: [String: Any], nodeRTMR3: Data, appCompose: String?, osImageHash: Data?) -> Result {
+        check(read(report: report, nodeRTMR3: nodeRTMR3), appCompose: appCompose, osImageHash: osImageHash)
+    }
+
+    /// The events of the boot that name the guest.
+    private static let identityEvents: Set<String> = ["compose-hash", "os-image-hash", "instance-id", "mr-kms", "app-id", "key-provider"]
+
     /// Every entry of register 3 is held to the rule, the ones after `system-ready` too; only the ones before it name anything.
     static func read(entries: [Entry]?, nodeRTMR3: Data) -> Reading {
         guard let entries, !entries.isEmpty else { return .absent }
@@ -185,7 +239,7 @@ enum BootLogReplay {
             guard boot else { continue }
             switch e.event {
             case "system-ready": boot = false
-            case "compose-hash", "os-image-hash", "instance-id", "mr-kms", "app-id", "key-provider":
+            case _ where identityEvents.contains(e.event):
                 if named.updateValue(e.payload, forKey: e.event) != nil { return .mismatch(.twice) }
             default: break
             }
@@ -202,23 +256,23 @@ enum BootLogReplay {
         read(entries: entries, nodeRTMR3: nodeRTMR3).measured?.instanceID
     }
 
-    /// A report's log (its `info.tcb_info.event_log`, `tcb_info` an object or a JSON string) against its own quote.
-    static func read(info: [String: Any]?, nodeQuoteHex: String?) -> Reading {
+    /// A report's logs (`read(report:)`) against its own quote.
+    static func read(report: [String: Any], nodeQuoteHex: String?) -> Reading {
         guard let quote = nodeQuoteHex.flatMap({ try? Data(hexString: $0) }), let node = TDReport(quote: quote) else { return .absent }
-        var tcb = info?["tcb_info"] as? [String: Any]
-        if tcb == nil, let s = info?["tcb_info"] as? String, let d = s.data(using: .utf8) {
-            tcb = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
-        }
-        return read(entries: entries(from: tcb?["event_log"]), nodeRTMR3: node.rtmr3)
+        return read(report: report, nodeRTMR3: node.rtmr3)
     }
 
-    static func instanceID(info: [String: Any]?, nodeQuoteHex: String?) -> String? {
-        read(info: info, nodeQuoteHex: nodeQuoteHex).measured?.instanceID
+    static func instanceID(report: [String: Any], nodeQuoteHex: String?) -> String? {
+        read(report: report, nodeQuoteHex: nodeQuoteHex).measured?.instanceID
     }
 
     static func check(entries: [Entry]?, nodeRTMR3: Data, appCompose: String?, osImageHash: Data?) -> Result {
+        check(read(entries: entries, nodeRTMR3: nodeRTMR3), appCompose: appCompose, osImageHash: osImageHash)
+    }
+
+    private static func check(_ reading: Reading, appCompose: String?, osImageHash: Data?) -> Result {
         let measured: Measured
-        switch read(entries: entries, nodeRTMR3: nodeRTMR3) {
+        switch reading {
         case .absent: return .absent
         case .mismatch(let why): return .mismatch(why)
         case .measured(let m): measured = m

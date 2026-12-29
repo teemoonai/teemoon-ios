@@ -2,6 +2,21 @@
 
 Changes to the teemoon iPhone app, one section per public release, newest first. The date is that of the release commit on public `main`. Older sections state only what their GitHub release notes and audit pages say.
 
+## 1.3.1 (78) — 2026-12-29
+
+fixed
+
+- near.ai's GLM 5.3 flash was blocked though nothing was wrong: teemoon read an outdated second copy of the enclave's log.
+
+### Fixed
+
+- near.ai's GLM 5.3 flash was blocked though nothing was wrong: teemoon read an outdated second copy of the enclave's log. teemoon now reads the copy that replays exactly to the value the enclave's hardware signed, takes every fact from it, and blocks sending if no copy does, or if the two copies say something different where both have an entry. The other copy may be shorter or longer, and nothing is read from it.
+
+### Known limits
+
+- near.ai sends the log twice, and only one of the two may be outdated for teemoon to go on. If the outdated one is the report's own `event_log`, the check in near.ai's SDK, which reads that one, still refuses the enclave and sending stays blocked.
+- near.ai may still answer that GLM 5.3 flash is busy. teemoon no longer blocks it, but only near.ai can fix that. DeepSeek V4.1 Flash 1214 on near.ai works.
+
 ## 1.3.0 (77) — 2026-12-28
 
 teemoon 1.3.0 adds Claude and AMD enclave checks.

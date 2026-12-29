@@ -159,7 +159,7 @@ struct GatewayBootLogTests {
     /// protects: a gateway report near.ai's SDK verified is read as the SDK measured it, and its own list may not say something else.
     @Test func aVerifiedGatewaysLogIsReadAsTheSDKMeasuredIt() throws {
         let leg = try LiveGatewayTLS.load().leg, info = try #require(leg["info"] as? [String: Any])
-        let own = try #require(BootLogReplay.read(info: info, nodeQuoteHex: leg["intel_quote"] as? String).measured)
+        let own = try #require(BootLogReplay.read(report: leg, nodeQuoteHex: leg["intel_quote"] as? String).measured)
         func check(_ os: String?, _ compose: String?) -> BootLogReplay.Result {
             GatewayBootLog.check(leg: leg, sdk: .signing("0x" + String(repeating: "11", count: 20), .ecdsa, gateway: true,
                                                          measured: ["os_image_hash": os, "compose_hash": compose, "instance_id": own.instanceID, "mr_kms": own.mrKMS].compactMapValues { $0 }))
@@ -189,6 +189,7 @@ struct GatewayBootLogTests {
         var events = tcb["event_log"] as! [[String: Any]]
         events.remove(at: events.firstIndex { ($0["event"] as? String) == "instance-id" }!)
         tcb["event_log"] = events; info["tcb_info"] = tcb; leg["info"] = info
+        leg["event_log"] = nil   // the planted log stands alone
         #expect(GatewayBootLog.check(leg: leg) == .mismatch(.rtmr3))
     }
 

@@ -104,9 +104,106 @@ beside("the SDK read no instanceID", "two readings of one report", CLEAN, "misma
 beside("no list, and another guest image named", "the unsigned field isn't the one measured", None, "mismatch:osImageHash", os_image=OTHER_OS)
 beside("no list, and the boot named no compose file", "a model's enclave without one is not sent to", None, "absent", {k: v for k, v in GOOD.items() if k != "composeHash"})
 
+# A report carries two logs of the model's boot: its own event_log (top) and info.tcb_info.event_log (tcb). The first that replays to the
+# quote is the one read; near.ai writes to the register while it runs, so the other may be any number of events behind it, or, read a
+# moment after the quote, go on beyond it. The compose manager's (manager) comes with its own quote and is not read.
+reports = []
+
+
+def key_event(n):
+    """A replica's key, written to the register while it runs; near.ai writes one each time a key changes."""
+    return event("nearai-replica-report-key-v1", json.dumps({"key_id": "%016x" % n, "boot_id": str(n)}, separators=(",", ":")).encode().hex())
+
+
+def bare(events):
+    """As the top list and the manager's come: register 3's digests left empty."""
+    if not isinstance(events, list):
+        return events   # not there, or a list sent some other way
+    return [dict(e, digest="") if e["imr"] == 3 else e for e in events]
+
+
+def report(name, why, check, quote, top=None, tcb=None, manager=None, measured=None, os_image=OS, tcb_info_as_text=False):
+    reports.append({"name": name, "why": why, "top": bare(top), "tcb": tcb, "manager": bare(manager), "rtmr3": replay(quote),
+                    "osImageHash": os_image, "appCompose": COMPOSE, "check": check, "measured": measured})
+    if tcb_info_as_text:
+        reports[-1]["tcbInfoAsText"] = True
+
+
+NOW = CLEAN + [key_event(n) for n in range(12)]
+LAGS = "a list kept beside the quote lags; it says nothing the chosen one doesn't"
+for behind, name in [(0, "both lists say the same, twelve events after the boot"), (1, "one list one event behind"), (3, "one list several behind"),
+                     (12, "one list from before anything was written after the boot")]:
+    report(name, LAGS, "matches", NOW, top=NOW, tcb=NOW[:len(NOW) - behind], measured=GOOD)
+report("the top list is the one behind", "whichever replays is read", "matches", NOW, top=NOW[:-2], tcb=NOW, measured=GOOD)
+report("only tcb_info's list, and it replays", "one list is enough", "matches", NOW, tcb=NOW, measured=GOOD)
+report("only tcb_info's list, and it is behind", "no list replays", "mismatch:rtmr3", NOW, tcb=NOW[:-1])
+report("every list is behind the quote", "no list replays", "mismatch:rtmr3", NOW, top=NOW[:-1], tcb=NOW[:-2])
+report("every list is longer than the quote's", "a list is never cut to fit the quote", "mismatch:rtmr3", NOW[:-1], top=NOW, tcb=NOW)
+for ahead, name in [(1, "one list one event ahead"), (3, "one list several ahead")]:
+    report(name, "read a moment after the quote; nothing is read from the rest", "matches", NOW[:-ahead], top=NOW[:-ahead], tcb=NOW, measured=GOOD)
+report("the top list is the one ahead", "whichever replays is read", "matches", NOW[:-1], top=NOW, tcb=NOW[:-1], measured=GOOD)
+report("ahead, with an edit inside what both have", "a difference where both speak", "mismatch:otherReading", NOW[:-1], top=NOW[:-1],
+       tcb=[event("os-image-hash", OTHER_OS) if e["event"] == "os-image-hash" else e for e in NOW])
+for named, payload in [("compose-hash", "cc" * 32), ("instance-id", OTHER_ID), ("app-id", "01" * 20), ("os-image-hash", OTHER_OS),
+                       ("key-provider", "7b7d"), ("mr-kms", "02" * 32)]:
+    report("ahead, and " + named + " in the part nothing proves", "the copy claims another identity", "mismatch:otherReading", NOW,
+           top=NOW, tcb=NOW + [event(named, payload)])
+report("ahead, with a payload its digest isn't of", "the payload shown isn't the one measured", "mismatch:eventDigest", NOW[:-1], top=NOW[:-1],
+       tcb=NOW[:-1] + [dict(NOW[-1], event_payload=OTHER_OS)])
+report("a list behind, with an edited event", "not the same where both speak", "mismatch:otherReading", NOW, top=NOW,
+       tcb=[event("os-image-hash", OTHER_OS) if e["event"] == "os-image-hash" else e for e in NOW[:-1]])
+report("a list behind, with a payload its digest isn't of", "the payload shown isn't the one measured", "mismatch:eventDigest", NOW, top=NOW,
+       tcb=[dict(e, event_payload=OTHER_OS) if e["event"] == "os-image-hash" else e for e in NOW[:-1]])
+report("a list with two events swapped", "not the same where both speak", "mismatch:otherReading", NOW, top=NOW, tcb=NOW[:-3] + [NOW[-2], NOW[-3]])
+report("a list with an event missing in the middle", "not the same where both speak", "mismatch:otherReading", NOW, top=NOW, tcb=NOW[:3] + NOW[4:])
+OTHER = [event("instance-id", OTHER_ID) if e["event"] == "instance-id" else e for e in CLEAN]
+report("another machine's list beside the right one", "two machines in one report", "mismatch:otherReading", NOW, top=NOW, tcb=OTHER)
+report("another machine's list alone", "it isn't this quote's", "mismatch:rtmr3", NOW, tcb=OTHER)
+report("the chosen list edited and the other behind", "no list replays", "mismatch:rtmr3", NOW,
+       top=[event("os-image-hash", OTHER_OS) if e["event"] == "os-image-hash" else e for e in NOW], tcb=NOW[:-1])
+report("the compose manager's list is another machine's", "it is not read", "matches", NOW, top=NOW, tcb=NOW, manager=OTHER, measured=GOOD)
+report("only the compose manager's list replays", "it is not read", "mismatch:rtmr3", NOW, top=NOW[:-1], tcb=NOW[:-3], manager=NOW)
+report("another compose-hash written after the boot", "it measures nothing: the boot's own stands", "matches", CLEAN + [event("compose-hash", "cc" * 32)],
+       top=CLEAN + [event("compose-hash", "cc" * 32)], tcb=CLEAN, measured=GOOD)
+report("the image the report claims is the one written after the boot", "the unsigned field is held to the boot's", "mismatch:osImageHash",
+       CLEAN + [event("os-image-hash", OTHER_OS)], top=CLEAN + [event("os-image-hash", OTHER_OS)], tcb=CLEAN, measured=GOOD, os_image=OTHER_OS)
+
+# Every way a list can be there or not.
+report("no list at all", "nothing to read", "absent", NOW)
+report("both lists empty", "an empty list is not there", "absent", NOW, top=[], tcb=[])
+report("the top list empty beside a proven one", "an empty list is not there", "matches", NOW, top=[], tcb=NOW, measured=GOOD)
+report("only the top list, and it replays", "one list is enough", "matches", NOW, top=NOW, measured=GOOD)
+report("only the top list, and it is behind", "no list replays", "mismatch:rtmr3", NOW, top=NOW[:-1])
+report("the top list as JSON in a text", "read as the list it holds", "matches", NOW, top=json.dumps(bare(NOW)), tcb=NOW[:-1], measured=GOOD)
+report("tcb_info's list as JSON in a text", "read as the list it holds", "matches", NOW, tcb=json.dumps(NOW), measured=GOOD)
+report("tcb_info as a text", "tcb_info may be sent as JSON in a text", "matches", NOW, top=NOW[:-1], tcb=NOW, measured=GOOD, tcb_info_as_text=True)
+for what, unreadable in [("a text that is no JSON", "no list"), ("an empty text", ""), ("an object", {}),
+                         ("a row with no digest", [{"imr": 3, "event_type": RUNTIME, "event": "system-ready", "event_payload": ""}])]:
+    report(what + " beside a proven list", "a copy nobody can read blocks: it may say something else", "mismatch:otherReading", NOW, top=NOW,
+           tcb=unreadable)
+report("an unreadable list alone", "nothing to read it by", "mismatch:otherReading", NOW, tcb="no list")
+report("a proven top list beside an unreadable one, the other way round", "either copy", "mismatch:otherReading", NOW, top="no list", tcb=NOW)
+# The reason given when no list replays: what is wrong with tcb_info's, else with the first that can be read.
+wrong = [dict(e, event_payload=OTHER_OS) if e["event"] == "os-image-hash" else e for e in NOW]
+report("none replays: tcb_info's list states a wrong digest", "tcb_info's reason first", "mismatch:eventDigest", NOW, top=NOW[:-1], tcb=wrong)
+report("none replays: tcb_info's list is behind, the top one edited", "tcb_info's reason first", "mismatch:rtmr3", NOW, top=wrong[:-1], tcb=NOW[:-1])
+report("none replays: tcb_info's list unreadable, the top one behind", "the first that can be read", "mismatch:rtmr3", NOW, top=NOW[:-1], tcb="no list")
+unready = BOOT + [key_event(0)]
+report("the proven list never says system-ready", "it does not say where the boot ended", "mismatch:noSystemReady", unready, top=unready, tcb=unready)
+twice = [e for e in CLEAN if e["event"] == "compose-hash"] + CLEAN
+report("the proven list names something twice", "one boot says it once", "mismatch:twice", twice, top=twice, tcb=twice)
+# What the proven log says, held to the report.
+no_compose = without("compose-hash")
+report("the proven list names no compose file", "a model's enclave without one is not sent to", "absent", no_compose, top=no_compose, tcb=no_compose,
+       measured={k: v for k, v in GOOD.items() if k != "composeHash"})
+other_compose = [event("compose-hash", "cc" * 32) if e["event"] == "compose-hash" else e for e in CLEAN]
+report("the proven list names another compose file", "not the one the report serves", "mismatch:composeHash", other_compose, top=other_compose,
+       tcb=other_compose, measured=dict(GOOD, composeHash="cc" * 32))
+
 out = pathlib.Path(__file__).resolve().parents[1] / "bootlog.json"
 out.write_text(json.dumps({"about": "Generated by conformance/tools/make_bootlog.py. events: info.tcb_info.event_log. check: matches, absent or mismatch:<why>. "
                            "measured: what the boot named, hex; null when the log is absent or refused; a missing member is one it didn't name. "
-                           "verified: a report near.ai's SDK verified; sdk is what it measured, events the app's own list.",
-                           "cases": cases, "verified": verified}, indent=1) + "\n")
-print(len(cases), "cases")
+                           "verified: a report near.ai's SDK verified; sdk is what it measured, events the app's own list. "
+                           "reports: a report's lists (null: not there); top and tcb are read, the first that replays; the other may be behind it or ahead of it, never different where both speak, and no identity event where only it speaks; manager is not read. A list may be a text holding JSON (or, where it holds none, nobody can read it); tcbInfoAsText: send tcb_info as a text.",
+                           "cases": cases, "verified": verified, "reports": reports}, indent=1) + "\n")
+print(len(cases), "cases,", len(verified), "verified,", len(reports), "reports")
