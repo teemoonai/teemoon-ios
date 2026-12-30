@@ -210,9 +210,10 @@ struct NearKeptTests {
         try await Launch(Intel.day, files, Self.answers).check()
         let silent = Scripted { _, _ in try await Task.sleep(for: .seconds(60)); throw URLError(.timedOut) }
         let kept = KeptDocuments(silent, shelf: files, now: { Intel.day + 7200 })
-        // The SDK's own download, whose limit runs on the real clock as on a phone.
+        // The SDK's own download, whose limit runs on the real clock as on a phone. It is well past the copy's `patience`, so a
+        // slow machine has seconds to spare; the first round waits for that, the others for nothing.
         let clock = SystemClock()
-        let downloads = ServiceDownloads(service: "intel_pcs", holds: DownloadHolds(clock: clock), budget: .milliseconds(500), maxBodyBytes: 1 << 20, retry: .never, purpose: .intelPCS,
+        let downloads = ServiceDownloads(service: "intel_pcs", holds: DownloadHolds(clock: clock), budget: .seconds(15), maxBodyBytes: 1 << 20, retry: .never, purpose: .intelPCS,
                                          accepts: { $0 == 200 }, transport: kept, clock: clock)
         for round in 0..<5 { #expect(try await downloads.download(URL(string: Self.tcb)!, key: "\(round)", piece: "tcb_info").status == 200) }
     }
