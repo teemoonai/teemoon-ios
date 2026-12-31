@@ -28,6 +28,10 @@
 
 your key, any model — on the phone, a machine you own, or a cloud you pick. no account, no subscription, no teemoon server: your phone talks directly to the model you pick. keys live in the iOS Keychain; chats stay on the device (SwiftData, no iCloud).
 
+## new in 1.3.1
+
+- **near.ai's GLM 5.3 flash is no longer blocked.** nothing was wrong with the model: teemoon read an outdated copy of its enclave's log.
+
 ## new in 1.3.0
 
 - **near.ai models on AMD hardware,** e.g. DeepSeek V4.1 Flash 1214 and Kimi K3.1 Pro. your phone checks their enclaves before it sends.
@@ -35,7 +39,7 @@ your key, any model — on the phone, a machine you own, or a cloud you pick. no
 - **add keys by pasting any text,** such as a whole `.env` file. teemoon finds the keys and each key's provider.
 - **alpha: a layout for iPhone Duo.** it works, but expect rough edges.
 
-1.3.0 needs iOS 26. older iPhones stay on 1.2.1.
+1.3.1 needs iOS 26. older iPhones stay on 1.2.1.
 
 full list: [`CHANGELOG.md`](CHANGELOG.md).
 
